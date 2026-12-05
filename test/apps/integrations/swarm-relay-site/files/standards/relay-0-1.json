@@ -1,0 +1,48 @@
+{
+  "format": "orivon-standard/1",
+  "code": "RELAY_0_1@swarm-relay.eth",
+  "kind": "network-node",
+  "title": "Swarm relay",
+  "waitWords": "Reading from Swarm",
+  "description": "Reads a file of Swarm content with SWARM_0_1 inside the call it answers, so the space the read is kept in can be watched through an integration that serves a site. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "ask": {
+      "words": "Read Swarm for you",
+      "risk": 2,
+      "section": "read",
+      "learns": "the reference and the path you pass in",
+      "privacy": "what it reads is asked of Swarm nodes"
+    }
+  },
+  "functions": {
+    "relay": {
+      "group": "ask",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 200
+      },
+      "deadlineMs": 20000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "relay reads the file at the path of the Swarm content the reference names with SWARM_0_1, inside the call it answers, and answers its text; when the read is refused, it answers the words refused: and the code of the refusal.",
+    "vectors": []
+  }
+}

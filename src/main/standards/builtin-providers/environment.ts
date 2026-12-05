@@ -9,12 +9,13 @@ import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import { failedSaying } from '../failure-words.js'
+import type { CallContext } from '../../../standards/call-context.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
 import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, the account it is paid to and the account that controls it, IPFS and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameOwner' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'>
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameOwner' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -95,6 +96,15 @@ export function originOf (caller: Principal): string | undefined {
  */
 export function routeOriginOf (parties: ServedParties): string | undefined {
   return (parties.onBehalfOf === undefined ? undefined : originOf(parties.onBehalfOf)) ?? originOf(parties.caller)
+}
+
+/**
+ * The context a provider of the browser's own gives the calls it makes inside the call it serves (a call's `parent`, a channel's `serves`): the chain's caller and the principal at its root as
+ * `parties` has them, so a call made inside it stays in the chain it serves. A context that dropped the root would make the caller of this call the root of the calls inside it, and the space
+ * those keep in would be the caller's, not the site's whose call it is (`hostedPartitionOf`).
+ */
+export function chainContextOf (parties: ServedParties, onBehalfOf: string, serving: { readonly depth: number, readonly deadlineAt: number }): CallContext {
+  return { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), onBehalfOf, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: serving.depth, deadlineAt: serving.deadlineAt }
 }
 
 /** A refusal is the request's fault (`invalid`), a source that could not serve or lied is `unavailable` so the next provider may answer, and a size limit stays one. */

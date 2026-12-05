@@ -29,6 +29,8 @@ import type { FromHost, ToHost } from './protocol.js'
 import { RequestsInFlight, errorText } from './requests-in-flight.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
+import { createReaderWordAsker } from './reader-word-asker.js'
+import type { ReaderWordAsker } from './reader-word-asker.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 
@@ -50,6 +52,7 @@ function main (): void {
   let host: Promise<RunningHost> | undefined
   const requests = new RequestsInFlight()
   let relayed: RelayedAddresses | undefined
+  let readers: ReaderWordAsker | undefined
   // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
   let paths: LiveNamePaths | undefined
   // Whether main points this process's requests at a front that decides a name on the integration path, which the host's fetch reads before it sends one.
@@ -67,6 +70,7 @@ function main (): void {
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
       const { resolveHost, resolveOutside } = guardHostResolvers(paths, { own, outside: resolveOutsideTunnel })
       relayed = createRelayedAddresses({ post, own: resolveHost })
+      readers = createReaderWordAsker({ post })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.
@@ -76,6 +80,8 @@ function main (): void {
         resolveHost,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
+        // Whether the word of the reader behind a row counts as the check of what it serves is main's to say: ratings live there.
+        readerCounts: readers.counts,
         post,
         startLightClient: startHeliosLightClient,
         fixturesAllowed: FIXTURES_ALLOWED,
@@ -180,6 +186,10 @@ function main (): void {
     }
     if (message.type === 'address-answer') {
       relayed?.receive(message)
+      return
+    }
+    if (message.type === 'reader-word-answer') {
+      readers?.receive(message)
       return
     }
     const { id, request } = message

@@ -8,7 +8,6 @@ import { createWalletProviders } from '../../wallet/code-providers.js'
 import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
-import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -19,7 +18,6 @@ function shippedProviders (): readonly CodeProvider[] {
     createEthNetProvider(unused, unused),
     createGnosisNetProvider(unused, unused),
     createEnsNamesProvider(unused, unused),
-    createIpfsProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
     ...createWalletProviders({ flow: { decode: unused } } as never)
   ]

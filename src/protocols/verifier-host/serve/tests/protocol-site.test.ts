@@ -216,3 +216,75 @@ describe('a row\'s mount served as a site', () => {
     expect(calls).toHaveLength(2)
   })
 })
+
+describe('a row\'s mount asked what a path is, and the entries of a folder', () => {
+  const none = new Uint8Array(0)
+  const answered = (entry: unknown, over: Record<string, unknown> = {}): unknown => ({ status: 200, headers: [], size: null, bytes: none, end: true, entry, ...over })
+
+  it('asks the row for the entries of a folder with the form list and no byte, and takes them as the folder\'s', async () => {
+    const entries = [{ name: 'a.txt', kind: 'file', size: 5 }, { name: 'docs', kind: 'folder', size: 40 }]
+    const { site, calls } = harness({}, { read: () => answered({ kind: 'folder', entries, more: true }) })
+    expect(await site.folder?.('/')).toEqual({ kind: 'folder', entries, more: true })
+    expect(calls).toEqual([{ path: '/', query: '', offset: 0, length: 0, form: 'list' }])
+  })
+
+  it('lists a file as a file with no entries, and a folder that says nothing of more as one with no more', async () => {
+    expect(await harness({}, { read: () => answered({ kind: 'file', size: 5 }) }).site.folder?.('/a.txt')).toEqual({ kind: 'file', entries: [], more: false })
+    expect(await harness({}, { read: () => answered({ kind: 'folder', entries: [] }) }).site.folder?.('/')).toEqual({ kind: 'folder', entries: [], more: false })
+  })
+
+  it('asks the row what a path is with the form stat, and calls a folder a directory as the content readers do', async () => {
+    const { site, calls } = harness({}, { read: (call) => answered(call.path === '/docs' ? { kind: 'folder', size: 40 } : { kind: 'file', size: 5 }) })
+    expect(await site.stat?.('/docs')).toEqual({ kind: 'directory', size: 40 })
+    expect(await site.stat?.('/a.txt')).toEqual({ kind: 'file', size: 5 })
+    expect(calls.map((call) => call.form)).toEqual(['stat', 'stat'])
+  })
+
+  it('says a path the row answers 404 for is not found, with no entry', async () => {
+    const { site } = harness({}, { read: () => ({ status: 404, headers: [], size: 0, bytes: none, end: true }) })
+    await expect(site.folder?.('/nothing')).rejects.toMatchObject({ failure: 'not-found' })
+    await expect(site.stat?.('/nothing')).rejects.toMatchObject({ failure: 'not-found' })
+  })
+
+  it('says a row that answers a form with no entry cannot say, and one that answers another status is unavailable', async () => {
+    const plain = harness({ '/': { body: bytesOf(3) } })
+    await expect(plain.site.folder?.('/')).rejects.toMatchObject({ failure: 'unsupported' })
+    await expect(plain.site.stat?.('/')).rejects.toMatchObject({ failure: 'unsupported' })
+    const failing = harness({}, { read: () => ({ status: 503, headers: [], size: null, bytes: none, end: true }) })
+    await expect(failing.site.stat?.('/')).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('refuses a list with no entries and a stat with no size, and an entry past the contract\'s bounds, as faults of the source', async () => {
+    await expect(harness({}, { read: () => answered({ kind: 'folder' }) }).site.folder?.('/')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    await expect(harness({}, { read: () => answered({ kind: 'file' }) }).site.stat?.('/')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    const many = Array.from({ length: 1001 }, (_, index) => ({ name: `f${String(index)}`, kind: 'file', size: 1 }))
+    await expect(harness({}, { read: () => answered({ kind: 'folder', entries: many, more: false }) }).site.folder?.('/')).rejects.toMatchObject({ failure: 'unverifiable' })
+  })
+
+  it('refuses a path it cannot ask about before it asks the row', async () => {
+    const { site, calls } = harness({}, { read: () => answered({ kind: 'file', size: 1 }) })
+    await expect(site.stat?.('no-slash')).rejects.toMatchObject({ failure: 'not-found' })
+    expect(calls).toEqual([])
+  })
+
+  it('says unverifiable, a fault of the source, when the row says the bytes it read fail their check', async () => {
+    const lied = { status: 502, headers: [], size: null, bytes: none, end: true, problem: 'unverifiable', detail: 'Block 2 does not hash.' }
+    const { site } = harness({}, { read: () => lied })
+    await expect(site.open('/a')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true, said: 'Block 2 does not hash.' })
+    await expect(site.folder?.('/')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    await expect(site.stat?.('/')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('says a file is a listing when the row says the bytes are the page of a folder, and says nothing of it otherwise', async () => {
+    const page = bytesOf(30)
+    const { site } = harness({ '/docs/': { body: page, headers: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }] }, '/a': { body: bytesOf(3) } }, {
+      read: (call) => call.path === '/docs/'
+        ? { status: 200, headers: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], size: 30, bytes: page.subarray(call.offset, call.offset + call.length), end: true, listing: true }
+        : { status: 200, headers: [], size: 3, bytes: bytesOf(3), end: true }
+    })
+    const listing = await site.open('/docs/')
+    expect(listing.listing).toBe(true)
+    expect(Buffer.from(await drain(listing)).equals(Buffer.from(page))).toBe(true)
+    expect((await site.open('/a')).listing).toBeUndefined()
+  })
+})

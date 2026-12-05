@@ -83,3 +83,20 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     expect(acceptedRowSources([{ ...row, reachesNode: 'yes' }])[0]).not.toHaveProperty('reachesNode')
   })
 })
+
+describe('the rows of a protocol that checks the content of the records it reads', () => {
+  it('say so only for a row whose record type the protocol declares as its identity', () => {
+    const declaration = { ...reader(), identity: 'ipfs', loadRows: [ROW, { record: 'bzz', id: 'other', mode: 'ask', note: 'verified' }] } as unknown as Integration
+    const rows = rowSourcesOf(sourceOf(entriesOf(declaration)))
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.row.endsWith('.main'))).toMatchObject({ checksIdentity: true })
+    expect(rows.find((row) => row.row.endsWith('.other'))).not.toHaveProperty('checksIdentity')
+    expect(acceptedRowSources(rows).find((row) => row.row.endsWith('.main'))).toMatchObject({ checksIdentity: true })
+  })
+
+  it('say nothing for a protocol that declares no identity, whatever its rows load', () => {
+    const rows = rowSourcesOf(sourceOf(entriesOf(reader())))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).not.toHaveProperty('checksIdentity')
+  })
+})

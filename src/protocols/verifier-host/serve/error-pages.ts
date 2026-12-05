@@ -3,7 +3,7 @@
 // line beneath it says the rest. Static text only: each is served with
 // `default-src 'none'`, so nothing on it can run or load.
 
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { LOAD_ORDER_PLACE, rowWordsOf } from '../../resolution/load-order.js'
 import type { InstalledRows, RowWords } from '../../resolution/load-order.js'
@@ -31,6 +31,8 @@ export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 export interface PageFacts {
   readonly sourceFault?: boolean
   readonly servedRoot?: string
+  /** The row of the installed reader whose word is the check of `servedRoot` (`ServedFrom.checkedBy`), when it is. */
+  readonly checkedBy?: string
 }
 
 /**
@@ -38,7 +40,7 @@ export interface PageFacts {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that carries it says that root has no such path, where one without it may say the name has no content.
  * DESIGN.md says which other responses carry the header.
  */
-export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sourceFault = false, servedRoot }: PageFacts = {}): Record<string, string> {
+export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sourceFault = false, servedRoot, checkedBy }: PageFacts = {}): Record<string, string> {
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
@@ -52,6 +54,7 @@ export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sour
   // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
   if (kind === 'held' || kind === 'held-node' || kind === 'held-resolver') headers[FAILURE_HEADER] = HELD_FAILURE
   if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
+  if (servedRoot !== undefined && checkedBy !== undefined) headers[CHECKED_BY_HEADER] = encodeURIComponent(checkedBy)
   return headers
 }
 

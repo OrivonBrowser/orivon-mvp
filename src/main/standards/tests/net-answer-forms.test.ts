@@ -284,7 +284,7 @@ function providerOf (code: Code, ask: Ask, seen: Map<string, unknown>): CodeProv
       seen.set(`${method} ${JSON.stringify(params)}`, result)
       return { ok: true, result, answeredBy: { provider: 'helios', proven: true } }
     },
-    verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierNameRecords: unused
+    verifierIpfsGet: unused, verifierIpfsPins: unused, verifierNameRecords: unused
   } as unknown as BuiltinVerifier
   return code === 'ETH_NET_0_1' ? createEthNetProvider(verifier, env) : createGnosisNetProvider(verifier, env)
 }

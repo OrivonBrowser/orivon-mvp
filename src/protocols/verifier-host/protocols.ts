@@ -14,17 +14,13 @@ import { createEthNodes } from './eth-nodes.js'
 import type { EthNodes } from './eth-nodes.js'
 import type { CcipRequest } from '../resolution/eth-call.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
-import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
-import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
 import { resolveDnslink } from '../ipfs/dnslink.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
-import type { DataGatherer } from '../resolution/providers.js'
-import { dohAddressResolver, dohTxtResolver } from './doh.js'
+import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
-import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
@@ -37,11 +33,7 @@ import { gatherRows } from './integration-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import type { HostConfig, LightClientConfig } from './protocol.js'
-import { NodeUnavailable } from './node-link.js'
-import type { NodeLink, NodeLinks } from './node-link.js'
-import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
-import { partitionStoreKey } from './partition-key.js'
-import type { Fetch } from '../gateways/gateways.js'
+import type { NodeLinks } from './node-link.js'
 import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
@@ -59,8 +51,6 @@ export interface RunningProtocols {
   /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
   readonly eth: EthSource
   readonly stores: SharedStores
-  /** The IPFS node's row alone, on the direct route: what reads back the bytes an add stored, so the read-back never walks the person's load order. Absent when the person reads IPFS from gateways. */
-  readonly nodeGatherer?: DataGatherer
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
   readonly route: RoutePace
 }
@@ -118,26 +108,6 @@ export interface HostControls {
   lookupService: boolean
 }
 
-/**
- * The gatherer over the IPFS node on this computer, which reads back what a add stored (`ipfs-keep.ts`), or none when the person has no node. The node is read as
- * the package's reader reads it, through a verifying gatherer of its own; no row of the person's order is made of it here.
- */
-function nodeReadBack (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): DataGatherer | undefined {
-  if (config.ipfsNode === undefined || node === undefined) return undefined
-  const dohFetch = allowlisted(config.dnsOverHttps, deps.fetch, 'DNS-over-HTTPS')
-  // A251 (docs/open-questions.md): only for a name service main found to have no proxy in front of it, and only once net.fetch has already failed it transport-wise,
-  // this reaches it directly instead -- everything else is unaffected and still goes through `deps.fetch` alone.
-  const reach = withDnsFallback(config.unproxiedGateways, {
-    fetch: deps.fetch,
-    direct: deps.directFetch,
-    systemAddresses: deps.resolveHost,
-    dohAddresses: dohAddressResolver(config.dnsOverHttps, dohFetch),
-    log: (line) => { console.error(`[verifier] ${line}`) }
-  })
-  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
-  return ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch: allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer'), common, controls, nodeRoute: nodeRouteOf(config, route) })
-}
-
 /** What a DNS name publishes that names content, read as every DNS name of a load is: through DNS over HTTPS, by `fetch` and the pace of the route the load is on. */
 export function dnsValueReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsValueOf {
   const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
@@ -157,40 +127,6 @@ function checkLookup (deps: HostDeps): HostDeps['resolveHost'] {
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
 export function nodeRouteOf (config: HostConfig, route: RoutePace): RoutePace {
   return config.nodesRouted === true ? route : DIRECT_ROUTE
-}
-
-/** What reading IPFS from the node needs, for the websites that share the direct route and for those in the tunnel profile alike. */
-export interface IpfsFromNode {
-  readonly config: HostConfig
-  readonly ipfsNode: NonNullable<HostConfig['ipfsNode']>
-  readonly node: NodeLink
-  /** Reads the node's own endpoint on loopback; never carried by a tunnel. */
-  readonly nodeFetch: Fetch
-  /** Asked for an IPNS record after the node, when the lookup service is allowed. */
-  readonly nameServiceFetch: Fetch
-  readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route'>
-  /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
-  readonly nodeRoute: RoutePace
-  readonly controls: HostControls
-}
-
-/** The gatherer over the node's own endpoint, which answers blocks and records; a name service is still asked for a record after it. */
-export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
-  const { config, ipfsNode, node, controls } = parts
-  const nodeOrigin = new URL(ipfsNode.endpoint).origin
-  const nodeRead = node.reading(parts.nodeFetch)
-  const viaNode = {
-    fetch: async (url: string, init: Parameters<Fetch>[1]) => await (new URL(url).origin === nodeOrigin ? nodeRead(url, init) : parts.nameServiceFetch(url, init)),
-    gateways: [ipfsNode.endpoint],
-    // With the lookup service off, nothing third-party is asked for a record either, so "only the IPFS network is asked" is true.
-    ipnsNameServices: () => controls.lookupService ? config.ipnsNameServices : [],
-    localNode: true,
-    ...(ipfsNode.retryWaitMs !== undefined && { limits: { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: ipfsNode.retryWaitMs } } }),
-    storeKey: { header: PARTITION_HEADER, key: (partition: string) => partitionStoreKey(ipfsNode.partitionSalt, partition) },
-    ...parts.common,
-    route: parts.nodeRoute
-  }
-  return createIpfsGatherer(viaNode)
 }
 
 /**
@@ -278,23 +214,20 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 }
 
 /** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, _controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const names = startNames(config, deps, route, ethNodes)
-  const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     recordBytes: new BufferBudget(),
     gather: createGatherAsker(deps.post)
   }
-  const nodeGatherer = nodeReadBack(config, deps, ipfsNode, controls, stores, route)
   return {
     protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route)))), names.ens],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,
     stores,
-    ...(nodeGatherer !== undefined && { nodeGatherer }),
     route
   }
 }

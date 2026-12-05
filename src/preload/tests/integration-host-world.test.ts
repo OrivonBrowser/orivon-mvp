@@ -54,7 +54,7 @@ describe('agent in the main world', () => {
 
   it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
     const { api } = stand(withPlan(async () => {}))
-    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
@@ -111,7 +111,7 @@ describe('agent.mode in the main world', () => {
 describe('the surface standing in the main world', () => {
   it('is version 0 with provide, use and unavailable and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
-    expect(Object.keys(api).sort()).toEqual(['condition', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
     expect(api.version).toBe(0)
     expect(Object.isFrozen(api)).toBe(true)
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
@@ -123,7 +123,7 @@ describe('the surface standing in the main world', () => {
     const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: secrets }
     serialised(fakeBridge(), target)
     const api = target.orivonIntegration as Api & { secrets?: unknown }
-    expect(Object.keys(api).sort()).toEqual(['condition', 'onForget', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
     expect(api.secrets).toBe(secrets)
     expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
     expect('secrets' in stand().api).toBe(false)
@@ -404,5 +404,52 @@ describe('use', () => {
     const handle = await api.use(CODE)
     expect(Object.keys(handle).sort()).toEqual(['chainId', 'code'])
     expect(handle.code).toBe(CODE)
+  })
+})
+
+describe('limit in the main world', () => {
+  interface Limits { readonly limit: (reason?: unknown) => Error, readonly refusal: (reason?: unknown) => Error }
+  function provideOne (implementation: (made: Limits) => Record<string, unknown>): { run: (fn: string) => Promise<unknown>, pull: (id: number) => Promise<unknown> } {
+    const bridge = fakeBridge()
+    const api = stand(bridge).api as unknown as Api & Limits
+    api.provide(CODE, implementation(api))
+    const entry = bridge.provided[0] as Provided
+    return { run: async (fn) => await entry.dispatch(7, fn, 1, 5000, []), pull: entry.pull }
+  }
+
+  it('makes a real error that carries limit and the reason, reads a reason that is not text as empty, and never throws', () => {
+    const { limit } = stand().api as unknown as Limits
+    expect(limit('the space is full')).toMatchObject({ name: 'OrivonError', code: 'limit', message: 'the space is full' })
+    for (const reason of [undefined, null, 7, {}, ['no']]) expect(limit(reason).message, JSON.stringify(reason)).toBe('')
+    expect(limit('r'.repeat(10_000)).message).toHaveLength(2048)
+  })
+
+  it('answers a function that threw it with the mark and the reason as the words for the log, and a refusal without it', async () => {
+    const { run } = provideOne(({ limit, refusal }) => ({ chainId: () => { throw limit('the space is full') }, getBalance: async () => await Promise.reject(limit('a turn is taken')), getCode: () => { throw refusal('no') } }))
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'limit', limited: true, message: 'the space is full' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'limit', limited: true, message: 'a turn is taken' })
+    expect(await run('getCode')).not.toHaveProperty('limited')
+  })
+
+  it('does not take an error that only carries the code limit for one made here, nor one that only looks like one', async () => {
+    const { run } = provideOne(({ limit }) => ({
+      chainId: () => { throw Object.assign(new Error('a nested call was over its limit'), { code: 'limit' }) },
+      getBalance: () => { throw { ...limit('copied'), limited: true } },
+      getCode: () => { throw Object.assign(Object.create(limit('prototype')), { message: 'inherited' }) }
+    }))
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'limit', message: 'a nested call was over its limit' })
+    expect(await run('getBalance')).not.toHaveProperty('limited')
+    expect(await run('getCode')).not.toHaveProperty('limited')
+  })
+
+  it('answers the read of a stream that threw it with the mark, and any other error as the code it carries', async () => {
+    const { run, pull } = provideOne(({ limit }) => ({
+      getBalance: async function * () { throw limit('no') },
+      getCode: async function * () { throw Object.assign(new Error('x'), { code: 'limit' }) }
+    }))
+    await expect(run('getBalance')).resolves.toEqual({ ok: true, stream: true })
+    await expect(pull(7)).resolves.toEqual({ ok: false, code: 'limit', limited: true })
+    await expect(run('getCode')).resolves.toEqual({ ok: true, stream: true })
+    await expect(pull(7)).resolves.toEqual({ ok: false, code: 'limit' })
   })
 })

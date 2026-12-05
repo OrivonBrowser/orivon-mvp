@@ -7,7 +7,7 @@
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
-import { conditionWordsOf, isDeclined } from '../../integrations/condition-report.js'
+import { conditionWordsOf, isDeclined, isLimited } from '../../integrations/condition-report.js'
 import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
 import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -41,8 +41,11 @@ export interface IntegrationProviderOptions {
    */
   /** Which host answers a call that serves `parties`: the tunnel of the instance it must be, none for the integration's own host. Throws `unavailable` when no host can (`serveRoute`). */
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
-  /** The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf. */
-  readonly partitionOf?: (parties: ServedParties) => string | undefined
+  /**
+   * The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf.
+   * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
+   */
+  readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
   /** Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. */
   readonly handed?: (principal: Principal, partition: string) => void
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
@@ -50,6 +53,15 @@ export interface IntegrationProviderOptions {
 }
 
 const unavailable = (message: string): Error => fail('unavailable', message)
+
+/** The stamp of the space `parties` serve, or `unavailable` when the browser cannot name one: nothing has left yet, so the walk goes on even for a write, and the host is not started for it. */
+function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, call: { readonly code: string, readonly writes: boolean }): string | undefined {
+  try {
+    return options.partitionOf?.(parties, call)
+  } catch {
+    throw unavailable('the space of the site this call serves cannot be named')
+  }
+}
 
 /** Whether the function sends something out: its group is a write section, whoever defined the code, or the official table says so. */
 function writes (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
@@ -74,6 +86,9 @@ const isStream = (value: unknown): value is ProviderStream =>
  */
 const declinedCall = (): Error => fail('invalid', 'the integration declined the call')
 
+/** What a call the integration said reached a limit it keeps for its asker (`orivonIntegration.limit`) is to the router: `limit`, whose walk ends there for a read as for a write. The asker reads the browser's own words, never the integration's. */
+const limitedCall = (): Error => fail('limit', 'the integration reached a limit')
+
 /** What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. */
 function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string): Error {
   return writes(registry, code, fn) ? fail('timeout', 'the call took too long') : unavailable('the integration could not answer')
@@ -96,7 +111,7 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
         next: async () => {
           let step: IteratorResult<unknown, unknown>
           // A refusal before the first item ends the router's walk as it does for a plain call; once an item has gone out no other provider can take over, so it is a failure like any other.
-          try { step = await inner.next() } catch (error) { throw isDeclined(error) && !started ? declinedCall() : failure() }
+          try { step = await inner.next() } catch (error) { throw !started && isDeclined(error) ? declinedCall() : !started && isLimited(error) ? limitedCall() : failure() }
           started = true
           if (over) return step
           if (broken(step)) throw failure()
@@ -134,12 +149,26 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
+      const space = { code, writes: writes(options.registry, code, fn) }
+      // Named before the host is started only to refuse a call whose space cannot be named, with nothing started; the stamp the host is handed is named again once it is up.
+      const named = parties === undefined ? undefined : spaceOf(options, parties, space)
+      let refused: unknown
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
-        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        const partition = options.partitionOf?.(parties)
-        if (partition !== undefined) options.handed?.(principal, partition)
+        // A Delete while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, and that one is handed on and told to the ledger.
+        let partition: string | undefined
+        if (named !== undefined) {
+          try {
+            partition = spaceOf(options, parties, space)
+            if (partition === undefined) throw unavailable('the space of the site this call serves cannot be named')
+          } catch (error) {
+            refused = error
+            throw error
+          }
+          options.handed?.(principal, partition)
+        }
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
@@ -162,7 +191,10 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch (error) {
+        // Nothing has left yet when the stamp cannot be named again, so it is refused as it is before the host is started.
+        if (refused !== undefined && error === refused) throw error
         if (isDeclined(error)) throw declinedCall()
+        if (isLimited(error)) throw limitedCall()
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
         // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.

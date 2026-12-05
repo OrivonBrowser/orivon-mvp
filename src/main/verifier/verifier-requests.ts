@@ -12,7 +12,8 @@ import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/v
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
-import { codePartition } from './code-partitions.js'
+import { codePartition, EVERY_PARTITION } from './code-partitions.js'
+import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
@@ -36,6 +37,19 @@ const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kin
 /** The route of a profile: the tunnel it is the profile of, none for the direct one. */
 function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
   return profile === undefined || profile === 'direct' ? {} : { route: profile }
+}
+
+/** The space a call is kept in, as `verifierCodePartition` is asked for it. */
+export interface CodeSpace {
+  /** The principal whose space it is: a site, or an integration acting on its own behalf, or the root of the chain a nested call is made in. */
+  readonly principal: string
+  /** The integration that made the call inside `principal`'s chain: the space is then the pair's of the two, never `principal`'s own and never another integration's. */
+  readonly through?: string
+  /** The origin whose profile and route the space is in (the shared ones when none). */
+  readonly origin?: string | undefined
+  readonly webContentsId?: number | undefined
+  /** Whether the call writes through a module that reaches a store of files: it is recorded as a keep before the stamp is handed out. Never left out, so no caller can ask for a keep and not have it recorded. */
+  readonly keeping: boolean
 }
 
 export interface VerifierRequestInputs {
@@ -62,7 +76,7 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed. Throws when it cannot be recorded. */
   readonly noteRead?: (principal: string) => void
   /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
   readonly noteKeyed?: (principal: string) => void
@@ -82,10 +96,6 @@ export interface VerifierRequests {
   /** What `path` of the content `cid` holds (a file, or a folder's entries each typed), for the code of `principal`, every block checked. */
   verifierIpfsFolder: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-folder']>
   /** Whether `path` of the content `cid` is a file or a folder, and its size, for the code of `principal`, every block checked and no file read. */
-  verifierIpfsStat: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-stat']>
-  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-add']>
-  verifierIpfsImport: (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-import']>
-  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
   /**
    * Asks the IPFS node to announce a root `principal` keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root.
@@ -113,7 +123,8 @@ export interface VerifierRequests {
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
-  verifierCodePartition: (principal: string, origin?: string, webContentsId?: number) => string
+  /** The stamp of the space a call is kept in (`CodeSpace`): the one name an integration is told of that space. */
+  verifierCodePartition: (space: CodeSpace) => string
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean) => Promise<EthRpcReply>
@@ -287,11 +298,24 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   /**
-   * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
-   * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one). Never throws.
+   * The stamp of the space the browser keeps for a call's code reads and keeps in, in the profile of `space.origin` (the shared one when none), which is all an integration is told of the
+   * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one). A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation and the integration's retirements
+   * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal or the removal of the integration names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
+   * generation this build cannot read (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written.
+   * Its one caller, `hostedPartitionOf`, refuses the call it serves then.
    */
-  function verifierCodePartition (principal: string, origin?: string, webContentsId?: number): string {
-    const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
+  function verifierCodePartition (space: CodeSpace): string {
+    const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
+    const { through } = space
+    // The removal of an integration retires every partition of its own (`CodePartitions.retirementsOf`), which names each pair it holds anew.
+    const principal = through === undefined ? space.principal : nestedSpacePrincipal(space.principal, through, inputs.generationOf(space.principal, profile), EVERY_PARTITION.reduce((sum, each) => sum + inputs.generationOf(through, each), 0))
+    // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again (a pair's is found by its site's origin). Throws when it cannot be recorded, so no keep starts that Delete could not find.
+    // A pair is recorded at its first naming whether or not the call keeps (a host keeps what it reads under the stamp too, and the site's Delete retires and tells it), whatever modules the call reaches.
+    if (space.through !== undefined) {
+      if (inputs.noteRead === undefined) throw new Error('no record is kept of the spaces handed to the integrations of a site')
+      inputs.noteRead(principal)
+    }
+    if (space.keeping) inputs.noteKept(principal)
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
 
@@ -306,34 +330,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-folder', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsStat (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-stat']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-stat', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
-  }
-
-
   async function verifierRecordFetch (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['record-fetch']> {
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-add']> {
-    // Recorded before the ask goes out: one that times out here can still land in the node.
-    inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsImport (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-import']> {
-    inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-import', partition, bytes: car, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pin']> {
-    if (!unpin) inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs, signal)
   }
 
   async function verifierIpfsPublish (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-publish']> {
@@ -398,5 +397,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

@@ -507,6 +507,7 @@ export interface OrivonIntegrationHost {
   readonly use: OrivonUse
   condition(id: string, words?: string): void
   refusal(reason: string): Error
+  limit(reason: string): Error
   unavailable(words: string): Error
   onForget(handler: (partitions: readonly string[]) => void): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>

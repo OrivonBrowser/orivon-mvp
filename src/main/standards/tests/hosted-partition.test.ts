@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { nested, topLevel } from '../../../standards/call-context.js'
+import type { CallContext } from '../../../standards/call-context.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { NET } from '../../integration-host/tests/channel-fakes.js'
+import type { IntegrationChannel } from '../../integration-host/channel.js'
+import { hostedPartitionOf } from '../hosted-partition.js'
+import type { PartitionStamp } from '../hosted-partition.js'
+import { createIntegrationProvider } from '../integration-provider.js'
+import { createStandardRouter } from '../standard-router.js'
+import type { ProviderContext, StandardRouter } from '../standard-router.js'
+
+const SITE = 'https://app.example'
+const MIDDLE = integrationPrincipal('https://middle.example', 'middle') ?? ''
+const OTHER_MIDDLE = integrationPrincipal('https://other.example', 'other') ?? ''
+const LEAF = integrationPrincipal('https://leaf.example', 'leaf') ?? ''
+const never = new AbortController().signal
+
+/** A stamp that names the space it was asked for, so a test reads whose space a call was given. */
+const stampOf = (): { stamp: PartitionStamp, asked: Array<[string, string | undefined, string | undefined, number | undefined, boolean]> } => {
+  const asked: Array<[string, string | undefined, string | undefined, number | undefined, boolean]> = []
+  return {
+    stamp: ({ principal, through, origin, webContentsId, keeping }) => { asked.push([principal, through, origin, webContentsId, keeping]); return `space:${principal}${through === undefined ? '' : `+${through}`}@${String(origin)}` },
+    asked
+  }
+}
+
+describe('the stamp of the space a hosted call keeps in', () => {
+  it('is the calling site\'s own, in the route of its tab', () => {
+    const { stamp, asked } = stampOf()
+    expect(hostedPartitionOf(stamp, () => {})({ caller: SITE, sender: 7 }, false)).toBe(`space:${SITE}@${SITE}`)
+    expect(asked).toEqual([[SITE, undefined, SITE, 7, false]])
+  })
+
+  it('is a space of its own for the root site and the integration that made a call inside the site\'s, never the site\'s own and never another integration\'s', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    const direct = stampOfCall({ caller: SITE, sender: 7 }, false)
+    const stamps = [MIDDLE, OTHER_MIDDLE].map((middle) => stampOfCall({ caller: middle, root: SITE, onBehalfOf: SITE, sender: 7 }, false))
+    expect(new Set([direct, ...stamps]).size).toBe(3)
+    expect(stamps).toEqual([`space:${SITE}+${MIDDLE}@${SITE}`, `space:${SITE}+${OTHER_MIDDLE}@${SITE}`])
+    expect(asked.slice(1)).toEqual([[SITE, MIDDLE, SITE, 7, false], [SITE, OTHER_MIDDLE, SITE, 7, false]])
+  })
+
+  it('is an integration\'s own space for a call it made on its own behalf, and a pair\'s for a call inside it', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    expect(stampOfCall({ caller: MIDDLE }, false)).toBe(`space:${MIDDLE}@https://middle.example`)
+    expect(stampOfCall({ caller: LEAF, onBehalfOf: SITE }, false)).toBe(`space:${LEAF}@${SITE}`)
+    expect(stampOfCall({ caller: LEAF, root: MIDDLE, onBehalfOf: MIDDLE }, false)).toBe(`space:${MIDDLE}+${LEAF}@https://middle.example`)
+    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [LEAF, undefined], [MIDDLE, LEAF]])
+  })
+
+  it('asks for the keep the call is, and for no other', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    stampOfCall({ caller: SITE }, true)
+    stampOfCall({ caller: MIDDLE, root: SITE }, true)
+    stampOfCall({ caller: MIDDLE }, false)
+    expect(asked.map((each) => each[4])).toEqual([true, true, false])
+  })
+
+  it('is none for a call the browser made for itself, whatever it passes through', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    expect(stampOfCall({ caller: 'internal:verifier', onBehalfOf: SITE }, true)).toBeUndefined()
+    expect(stampOfCall({ caller: 'internal:verifier', root: SITE }, true)).toBeUndefined()
+    expect(stampOfCall({ caller: LEAF, root: 'internal:payments', onBehalfOf: SITE }, true)).toBeUndefined()
+    expect(asked).toEqual([])
+  })
+})
+
+describe('a stamp the browser cannot make', () => {
+  it('throws `unavailable` and says why, however it failed, and never names the site', () => {
+    const lines: string[] = []
+    for (const failure of [new Error('unavailable: the tab\'s tunnel cannot carry this page'), 'code storage is stopped']) {
+      const stampOfCall = hostedPartitionOf(() => { throw failure }, (line) => { lines.push(line) })
+      expect(() => stampOfCall({ caller: SITE, sender: 7 }, false)).toThrow(expect.objectContaining({ code: 'unavailable' }))
+    }
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('code storage is stopped')
+    expect(lines.join('\n')).not.toContain(SITE)
+  })
+
+  it('is not asked for a call that has no space, so a call of the browser\'s own never fails with it', () => {
+    const stampOfCall = hostedPartitionOf(() => { throw new Error('stopped') }, () => {})
+    expect(stampOfCall({ caller: 'internal:verifier' }, true)).toBeUndefined()
+  })
+})
+
+describe('a call an integration makes inside a site\'s call', () => {
+  /** A router over one hosted provider whose channel records what it is handed: the chain's first call is the site's, and the provider is asked for each call the test routes. */
+  function chain (stamp: PartitionStamp, lines: string[] = [], whileStarting: () => void = () => {}) {
+    const handed: Array<{ readonly serves?: { readonly caller: string, readonly root?: string }, readonly partition?: string }> = []
+    const ledger: string[] = []
+    const started = { channels: 0 }
+    const channel = { call: async (request: (typeof handed)[number]) => { handed.push(request); return 123 }, provided: () => [NET] } as unknown as IntegrationChannel
+    const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
+    let router: StandardRouter | undefined
+    const provider = createIntegrationProvider({
+      principal: LEAF, name: 'Leaf', where: 'a hidden page', codes: [NET],
+      channelFor: async () => { started.channels += 1; whileStarting(); return channel },
+      handed: (_principal, partition) => { ledger.push(partition) },
+      partiesOf: (context: ProviderContext) => router?.partiesOf(context),
+      partitionOf: (parties, call) => hostedPartitionOf(stamp, (line) => { lines.push(line) })(parties, call.writes),
+      registry: view, strike: () => {}
+    })
+    router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
+    return { router, handed, started, ledger }
+  }
+  const request = (context: CallContext) => ({ ...context, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })
+  const second = (parent: CallContext, caller: string): CallContext => {
+    const next = nested(parent, caller, 0)
+    if (!next.ok) throw new Error('nested')
+    return next.context
+  }
+
+  it('is handed a space of its own for the root site and the integration that made the call, at every depth, and the context it serves names the root for a call it makes in turn', async () => {
+    const { stamp, asked } = stampOf()
+    const { router, handed } = chain(stamp)
+    const first = topLevel(SITE, Date.now(), 10_000, undefined, 7)
+    const inside = second(first, MIDDLE)
+    await router.forBroker.call(request(inside), never)
+    const deeper = second(inside, OTHER_MIDDLE)
+    await router.forBroker.call(request(deeper), never)
+    await router.forBroker.call(request(first), never)
+    expect(handed.map((each) => each.partition)).toEqual([`space:${SITE}+${MIDDLE}@${SITE}`, `space:${SITE}+${OTHER_MIDDLE}@${SITE}`, `space:${SITE}@${SITE}`])
+    expect(handed.map((each) => each.serves?.root)).toEqual([SITE, SITE, undefined])
+    expect(asked.every(([principal, , origin, sender]) => principal === SITE && origin === SITE && sender === 7)).toBe(true)
+  })
+
+  it('is handed no space when the browser made the chain, and an integration\'s own space when it acts on its own behalf', async () => {
+    const { stamp, asked } = stampOf()
+    const { router, handed } = chain(stamp)
+    await router.forBroker.call(request(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE)), never)
+    await router.forBroker.call(request(topLevel(MIDDLE, Date.now(), 10_000)), never)
+    await router.forBroker.call(request(second(topLevel(MIDDLE, Date.now(), 10_000), OTHER_MIDDLE)), never)
+    expect(handed.map((each) => each.partition)).toEqual([undefined, `space:${MIDDLE}@https://middle.example`, `space:${MIDDLE}+${OTHER_MIDDLE}@https://middle.example`])
+    // Each call is named twice: once to refuse a call whose space cannot be named before the host starts, and once for the stamp the host is handed.
+    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [MIDDLE, undefined], [MIDDLE, OTHER_MIDDLE], [MIDDLE, OTHER_MIDDLE]])
+  })
+
+  it('is refused, with the reason in the report and before the host is started, when the browser cannot name the space of its site', async () => {
+    const lines: string[] = []
+    const { router, handed, started } = chain(() => { throw new Error('the tab\'s tunnel cannot carry this page') }, lines)
+    const inside = second(topLevel(SITE, Date.now(), 10_000, undefined, 7), MIDDLE)
+    await expect(router.forBroker.call(request(inside), never)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(router.forBroker.call(request(topLevel(SITE, Date.now(), 10_000, undefined, 7)), never)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(started.channels).toBe(0)
+    expect(handed).toEqual([])
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toContain('the tab\'s tunnel cannot carry this page')
+    expect(lines.join('\n')).not.toContain(SITE)
+  })
+
+  it('still answers a call that serves no site while the browser cannot name a space: it asks for none', async () => {
+    const { router, handed, started } = chain(() => { throw new Error('code storage is stopped') })
+    await expect(router.forBroker.call(request(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE)), never)).resolves.toBe(123)
+    expect(started.channels).toBe(1)
+    expect(handed.map((each) => each.partition)).toEqual([undefined])
+  })
+
+  it('hands the host the stamp named after it started, so a Delete while it started leaves no keep under the retired stamp', async () => {
+    let generation = 0
+    const lines: string[] = []
+    const { router, handed, ledger } = chain(({ principal }) => `space:${principal}#${String(generation)}`, lines, () => { generation += 1 })
+    await router.forBroker.call(request(second(topLevel(SITE, Date.now(), 10_000, undefined, 7), MIDDLE)), never)
+    expect(handed.map((each) => each.partition)).toEqual([`space:${SITE}#1`])
+    expect(ledger).toEqual([`space:${SITE}#1`])
+  })
+
+  it('refuses the call, with nothing sent, when the stamp cannot be named again once the host is up', async () => {
+    let asks = 0
+    const { router, handed, started, ledger } = chain(() => { asks += 1; if (asks > 1) throw new Error('code storage is stopped'); return 'space:first' })
+    await expect(router.forBroker.call(request(second(topLevel(SITE, Date.now(), 10_000, undefined, 7), MIDDLE)), never)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(started.channels).toBe(1)
+    expect(handed).toEqual([])
+    expect(ledger).toEqual([])
+  })
+})

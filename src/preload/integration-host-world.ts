@@ -34,6 +34,20 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     refusals.add(made)
     return made
   }
+  /** The errors `limit` made, kept as `refusals` are: an error that only carries the code `limit` is no answer of this function's own. */
+  const limits = new WeakSet<object>()
+  /** `orivonIntegration.limit(reason)`: the error for a function to throw when the call reaches a bound the integration keeps for its asker. Never throws: a reason that is not text is read as empty. */
+  const limit = (reason?: unknown): Error => {
+    const made = revive({ code: 'limit', message: typeof reason === 'string' ? reason.slice(0, 2048) : '' })
+    limits.add(made)
+    return made
+  }
+  const wasLimit = (error: unknown): boolean => {
+    try {
+      return typeof error === 'object' && error !== null && limits.has(error)
+    } catch { /* a proxy that throws made no limit */ }
+    return false
+  }
   const wasRefusal = (error: unknown): boolean => {
     try {
       return typeof error === 'object' && error !== null && refusals.has(error)
@@ -266,8 +280,9 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       } catch (error) {
         const message = messageOf(error)
         const declined = wasRefusal(error)
+        const limited = !declined && wasLimit(error)
         const words = !declined && typeof error === 'object' && error !== null ? unavailableWords.get(error) : undefined
-        return { ok: false, code: declined ? 'invalid' : codeOf(error), ...(declined ? { refused: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
+        return { ok: false, code: declined ? 'invalid' : limited ? 'limit' : codeOf(error), ...(declined ? { refused: true } : {}), ...(limited ? { limited: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
       } finally {
         mark.over = true
         if (!streaming) running.delete(id)
@@ -282,7 +297,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         return { ok: true, done: step.done === true, value: step.value }
       } catch (error) {
         release(id)
-        return wasRefusal(error) ? { ok: false, code: 'invalid', refused: true } : { ok: false, code: codeOf(error) }
+        return wasRefusal(error) ? { ok: false, code: 'invalid', refused: true } : wasLimit(error) ? { ok: false, code: 'limit', limited: true } : { ok: false, code: codeOf(error) }
       }
     }
     /** The asker no longer wants the answer: the signal fires, and a stream's iterator is given back (what it yields after is dropped). */
@@ -351,5 +366,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

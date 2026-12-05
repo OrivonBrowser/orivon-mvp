@@ -120,6 +120,7 @@ function isServedFrom (value: unknown): value is ServedFrom {
   if (value['record'] !== undefined && !isRecordType(value['record'])) return false
   if (value['checks'] !== undefined && !SOURCE_CHECKS.has(value['checks'])) return false
   if (value['via'] !== undefined && !isServedVia(value['via'])) return false
+  if (value['checkedBy'] !== undefined && !isSiteSource(value['checkedBy'])) return false
   const failed = value['failed']
   return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_SOURCE_FAILURES && failed.every(isSourceFailure))
 }
@@ -232,10 +233,6 @@ function isFolder (reply: Record<string, unknown>): boolean {
   return (reply['kind'] === 'file' || reply['kind'] === 'folder') && typeof reply['more'] === 'boolean' && Array.isArray(reply['entries']) && reply['entries'].length <= MAX_FOLDER_ENTRIES && reply['entries'].every(isFolderEntry)
 }
 
-function isImported (value: unknown): boolean {
-  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['blocks']) && isCount(value['bytes'])
-}
-
 function isPin (value: unknown): boolean {
   return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && (value['blocks'] === undefined || isCount(value['blocks'])) && (value['bytes'] === undefined || isCount(value['bytes']))
 }
@@ -284,11 +281,12 @@ const isServedFile = (reply: Record<string, unknown>): boolean => isFileBytes(re
   (reply['servedPath'] === undefined || (isShortString(reply['servedPath'], MAX_GATHER_PATH) && reply['servedPath'].startsWith('/'))) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType'])))
 
-/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
+/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, the name of the row that served (for the person's Uses page, never the page's), and the row whose word checked the bytes when its word is the only check (what the reader is rated at decides whether main tells the page they were checked). */
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
   typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
-  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy']))) &&
+  (reply['checkedBy'] === undefined || isShortString(reply['checkedBy'], MAX_SOURCE_ID))
 
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 export function isOnBehalfOfLoad (value: unknown): value is string {
@@ -416,9 +414,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
-    case 'ipfs-stat': return isCodeReply(value, (reply) => (reply['kind'] === 'file' || reply['kind'] === 'directory') && isCount(reply['size']))
-    case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
-    case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-publish': return isCodeReply(value, (reply) => isPublished(reply['published']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
@@ -463,6 +458,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
     case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST
+    case 'reader-word': return isCount(message['id']) && isShortString(message['row'], MAX_SOURCE_ID)
     case 'relay-abort': return isCount(message['id'])
     case 'relay-wrote': return isCount(message['id']) && isCount(message['bytes'])
     case 'reply':

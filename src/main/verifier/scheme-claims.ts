@@ -71,6 +71,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     record: found.record,
     scheme: found.scheme,
     handle: rowHandleFor(source, entries, found),
+    // The claim of the integration that reads the row, whose handle the host compares with a scheme's claim to know whose rows are the claimant's.
+    claim: handleFor(source, entries, { row: found.reader.id, scheme: found.scheme }),
     // A row another integration brought is shown under that integration's name and site: its server is the one the person chose, and the reader only reads it.
     name: found.endpoint?.name ?? found.reader.name,
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
@@ -78,6 +80,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     ...(rowReachesNode(found) ? { reachesNode: true as const } : {}),
     // Marked, so what counts the reader's own rows (a network-only one is "public gateways") leaves a server's row out: it reaches only the server its integration declared.
     ...(found.endpoint === undefined ? {} : { endpoint: true as const }),
+    // A protocol that names the type of a row as the identity its addresses stand for hashes the content of records of that type itself; a row another integration brought is read for that server alone and says nothing of it.
+    ...(found.reader.declaration?.type === 'protocol' && found.endpoint === undefined && found.reader.declaration.identity === found.record ? { checksIdentity: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }

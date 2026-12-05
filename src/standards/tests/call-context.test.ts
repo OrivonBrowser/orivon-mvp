@@ -45,8 +45,18 @@ describe('nested', () => {
     const result = nested(parent, RESOLVER, 100)
     expect(result).toEqual({
       ok: true,
-      context: { caller: RESOLVER, onBehalfOf: 'the load of bisq.eth', depth: 2, deadlineAt: 10_000 - HOP_MARGIN_MS }
+      context: { caller: RESOLVER, root: SITE, onBehalfOf: 'the load of bisq.eth', depth: 2, deadlineAt: 10_000 - HOP_MARGIN_MS }
     })
+  })
+
+  it('names the principal that made the first call at every depth, and none on the first call', () => {
+    const first = topLevel(SITE, 0, 10_000)
+    expect('root' in first).toBe(false)
+    const second = nested(first, RESOLVER, 0)
+    const third = second.ok ? nested(second.context, NODE, 0) : second
+    expect(second.ok && second.context.root).toBe(SITE)
+    expect(third.ok && third.context.root).toBe(SITE)
+    expect(third.ok && third.context.caller).toBe(NODE)
   })
 
   it('leaves out onBehalfOf when the chain has none', () => {

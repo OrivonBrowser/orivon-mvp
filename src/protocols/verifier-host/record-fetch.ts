@@ -23,6 +23,9 @@ import type { FixedSites } from './serve/sites.js'
 
 type RecordFetch = Extract<HostRequest, { kind: 'record-fetch' }>
 
+/** Whether main says the word of the installed reader behind a row counts as the check of the bytes it served (`failingClosed`). */
+export type ReaderCounts = (row: string, signal?: AbortSignal) => Promise<boolean>
+
 /** The codec of a libp2p key: a content id with it names an IPNS name, which is looked up and not read. */
 const LIBP2P_KEY = 0x72
 /** What a content id or a reference is written with; the only text any of their spellings holds. */
@@ -95,24 +98,25 @@ export const FETCHES_PER_PARTITION = 2
 
 /**
  * The file at the path of the record a page named, read in the principal's own partition and held to `maxBytes`; a failure of the read is the reply.
- * `slots` bounds the reads a partition has going at once, and `installed` names the row that served for the person (never for the page).
+ * `slots` bounds the reads a partition has going at once, and `installed` names the row that served for the person (never for the page). A row whose check is the word of an installed reader
+ * that `readerCounts` says does not count is passed over inside the walk, so the next row serves the page when it checks the content itself.
  */
-export async function recordFetch (request: RecordFetch, sites: FixedSites, slots: PartitionSlots, installed: InstalledRows, cancelled?: AbortSignal): Promise<HostReplies['record-fetch']> {
+export async function recordFetch (request: RecordFetch, sites: FixedSites, slots: PartitionSlots, installed: InstalledRows, readerCounts: ReaderCounts, cancelled?: AbortSignal): Promise<HostReplies['record-fetch']> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path) ?? (FETCH_PARTY.test(request.party) ? undefined : 'the party of a fetch is not one this host serves')
   if (refusal !== undefined) return refuse(refusal)
   const fixed = fixedRecordOf(request.recordType, request.value)
   if (typeof fixed === 'string') return refuse(fixed)
   const signal = readSignal(cancelled)
   try {
-    return await slots.run(async () => await readRecord(request, fixed, sites, installed, signal), signal, request.partition)
+    return await slots.run(async () => await readRecord(request, fixed, sites, installed, readerCounts, signal), signal, request.partition)
   } catch (error) {
     return readFailure(error, signal)
   }
 }
 
-async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: FixedSites, installed: InstalledRows, signal: AbortSignal): Promise<HostReplies['record-fetch']> {
+async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: FixedSites, installed: InstalledRows, readerCounts: ReaderCounts, signal: AbortSignal): Promise<HostReplies['record-fetch']> {
   try {
-    const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party }, request.partition, request.route)
+    const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party, readerCounts }, request.partition, request.route)
     // A hop the source followed means the content is not the one the record names (a Swarm reference to a feed, a source that reported a mutable step): the identity the page supplied would not be its.
     if (site.servedFrom?.checks !== 'verified' || site.pointers.some((step) => step.step !== 'contenthash')) {
       return { ok: false, failure: 'unverifiable', reason: 'the content read is not the one the record names' }
@@ -121,7 +125,8 @@ async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: Fixe
     if (!read.ok) return read
     const typed = read.contentType !== undefined && read.contentType.length <= MAX_CONTENT_TYPE && SHOWN_TYPE.test(read.contentType)
     const served = site.servedFrom.source
-    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity, ...(served !== undefined && { servedBy: sourceOf(served, installed).name }) }
+    const checkedBy = site.servedFrom.checkedBy?.id
+    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity, ...(served !== undefined && { servedBy: sourceOf(served, installed).name }), ...(checkedBy !== undefined && { checkedBy }) }
   } catch (error) {
     // No row of the person's loads this kind of record: a page is not told whether that is a row left Off or a kind this build cannot load, only that nothing served it.
     if (error instanceof RecordsNotLoaded && error.failure === 'unsupported') return { ok: false, failure: 'unavailable', reason: 'no source the person has turned on loads that record' }

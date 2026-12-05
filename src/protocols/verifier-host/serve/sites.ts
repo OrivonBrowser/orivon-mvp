@@ -65,6 +65,8 @@ export interface SiteRecord {
 export interface FixedLoad {
   readonly names: ResolvedName
   readonly party: string
+  /** Whether the word of the installed reader behind a row counts as the check of its bytes (`WalkRequest.readerCounts`), asked inside the walk so a row whose word does not count is passed over. */
+  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export class Sites {
@@ -441,7 +443,10 @@ export class Sites {
         const held = schemeHold(claimed, choice.holdUnchecked)
         if (held !== undefined) throw held
         stage = 'loading its content'
-        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope), claimed, this.now(), progress)
+        // A typed address names no row: where the mounter reads it through the person's rows it does so in this table's order, as a name's record is.
+        const rows = { order, deadlineAt, consent: (row: string) => partition !== undefined && this.takeConsent(partition, row), ...(choice.from !== undefined && { prefer: choice.from }) }
+        const mounted = this.schemes.through === undefined ? await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope) : await this.schemes.through(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope, rows)
+        return schemeRecord(mounted, claimed, this.now(), progress)
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
@@ -455,7 +460,7 @@ export class Sites {
         signal: stopped,
         deadlineAt,
         progress,
-        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
+        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
         ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),

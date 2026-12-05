@@ -54,7 +54,7 @@ interface State {
   readonly kept: Set<string>
   /** Principals that asked the node to announce a root: the only ones whose announces a Delete withdraws. */
   readonly announced: Set<string>
-  /** Principals whose code read Swarm content: Delete retires their partitions too. */
+  /** Principals whose code read Swarm content, and the pairs a nested call was handed a space of: what a host kept under their partitions goes with them, and Delete retires their partitions too. */
   readonly read: Set<string>
 }
 
@@ -174,7 +174,7 @@ export class CodePartitions {
     this.save()
   }
 
-  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete retires its partitions and the stamps the hosts keep for them. Throws when it cannot be recorded. */
   noteRead (principal: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
@@ -227,7 +227,7 @@ export class CodePartitions {
     return this.loaded().read.has(principal) || this.inDoubt('read', principal)
   }
 
-  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, or that an item this build cannot read names. */
+  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, each pair of it a nested call was handed a space of, or that an item this build cannot read names. */
   principalsOf (origin: string): string[] {
     const { kept, read } = this.loaded()
     const unread = [...this.unread.layouts.kept.kept, ...this.unread.layouts.read.kept].flatMap((each) => each.record === undefined && each.name !== undefined ? [each.name] : [])

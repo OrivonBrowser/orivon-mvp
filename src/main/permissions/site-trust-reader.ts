@@ -175,7 +175,9 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loadedFrom = name?.loadedFrom
       const bytesFrom = loadedFrom?.via
       const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
-      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
+      // The row whose word is the check of the page's bytes limits it as the row that served it does, whatever answered the name.
+      const checkedBy = loadedFrom?.checkedBy
+      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom]), ...(checkedBy === undefined ? [] : [checkedBy])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

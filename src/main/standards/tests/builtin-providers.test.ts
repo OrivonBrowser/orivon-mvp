@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { EthRpcReply, HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -9,7 +9,6 @@ import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS } from '../page-words.js'
@@ -30,7 +29,7 @@ const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused
 function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
   const unused = (): never => { throw new Error('unexpected request') }
   return {
-    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsStat: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsImport: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
+    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused),
     verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused), ...overrides
   } as never
 }
@@ -255,100 +254,20 @@ describe('ETH_NET_0_1 over the light client', () => {
   })
 })
 
-describe('IPFS_0_1 over the built-in node', () => {
-  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-
-  it('reads a file in the partition of the caller, up to the limit the module declares', async () => {
-    const verifier = verifierOf({ verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1, 2, 3]) })) })
-    const provider = createIpfsProvider(verifier, env)
-    expect(await provider.call('IPFS_0_1', 'get', [CID, '/a.txt'], ctx)).toEqual(new Uint8Array([1, 2, 3]))
-    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE, ctx.signal, undefined)
-  })
-
-  it('answers what the host says a path is, a file or a folder with its size, in the space of the caller and for both codes', async () => {
-    const verifier = verifierOf({ verifierIpfsStat: vi.fn(async (_caller: string, _cid: string, path: string | undefined) => path === undefined ? { ok: true as const, kind: 'directory' as const, size: 4096 } : { ok: true as const, kind: 'file' as const, size: 84 }) })
-    const provider = createIpfsProvider(verifier, env)
-    expect(await provider.call('IPFS_0_2', 'stat', [CID], ctx)).toEqual({ size: 4096, kind: 'directory' })
-    expect(await provider.call('IPFS_0_1', 'stat', [CID, '/index.html'], ctx)).toEqual({ size: 84, kind: 'file' })
-    expect(verifier.verifierIpfsStat).toHaveBeenLastCalledWith(SITE, CID, '/index.html', 20_000, SITE, ctx.signal, undefined)
-    expect(verifier.verifierIpfsGet).not.toHaveBeenCalled()
-    for (const code of ['IPFS_0_1', 'IPFS_0_2'] as const) expect(registry.checkResult(code, 'stat', await provider.call(code, 'stat', [CID], ctx)).ok).toBe(true)
-  })
-
-  it('keeps the refusals of a stat: a folder or an oversized file a mount cannot say, a missing path and a block that did not match are all left to the next provider, a bad content id is invalid', async () => {
-    const stat = async (reply: Awaited<ReturnType<BuiltinVerifier['verifierIpfsStat']>>, cid = CID): Promise<string> =>
-      await failure(createIpfsProvider(verifierOf({ verifierIpfsStat: vi.fn(async () => reply) }), env).call('IPFS_0_1', 'stat', [cid], ctx))
-    expect(await stat({ ok: false, failure: 'refused', reason: 'that names a folder, not a file' })).toBe('unavailable')
-    expect(await stat({ ok: false, failure: 'limit', reason: 'over the read limit' })).toBe('unavailable')
-    expect(await stat({ ok: false, failure: 'not-found', reason: '/nowhere is not in this content' })).toBe('unavailable')
-    expect(await stat({ ok: false, failure: 'unverifiable', reason: 'a block did not match' })).toBe('unavailable')
-    expect(await stat({ ok: true, kind: 'file', size: 1 }, 'not a content id')).toBe('invalid')
-  })
-
-  it('answers false for unpinning a content id the node does not hold', async () => {
-    const verifier = verifierOf({ verifierIpfsPin: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'not pinned' })) })
-    expect(await createIpfsProvider(verifier, env).call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(false)
-  })
-
-  it('adds, pins, unpins and lists in the caller\'s own space', async () => {
-    const verifier = verifierOf({
-      verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
-      verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID, bytes: 12 } })),
-      verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [{ cid: CID }, { cid: 'bafy2' }] }))
-    })
-    const provider = createIpfsProvider(verifier, env)
-    expect(await provider.call('IPFS_0_1', 'add', [new Uint8Array([9]), 'a.txt'], ctx)).toEqual({ cid: CID })
-    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE, ctx.signal, undefined)
-    expect(await provider.call('IPFS_0_1', 'pin', [CID], ctx)).toEqual({ cid: CID, bytes: 12 })
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE, ctx.signal, undefined)
-    expect(await provider.call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(true)
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE, ctx.signal, undefined)
-    expect(await provider.call('IPFS_0_1', 'pins', [], ctx)).toEqual([CID, 'bafy2'])
-  })
-
-  it('answers unavailable for add, pin and pins where the node does not keep, and for a read that found nothing', async () => {
-    const lacking: HostReplies['ipfs-add'] = { ok: false, failure: 'unavailable', reason: 'this node does not keep files' }
-    const verifier = verifierOf({
-      verifierIpfsAdd: vi.fn(async () => lacking), verifierIpfsPin: vi.fn(async () => lacking), verifierIpfsPins: vi.fn(async () => lacking),
-      verifierIpfsGet: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no such path' })),
-      verifierIpfsStat: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no such path' }))
-    })
-    const provider = createIpfsProvider(verifier, env)
-    for (const [fn, args] of [['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]], ['pins', []], ['get', [CID]], ['stat', [CID]]] as const) {
-      expect(await failure(provider.call('IPFS_0_1', fn, [...args], ctx)), fn).toBe('unavailable')
-    }
-  })
-
-  it('maps a read past the limit to limit and a refused request to invalid', async () => {
-    const reply = (failureOf: 'limit' | 'refused' | 'unverifiable'): BuiltinVerifier['verifierIpfsGet'] => async () => ({ ok: false, failure: failureOf, reason: 'x' })
-    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('limit') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('limit')
-    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('refused') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('invalid')
-    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('unverifiable') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('unavailable')
-  })
-
-  it('answers every function of the module', () => {
-    const functions = Object.keys(registry.lookup('IPFS_0_1')?.functions ?? {}).sort()
-    expect(functions).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
-  })
-})
-
 
 describe('an installed app on a tunnel', () => {
   const APP = 'https://app.example'
   const appCtx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
   const routedEnv = (routed: (origin: string) => boolean): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === appCtx ? { caller: APP } : undefined, routedApp: routed })
-  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
-  it('has no Ethereum, name, IPFS or Swarm call answered from this computer\'s address, because the host carries no app\'s route', async () => {
+  it('has no Ethereum or name call answered from this computer\'s address, because the host carries no app\'s route', async () => {
     const verifier = verifierOf()
     const routed = routedEnv((origin) => origin === APP)
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
       ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
-      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
-      ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
-      ...(['importBegin', 'importChunk', 'importEnd'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_2', fn, ['folder', 1], appCtx)])
+      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)]
     ]
     for (const [name, pending] of calls) expect(await failure(pending), name).toBe('unavailable')
     for (const request of Object.values(verifier)) expect(request).not.toHaveBeenCalled()
@@ -414,14 +333,13 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Helios and the ENS resolver that reads through it 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
+  it('rates Helios and the ENS resolver that reads through it 2, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
     expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(levels.levelOf(IPFS_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
@@ -433,33 +351,14 @@ describe('the connection levels Orivon gives what it ships', () => {
 })
 
 describe('a call nobody waits for any more', () => {
-  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
   const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.find((argument) => argument instanceof AbortSignal)
 
   it('hands the signal of its context to every host request, so the host can stop the work', async () => {
     const verifier = verifierOf({
-      verifierEthRpc: vi.fn(async () => ok('0x1')),
-      verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
-      verifierIpfsStat: vi.fn(async () => ({ ok: true as const, kind: 'file' as const, size: 1 })),
-      verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
-      verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })),
-      verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
-     
+      verifierEthRpc: vi.fn(async () => ok('0x1'))
     })
     const eth = createEthNetProvider(verifier, env)
-    const ipfs = createIpfsProvider(verifier, env)
     await eth.call('ETH_NET_0_1', 'chainId', [], ctx)
     expect(signalOf(verifier.verifierEthRpc)).toBe(ctx.signal)
-    for (const [fn, args, asked] of [
-      ['get', [CID], verifier.verifierIpfsGet],
-      ['stat', [CID], verifier.verifierIpfsStat],
-      ['add', [new Uint8Array([9])], verifier.verifierIpfsAdd],
-      ['pin', [CID], verifier.verifierIpfsPin],
-      ['unpin', [CID], verifier.verifierIpfsPin],
-      ['pins', [], verifier.verifierIpfsPins]
-    ] as const) {
-      await ipfs.call('IPFS_0_1', fn, args, ctx)
-      expect(signalOf(asked), fn).toBe(ctx.signal)
-    }
   })
 })

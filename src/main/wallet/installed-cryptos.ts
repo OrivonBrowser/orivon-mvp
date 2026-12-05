@@ -16,7 +16,8 @@ import { NO_DEADLINE, nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { SubsystemContext } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
-import type { ProviderContext } from '../standards/standard-router.js'
+import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { chainContextOf } from '../standards/builtin-providers/environment.js'
 import { rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES, WALLET_LISTS } from './builtins.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList } from './integration-address-list.js'
@@ -201,6 +202,16 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
   }
 }
 
+/**
+ * The context the wallet's call of an installed Crypto or Address list is made in, inside the call `serving` serves for `parties`: the wallet is the caller, in the chain `parties` is in, on
+ * the site it serves, with `deadlineMs` at most to answer. Throws `limit` or `timeout` when no call can be made inside it.
+ */
+export function walletCallInside (parties: ServedParties, serving: { readonly depth: number, readonly deadlineAt: number }, started: number, deadlineMs: number | undefined): CallContext {
+  const next = nested(chainContextOf(parties, rootOf(parties), serving), WALLET_PRINCIPAL, started)
+  if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
+  return { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, deadlineMs === undefined ? NO_DEADLINE : started + deadlineMs) }
+}
+
 /** One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site. */
 async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
   const { standards } = ctx
@@ -216,10 +227,7 @@ async function callHost (ctx: SubsystemContext, principal: string, code: string,
   } else {
     const parties = standards.router.partiesOf(serving)
     if (parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
-    const parent: CallContext = { caller: parties.caller, onBehalfOf: rootOf(parties), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: serving.depth, deadlineAt: serving.deadlineAt }
-    const next = nested(parent, WALLET_PRINCIPAL, started)
-    if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
-    serves = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, spec.deadlineMs === undefined ? NO_DEADLINE : started + spec.deadlineMs) }
+    serves = walletCallInside(parties, serving, started, spec.deadlineMs)
     signal = serving.signal
   }
   const channel = await channels.channelFor(principal)

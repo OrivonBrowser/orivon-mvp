@@ -125,7 +125,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         const held = bound.get(provider)?.get(asked.mountId)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
-        args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
+        args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
       const space = `${provider}\n${message.partition}`
       const busy = counted.get(space) ?? 0

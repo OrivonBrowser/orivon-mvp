@@ -11,8 +11,6 @@ export const IPFS_ADDRESS = 'ipfs.orivon.eth'
 export const IPFS_VERSION = '1.0.0'
 export const IPFS_NODE_DECLARATION_ID = 'ipfs-node'
 export const IPFS_NODE_NAME = "Orivon's IPFS node"
-/** The codes the node's page provides: the read and store groups of both, answered by `provided.ts`. */
-export const IPFS_NODE_CODES = ['IPFS_0_1', 'IPFS_0_2'] as const
 
 export const NODE_ENTRY = 'node.html'
 /** The page's script and the Worker script that holds its files, as the paths they are served at. */
@@ -35,7 +33,8 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   name: IPFS_NODE_NAME,
   hosting: 'page',
   entry: NODE_ENTRY,
-  codes: [...IPFS_NODE_CODES],
+  // The codes the node's page provides: the store group of both, and the read group while the page answers it (`provided.ts`).
+  codes: ['IPFS_0_1', 'IPFS_0_2'],
   local: true,
   background: true,
   capabilities: {

@@ -32,7 +32,7 @@ const OWN = new Map<string, { readonly id: string, readonly own: string } | unde
 
 /**
  * The rows `rowSourcesOf` hands the host for the package: each read by the reader, under the scheme the declaration serves first, with the words the declaration gives it.
- * `reaching` says the declaration reaches a node, as main marks it: each row of it reaches that node unless the declaration says the row reads only the network.
+ * `reaching` says the declaration reaches a node, as main marks it: each row of it reaches that node unless the declaration says the row reads only the network. Each row says the reader checks its content, as the declaration's `identity` makes main say.
  */
 export function ipfsRowSources (reaching = false): SchemeRowSource[] {
   const wordsOf = (id: string): SchemeRowSource['words'] => {
@@ -40,7 +40,7 @@ export function ipfsRowSources (reaching = false): SchemeRowSource[] {
     return declared === undefined ? undefined : { source: declared.source ?? IPFS_DECLARATION.name, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
   }
   return [{ row: NODE_ROW_ID, handle: NODE_HANDLE, words: wordsOf(NODE_ROW) }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE, words: wordsOf(GATEWAYS_ROW) }]
-    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(words === undefined ? {} : { words }) }))
+    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', claim: CLAIM_HANDLE, name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(IPFS_DECLARATION.identity === IPFS_RECORD ? { checksIdentity: true as const } : {}), ...(words === undefined ? {} : { words }) }))
 }
 
 /** The claims `followSchemeClaims` makes for the two schemes the reader serves. */
@@ -101,7 +101,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
         ? await row.canonical(context, message.scheme, call.name)
         : call.fn === 'mount'
           ? await row.mount(context, message.scheme, call.name, call.partition)
-          : await row.read(context, call.mountId, call.path, call.query, call.offset, call.length)
+          : await row.read(context, call.mountId, call.path, call.query, call.offset, call.length, call.form)
       running?.protocolReply({ type: 'protocol-reply', id: message.id, ok: true, value })
     } catch (error) {
       running?.protocolReply({ type: 'protocol-reply', id: message.id, ok: false, code: (error as { code?: unknown }).code === 'invalid' ? 'invalid' : 'unavailable' })

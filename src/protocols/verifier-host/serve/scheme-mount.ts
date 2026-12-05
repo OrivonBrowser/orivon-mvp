@@ -1,6 +1,7 @@
 // A host under a scheme an integration claims, mounted through that scheme's row instead of a name resolver and a walk of the load order: the
 // one place `Sites` learns what a claimed host is, and the record such a mount becomes.
 
+import type { LoadRow } from '../../resolution/load-order.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
@@ -11,9 +12,22 @@ import { integrationLabel } from '../../scheme-claims.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import type { SiteRecord } from './sites.js'
 
+/**
+ * What a website's load of a typed address hands the mounter of a scheme whose protocol brought rows, so the address is read through the person's rows as a name's record is: the order they
+ * keep, the row the site's own choice puts first, when the load's time runs out, and the person's yes to a row on Ask (`consent` takes it, once).
+ */
+export interface SchemeWalk {
+  readonly order: readonly LoadRow[]
+  readonly prefer?: string
+  readonly deadlineAt: number
+  readonly consent: (row: string) => boolean
+}
+
 /** What `Sites` mounts a claimed scheme's host with: the row's answers as a site (`SchemeAnswerer.mount`). */
 export interface SchemeMounter {
   mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string) => Promise<MountedSite>
+  /** The same for an address a website's load asked for, which names no row: read through the rows its protocol brought, in the order of the walk it is given. Absent: `mount`. */
+  through?: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope: string | undefined, walk: SchemeWalk) => Promise<MountedSite>
 }
 
 export interface SchemeHost {
@@ -42,10 +56,15 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
 
 /**
  * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
- * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`).
+ * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`). The one exception is the walk of a typed
+ * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`): a word of `verified` with no such
+ * row is not taken, since nothing then limits what the page shows to what that row is rated at.
  */
 export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress): SiteRecord {
-  const servedFrom: ServedFrom = { source: at.claim.by.row, checks: 'unchecked' }
+  const walked = site.servedFrom
+  const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
+    ? { source: at.claim.by.row, checks: 'verified', checkedBy: walked.checkedBy }
+    : { source: at.claim.by.row, checks: 'unchecked' }
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }
 

@@ -1,14 +1,16 @@
 // The three functions of `PROTOCOL_0_1` for `ipfs://` and `ipns://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
 // reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
-// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways; one that serves no row (a typed address) reads from the node only, since nothing
-// is asked of a gateway the person has not allowed. A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone,
-// through the fetch the browser gives for it, the only way the reader reaches it; a row that names neither is answered `unavailable` and nothing is read. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
+// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways.
+// A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone, through the fetch the browser gives for it, the only way the reader reaches it;
+// a call that names no row, or a row that is neither of these, is answered `unavailable` and nothing is read: a typed address names no row, and the browser asks for it once per row the person has On, each as that row. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
+// A `read` given a form answers the entries of a folder or what a path is from the same verified blocks; a block that fails its hash is answered `unverifiable`, at the mount and at a read, and never as a refusal.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
 import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
 import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
 import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
@@ -56,7 +58,7 @@ export interface RowOptions {
 export type IpfsRow = {
   readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
   readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
-  readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown) => Promise<unknown>
+  readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown, form?: unknown) => Promise<unknown>
 }
 
 function randomId (): string {
@@ -79,7 +81,17 @@ function targetOf (context: IntegrationCallContext, scheme: AddressScheme, name:
   return asKey && target.kind === 'ipfs' && target.cid.code === LIBP2P_KEY_CODEC ? addressTarget('ipns', name) : target
 }
 
-const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'refused', 'invalid-name': 'refused' }
+const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused' | 'unverifiable'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'unverifiable', 'invalid-name': 'refused' }
+
+/** A read that asks for no bytes: nothing is held but the answer's entry, when there is one. */
+const bare = (status: number): { status: number, headers: never[], size: null, bytes: Uint8Array, end: true } => ({ status, headers: [], size: null, bytes: new Uint8Array(), end: true })
+
+/** What a read answers when the bytes it read fail their check: no byte, a 502, and the words of what failed. */
+const lied = (error: ResolutionError): unknown => ({ ...bare(502), problem: 'unverifiable', detail: clip(error.message) })
+
+/** The entries of a folder, or what a path is, as the contract words them. */
+const entryOfFolder = (found: FolderEntries): unknown => ({ kind: found.kind, entries: found.entries.map(({ name, kind, size }) => ({ name, kind, size })), more: found.more })
+const entryOfStat = (found: EntryStat): unknown => ({ kind: found.kind === 'directory' ? 'folder' : 'file', size: found.size })
 
 interface Mounted {
   readonly site: MountedSite
@@ -105,12 +117,13 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const mounts = new Map<string, Mounted>()
 
   /**
-   * The gatherer a call reads with, by the row it serves: the node's for a typed address (no row) and for the node's row, the gateways' for the gateways' row, and for a row
-   * another integration brought a gatherer over the fetch its context gives, made for this call alone since that fetch is bound to the call's route. Any other row is refused.
+   * The gatherer a call reads with, by the row it serves: the node's for the node's row, the gateways' for the gateways' row, and for a row another integration brought a gatherer over
+   * the fetch its context gives, made for this call alone since that fetch is bound to the call's route. A call with no row is refused, as is any other row: whether the node or
+   * the gateways may be read is the person's choice, of which the row is the only word this reader is given, so it never reads for a call that names none.
    */
   const gathererFor = (context: IntegrationCallContext): DataGatherer => {
     const row = context.row
-    if (row === undefined) return node
+    if (row === undefined) throw new ResolutionError('unavailable', 'this reader reads for a row of your load order, and this call names none')
     if (row.endpoint !== undefined) {
       const { origin, fetch: reach } = row.endpoint
       // The gatherer asks for blocks by their address on the server, only for paths of that one server; an IPNS record is asked of the same server and no name service.
@@ -164,20 +177,29 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       }
     },
 
-    read: async (context, mountId, path, query, offset, length) => {
+    read: async (context, mountId, path, query, offset, length, form) => {
       const held = typeof mountId === 'string' ? mounts.get(mountId) : undefined
       if (held === undefined) throw refuse('not a mount of this protocol')
+      if (form !== undefined && form !== 'list' && form !== 'stat') throw refuse('not a form of this protocol')
       const from = Number(offset)
       const count = Number(length)
       const where = String(path)
       const key = `${where}?${String(query)}`
       const known = held.sizes.get(key)
-      if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+      if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
       try {
+        if (form !== undefined) {
+          // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
+          const found = form === 'list' ? await held.site.folder?.(where, context.signal) : await held.site.stat?.(where, context.signal)
+          return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
+        }
         const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
         return await answerOf(file, where, String(query), from, count, held.sizes, key)
       } catch (error) {
-        if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
+        if (!(error instanceof ResolutionError)) throw error
+        if (error.failure === 'unverifiable') return lied(error)
+        if (error.failure !== 'not-found') throw error
+        if (form !== undefined) return bare(404)
         const body = text(`Not found: ${clip(error.message)}`)
         return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
       }
@@ -207,13 +229,13 @@ async function answerOf (file: GatheredFile, path: string, query: string, offset
   const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
   if (file.listing === true) {
     // The form of a folder's address without its closing slash is only redirected; its listing carries no script and loads nothing.
-    if (file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true }
+    if (file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true, listing: true }
     headers.push({ name: 'content-security-policy', value: "default-src 'none'" })
   }
   if (file.listing === true || status !== 200) {
     const whole = await collect(file.body, MAX_WHOLE_BYTES)
     const bytes = whole.subarray(offset, offset + count)
-    return { status, headers, size: whole.length, bytes, end: offset + bytes.length >= whole.length }
+    return { status, headers, size: whole.length, bytes, end: offset + bytes.length >= whole.length, ...(file.listing === true ? { listing: true } : {}) }
   }
   const bytes = await collect(file.body, count)
   if (sizes.size >= MAX_SIZES) sizes.delete(sizes.keys().next().value as string)

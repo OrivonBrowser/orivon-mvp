@@ -59,6 +59,8 @@ export interface LoadedFrom {
   readonly protocol?: { readonly scheme: string, readonly address: string }
   /** The integration the row asked for the page's bytes (the Web3 row asks the one that serves web3:// addresses): its row handle and its name, which limit the page as the row's own source does. */
   readonly via?: { readonly row: string, readonly name: string }
+  /** The installed row whose word the page's bytes are checked by (`ServedFrom.checkedBy`): the identity it reported is the check, so what it is rated at limits the page. */
+  readonly checkedBy?: { readonly row: string, readonly name: string }
 }
 
 /** The row of the person's name resolvers that chose a page's record: its registry id and the name the person reads it under. */
@@ -302,6 +304,7 @@ function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): Lo
     faulty: failures.filter((failure) => failure.sourceFault).map((failure) => failureLine(failure, installed)),
     ...(served.reason !== undefined && { choice: 'chosen' as const }),
     ...(served.via !== undefined && { via: { row: served.via.id, name: served.via.name } }),
+    ...(served.checkedBy !== undefined && { checkedBy: { row: served.checkedBy.id, name: served.checkedBy.name } }),
     ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
 }

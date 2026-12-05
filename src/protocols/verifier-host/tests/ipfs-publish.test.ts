@@ -14,6 +14,7 @@ import { carOfDag } from '../../ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../ipfs/tests/dag.test-helpers.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
+import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
 
 const SALT = 'ab'.repeat(32)
 const KEY_SALT = 'cd'.repeat(32)
@@ -25,6 +26,9 @@ afterEach(async () => {
   for (const host of running.splice(0)) host.server.close()
   for (const node of nodes.splice(0)) await node.close()
 })
+
+/** Where each host's node is and the salt its partitions are named by: what `keeps` needs to put a folder in the node as the node's own page does. */
+const nodesOf = new WeakMap<RunningHost, { readonly url: string, readonly salt: string }>()
 
 type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 type Network = ReturnType<typeof createFixtureNetwork>
@@ -48,14 +52,18 @@ async function started (options: { features?: string, network?: Network, interce
   const host = await startHost(config, deps)
   running.push(host)
   host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+  nodesOf.set(host, { url: node.url, salt: options.partitionSalt ?? SALT })
   return { host, node }
 }
 
-/** Keeps a one-file folder in `partition` and answers its root. */
+/** Keeps a one-file folder in `partition` as the node's own page does, by importing its CAR into the node, and answers its root. */
 async function keeps (host: RunningHost, partition = PARTITION, text = 'tomatoes in May'): Promise<string> {
   const dag = await buildDag({ 'index.html': `<!doctype html><title>garden</title>${text}` })
-  const imported = await host.answer({ kind: 'ipfs-import', partition, bytes: carOfDag(dag) }) as CodeReply<{ readonly imported: { readonly cid: string } }>
-  if (!imported.ok) throw new Error(`the import failed: ${imported.reason}`)
+  const where = nodesOf.get(host)
+  if (where === undefined) throw new Error('this host has no node to keep in')
+  const imported = await fetch(`${where.url}/orivon/import`, { method: 'POST', headers: { [PARTITION_HEADER]: partitionStoreKey(where.salt, partition), 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(carOfDag(dag)) })
+  if (!imported.ok) throw new Error(`the import failed: the node answered ${String(imported.status)}`)
+  await imported.body?.cancel()
   return dag.root.toString()
 }
 

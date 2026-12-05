@@ -87,12 +87,16 @@ export interface IntegrationCallContext {
    */
   readonly row?: CallRow
   /**
-   * The opaque stamp of the space the browser keeps for the site a call serves, for an integration that keeps something for each site (a cache, a key, a folder): what it keeps
-   * under the stamp is that site's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
-   * - Present only on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` for it; left out on a call the browser made for
-   *   itself, on a call of an integration's own (`OrivonIntegrationHost.use`) and where the site is kept in no space.
-   * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two sites, and the same for one site until its data is cleared (`OrivonIntegrationHost.onForget`).
-   * - It is the stamp of the site on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
+   * The opaque stamp of the space the browser keeps for a call, for an integration that keeps something for each space (a cache, a key, a folder): what it keeps under the stamp is that
+   * space's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
+   * - Present on a call that serves a site's own request (the site's own space); on a nested call made through `IntegrationCallContext.use` for it (a space of its own for the
+   *   pair of the principal at the root of the chain, a site or an integration acting for itself, and the integration that made the nested call: never the root's own space and never
+   *   another integration's); and on a call of an integration's own (`OrivonIntegrationHost.use`, the integration's own space). Left out on a call the browser made for itself. A call whose
+   *   space the browser cannot name (a root that runs for no origin, code storage stopped) is refused `unavailable` and never reaches the integration.
+   * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two spaces, and the same for one space until its data is cleared (`OrivonIntegrationHost.onForget`).
+   * - It is the stamp of the space on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
+   * - A Delete of a site retires the site's own space and every pair space made with the site at the root of its chain, whether the integration kept something in it or only read, and tells
+   *   `onForget` each stamp; the removal of the integration that made the nested calls names each pair it holds anew, so a reinstalled integration is handed a new stamp for each.
    */
   readonly partition?: string
 }
@@ -292,6 +296,16 @@ export interface OrivonIntegrationHost {
    * no other provider takes it over. Never throws: a `reason` that is not text is read as empty.
    */
   refusal(reason: string): Error
+
+  /**
+   * Makes the error for a function of a provided code to throw when what was asked reaches a bound the integration keeps for its asker, as a space that is full or a turn that is
+   * taken: `throw orivonIntegration.limit('this site keeps as much as it may')`. The asker is answered `'limit'` in the browser's own words, never the integration's, and the router's
+   * walk ends there with no other provider asked, for a read as for a write. `reason` is plain text for the developer: it reaches the browser's debugging log under the rule that
+   * governs the words of any error a function throws, and is never part of what the asker is answered. An error that only carries the code `'limit'`, as the failure of a nested call
+   * does, is not this one and reads as any other failure. A stream that has yielded an item ends as any other failure does. A component has no such error: what it returns reads
+   * as `'unavailable'`. Never throws: a `reason` that is not text is read as empty.
+   */
+  limit(reason: string): Error
 
   /**
    * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in its own words:

@@ -4,9 +4,7 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
-import { ipfsSourceOf, rowTypeOf } from '../resolution/load-order.js'
-import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
-import type { EntryStat, FolderEntries } from '../resolution/folder.js'
+import type { FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import type { SiteSource } from './serve/sites.js'
@@ -16,7 +14,6 @@ import type { ServedFile } from './served-file.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
-type IpfsStat = Extract<HostRequest, { kind: 'ipfs-stat' }>
 
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
@@ -68,29 +65,19 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
   await body[Symbol.asyncIterator]().return?.()
 }
 
-/**
- * The load order the reads of a principal's code walk. A read for code has no yes of the person's, so it never reaches a server of someone else's
- * choosing it was not meant for: while the person's node is their IPFS source, the gateways and every IPFS source an installed integration brought
- * are Off, whatever the node does and wherever the person placed those rows; a Swarm source an installed integration brought is always Off, since
- * Swarm is read from the node Orivon runs. Otherwise the order is theirs.
- */
-export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows = {}): readonly LoadRow[] {
-  const nodeIsSource = ipfsSourceOf(order) === 'node'
-  const remote = (id: string): boolean => {
-    if (id === 'ipfs-gateways') return nodeIsSource
-    const type = rowTypeOf(id, installed)
-    return Object.hasOwn(installed, id) && (type === 'bzz' || (type === 'ipfs' && nodeIsSource))
-  }
-  if (!order.some((row) => remote(row.id))) return order
-  return order.map((row) => remote(row.id) ? { id: row.id, mode: 'off' as const } : row)
-}
-
-/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened, or a protocol's page says it is not there (404 or 410). */
 export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
   const file = await site.open(targetOf(path), undefined, signal)
   if (file.listing === true) {
     await release(file.body)
     return refuse('that names a folder, not a file')
+  }
+  // A protocol's page may answer with a status of its own (a 404 page, a redirect): that is the answer to a page's load and no file's bytes.
+  const answered = file.status ?? 200
+  if (answered !== 200) {
+    await release(file.body)
+    if (answered === 404 || answered === 410) throw new ResolutionError('not-found', `nothing is at ${path === undefined || path === '' ? 'the root' : clipMessage(path)}`)
+    return { ok: false, failure: 'unavailable', reason: `the source answered ${String(answered)}, not a file` }
   }
   if (file.size > maxBytes) {
     await release(file.body)
@@ -158,6 +145,8 @@ export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: 
   return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }
 
+const CANNOT_LIST: CodeReply<never> = { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
+
 /** What `path` of the content `cid` names holds, read in the asking principal's own partition: a file, or the typed entries of a folder. */
 export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<FolderEntries>> {
   const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
@@ -167,27 +156,14 @@ export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancel
   const signal = readSignal(cancelled)
   try {
     const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.folder === undefined) return { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
-    return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
-  } catch (error) {
-    return readFailure(error, signal)
-  }
-}
-
-/** Whether `path` of the content `cid` names is a file or a folder, and its size, read in the asking principal's own partition. A mount that cannot say (no `stat`) is measured by reading the file, as far as a read may, and a folder it cannot read is refused. */
-export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<EntryStat>> {
-  const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
-  if (refusal !== undefined) return refuse(refusal)
-  const cid = canonicalCid(request.cid)
-  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  const signal = readSignal(cancelled)
-  try {
-    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.stat === undefined) {
-      const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
-      return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
+    if (site.folder === undefined) return CANNOT_LIST
+    try {
+      return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
+    } catch (error) {
+      // A source that says it cannot list a folder (a row that answers no entry) is not the content's fault.
+      if (error instanceof ResolutionError && error.failure === 'unsupported' && !signal.aborted) return CANNOT_LIST
+      throw error
     }
-    return { ok: true, ...(await site.stat(targetOf(request.path), signal)) }
   } catch (error) {
     return readFailure(error, signal)
   }

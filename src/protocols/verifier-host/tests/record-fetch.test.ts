@@ -15,7 +15,8 @@ import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protoco
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
-import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsRowSources, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import type { SchemeRowSource } from '../scheme-row-source.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
@@ -62,6 +63,9 @@ const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is H
 /** The order of a person who chose the gateways as their IPFS source: the package's node row Off and its gateways row as given. */
 const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => ipfsOrder('off', mode)
 
+/** Main says per row whether its reader reaches a program on this computer: the package's node row does, its gateways row reads the network alone. */
+const nodeFlagged = (source: SchemeRowSource): SchemeRowSource => source.row === NODE_ROW_ID ? { ...source, reachesNode: true } : source
+
 const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
@@ -85,7 +89,7 @@ interface World {
 }
 
 /** A host whose sources are answered from `held`, the way main answers them (`answers` by row, the first source's for a row it does not list). */
-async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }, ipfsRows?: readonly LoadRow[]): Promise<World & { readonly reader?: ReturnType<typeof ipfsWorld> }> {
+async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }, ipfsRows?: readonly LoadRow[], readerCounts: (row: string) => Promise<boolean> = async () => true): Promise<World & { readonly reader?: ReturnType<typeof ipfsWorld> }> {
   const calls: Message[] = []
   const posted: FromHost[] = []
   const reached: string[] = []
@@ -136,9 +140,10 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
+    readerCounts,
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  host = await startHost(config({ ...reader?.config, ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
+  host = await startHost(config({ ...(reader === undefined ? {} : { ...reader.config, ...(reader.config.protocolRows !== undefined && { protocolRows: reader.config.protocolRows.map(nodeFlagged) }) }), ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
   reader?.attach(host)
   running.push(host)
   return { host, calls, posted, gw, chunks, reached, requests, ...(reader === undefined ? {} : { reader }) }
@@ -182,7 +187,7 @@ describe('a fetch of IPFS content by its content id', () => {
     expect(inFolder.ok && inFolder.identity).toBe(`cid:${folder.root.toString()}`)
     const alone = await fetchOf(host, { recordType: 'ipfs', value: file.root.toString() })
     expect(alone.ok && text(alone.bytes)).toBe('hello')
-    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType', 'servedBy'].includes(key))).toEqual([])
+    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType', 'servedBy', 'checkedBy'].includes(key))).toEqual([])
     // Nothing is looked up that the page chose: no name is resolved, no DNS record asked, only the gateway is read.
     expect(reached.filter((url) => !url.startsWith(`${GATEWAY}/`))).toEqual([])
   })
@@ -235,6 +240,12 @@ describe('a fetch of IPFS content by its content id', () => {
     expect(asked.gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))).toEqual([])
     expect(asked.posted.filter((message) => message.type === 'source-held')).toEqual([])
   })
+
+  it('takes no reader\'s word for IPFS content unless its protocol declares the record type as its identity: a row that says nothing of it is a failed row', async () => {
+    const unsaid = ipfsRowSources().map(({ checksIdentity: _said, ...row }) => row)
+    const { host } = await started({ protocolRows: unsaid }, undefined, gatewaysChosen())
+    expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('vouched for no identity') })
+  })
 })
 
 describe('a fetch of Swarm content by its reference', () => {
@@ -257,6 +268,8 @@ describe('a fetch through a source that runs as a page', () => {
     expect(reply.ok && reply.identity).toBe(`arw:${TXID}`)
     expect(reply.ok && Object.keys(reply).sort()).toEqual(expect.arrayContaining(['bytes', 'identity', 'ok']))
     expect(reply.ok && reply.servedBy).toBe('Arweave example')
+    // The word of the source that ran as a page is the only check of what it read, so the reply names its row for main to ask how it is rated.
+    expect(reply.ok && reply.checkedBy).toBe(ROW)
     expect(calls[0]).toMatchObject({ row: ROW, onBehalfOf: PARTY, call: { fn: 'mount', recordType: 'arw', value: TXID } })
     const key = partitionStoreKey(SALT, PARTITION)
     expect(calls.every((call) => call.partition === key && call.onBehalfOf === PARTY)).toBe(true)
@@ -305,6 +318,30 @@ describe('a fetch through a source that runs as a page', () => {
     const reply = await fetchOf(second.host, { path: '/doc.txt' })
     expect(reply.ok && text(reply.bytes)).toBe('the document')
     expect(second.calls.filter((call) => call.call.fn === 'mount').map((call) => call.row)).toEqual([ROW, OTHER_ROW])
+  })
+
+  it('passes over a row whose reader the providers rate too low to count, inside the walk, and the next row that checks the content serves', async () => {
+    const files = { [TXID]: { '/doc.txt': 'the document' } }
+    const rows = { gather: { sources: [SOURCE, SECOND], partitionSalt: SALT }, loadOrder: orderWith({ id: ROW, mode: 'on' }, { id: OTHER_ROW, mode: 'on' }) }
+    const asked: string[] = []
+    const { host, calls } = await started(rows, { [ROW]: { files }, [OTHER_ROW]: { files } }, undefined, async (row) => { asked.push(row); return row !== ROW })
+    const reply = await fetchOf(host, { path: '/doc.txt' })
+    expect(reply.ok && text(reply.bytes)).toBe('the document')
+    expect(reply.ok && reply.checkedBy).toBe(OTHER_ROW)
+    expect(asked).toEqual([ROW, OTHER_ROW])
+    expect(calls.filter((call) => call.call.fn === 'mount').map((call) => call.row)).toEqual([ROW, OTHER_ROW])
+  })
+
+  it('answers nothing when no row\'s reader counts, as it does when no row checked the content', async () => {
+    const { host } = await started({}, undefined, undefined, async () => false)
+    expect(failure(await fetchOf(host, { path: '/doc.txt' }))).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('asks how the reader of IPFS content is rated as it asks of any installed reader, and answers nothing when it does not count', async () => {
+    const asked: string[] = []
+    const { host } = await started({}, undefined, gatewaysChosen(), async (row) => { asked.push(row); return false })
+    expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expect(asked.length).toBeGreaterThan(0)
   })
 
   it('does not ask a row the person turned Off, and does not offer one set to Ask', async () => {

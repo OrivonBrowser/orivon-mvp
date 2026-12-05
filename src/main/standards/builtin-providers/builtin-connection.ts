@@ -9,7 +9,6 @@ import { BTC_CRYPTO_ID, BTC_WALLET_PROVIDER_ID, ETH_CRYPTO_ID, ETH_WALLET_PROVID
 import { ENS_PROVIDER_ID } from './names.js'
 import { ETH_NET_PROVIDER_ID } from './eth-net.js'
 import { GNOSIS_NET_PROVIDER_ID } from './gnosis-net.js'
-import { IPFS_PROVIDER_ID } from './ipfs.js'
 
 /** Who rates what the browser ships. */
 export const RATER = 'Orivon'
@@ -17,8 +16,7 @@ export const RATER = 'Orivon'
 export const BUILTIN_CONNECTION: Readonly<Record<string, ConnectionLevel>> = {
   [ETH_NET_PROVIDER_ID]: 2,
   [GNOSIS_NET_PROVIDER_ID]: 2,
-  [ENS_PROVIDER_ID]: 2,
-  [IPFS_PROVIDER_ID]: 3
+  [ENS_PROVIDER_ID]: 2
 }
 
 /** The provider that answers for each built-in row of the registry. */

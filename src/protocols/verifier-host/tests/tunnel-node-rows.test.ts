@@ -216,12 +216,12 @@ describe('a tunnel\'s website and the address of a scheme whose integration reac
   it('is read from the node once the nodes run through that tunnel', async () => {
     const { host, reader } = await started(true, { tunnelSitesReadNodes: { nym: true } })
     expect(await get(host, 'nym', typed)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(reader.calls).toContain('typed:mount')
+    expect(reader.calls).toContain('node:mount')
   })
 
   it('follows the integrations flag alone when the integration reaches no node', async () => {
     const { host, reader } = await started(false, { tunnelSitesReadNodes: {} })
     expect(await get(host, 'nym', typed)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(reader.calls).toContain('typed:mount')
+    expect(reader.calls).toContain('node:mount')
   })
 })

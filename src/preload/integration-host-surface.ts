@@ -270,7 +270,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
@@ -283,7 +283,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
           const words = code === 'unavailable' && typeof result?.words === 'string' && result.words.length <= MAX_FAILURE_DETAIL ? result.words : undefined
           outcome = result?.refused === true
             ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) }
-            : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
+            : result?.limited === true
+              ? { type: 'reply', id: message.id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }) }
+              : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
         }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
@@ -307,12 +309,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'step', id, ok: false, code: 'closed' }
     } else {
       try {
-        const result = await target.pull(id) as { ok?: unknown, done?: unknown, value?: unknown, code?: unknown, refused?: unknown } | null
+        const result = await target.pull(id) as { ok?: unknown, done?: unknown, value?: unknown, code?: unknown, refused?: unknown, limited?: unknown } | null
         if (result?.ok === true) {
           outcome = { type: 'step', id, ok: true, done: result.done === true, value: result.value }
           if (result.done === true) heldStreams.delete(id)
         } else {
-          outcome = result?.refused === true ? { type: 'step', id, ok: false, code: 'invalid', refused: true } : { type: 'step', id, ok: false, code: replyCodeOf(result?.code) }
+          outcome = result?.refused === true ? { type: 'step', id, ok: false, code: 'invalid', refused: true } : result?.limited === true ? { type: 'step', id, ok: false, code: 'limit', limited: true } : { type: 'step', id, ok: false, code: replyCodeOf(result?.code) }
           heldStreams.delete(id)
         }
       } catch {

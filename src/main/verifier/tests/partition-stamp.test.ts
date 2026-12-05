@@ -27,7 +27,7 @@ const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 /** The header a request once named its route with: nothing sets or reads it now. */
 const ROUTE_HEADER = 'x-orivon-route'
 const { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } = await import('../../../protocols/verifier-host/protocol.js')
@@ -321,8 +321,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   /** Every header the shell reads or sets for the verifier, as a page or the loader could have put it on the request. */
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, [FETCH_READ_HEADER]: '1', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   const choice = { crossCheck: true, from: 'row', holdUnchecked: ['http'], holdsSiteData: true } as const
 
@@ -390,8 +390,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
 })
 
 describe('the first request of a session for a name nobody has decided yet, which waits in the stamp for its front', () => {
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, FETCH_PARTITION_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', [FETCH_READ_HEADER]: '1', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   afterEach(() => { NAME_ROUTER.setGroups([]); setDecisionGate(undefined) })
 
@@ -520,6 +520,14 @@ describe('a read the shell makes for a page, which is filed under that page\'s p
   it('is no page load either: the navigation mark is stripped whatever the request set', async () => {
     const sent = await read({ [FETCH_PARTITION_HEADER]: MARK, [NAVIGATION_HEADER]: NAVIGATION_SECRET })
     expect(named(sent, NAVIGATION_HEADER)).toBeUndefined()
+  })
+
+  it('is marked as a read made for a page, which a request of the page itself is never: whatever the page set, the mark is removed unless the secret came with a partition', async () => {
+    expect(named(await read({ [FETCH_PARTITION_HEADER]: MARK }), FETCH_READ_HEADER)).toBe('1')
+    expect(named(await read({ [FETCH_PARTITION_HEADER]: MARK, [FETCH_READ_HEADER]: 'x' }), FETCH_READ_HEADER)).toBe('1')
+    expect(named(await read({ accept: '*/*' }), FETCH_READ_HEADER)).toBeUndefined()
+    expect(named(await read({ [FETCH_READ_HEADER]: '1' }), FETCH_READ_HEADER)).toBeUndefined()
+    expect(named(await read({ [FETCH_READ_HEADER]: '1', [FETCH_PARTITION_HEADER]: 'guess https://victim.example' }), FETCH_READ_HEADER)).toBeUndefined()
   })
 
   it('reads the mark whatever case its name comes in', async () => {

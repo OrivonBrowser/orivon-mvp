@@ -96,10 +96,10 @@ describe('the connection levels of installed providers', () => {
   })
 
   it('keeps the level Orivon curated for what it ships, which has no installed row a provider could rate, and does not ask about it', async () => {
-    const { levels, asked } = sourced({ 'builtin-ipfs': PINNED }, { [PINNED_ID]: ATTILA })
-    levels.rate('builtin-ipfs', { level: 3, by: 'Orivon' })
-    expect(await levels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
-    expect(levels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
+    const { levels, asked } = sourced({ 'builtin-swarm': PINNED }, { [PINNED_ID]: ATTILA })
+    levels.rate('builtin-swarm', { level: 3, by: 'Orivon' })
+    expect(await levels.refresh('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
+    expect(levels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
     expect(asked).toEqual([])
   })
 

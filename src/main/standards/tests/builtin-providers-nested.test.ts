@@ -6,7 +6,6 @@ import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
@@ -26,8 +25,8 @@ function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn>
   const ethOk: EthRpcReply = { ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }
   const bytes = { ok: true as const, bytes: new Uint8Array([1]) }
   return {
-    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsStat: vi.fn(async () => ({ ok: true as const, kind: 'file' as const, size: 1 })), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
-    verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })), verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
+    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes),
+    verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
   } as never
@@ -45,15 +44,8 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 /** Every call a built-in provider answers through the host, with the argument where the host is told which origin's route to follow. */
 function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment): Array<{ name: string, run: () => Promise<unknown>, host: ReturnType<typeof vi.fn>, origin: (call: unknown[]) => unknown }> {
   const at = (index: number) => (call: unknown[]): unknown => call[index]
-  const ipfs: CodeProvider = createIpfsProvider(verifier, env)
   return [
-    { name: 'ipfs get', run: async () => await ipfs.call('IPFS_0_1', 'get', [CID], ctx), host: verifier.verifierIpfsGet, origin: at(5) },
-    { name: 'ipfs stat', run: async () => await ipfs.call('IPFS_0_1', 'stat', [CID], ctx), host: verifier.verifierIpfsStat, origin: at(4) },
-    { name: 'ipfs add', run: async () => await ipfs.call('IPFS_0_1', 'add', [new Uint8Array([1])], ctx), host: verifier.verifierIpfsAdd, origin: at(3) },
-    { name: 'ipfs pin', run: async () => await ipfs.call('IPFS_0_1', 'pin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
-    { name: 'ipfs unpin', run: async () => await ipfs.call('IPFS_0_1', 'unpin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
-    { name: 'ipfs pins', run: async () => await ipfs.call('IPFS_0_1', 'pins', [], ctx), host: verifier.verifierIpfsPins, origin: at(2) },
-    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
     { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
   ]
@@ -70,9 +62,7 @@ describe('a read an integration makes inside a call', () => {
 
   it('keeps the integration as the principal whose space the work happens in', async () => {
     const verifier = verifierOf()
-    await createIpfsProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('IPFS_0_1', 'get', [CID], ctx)
-    expect(verifier.verifierIpfsGet.mock.calls[0]?.[0]).toBe(RESOLVER)
-    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP }), async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(verifier.verifierRecordFetch.mock.calls[0]?.[0]).toBe(RESOLVER)
   })
 
@@ -101,7 +91,7 @@ describe('a read an integration makes inside a call', () => {
     const verifier = verifierOf()
     const asked: string[] = []
     const env = envFor({ caller: RESOLVER, onBehalfOf: SHOP }, (origin) => { asked.push(origin); return false })
-    expect(await createIpfsProvider(verifier, env).call('IPFS_0_1', 'get', [CID], ctx)).toEqual(new Uint8Array([1]))
+    await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(asked).toEqual(['https://resolver.example', SHOP])
   })
 

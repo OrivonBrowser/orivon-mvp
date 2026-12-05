@@ -56,7 +56,7 @@ describe('the provider of an integration, for a function that streams', () => {
 })
 
 /** The stream the host's channel hands the router, with its reads answered by `steps`, one for each `pull`, and what the channel sent the host. */
-function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly value: unknown } | { readonly code: OrivonErrorCode, readonly refused?: true }>) {
+function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly value: unknown } | { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true }>) {
   const sent: ToIntegration[] = []
   let pulls = 0
   const inbound: InboundStream = createInboundStream({
@@ -65,7 +65,7 @@ function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly val
       sent.push(message)
       if (message.type !== 'pull') return true
       const step = steps[pulls++]
-      if (step !== undefined) queueMicrotask(() => { inbound.step('code' in step ? { type: 'step', id: 1, ok: false, code: step.code, ...(step.refused === true ? { refused: true as const } : {}) } : { type: 'step', id: 1, ok: true, ...step }) })
+      if (step !== undefined) queueMicrotask(() => { inbound.step('code' in step ? { type: 'step', id: 1, ok: false, code: step.code, ...(step.refused === true ? { refused: true as const } : {}), ...(step.limited === true ? { limited: true as const } : {}) } : { type: 'step', id: 1, ok: true, ...step }) })
       return true
     },
     release: () => {},
@@ -130,6 +130,17 @@ describe('an integration\'s stream that fails, as the router reads it', () => {
       expect(asked.spare).toBe(0)
       expect(strikes, 'a refusal is no strike').toEqual([])
     }
+  })
+
+  it('ends the walk as limit, for a read as for a write, when the function said the call reached a limit before its first item, and asks no later provider; a limit that only carries the code walks on', async () => {
+    for (const module of [streamModuleJson(), writing()]) {
+      const { router, asked, strikes } = walk(hostStream([{ code: 'limit', limited: true }]).stream, module)
+      expect(await codeOf(router.forBroker.stream(watch, never))).toBe('limit')
+      expect(asked.spare).toBe(0)
+      expect(strikes, 'a limit is no strike').toEqual([])
+    }
+    const plain = walk(hostStream([{ code: 'limit' }]).stream)
+    expect(await (await plain.router.forBroker.stream(watch, never)).next()).toEqual({ done: false, value: 1 })
   })
 
   it('treats a refusal after an item as any other failure: the asker is told unavailable, or timeout for a write, and no later provider takes over', async () => {

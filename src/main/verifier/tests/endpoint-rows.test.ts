@@ -56,6 +56,15 @@ describe('the row an installed server brings, read by the protocol that reads se
     expect(ipfsNodeRowUsed(orderOf(found?.row), rows), 'and it never turns the node on').toBe(false)
   })
 
+  it("never says its reader checks the content, whatever identity the reader declares: the reader's word is on its own rows, and the server's row is read for that server alone", () => {
+    const rows = rowSourcesOf(sourceOf(entriesOf(reader({ identity: 'ipfs' }), server())))
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.name === 'Reader')).toMatchObject({ checksIdentity: true })
+    expect(endpointRow(rows)).toBeDefined()
+    expect(endpointRow(rows)).not.toHaveProperty('checksIdentity')
+    expect(acceptedRowSources(rows).find((row) => row.name === 'Gateway Co')).not.toHaveProperty('checksIdentity')
+  })
+
   it("is no row when the protocol does not list its record type, is off or is revoked, or when the server is revoked or has no endpoint", () => {
     expect(endpointRow(rowSourcesOf(sourceOf(entriesOf(reader({ readsEndpoints: undefined }), server()))))).toBeUndefined()
     expect(endpointRow(rowSourcesOf(sourceOf(entriesOf(reader({ readsEndpoints: ['bzz'] }), server()))))).toBeUndefined()

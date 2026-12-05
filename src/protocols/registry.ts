@@ -83,8 +83,8 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
 /** What the step list says of a load held for a source nothing can check, and of a plain http server a site that keeps data is offered. */
 const HELD_WORDS = 'a source Orivon cannot check, held until you answer'
 const DATA_WORDS = 'plain HTTP cannot be checked, and this site keeps data here'
-const WAITING_WORDS = 'waiting for your answer'
-const LOADING_LABEL = 'Loading the content'
+export const WAITING_WORDS = 'waiting for your answer'
+export const LOADING_LABEL = 'Loading the content'
 
 /** The name resolver or Ethereum node `unproven`, in words, that said where `step`'s record points without proving it. */
 const unprovenWho = (step: Extract<WalkStep, { kind: 'try' }>, unproven: string): string =>
@@ -145,6 +145,12 @@ export interface WalkRequest {
   readonly party?: string
   /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
   readonly checkedOnly?: true
+  /**
+   * For a `checkedOnly` walk, whether the word of the installed reader behind a row counts as the check of its bytes (main's answer: how the person's providers rate the reader). A row whose only
+   * check is that word, and whose word does not count, is a failed row like one that checked nothing, and the next is tried, so a reader rated Level 1 placed first never denies content a later row
+   * serves checked. Absent: no reader's word counts.
+   */
+  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export interface WalkedSite {
@@ -155,17 +161,27 @@ export interface WalkedSite {
   readonly askAfter?: string
 }
 
-/** The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check. */
+/**
+ * The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check of its own: the one exception is the word of a reader whose protocol
+ * declares the type its identity (`checksIdentity`), which counts only up to that reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`).
+ */
 const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
 
 /**
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
- * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check.
+ * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check, unless `readerChecks`:
+ * the row is read by a protocol that declares that record type its identity, which hashes every block itself. That is the reader's word and counts as a check only up to the reader's own level:
+ * `readersWord` says an answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
  */
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && report.fixed && !HASHED_BY_HOST.has(record) ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
+}
+
+/** Whether a verified answer rests on the word of the installed row that gave it: the check is the identity the row reported, and no hash of the host's own covers its bytes. */
+function readersWord (root: ContentRoot | ContentIdentity | undefined, checks: SourceChecks, row: string, installed: InstalledRows): boolean {
+  return checks === 'verified' && root !== undefined && 'identity' in root && Object.hasOwn(installed, row)
 }
 
 /** Throws, as a source that sent what failed its check, unless the identity `mounted` reports is one `record` and the type of `row` allow (`../standards/record-identity.ts`). */
@@ -404,10 +420,12 @@ export class ProtocolRegistry {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
         const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
-        const checks = checksOf(mounted.root, type, report)
+        const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
+        if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
-        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
+        const { checkedBy: _theirs, ...gathered } = mounted.servedFrom ?? {}
+        const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
         listed?.done(CHECK_WORDS[checks].words)
         const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }

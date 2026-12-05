@@ -27,7 +27,7 @@ const large = refused(`eth_getLogs: ${LOG_RANGE_TOO_LARGE}; ask a smaller range 
 
 function verifierOf (ask: () => Promise<EthRpcReply>): BuiltinVerifier {
   const unused = (): never => { throw new Error('unexpected request') }
-  return { verifierEthRpc: vi.fn(ask), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsPin: vi.fn(unused), verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused) } as never
+  return { verifierEthRpc: vi.fn(ask), verifierIpfsGet: vi.fn(unused), verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused) } as never
 }
 
 const outcome = async (promise: Promise<unknown>): Promise<{ code: string, message: string } | 'resolved'> => {

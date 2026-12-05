@@ -1,7 +1,11 @@
 // The one sender of what the browser retired: every integration that was handed a space hears it, in groups of at most 64, whatever the integration is; none is told a space it was not handed;
-// a host that is asleep hears what it missed at its next start.
+// a host that is asleep hears what it missed at its next start; both survive the browser being restarted, as one small file of the profile.
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MAX_FORGET_PARTITIONS } from '../../../integrations/host-protocol.js'
+import { fileLedger } from '../forget-ledger.js'
 import { createForgetSender } from '../forget-sender.js'
 import { createRetiredSpaces } from '../../verifier/retired-spaces.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -81,5 +85,86 @@ describe('what the browser tells an integration of the spaces it retired', () =>
     spaces.tell(['a', 'b'])
     spaces.tell([])
     expect(told).toEqual([['a', 'b']])
+  })
+
+  describe('across a restart of the browser', () => {
+    // What the browser stamps a space as: the base64url of a SHA-256.
+    const ONE = 'A'.repeat(43)
+    const TWO = 'B'.repeat(43)
+    const file = (): string => join(mkdtempSync(join(tmpdir(), 'orivon-forget-')), 'handed-spaces.json')
+
+    it('still sends a space that was handed before the restart, when it is retired after it', () => {
+      const path = file()
+      const before = createForgetSender(fileLedger(path))
+      before.handed(IPFS, ONE)
+      before.handed(IPFS, TWO)
+      const after = createForgetSender(fileLedger(path))
+      const ipfs = heard()
+      after.attach(IPFS, ipfs.send)
+      after.retired([ONE])
+      expect(ipfs.sent).toEqual([[ONE]])
+      after.retired([ONE])
+      expect(ipfs.sent).toHaveLength(1)
+    })
+
+    it('keeps what a sleeping host missed, until it hears it', () => {
+      const path = file()
+      const before = createForgetSender(fileLedger(path))
+      before.handed(IPFS, ONE)
+      before.retired([ONE])
+      const after = createForgetSender(fileLedger(path))
+      const woken = heard()
+      after.attach(IPFS, woken.send)
+      expect(woken.sent).toEqual([[ONE]])
+      const next = createForgetSender(fileLedger(path))
+      const again = heard()
+      next.attach(IPFS, again.send)
+      expect(again.sent).toEqual([])
+    })
+
+    it('does not forget a space after a restart that it already told, and tells no integration a space it was not handed', () => {
+      const path = file()
+      const before = createForgetSender(fileLedger(path))
+      before.handed(IPFS, ONE)
+      before.handed(SWARM, TWO)
+      const after = createForgetSender(fileLedger(path))
+      const ipfs = heard()
+      const swarm = heard()
+      after.attach(IPFS, ipfs.send)
+      after.attach(SWARM, swarm.send)
+      after.retired([ONE, TWO])
+      expect(ipfs.sent).toEqual([[ONE]])
+      expect(swarm.sent).toEqual([[TWO]])
+      const third = createForgetSender(fileLedger(path))
+      const late = heard()
+      third.attach(IPFS, late.send)
+      third.retired([ONE])
+      expect(late.sent).toEqual([])
+    })
+
+    it('runs on in memory when the file is missing, unreadable, from another version or holds something else', () => {
+      for (const content of [undefined, '{ not json', '[]', JSON.stringify({ version: 99, handed: { [IPFS]: [ONE] } }), JSON.stringify({ version: 1, handed: { [IPFS]: ['not a stamp', 7, ONE] }, owed: 'no' })]) {
+        const path = file()
+        if (content !== undefined) writeFileSync(path, content)
+        const sender = createForgetSender(fileLedger(path))
+        const ipfs = heard()
+        sender.attach(IPFS, ipfs.send)
+        sender.handed(IPFS, TWO)
+        sender.retired([TWO, 'not a stamp'])
+        expect(ipfs.sent.flat().includes(TWO), String(content)).toBe(true)
+        expect(ipfs.sent.flat().includes('not a stamp'), String(content)).toBe(false)
+      }
+    })
+
+    it('writes nothing for a call of a space it already holds, and names no site in the file', () => {
+      const path = file()
+      const sender = createForgetSender(fileLedger(path))
+      sender.handed(IPFS, ONE)
+      const written = readFileSync(path, 'utf8')
+      writeFileSync(path, 'changed under it')
+      sender.handed(IPFS, ONE)
+      expect(readFileSync(path, 'utf8')).toBe('changed under it')
+      expect(JSON.parse(written)).toEqual({ version: 1, handed: { [IPFS]: [ONE] }, owed: {} })
+    })
   })
 })

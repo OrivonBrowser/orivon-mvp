@@ -57,6 +57,13 @@ describe('answering the verifier host about the row of an address scheme', () =>
     ])
   })
 
+  it('hands the row the form of a read as its last argument, and no argument at all where the read asks for bytes', async () => {
+    const { answerer, seen } = harness()
+    await answerer.answer(mount(), 1)
+    for (const form of ['list', 'stat'] as const) expect(await answerer.answer(read({ call: { fn: 'read', mountId: 'm1', path: '/docs', query: '', offset: 0, length: 0, form } }), 1)).toMatchObject({ ok: true })
+    expect(seen.filter((call) => call.fn === 'read').map((call) => call.args)).toEqual([['m1', '/docs', '', 0, 0, 'list'], ['m1', '/docs', '', 0, 0, 'stat']])
+  })
+
   it('asks on the tunnel the host names for every call of the load, the read of a mount included, and on no tunnel for a load that names none', async () => {
     const { answerer, seen } = harness()
     for (const message of [canonical({ route: 'nym' }), mount({ route: 'nym' }), read({ route: 'nym' })]) await answerer.answer(message, 1)

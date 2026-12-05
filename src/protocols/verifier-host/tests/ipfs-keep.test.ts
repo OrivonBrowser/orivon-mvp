@@ -5,9 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
-import { MAX_ADD_BYTES, MAX_IMPORT_BYTES } from '../protocol.js'
 import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
-import type { CodeReply, FromHost, HostConfig, IpfsImport, IpfsPin } from '../protocol.js'
+import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { LOCAL_NODE_PARTITION_CONCURRENCY } from '../../ipfs/gatherer.js'
 import { carOf, carOfDag } from '../../ipfs/tests/car.test-helpers.js'
@@ -32,6 +31,8 @@ afterEach(async () => {
 })
 
 type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
+/** The node the spec started last, which `add` puts bytes in. */
+let currentNode: Gateway | undefined
 
 /** Answers a request to the node in place of the fixture, or lets it through by answering nothing. */
 type Intercept = (url: URL, init: RequestInit | undefined) => Promise<Response | undefined>
@@ -39,6 +40,7 @@ type Intercept = (url: URL, init: RequestInit | undefined) => Promise<Response |
 async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept, hangOn?: string } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[], hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
+  currentNode = node
   const posted: FromHost[] = []
   /** The signals of the requests that hang: a request to a path that starts with `hangOn` never answers, and ends only when its caller gives up. */
   const hung: AbortSignal[] = []
@@ -61,7 +63,9 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
-    routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
+    routedFetch: () => async () => { throw new Error('no routed fetch in this test') },
+    // Main says the reader's word counts, as it does for a reader nobody has rated.
+    readerCounts: async () => true
   }
   const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
   const host = await startHost(base, deps)
@@ -72,18 +76,20 @@ async function started (options: { features?: string, config?: Partial<HostConfi
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
-type Added = CodeReply<{ readonly cid: string }>
+type Added = { readonly ok: true, readonly cid: string } | { readonly ok: false, readonly reason: string }
 type Pinned = CodeReply<{ readonly pin: IpfsPin }>
 type Listed = CodeReply<{ readonly pins: readonly IpfsPin[] }>
-type Imported = CodeReply<{ readonly imported: IpfsImport }>
-const add = async (host: RunningHost, data: Uint8Array, partition = PARTITION, route?: 'nym'): Promise<Added> =>
-  await host.answer({ kind: 'ipfs-add', partition, bytes: data, ...(route !== undefined && { route }) }) as Added
+/** What a site's node page (`src/packages/ipfs/node/`) does for an add: the bytes go to the node in the site's space, and the node says their CID. The host has no request for it. */
+const add = async (_host: RunningHost, data: Uint8Array, partition = PARTITION): Promise<Added> => {
+  const node = currentNode
+  if (node === undefined) return { ok: false, reason: 'no node is running' }
+  const response = await fetch(`${node.url}/orivon/add`, { method: 'POST', headers: { [PARTITION_HEADER]: partitionStoreKey(SALT, partition), 'content-type': 'application/octet-stream' }, body: new Uint8Array(data) })
+  if (!response.ok) return { ok: false, reason: `the node answered ${String(response.status)}` }
+  return { ok: true, cid: ((await response.json()) as { cid: string }).cid }
+}
 const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number, cancelled?: AbortSignal): Promise<Pinned> =>
   await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }, cancelled) as Pinned
 const pins = async (host: RunningHost, partition = PARTITION): Promise<Listed> => await host.answer({ kind: 'ipfs-pins', partition }) as Listed
-const importCar = async (host: RunningHost, car: Uint8Array, partition = PARTITION, cancelled?: AbortSignal): Promise<Imported> =>
-  await host.answer({ kind: 'ipfs-import', partition, bytes: car }, cancelled) as Imported
-
 function failure (reply: CodeReply<object>): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
   return reply
@@ -91,7 +97,6 @@ function failure (reply: CodeReply<object>): { failure: string, reason: string }
 
 describe('a keep the shell cancels', () => {
   it.each([
-    ['an add', '/orivon/add', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('a page keeps this') }, shell)],
     ['a pin', '/orivon/pin', async (host: RunningHost, shell: AbortSignal) => await host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('a page pins this'))).toString(), partition: PARTITION }, shell)],
     ['a listing of pins', '/orivon/pins', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell)]
   ])('ends the request %s made to the node, and ends with a failure', async (_what, path, ask) => {
@@ -109,138 +114,8 @@ describe('a keep the shell cancels', () => {
     const { host, node } = await started({ features: 'add,pin' })
     const shell = new AbortController()
     shell.abort()
-    await expect(host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('x') }, shell.signal)).rejects.toThrow()
+    await expect(host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('x'))).toString(), partition: PARTITION }, shell.signal)).rejects.toThrow()
     expect(node.requests).toEqual([])
-  })
-})
-
-describe('adding bytes to the node', () => {
-  it('answers the CID of the bytes once they were read back through the checked path', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    const added = await add(host, bytes('some bytes a page keeps'))
-    expect(added.ok).toBe(true)
-    const cid = added.ok ? added.cid : ''
-    expect(cid).toMatch(/^bafkrei/)
-    // The read-back asked the node for the block, in this principal's partition.
-    expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
-  })
-
-  it('adds content of several blocks, a dag-pb root over raw leaves, and reads it back whole', async () => {
-    const { host } = await started({ features: 'add,pin' })
-    const data = Uint8Array.from({ length: 600 * 1024 }, (_, index) => (index * 31) & 0xff)
-    const added = await add(host, data)
-    expect(added.ok).toBe(true)
-    const cid = added.ok ? added.cid : ''
-    expect(cid).toMatch(/^bafybei/)
-    const read = await host.answer({ kind: 'ipfs-get', cid, partition: PARTITION, maxBytes: MAX_ADD_BYTES }) as CodeReply<{ readonly bytes: Uint8Array }>
-    expect(read).toMatchObject({ ok: true })
-    expect(read.ok && Buffer.from(read.bytes).equals(Buffer.from(data))).toBe(true)
-  })
-
-  it('refuses the CID of a node that names other content than it was given', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    node.lieOnNextAdd(node.roots['other'])
-    expect(failure(await add(host, bytes('what the page sent')))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other bytes') })
-  })
-
-  it('refuses nothing to add, and more than a megabyte, without asking the node', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    expect(failure(await add(host, new Uint8Array(0)))).toMatchObject({ failure: 'refused' })
-    expect(failure(await add(host, new Uint8Array(MAX_ADD_BYTES + 1)))).toMatchObject({ failure: 'refused' })
-    expect(failure(await add(host, bytes('x'), 'https://app.example'))).toMatchObject({ failure: 'refused' })
-    expect(node.requests).toEqual([])
-  })
-
-  it('says a node without the features cannot, and never sends it the request', async () => {
-    const { host, node } = await started()
-    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: lacksWords('add') })
-    expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
-  })
-
-  it('tells a node that does not answer its health check from one that lacks a feature, in the words of a node that is down', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: async (url) => url.pathname === '/health' ? new Response('starting', { status: 503 }) : undefined })
-    const refused = failure(await add(host, bytes('x')))
-    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('503') })
-    expect(refused.reason).not.toBe(lacksWords('add'))
-    expect(keepWordsOf(refused.reason)).toBe(NODE_DOWN_WORDS)
-  })
-
-  it('says there is nothing to add to when the person reads IPFS from public gateways', async () => {
-    const { host, node } = await started({ noNode: true, features: 'add,pin' })
-    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: NO_NODE_WORDS })
-    expect(node.requests).toEqual([])
-  })
-
-  it('does not use the node for a website in a tunnel\'s profile unless the node would not show it', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    expect(failure(await add(host, bytes('x'), PARTITION, 'nym'))).toMatchObject({ failure: 'unavailable', reason: IPFS_NOT_TUNNELLED })
-    expect(node.requests).toEqual([])
-  })
-
-  it('says why when the node is off', async () => {
-    const { host, node, posted } = await started({ features: 'add,pin', notReady: true })
-    const asked = add(host, bytes('x'))
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    const refused = failure(await asked)
-    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
-    expect(keepWordsOf(refused.reason)).toBe(NODE_DOWN_WORDS)
-    expect(node.requests).toEqual([])
-  })
-})
-
-describe('the read-back after an add goes to the node alone', () => {
-  /** Answers every request to the public gateway of the test configuration with a 404 of its own, and keeps what was asked, so nothing leaves the test. */
-  function watchedGateway (): { intercept: Intercept, readonly asked: string[] } {
-    const asked: string[] = []
-    return {
-      asked,
-      intercept: async (url) => {
-        if (url.origin !== 'https://a.gateway') return undefined
-        asked.push(url.pathname)
-        return new Response('not here', { status: 404 })
-      }
-    }
-  }
-  const gatewaysAboveNode = moveRow(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on'), 'ipfs-gateways', 1)
-  const nodeAsksAboveGateways = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'), 'ipfs-gateways', 'on')
-
-  it('does not send the CID of what was added to a public gateway, though the person put the gateways above the node', async () => {
-    const gateway = watchedGateway()
-    const { host } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
-    const added = await add(host, bytes('a note that is nobody else\'s'))
-    expect(added.ok).toBe(true)
-    expect(gateway.asked).toEqual([])
-  })
-
-  it('adds and reads back through the node when its row is set to ask and the gateways are on, which the load order alone would stop at', async () => {
-    const gateway = watchedGateway()
-    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: nodeAsksAboveGateways } })
-    const added = await add(host, bytes('a note kept while the node row asks'))
-    expect(added.ok).toBe(true)
-    const cid = added.ok ? added.cid : ''
-    expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
-    expect(gateway.asked).toEqual([])
-  })
-
-  it('still compares what the node returns with what was sent', async () => {
-    const gateway = watchedGateway()
-    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
-    node.lieOnNextAdd(node.roots['other'])
-    expect(failure(await add(host, bytes('what the page sent')))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other bytes') })
-  })
-
-  it('reads the bytes back in the partition of the principal that added them', async () => {
-    const keys = new Set<string>()
-    const { host } = await started({
-      features: 'add,pin',
-      intercept: async (url, init) => {
-        if (url.pathname.startsWith('/ipfs/')) keys.add(new Headers(init?.headers).get(PARTITION_HEADER) ?? '')
-        return undefined
-      }
-    })
-    expect((await add(host, bytes('kept in its own partition'))).ok).toBe(true)
-    expect([...keys]).toEqual([partitionStoreKey(SALT, PARTITION)])
   })
 })
 
@@ -316,11 +191,6 @@ describe('a node that is full', () => {
     const refused = failure(await pin(host, cid))
     expect(refused).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
     expect(refused.reason).not.toContain('one site')
-  })
-
-  it('says the same of an add, which the node refuses when the pins of all sites and the file would pass the budget', async () => {
-    const { host } = await started({ features: 'add,pin', intercept: answering(507, ADD_BUDGET, /^\/orivon\/add$/) })
-    expect(failure(await add(host, bytes('some bytes')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
   })
 
   it('keeps a 507 whose page does not name the shared budget a limit', async () => {
@@ -497,90 +367,6 @@ describe('pins take their turns', () => {
     expect(await pins(host)).toMatchObject({ ok: true })
     slot.letGo()
     await hog
-  })
-})
-
-describe('importing a folder as a CAR', () => {
-  const folder = async (): Promise<Awaited<ReturnType<typeof buildDag>>> => await buildDag({ 'index.html': '<h1>a folder</h1>', 'docs/a.txt': 'a'.repeat(2000), 'docs/b.txt': 'b' })
-
-  it('has the node keep the folder pinned in the principal\'s partition, and answers the root the CAR names, read back from the node alone', async () => {
-    const outside: string[] = []
-    const keys: string[] = []
-    const { host, node } = await started({
-      features: 'add,pin,car',
-      intercept: async (url, init) => {
-        if (url.origin === 'https://a.gateway') outside.push(url.pathname)
-        if (url.pathname === '/orivon/import') keys.push(new Headers(init?.headers).get(PARTITION_HEADER) ?? '')
-        return undefined
-      }
-    })
-    const dag = await folder()
-    const imported = await importCar(host, carOfDag(dag))
-    const bytesOf = [...dag.blocks.values()].reduce((sum, block) => sum + block.length, 0)
-    expect(imported).toEqual({ ok: true, imported: { cid: dag.root.toString(), blocks: dag.blocks.size, bytes: bytesOf } })
-    expect(keys).toEqual([partitionStoreKey(SALT, PARTITION)])
-    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([dag.root.toString()])
-    expect(node.pinsOf(partitionStoreKey(SALT, OTHER))).toEqual([])
-    expect(node.requests.some((request) => request.startsWith(`/ipfs/${dag.root.toString()}`))).toBe(true)
-    expect(outside).toEqual([])
-    // The folder reads back whole, file by file, through the checked path.
-    const read = await host.answer({ kind: 'ipfs-get', cid: dag.root.toString(), path: 'docs/a.txt', partition: PARTITION, maxBytes: 4096 }) as CodeReply<{ readonly bytes: Uint8Array }>
-    expect(read.ok && Buffer.from(read.bytes).toString()).toBe('a'.repeat(2000))
-  })
-
-  it('refuses what is not one CAR within the bound, without asking the node', async () => {
-    const { host, node } = await started({ features: 'add,pin,car' })
-    const dag = await folder()
-    const [one, two] = [dag.root, (await buildDag({ 'other.txt': 'other' })).root]
-    expect(failure(await importCar(host, new Uint8Array(0)))).toMatchObject({ failure: 'refused' })
-    expect(failure(await importCar(host, new Uint8Array(MAX_IMPORT_BYTES + 1)))).toMatchObject({ failure: 'refused' })
-    expect(failure(await importCar(host, bytes('not a CAR at all')))).toMatchObject({ failure: 'refused' })
-    expect(failure(await importCar(host, carOf([one, two], [])))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('2 roots') })
-    expect(failure(await importCar(host, carOfDag(dag), 'https://app.example'))).toMatchObject({ failure: 'refused' })
-    expect(node.requests).toEqual([])
-  })
-
-  it('says a node that does not advertise the import cannot, and never sends it the CAR', async () => {
-    const { host, node } = await started({ features: 'add,pin' })
-    expect(failure(await importCar(host, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('import a folder') })
-    expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
-  })
-
-  it('refuses a CAR the node finds is not the whole DAG under its root', async () => {
-    const { host, node } = await started({ features: 'add,pin,car' })
-    const dag = await folder()
-    const rootBlock = dag.blocks.get(dag.root.toString())
-    if (rootBlock === undefined) throw new Error('the DAG has no root block')
-    expect(failure(await importCar(host, carOf([dag.root], [[dag.root, rootBlock]])))).toMatchObject({ failure: 'refused' })
-    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([])
-  })
-
-  it('refuses a root other than the one the CAR names, from a node that answers with a different one', async () => {
-    const { host, node } = await started({ features: 'add,pin,car' })
-    node.lieOnNextImport(node.roots['other'])
-    expect(failure(await importCar(host, carOfDag(await folder())))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other content') })
-  })
-
-  it('tells the site its own import is over what the node keeps for one site, and does not when the shared space is what ran out', async () => {
-    const dag = await folder()
-    const cap = 'pinning would keep 33554433 bytes in this partition, over the cap of 33554432'
-    const budget = 'pinning would keep 134217729 bytes across all partitions, over the budget of 134217728'
-    const own = await started({ features: 'add,pin,car', intercept: answering(507, cap, /^\/orivon\/import$/) })
-    expect(failure(await importCar(own.host, carOfDag(dag)))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('over what it keeps for one site') })
-    const shared = await started({ features: 'add,pin,car', intercept: answering(507, budget, /^\/orivon\/import$/) })
-    expect(failure(await importCar(shared.host, carOfDag(dag)))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
-  })
-
-  it('gives a site one pin or import at a time, and ends an import the shell cancels', async () => {
-    const { host, hung } = await started({ features: 'add,pin,car', hangOn: '/orivon/import' })
-    const car = carOfDag(await folder())
-    const shell = new AbortController()
-    const running = importCar(host, car, PARTITION, shell.signal)
-    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
-    expect(failure(await importCar(host, car))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('already has a pin or an import') })
-    shell.abort()
-    expect(hung[0]?.aborted).toBe(true)
-    expect(failure(await running)).toMatchObject({ failure: 'unavailable' })
   })
 })
 

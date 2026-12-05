@@ -75,13 +75,8 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierNameOwner: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no owner' })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
-    verifierIpfsStat: vi.fn(async () => unavailable),
-    verifierIpfsAdd: vi.fn(async () => unavailable),
-    verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
     verifierIpfsPublish: vi.fn(async () => unavailable),
-    verifierIpfsImport: vi.fn(async () => unavailable),
-   
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
@@ -95,7 +90,7 @@ const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => 
 describe('installing the standards', () => {
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes and the resolver', () => {
     const { standards } = setup()
-    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1']) {
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1']) {
       expect(standards.providers.providersFor(code), code).toHaveLength(1)
       expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
     }
@@ -105,14 +100,15 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
-    // The preview, publish and address groups of IPFS_0_2 are the browser's alone: their providers are core ones, beside the ordinary IPFS provider that answers the other groups.
+    // The preview, publish and address groups of IPFS_0_2 are the browser's alone: their providers are core ones. Its read and store groups, and all of IPFS_0_1, are answered by the IPFS package's node page, installed as any integration is: the browser ships no provider for them.
     expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview', 'builtin-ipfs-announce'])
-    expect(standards.providers.providersFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs'])
+    expect(standards.providers.providersFor('IPFS_0_2')).toEqual([])
+    expect(standards.providers.providersFor('IPFS_0_1')).toEqual([])
+    expect(standards.providers.coreFor('IPFS_0_1')).toEqual([])
     expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
-    expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
   })
 
   it('gives PAY_0_1 no provider of any kind: a payment is asked through pay.request alone, so use hands out no handle and a forged call reaches nothing', async () => {
@@ -480,7 +476,7 @@ describe('installing the standards', () => {
     it('asks about nothing for a node that is not installed and for a built-in, whose level is the curated one', async () => {
       const { standards, judged } = withNode(PINNED)
       expect(await standards.connectionLevels.refresh('https://nowhere.example#bitcoin')).toBe('not rated')
-      expect(await standards.connectionLevels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
+      expect(await standards.connectionLevels.refresh('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
       expect(judged.asked).toEqual([])
     })
   })

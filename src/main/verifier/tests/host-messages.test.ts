@@ -551,13 +551,6 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-get', null)).toBe(false)
   })
 
-  it('accepts a CID the host hands out and refuses any other text', () => {
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid })).toBe(true)
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' })).toBe(false)
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid: `${cid}/../x` })).toBe(false)
-    expect(isHostReplyValue('ipfs-add', failed)).toBe(true)
-  })
-
   it('accepts a pin with its counts and a list of pins, and refuses a malformed one', () => {
     expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: 3, bytes: 900 } })).toBe(true)
     expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid } })).toBe(true)

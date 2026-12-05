@@ -146,6 +146,8 @@ export interface InternalCallOptions {
 /** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
 export interface ServedParties {
   readonly caller: Principal
+  /** The principal that made the first call of the chain, on a call made inside one (`CallContext.root`); absent on the first call, whose `caller` it is. */
+  readonly root?: Principal
   readonly onBehalfOf?: string
   /** The page whose call starts the chain, when a page made it. */
   readonly page?: CallingPage

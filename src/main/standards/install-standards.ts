@@ -35,14 +35,13 @@ import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
-import { originOf, routeOriginOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
+import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
-import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
@@ -50,6 +49,7 @@ import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNodeProvider } from './fixture-node.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
+import { codePartitionOf } from './code-partition-of.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { installAgentReads } from './install-agent-reads.js'
 import { installModels } from './install-models.js'
@@ -57,6 +57,9 @@ import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { firstAnswering } from './followed-code.js'
+import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
+import { readerWordCounts } from '../verifier/reader-word.js'
+import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
 export interface InstallStandardsInputs {
@@ -144,7 +147,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
   const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, swarmFeeds: swarmPublishing?.feeds, now })
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords)]) {
     standards.providers.add(provider)
   }
   // A test build's suite may stand a node of its own in front of every row of the codes it lists.
@@ -168,7 +171,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     }
   }), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
-  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
+  standards.providers.add(createDataFetchProvider(verifier, env, readerCountsOf(ctx, integrationScores)), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
@@ -187,7 +190,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = createHostedProviders(ctx, standards, undefined, (parties) => parties.caller.startsWith('internal:') || parties.caller.startsWith('integration:') ? undefined : verifier.verifierCodePartition(parties.caller, routeOriginOf(parties), parties.sender), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, INTEGRATION_SPACES_FILE))
+    const hosted = createHostedProviders(ctx, standards, undefined, codePartitionOf(verifier, (line) => { console.warn(line) }), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, INTEGRATION_SPACES_FILE))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
@@ -216,6 +219,16 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     }
   })
   return hold
+}
+
+/** Whether the word of the installed reader behind a row counts as the check of the bytes it served: the person's Web3 Score providers rate it as they rate every source (`readerWordCounts`). */
+function readerCountsOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): (row: string) => Promise<boolean> {
+  const levelFor = sourceLevelOf(ctx, {
+    integrationFor: async (identity, waitMs, origin) => await scores.integrationFor(identity, waitMs, origin),
+    integrationKnown: (identity, origin) => scores.integrationKnown(identity, origin),
+    integrationPending: (identity, origin) => scores.integrationPending?.(identity, origin) === true
+  }, protocolRowsOfContext(ctx))
+  return async (row) => await readerWordCounts(row, levelFor)
 }
 
 /**

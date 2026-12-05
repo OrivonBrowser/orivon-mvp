@@ -4,6 +4,7 @@
 // about the address and nothing else. The bytes are the integration's word, so the row serves only a read that names the record's own address, twice: in the
 // spelling it gives the address and in the identity of the mount. Nothing here knows which integration it is.
 
+import type { InstalledRow } from '../resolution/load-order.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { dnsNameOf, recordAddressOf } from '../resolution/record-address.js'
@@ -75,8 +76,11 @@ async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortS
   return { record, address }
 }
 
+/** Whom a call made for `source`'s row asks: the integration that reads it, by the handle main maps back to the row, so the call is told the row it serves. */
+export const viaOfRow = (source: SchemeRowSource): SchemeClaim => ({ scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } })
+
 export function createSchemeGatherer (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): DataGatherer {
-  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
+  const via = viaOfRow(source)
   return {
     id: source.row,
     supports: (records) => addressedBy(records, source.record) !== undefined,
@@ -101,7 +105,10 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
   }
 }
 
+/** What the table says of `source`'s row: the type of record it loads, the integration that reads it and the words the declaration gave it. */
+export const installedOfRow = (source: SchemeRowSource): InstalledRow => ({ type: source.record as RecordType, name: source.name, integration: source.name, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), ...(source.checksIdentity === true ? { checksIdentity: true as const } : {}), ...source.words })
+
 /** The row, as a protocol offers it: its pages are the integration's, so a name it loads is shown under the scheme that integration serves. */
 export function schemeRow (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): LoadSource {
-  return { row: source.row, gatherer: createSchemeGatherer(source, reads, dns), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name, ...source.words } }
+  return { row: source.row, gatherer: createSchemeGatherer(source, reads, dns), scheme: source.scheme, installed: installedOfRow(source) }
 }

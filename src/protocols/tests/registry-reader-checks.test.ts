@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import type { LoadRow } from '../resolution/load-order.js'
+import type { ContentPointer, NameRecord, RecordType } from '../resolution/records.js'
+import type { DataGatherer, MountedSite, ServedFrom } from '../resolution/providers.js'
+import { defineProtocol } from '../protocol.js'
+import { ProtocolRegistry } from '../registry.js'
+
+// An identity an installed reader reports for IPFS or Swarm content is its own word: no hash of the host covers those bytes. The walk takes it as the check only for a reader that says it hashes
+// every block itself (`InstalledRow.checksIdentity`), and names that reader on the answer, so that what the reader is rated at limits the page and the read that rest on it.
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const ARWEAVE_ID = 'bNbA3TEQVL60xlgCcqdz4ZPHFZ711cZ3hmkpGttDt_U'
+const READER = 'https://reader.example#reader@ipfs'
+const MIRROR = 'https://arweave.example#mirror'
+const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
+const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
+const ipfsRecord = typed('ipfs', { kind: 'ipfs', cid: CID })
+
+function reports (root: MountedSite['root'], servedFrom?: ServedFrom): DataGatherer {
+  return {
+    id: 'test',
+    supports: () => true,
+    mount: async () => ({ gatherer: 'test', root, pointers: [], ...(servedFrom === undefined ? {} : { servedFrom }), open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
+  }
+}
+
+type Installed = Record<string, { type: RecordType, name: string, checksIdentity?: true }>
+const registryOf = (sources: Record<string, DataGatherer>, installed: Installed = {}): ProtocolRegistry =>
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+    sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(installed[row] === undefined ? {} : { installed: installed[row] }) }))
+  })])
+
+const HOST_ROWS = ['ipfs-node', 'ipfs-gateways', 'https', 'http']
+const order = (row: string): LoadRow[] => [{ id: 'owner', mode: 'on' }, ...(HOST_ROWS.includes(row) ? [] : [{ id: row, mode: 'on' as const }]), ...HOST_ROWS.map((id) => ({ id, mode: id === row ? 'on' as const : 'off' as const }))]
+const walk = async (registry: ProtocolRegistry, record: NameRecord, row: string) =>
+  await registry.walk('a.eth', [record], { order: order(row), signal: new AbortController().signal, deadlineAt: Date.now() + 10_000 })
+
+describe('an installed reader that says it hashes the content of IPFS records itself', () => {
+  const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
+
+  it('is believed for the identity it reports, and the answer names the reader whose word it is', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), ipfsRecord, READER)
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, record: 'ipfs', checks: 'verified', checkedBy: { id: READER, name: 'IPFS Mynet reader' } })
+  })
+
+  it('names the reader on a record of a type the host hashes no better, whose identity it also reports', async () => {
+    const record = typed('arw', { kind: 'arweave', id: ARWEAVE_ID })
+    const walked = await walk(registryOf({ [MIRROR]: reports({ identity: `arw:${ARWEAVE_ID}` }) }, { [MIRROR]: { type: 'arw', name: 'Arweave mirror' } }), record, MIRROR)
+    expect(walked.site.servedFrom).toMatchObject({ source: MIRROR, checks: 'verified', checkedBy: { id: MIRROR, name: expect.stringContaining('Arweave mirror') } })
+  })
+
+  it('leaves the integration a row said it read through as it was said, beside the reader', async () => {
+    const through = { id: 'https://other.example#hop', name: 'Hop' }
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }, { via: through }) }, installed), ipfsRecord, READER)
+    expect(walked.site.servedFrom).toMatchObject({ via: through, checkedBy: { id: READER } })
+  })
+
+  it('names nobody for an identity that is not the record\'s: the row fails and nothing is served', async () => {
+    const error = await walk(registryOf({ [READER]: reports({ identity: 'cid:bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354' }) }, installed), ipfsRecord, READER).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+})
+
+describe('an installed reader that does not say so', () => {
+  it('is never verified for IPFS content, and names no reader on an answer nothing checked', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), ipfsRecord, READER)
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, checks: 'unchecked' })
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  })
+})
+
+describe('a source of the host\'s own', () => {
+  it('cannot name the reader whose word its answer rests on: only the walk does', async () => {
+    const walked = await walk(registryOf({ 'ipfs-node': reports({ kind: 'ipfs', cid: CID }, { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }) }), ipfsRecord, 'ipfs-node')
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  })
+
+
+  it('is verified by the hashes the host made, and names no reader: its bytes are nobody\'s word', async () => {
+    const walked = await walk(registryOf({ 'ipfs-node': reports({ kind: 'ipfs', cid: CID }) }), ipfsRecord, 'ipfs-node')
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', checks: 'verified' })
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  })
+})

@@ -124,7 +124,7 @@ it('[app:ipfs-code-stat-kind] says a folder is a folder with or without an index
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:ipfs-code-get-verified] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
+it('[app:ipfs-code-get-verified] [app:integration-limit-ends-the-walk-as-limit] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
   const { site, view } = await newSite('ipfs-get')
   const docs = node.roots['docs']!
   const single = node.roots['single']!

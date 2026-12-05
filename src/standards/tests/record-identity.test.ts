@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../../protocols/resolution/records.js'
 import { referenceCid } from '../../protocols/swarm/reference.js'
-import { checkReport, recordIdentity, reportedIdentity } from '../record-identity.js'
+import { checkAddressReport, checkReport, recordIdentity, reportedIdentity } from '../record-identity.js'
 
 const IPFS_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
@@ -113,5 +113,24 @@ describe('what a source need not report', () => {
     expect(reportedIdentity(ipfs(IPFS_CID))).toBe(`cid:${IPFS_CID}`)
     expect(reportedIdentity({ identity: `arw:${ARWEAVE_ID}` })).toBe(`arw:${ARWEAVE_ID}`)
     expect(reportedIdentity({ kind: 'ddoc', bundleHash: HEX_64 })).toBeUndefined()
+  })
+})
+
+describe('an address that is the identity itself', () => {
+  it('fixes the identity a source reports, when the address is the value of a form the record type fixes by the record', () => {
+    expect(checkAddressReport('ipfs', IPFS_CID, { identity: `cid:${IPFS_CID}` })).toEqual({ ok: true, fixed: true })
+    expect(checkAddressReport('ipfs', IPFS_CID, ipfs(IPFS_CID))).toEqual({ ok: true, fixed: false })
+  })
+
+  it('refuses the identity of other content than the address names', () => {
+    const refused = checkAddressReport('ipfs', IPFS_CID, { identity: `cid:${OTHER_CID}` })
+    expect(refused.ok).toBe(false)
+    expect(checkAddressReport('ipfs', IPFS_CID, { identity: 'arw:something' }).ok).toBe(false)
+  })
+
+  it('fixes nothing when the source reports none, or the address is not an identifier of the type', () => {
+    expect(checkAddressReport('ipfs', IPFS_CID, undefined)).toEqual({ ok: true, fixed: false })
+    expect(checkAddressReport('ipfs', 'hello', { identity: `cid:${IPFS_CID}` })).toEqual({ ok: true, fixed: false })
+    expect(checkAddressReport('https', IPFS_CID, { identity: `cid:${IPFS_CID}` }).ok).toBe(false)
   })
 })

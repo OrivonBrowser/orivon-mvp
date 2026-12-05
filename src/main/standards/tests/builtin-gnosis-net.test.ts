@@ -24,7 +24,7 @@ const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused
 function verifierOf (reply: EthRpcReply | (() => Promise<EthRpcReply>) = ok('0x1')): { verifierEthRpc: ReturnType<typeof vi.fn> } & BuiltinVerifier {
   const unused = (): never => { throw new Error('unexpected request') }
   return {
-    verifierEthRpc: vi.fn(typeof reply === 'function' ? reply : async () => reply), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
+    verifierEthRpc: vi.fn(typeof reply === 'function' ? reply : async () => reply), verifierIpfsGet: vi.fn(unused),
     verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused)
   } as never
 }

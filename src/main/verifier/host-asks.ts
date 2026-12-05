@@ -23,6 +23,7 @@ import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 import type { RowCall } from './row-endpoints.js'
 import { retiredSpaces } from './retired-spaces.js'
+import { answerReaderWord, readerWordNow } from './reader-word.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -56,6 +57,7 @@ export interface HostAsks {
     protocolCall: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
     protocolCancel: (id: number) => void
     checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
+    readerWord: (id: number, row: string) => void
   }
   /** The Ethereum nodes the host reads names through, in the person's order. */
   readonly ethereumNodes: EthereumNodes
@@ -146,6 +148,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
         }).catch((error: unknown) => { console.error('[verifier] could not answer a protocol call:', error) })
       },
       protocolCancel: (id) => { protocols.cancel(id) },
+      // Whether the word of the reader behind a row counts, as a page's `fetch` is held to it: a read of a principal's code goes through a row only while main says so.
+      readerWord: (id, row) => { void answerReaderWord(readerWordNow, id, row).then(reply).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') }) },
       checkpointWanted: (message) => {
         const asked = generation
         checkpoints.fresh(message.network).then((root) => {

@@ -124,9 +124,11 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string, readonly words?: string }
   /** The function threw the error `orivonIntegration.refusal` made: it declined the call on purpose. `code` is `invalid`; the asker reads `invalid` and the router's walk ends. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string }
+  /** The function threw the error `orivonIntegration.limit` made: the call reached a bound the integration keeps for its asker. `code` is `limit`; the asker reads `limit` and the router's walk ends. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'limit', readonly limited: true, readonly detail?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
-  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly refused?: true }
+  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true }
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
   /**
    * With `stream`, a function that streams its result: no `answer` comes back. The browser opens the stream and the integration reads it with `pull`
@@ -227,10 +229,11 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'proven', 'block', 'words', 'refused'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'proven', 'block', 'words', 'refused', 'limited'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
       if (data.refused !== undefined && (data.refused !== true || data.ok !== false)) return refuse(id, 'only a failure is refused, and it says so with true')
+      if (data.limited !== undefined && (data.limited !== true || data.ok !== false || data.refused !== undefined)) return refuse(id, 'only a failure reaches a limit, and it says so with true')
       const sideless = !Object.hasOwn(data, 'proven') && !Object.hasOwn(data, 'block') && !Object.hasOwn(data, 'words')
       if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') && sideless ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
       if (data.ok === true) {
@@ -243,17 +246,19 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       // The words are for the log and a document that sends none, or sends what is no text, still has its call answered: they are left out, not refused.
       const detail = failureDetailOf(data.detail)
       if (data.refused === true) return { ok: true, message: { type, id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) } }
+      if (data.limited === true) return { ok: true, message: { type, id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }) } }
       const words = typeof data.words === 'string' && data.words.length <= MAX_FAILURE_DETAIL ? data.words : undefined
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
     }
     case 'step': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code', 'refused'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code', 'refused', 'limited'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a step names the stream it answers')
-      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'refused') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
+      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'refused') && !Object.hasOwn(data, 'limited') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
       if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'done')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       if (data.refused !== undefined && data.refused !== true) return refuse(id, 'a refusal says so with true')
-      return { ok: true, message: { type, id, ok: false, code: data.refused === true ? 'invalid' : replyCodeOf(data.code), ...(data.refused === true ? { refused: true as const } : {}) } }
+      if (data.limited !== undefined && (data.limited !== true || data.refused !== undefined)) return refuse(id, 'a limit says so with true')
+      return { ok: true, message: { type, id, ok: false, code: data.refused === true ? 'invalid' : data.limited === true ? 'limit' : replyCodeOf(data.code), ...(data.refused === true ? { refused: true as const } : {}), ...(data.limited === true ? { limited: true as const } : {}) } }
     }
     case 'pull':
     case 'cancel': {

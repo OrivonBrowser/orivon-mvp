@@ -9,6 +9,7 @@ import { APP, baseDeps, manifestWith } from '../../../broker/tests/index.test-he
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import type { SubsystemContext } from '../../registry.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
@@ -445,7 +446,13 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     expect((await controller.siteTrustFor('https://listed.eth'))?.displayedLevel).toBe(4)
     const unlisted = await controller.siteTrustFor('https://other.eth')
     expect(unlisted).toMatchObject({ displayedLevel: 2, nameBinding: 'unlisted', judgedElsewhere: true })
-    expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
+    // The content's own address is a host the browser serves once the protocol that reads it has claimed its scheme, as the shell does when that protocol is installed.
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ab', name: 'Reader' } }])
+    try {
+      expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
+    } finally {
+      BUILTIN_ADDRESSES.claimSchemes([])
+    }
     expect(manifestReads).toBe(0)
   })
 

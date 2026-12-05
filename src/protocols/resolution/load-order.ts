@@ -279,6 +279,13 @@ export interface InstalledRow {
   readonly site?: string
   /** Whether the integration is one the build comes with and adds itself, as against one the person added: a surface that words the row says which, so it never calls a package of the build the person's own. */
   readonly preinstalled?: true
+  /** Set when the integration reads this row through a program on this computer, a node (`SchemeRowSource.reachesNode`, decided per row). Absent: it reads servers over the network. */
+  readonly reachesNode?: true
+  /**
+   * Set when the integration that reads this row says it checks every byte of a record of this type against the record's identity itself (`SchemeRowSource.checksIdentity`): a type the host hashes
+   * for itself has no row of the host's own left, so the identity such a reader reports is what a fetch by address takes as the check. Absent: the row's word on its bytes is not taken for a check.
+   */
+  readonly checksIdentity?: true
 }
 
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */

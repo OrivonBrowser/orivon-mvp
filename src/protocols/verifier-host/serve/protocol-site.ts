@@ -3,12 +3,14 @@
 // first (`protocol-answer.ts`); the bytes themselves stay the row's word. Rationale: README.md's Design notes.
 
 import { ResolutionError } from '../../resolution/records.js'
+import type { EntryStat, FolderEntries } from '../../resolution/folder.js'
 import type { GatheredFile, GatherRange, MountedSite } from '../../resolution/providers.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { MAX_PROTOCOL_QUERY, PROTOCOL_PATH, PROTOCOL_QUERY, clipMessage } from '../protocol.js'
+import type { ProtocolForm } from '../protocol.js'
 import type { BufferBudget } from './buffer-budget.js'
 import { MAX_READ_BYTES, MAX_UNSIZED_BYTES, headOf, readOf, sameHead } from './protocol-answer.js'
-import type { AnswerHead, ReadAnswer } from './protocol-answer.js'
+import type { AnswerHead, EntryAnswer, ReadAnswer } from './protocol-answer.js'
 
 /** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
 const KEPT_CHUNKS = 4
@@ -29,6 +31,8 @@ export interface ProtocolRead {
   readonly query: string
   readonly offset: number
   readonly length: number
+  /** Asks what the path is, or the entries of the folder at it, in place of bytes. */
+  readonly form?: ProtocolForm
 }
 
 export interface ProtocolSiteDeps {
@@ -180,8 +184,19 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     }
   })()
 
-  const sizedFile = (path: string, head: AnswerHead, size: number, body: AsyncIterable<Uint8Array>): GatheredFile =>
-    ({ servedPath: path, size, ...(head.contentType === undefined ? {} : { contentType: head.contentType }), status: head.status, headers: head.headers, body })
+  const sizedFile = (path: string, head: AnswerHead, size: number, body: AsyncIterable<Uint8Array>, listing: boolean): GatheredFile =>
+    ({ servedPath: path, size, ...(head.contentType === undefined ? {} : { contentType: head.contentType }), ...(listing ? { listing: true as const } : {}), status: head.status, headers: head.headers, body })
+
+  /** What the row says `path` is, asked with `form` and no bytes: the row's answer, held to the contract's shape. A path that names nothing is `not-found`; a row that answers no entry cannot say. */
+  const entryAt = async (path: string, form: ProtocolForm, signal: AbortSignal | undefined): Promise<EntryAnswer> => {
+    if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
+    const call = { path, query: '', offset: 0, length: 0, form }
+    const answer = readOf(await deps.read(call, signal ?? deps.signal, undefined), call)
+    if (answer.status === 404 || answer.status === 410) throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
+    if (answer.status !== 200) throw unavailable(`it answered ${String(answer.status)} to what ${path} is`)
+    if (answer.entry === undefined) throw new ResolutionError('unsupported', clipMessage('this source cannot say what a path is, or list a folder'))
+    return answer.entry
+  }
 
   return {
     gatherer: deps.row,
@@ -200,11 +215,22 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
         const { head: whole, bytes, release } = await heldWhole(path, query, signal, report)
         const from = Math.min(range?.start ?? 0, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(from, Math.min(range.end + 1, bytes.length))
-        return sizedFile(path, whole, bytes.length, heldBody(part, release))
+        return sizedFile(path, whole, bytes.length, heldBody(part, release), first.answer.listing)
       }
       if (first.answer.bytes.length === 0 && start < head.size) throw fault(`${path} was read from ${String(start)} and no byte came`)
       const end = Math.min(range?.end ?? head.size - 1, head.size - 1)
-      return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report))
+      return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report), first.answer.listing)
+    },
+    async folder (path: string, signal?: AbortSignal): Promise<FolderEntries> {
+      const entry = await entryAt(path, 'list', signal)
+      if (entry.kind === 'file') return { kind: 'file', entries: [], more: false }
+      if (entry.entries === undefined) throw fault('it listed a folder without its entries')
+      return { kind: 'folder', entries: entry.entries, more: entry.more === true }
+    },
+    async stat (path: string, signal?: AbortSignal): Promise<EntryStat> {
+      const entry = await entryAt(path, 'stat', signal)
+      if (entry.size === undefined) throw fault('it said what a path is without its size')
+      return { kind: entry.kind === 'folder' ? 'directory' : 'file', size: entry.size }
     },
     ddoc: () => ({ status: 'unchecked', refusals: [] })
   }

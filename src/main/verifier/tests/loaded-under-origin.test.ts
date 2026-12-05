@@ -13,7 +13,9 @@ type Page = EventEmitter & { readonly session: object, readonly id: number, gone
 const live = new Map<number, Page>()
 vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id) } }))
 const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
-vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin) }))
+const readerWord = vi.fn<(row: string) => Promise<boolean>>()
+vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin), uncheckedSourceNow: () => undefined }))
+vi.mock('../reader-word.js', () => ({ readerWordNow: (row: string) => readerWord(row) }))
 
 const { loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
 const { documentLoads, uncheckedHttpsIn } = await import('../document-loads-store.js')
@@ -33,7 +35,7 @@ function open (url: string, word: 'checked' | 'unchecked-https' | 'unchecked-htt
   return page
 }
 
-beforeEach(() => { provenance.mockReset() })
+beforeEach(() => { provenance.mockReset(); readerWord.mockReset() })
 afterEach(() => {
   for (const page of live.values()) page.emit('destroyed')
   live.clear()
@@ -143,5 +145,38 @@ describe('uncheckedHttpsIn: whether a tab\'s own document came over HTTPS with n
     expect(uncheckedHttpsIn(sibling as never, SHOP), 'a sibling tab\'s document decides nothing').toBe(false)
     expect(uncheckedHttpsIn(plain as never, SHOP)).toBe(false)
     expect(uncheckedHttpsIn(open(`${SHOP}/`, undefined) as never, SHOP), 'no record').toBe(false)
+  })
+})
+
+describe('loadedUnderOrigin: a page whose bytes the word of an installed reader checked', () => {
+  const READER = 'https://reader.example#reader@ipfs'
+  const SWARM_READER = 'https://swarmer.example#swarmer@bzz'
+  const by = (id: string) => ({ pointers: [], servedFrom: { source: 'pclaim000001', checks: 'verified', checkedBy: { id, name: 'Mynet reader' } } }) as unknown as SiteProvenance
+
+  it('loads under unchecked-https when the providers rate the reader Level 1, and asks about the reader that checked it', async () => {
+    readerWord.mockResolvedValue(false)
+    provenance.mockResolvedValue(by(READER))
+    expect(await loadedUnderOrigin(SHOP)).toBe('unchecked-https')
+    expect(readerWord).toHaveBeenCalledWith(READER)
+  })
+
+  it('loads under checked when the reader is one nobody has rated, as for a page\'s fetch', async () => {
+    readerWord.mockResolvedValue(true)
+    provenance.mockResolvedValue(by(READER))
+    expect(await loadedUnderOrigin(SHOP)).toBe('checked')
+  })
+
+  it('holds a reader of Swarm content to the same rule, the rating being the only fence', async () => {
+    readerWord.mockImplementation(async (row) => row !== SWARM_READER)
+    provenance.mockResolvedValue(by(SWARM_READER))
+    expect(await loadedUnderOrigin(SHOP)).toBe('unchecked-https')
+    provenance.mockResolvedValue(by(READER))
+    expect(await loadedUnderOrigin(SHOP)).toBe('checked')
+  })
+
+  it('asks about no reader for a page nothing named a reader for', async () => {
+    provenance.mockResolvedValue(CHECKED)
+    expect(await loadedUnderOrigin(SHOP)).toBe('checked')
+    expect(readerWord).not.toHaveBeenCalled()
   })
 })

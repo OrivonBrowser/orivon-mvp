@@ -156,6 +156,8 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       case 'unavailable': return unavailable(`${nameOf(claim)} cannot load ${where} right now`, answer.detail)
       case 'unsupported': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} does not load ${where}`), false, answer.detail)
       case 'refused': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} refused to load ${where}`), false, answer.detail)
+      // The source's own bytes failed their check: it is the source that is at fault, as for any block that fails its hash.
+      case 'unverifiable': return new ResolutionError('unverifiable', clipMessage(`${nameOf(claim)} read bytes of ${where} that fail their check`), true, answer.detail)
     }
   }
 

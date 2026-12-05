@@ -1,5 +1,6 @@
 // Where the browser's store of code spaces (`CodePartitions`) says it retired some, so that the integration host, which starts later and apart, can tell the integrations that were handed them
-// (`../integration-host/forget-sender.ts`). A tell with no listener is dropped: no host was handed anything yet. No Electron.
+// (`../integration-host/forget-sender.ts`). A tell with no listener is dropped, never kept: the listener is set when the standards are installed, after the store exists, and the
+// stamps the sender holds from an earlier run persist, so a space retired before that is not told to the integrations that were handed it. No Electron.
 
 /** Whoever listens gets what is told. */
 export interface RetiredSpaces {

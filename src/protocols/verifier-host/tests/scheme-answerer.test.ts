@@ -213,6 +213,13 @@ describe('mount', () => {
     }
   })
 
+  it('turns the problem unverifiable into a fault of the source that carries the row\'s words, never an unsupported address', async () => {
+    const { answerer } = harness(canonicalThen(() => ({ mountId: null, identity: null, problem: 'unverifiable', detail: 'the block does not hash' })))
+    const error = await answerer.mount('fixproto', 'hello', undefined, undefined, undefined).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ failure: 'unverifiable', said: 'the block does not hash', sourceFault: true })
+    expect((error as Error).message).toContain('fail their check')
+  })
+
   it('refuses a mount answered with both an id and a problem, or neither, as a fault of the source', async () => {
     for (const answer of [{ mountId: 'm1', identity: null, problem: 'not-found', detail: null }, { mountId: null, identity: null, problem: null, detail: null }, { mountId: 'm 1', identity: null, problem: null, detail: null }]) {
       const { answerer } = harness(canonicalThen(() => answer))

@@ -19,7 +19,7 @@ const paid: HostReplies['name-pay-to'] = { ok: true, recipient: null, provenance
 
 function verifierOf (reply: HostReplies['name-records'] = answer): BuiltinVerifier & { readonly verifierNameRecords: ReturnType<typeof vi.fn> } {
   const unused = (): never => { throw new Error('unexpected request') }
-  return { verifierEthRpc: unused, verifierNameRecords: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, } as never
+  return { verifierEthRpc: unused, verifierNameRecords: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsPins: unused } as never
 }
 
 /** An environment whose call serves `parties`, in which only `AGENT` is the principal of an AI agent and only `PROTOCOL` that of a protocol integration. */
@@ -36,7 +36,7 @@ function envFor (parties: { readonly caller: string, readonly onBehalfOf?: strin
 
 function payVerifierOf (reply: HostReplies['name-pay-to'] = paid): BuiltinVerifier & { readonly verifierNamePayTo: ReturnType<typeof vi.fn> } {
   const unused = (): never => { throw new Error('unexpected request') }
-  return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, } as never
+  return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsPins: unused } as never
 }
 
 const resolve = async (verifier: BuiltinVerifier, env: BuiltinEnvironment, code = 'NAMES_0_2'): Promise<unknown> => await createEnsNamesProvider(verifier, env).call(code, 'resolve', ['bisq.eth'], ctx)

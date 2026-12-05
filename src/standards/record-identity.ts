@@ -52,6 +52,22 @@ const ROOT_KIND_OF: Readonly<Partial<Record<RecordType, ContentRoot['kind']>>> =
 const formOf = (identity: string, forms: readonly IdentifierForm[]): IdentifierForm | undefined => forms.find((form) => identity.startsWith(`${form.prefix}:`))
 
 /**
+ * Whether `report`, what a source of `recordType` said it loaded for the address `name` a person typed, is the identity the address itself names: `name` is the value of an identifier
+ * form the record type fixes by the record (a content id), so the address is the content's own hash and a report of any other identity is not what was asked for. `fixed` is false when
+ * the address names no identity outright, or the source reported none: nothing then says the bytes are the address's.
+ */
+export function checkAddressReport (recordType: RecordType, name: string, report: ContentRoot | ContentIdentity | undefined): ReportCheck {
+  if (report === undefined || !('identity' in report)) return { ok: true, fixed: false }
+  const definition = recordTypeDefinition(recordType)
+  if (definition === undefined) return { ok: false, reason: `no source of ${recordType} records may report an identity` }
+  const form = matchIdentifier(definition, report.identity)
+  if (form === null) return { ok: false, reason: `${quoted(report.identity)} is not an identifier a ${recordType} source may report` }
+  const named = `${form.prefix}:${name}`
+  if (!form.fixedByRecord || matchIdentifier(definition, named) === null) return { ok: true, fixed: false }
+  return canonical(report.identity) === canonical(named) ? { ok: true, fixed: true } : { ok: false, reason: `the address names ${quoted(named)}, and the source reported ${quoted(report.identity)}` }
+}
+
+/**
  * Whether `report`, what a source of `recordType` said it loaded for `record`, is one the core accepts. A source that reports nothing
  * vouches for no identity and is accepted as that. `followed` is the hops the source took from the record to its content.
  */

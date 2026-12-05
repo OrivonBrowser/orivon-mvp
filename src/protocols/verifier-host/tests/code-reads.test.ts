@@ -8,16 +8,16 @@ import type { Fetch } from '../../gateways/gateways.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { EntryStat, FolderEntries } from '../../resolution/folder.js'
+import type { FolderEntries } from '../../resolution/folder.js'
 import type { SiteSource } from '../serve/sites.js'
 import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, codeOrderOf, ipfsStat, pathRefusal } from '../code-reads.js'
-import { DEFAULT_LOAD_ORDER, ipfsSourceOf, moveRow, setMode } from '../../resolution/load-order.js'
-import { withIpfsSource } from '../../resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { canonicalCid, ipfsFolder, ipfsGet, pathRefusal } from '../code-reads.js'
+import { moveRow } from '../../resolution/load-order.js'
+import { ResolutionError } from '../../resolution/records.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -63,15 +63,17 @@ function world (extra: Partial<HostDeps> = {}) {
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') },
+    // Main says every reader's word counts, as it does for a reader nobody has rated; `code-reads-rated.test.ts` holds the reads to the rating.
+    readerCounts: async () => true,
     ...extra
   }
   return { gw, chunks, swarm, posted, signals, hanging, deps }
 }
 
-/** A host that reads a CID through the IPFS package's reader, which asks the node at `NODE` over the world's own fetch, with the person's `order` (the package's two rows in it). */
+/** A host that reads a CID through the IPFS package's reader, which asks the node at `NODE` over the world's own fetch, with the person's `order` (the package's two rows in it) and the rows marked as main marks them: the node's reaches a node, the gateways' reads the network alone. */
 async function started (overrides: Partial<HostConfig> = {}, extra: Partial<HostDeps> = {}, order = ipfsOrder()) {
   const made = world(extra)
-  const reader = ipfsWorld({ fetch: made.deps.fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order)
+  const reader = ipfsWorld({ fetch: made.deps.fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order, true)
   const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, ...overrides }), { ...made.deps, post: reader.post((message) => { made.posted.push(message) }) })
   reader.attach(host)
   running.push(host)
@@ -225,50 +227,38 @@ describe('an IPFS folder listing for a principal\'s code', () => {
   })
 })
 
-type Stat = CodeReply<EntryStat>
-const statted = async (host: RunningHost, fields: { cid?: string, path?: string, partition?: string }): Promise<Stat> =>
-  await host.answer({ kind: 'ipfs-stat', cid: fields.cid ?? folder.root.toString(), ...(fields.path !== undefined && { path: fields.path }), partition: fields.partition ?? PARTITION }) as Stat
-const sizeOfDag = (blocksOf: Map<string, Uint8Array>): number => [...blocksOf.values()].reduce((sum, block) => sum + block.length, 0)
 
-describe('an IPFS stat for a principal\'s code', () => {
-  it('says a folder is a folder with its cumulative size, whether it holds an index.html or not, and a file is a file with its size', async () => {
-    const { host } = await started()
-    expect(await statted(host, {})).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(folder.blocks) })
-    expect(await statted(host, { cid: site.root.toString() })).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(site.blocks) })
-    expect(await statted(host, { cid: site.root.toString(), path: '/index.html' })).toEqual({ ok: true, kind: 'file', size: 13 })
-    expect(await statted(host, { path: 'big.bin' })).toEqual({ ok: true, kind: 'file', size: 2000 })
-    expect(await statted(host, { cid: file.root.toString() })).toEqual({ ok: true, kind: 'file', size: 5 })
-    const docs = await statted(host, { path: '/docs' })
-    expect(docs.ok && docs.kind).toBe('directory')
+describe('a file a protocol\'s page answers with a status of its own', () => {
+  const answering = (status: number): SiteSource => {
+    const open = async (path: string) => ({ servedPath: path, size: 12, status, body: (async function * () { yield new TextEncoder().encode('Not found: x') })() })
+    return { get: async () => ({ site: { open } }) } as unknown as SiteSource
+  }
+  const request = { kind: 'ipfs-get' as const, cid: file.root.toString(), partition: PARTITION, maxBytes: 1024 }
+
+  it('is not found for a 404 or a 410, and no page\'s words are handed back as the file\'s bytes', async () => {
+    for (const status of [404, 410]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'not-found' })
   })
 
-  it('says a missing path is not found, and a block that fails its hash is the source lying', async () => {
-    const { host } = await started()
-    expect(await statted(host, { path: 'nothing' })).toMatchObject({ ok: false, failure: 'not-found' })
-    const lied = await started()
-    lied.gw.tamper(folder.root.toString())
-    expect(await statted(lied.host, {})).toMatchObject({ ok: false, failure: 'unverifiable' })
+  it('is unavailable for any other status but 200, a redirect and a failure alike', async () => {
+    for (const status of [301, 403, 500, 503]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining(String(status)) })
+    expect((await ipfsGet(request, answering(200))).ok).toBe(true)
+  })
+})
+
+describe('a source that says it cannot list a folder or say what a path is', () => {
+  const body = new TextEncoder().encode('seven b')
+  const open = async (path: string) => ({ servedPath: path, size: body.length, body: (async function * () { yield body })() })
+  const cannot = async (): Promise<never> => { throw new ResolutionError('unsupported', 'this source cannot say what a path is, or list a folder') }
+  const sites = { get: async () => ({ site: { open, folder: cannot, stat: cannot } }) } as unknown as SiteSource
+
+  it('is told as the content that cannot be listed as a folder, and no source fault', async () => {
+    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, sites)).toEqual({ ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' })
   })
 
-  it('asks in the principal\'s own partition, and refuses a partition a website could be in, a CID that is not base32 CIDv1 and a path with a dot segment, before any source is asked', async () => {
-    const { host, gw } = await started()
-    expect((await statted(host, { partition: 'code:nym:app.example' })).ok).toBe(true)
-    const name = `${folder.root.toString()}.ipfs.orivon`
-    expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
-    gw.requests.length = 0
-    for (const fields of [{ partition: 'https://app.example' }, { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }, { path: 'docs/../a.txt' }, { path: 'docs//b.txt' }]) {
-      expect(await statted(host, fields)).toMatchObject({ ok: false, failure: 'refused' })
-    }
-    expect(gw.requests).toEqual([])
-  })
-
-  it('measures a file by reading it where the mount cannot say, and refuses a folder it can only list', async () => {
-    const body = new TextEncoder().encode('seven b')
-    const open = async (path: string) => path === '/' ? { servedPath: '/', size: 0, listing: true as const, body: (async function * () { yield new Uint8Array(0) })() } : { servedPath: path, size: body.length, body: (async function * () { yield body })() }
-    const sites = { get: async () => ({ site: { open } }) } as unknown as SiteSource
-    const request = (path?: string) => ({ kind: 'ipfs-stat' as const, cid: folder.root.toString(), ...(path !== undefined && { path }), partition: PARTITION })
-    expect(await ipfsStat(request('docs/b.txt'), sites)).toEqual({ ok: true, kind: 'file', size: 7 })
-    expect(await ipfsStat(request(), sites)).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringContaining('folder') })
+  it('says a listing that finds a lie is the source lying, not that it cannot say', async () => {
+    const lying = async (): Promise<never> => { throw new ResolutionError('unverifiable', 'a block does not hash', true) }
+    const lied = { get: async () => ({ site: { open, stat: lying, folder: lying } }) } as unknown as SiteSource
+    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 })
 
@@ -317,6 +307,22 @@ describe('an IPFS read for a principal\'s code, with the person\'s node chosen',
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
   })
+
+  it('reads from no source the person has not turned on: with the node Off and the gateways on Ask, neither is asked, since a code has no yes to give and a typed address names no row to hold it to', async () => {
+    const { host, gw, reader } = await started({}, {}, ipfsOrder('off', 'ask'))
+    expect(failure(await get(host, { path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expect(gw.requests).toEqual([])
+    expect(reader.calls).toEqual([])
+  })
+
+  it('asks the reader as the row it reads through, so what it reads is that row\'s alone', async () => {
+    const chosen = await started({}, {}, ipfsOrder('off', 'on'))
+    expect((await get(chosen.host, { path: 'docs/b.txt' })).ok).toBe(true)
+    expect(new Set(chosen.reader.calls.map((call) => call.split(':')[0]))).toEqual(new Set(['gateways']))
+    const node = await started()
+    expect((await get(node.host, { path: 'docs/b.txt' })).ok).toBe(true)
+    expect(new Set(node.reader.calls.map((call) => call.split(':')[0]))).toEqual(new Set(['node']))
+  })
 })
 
 describe('a read the shell cancels', () => {
@@ -364,50 +370,5 @@ describe('the checks a read makes before it asks anyone', () => {
     expect(pathRefusal('a\u0000b')).toMatch(/character/)
     expect(pathRefusal('a#b')).toMatch(/character/)
     expect(pathRefusal('x'.repeat(1025))).toMatch(/longer/)
-  })
-
-  it('turns the gateways Off in the order code is read in only while the node is the IPFS source', () => {
-    const gatewaysOn = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
-    expect(codeOrderOf(gatewaysOn).find((row) => row.id === 'ipfs-gateways')?.mode).toBe('off')
-    expect(codeOrderOf(DEFAULT_LOAD_ORDER).find((row) => row.id === 'ipfs-gateways')?.mode).toBe('off')
-    expect(codeOrderOf(gatewaysOn).map((row) => row.id)).toEqual(gatewaysOn.map((row) => row.id))
-    const chosen = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
-    expect(ipfsSourceOf(chosen)).toBe('gateways')
-    expect(codeOrderOf(chosen)).toBe(chosen)
-    const asking = setMode(gatewaysOn, 'ipfs-node', 'ask')
-    expect(codeOrderOf(asking)).toBe(asking)
-  })
-
-  describe('with a source an installed integration brought', () => {
-    const IPFS = 'https://source.example#mirror'
-    const BEE = 'https://source.example#bee'
-    const installed = { [IPFS]: { type: 'ipfs' as const, name: 'Example mirror' }, [BEE]: { type: 'bzz' as const, name: 'Example Bee' } }
-    const withInstalled = (order: typeof DEFAULT_LOAD_ORDER): typeof DEFAULT_LOAD_ORDER => [...order, { id: IPFS, mode: 'on' }, { id: BEE, mode: 'on' }]
-    const modes = (order: readonly { id: string, mode: string }[]): Record<string, string> => Object.fromEntries(order.map((row) => [row.id, row.mode]))
-
-    it('turns an IPFS source of it Off while the node is the IPFS source, as the gateways are, and leaves it as the person set it otherwise', () => {
-      const node = codeOrderOf(withInstalled(DEFAULT_LOAD_ORDER), installed)
-      expect(modes(node)[IPFS]).toBe('off')
-      expect(modes(node)['ipfs-gateways']).toBe('off')
-      const gateways = withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-      expect(modes(codeOrderOf(gateways, installed))[IPFS]).toBe('on')
-    })
-
-    it('turns a Swarm source of it Off whichever way IPFS is read, because code reads Swarm from the node Orivon runs', () => {
-      expect(modes(codeOrderOf(withInstalled(DEFAULT_LOAD_ORDER), installed))[BEE]).toBe('off')
-      expect(modes(codeOrderOf(withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')), installed))[BEE]).toBe('off')
-    })
-
-    it('keeps the order and every other row as it is', () => {
-      const order = withInstalled(DEFAULT_LOAD_ORDER)
-      const code = codeOrderOf(order, installed)
-      expect(code.map((row) => row.id)).toEqual(order.map((row) => row.id))
-      expect(modes(code)['https']).toBe(modes(order)['https'])
-    })
-
-    it('does not take a row for an installed one that no protocol brought', () => {
-      const order = withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-      expect(codeOrderOf(order)).toBe(order)
-    })
   })
 })

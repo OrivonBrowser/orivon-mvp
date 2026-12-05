@@ -5,12 +5,18 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-swarm.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { RELAY_CODE, RELAY_SITE, swarmRelaySiteBundle } from '../apps/integrations/swarm-relay-site/site.mjs'
+import { closeElectron, assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { findChrome } from '../support/smoke-helpers.mjs'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import { seam } from './install-seam-support.js'
 
 const CODE = 'SWARM_0_1'
 const NOTE = 'a note read from Swarm'
@@ -109,3 +115,59 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what a site re
   expect(other.steps[0]?.ok && textOf(other.steps[0].value)).toBe(NOTE)
   expect(chunks()).toBeGreaterThan(afterFirst)
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:integration-call-carries-the-site-space-it-serves] keeps what an integration read inside a site\'s call in a space of its own for that site and that integration, and what it read for itself in its own: no other call is served from it', async () => {
+  const origin = `https://${RELAY_SITE}`
+  const relay = integrationPrincipal(origin, 'relay') ?? ''
+  const rig = await startRig({ v1: await withDeclaredTree(swarmRelaySiteBundle()) }, {})
+  const shell = await launchPhase(rig, { names: { [RELAY_SITE]: 'v1' }, env: { ...listing.env } })
+  const opened: AppServer[] = []
+  try {
+    await stubNativeDialogs(shell)
+    const standard = await seam<{ outcome: string }>(shell, 'install', `${origin}/`, ['relay-standard'])
+    const hosted = await seam<{ outcome: string }>(shell, 'install', `${origin}/`, ['relay'])
+    if (standard.outcome !== 'installed' || hosted.outcome !== 'installed') throw new Error(`the relay was not installed: ${JSON.stringify([standard, hosted])}`)
+    const started = await seam<{ ok: boolean }>(shell, 'start', relay)
+    expect(started.ok).toBe(true)
+    const chunks = (): number => node.requests.filter((request) => request.startsWith('/chunks/')).length
+    const grants = [{ code: RELAY_CODE, groups: ['ask'] }, { code: CODE, groups: ['read'] }]
+    const first = await openSite(shell, findChrome(shell), 'swarm-pair-a', grants)
+    const second = await openSite(shell, findChrome(shell), 'swarm-pair-b', grants)
+    opened.push(first.site, second.site)
+    const throughRelay = async (from: typeof first): Promise<unknown> => {
+      const run = await runCode(from.site, from.view, RELAY_CODE, [{ fn: 'relay', args: [site, 'note.txt'] }])
+      return run.steps[0]?.ok === true ? run.steps[0].value : run.steps[0]
+    }
+    const byTheSite = async (from: typeof first): Promise<unknown> => {
+      const run = await runCode(from.site, from.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }])
+      return run.steps[0]?.ok === true ? textOf(run.steps[0].value) : run.steps[0]
+    }
+    const onItsOwn = async (): Promise<unknown> => await seam(shell, 'call', relay, 'relayOwn', { reference: site, path: 'note.txt' })
+
+    // The integration reads inside the first site's call: the node is asked, and the repeat is answered from the space kept for that site and that integration.
+    const before = chunks()
+    expect(await throughRelay(first)).toBe(NOTE)
+    const pair = chunks()
+    expect(pair).toBeGreaterThan(before)
+    expect(await throughRelay(first)).toBe(NOTE)
+    expect(chunks()).toBe(pair)
+    // The site's own read of the same file is not answered from the pair's space: the site's own space is another.
+    expect(await byTheSite(first)).toBe(NOTE)
+    const own = chunks()
+    expect(own).toBeGreaterThan(pair)
+    // What the integration reads for itself is kept in its own space, which is neither the site's nor the pair's, and its repeat is answered from it.
+    expect(await onItsOwn()).toBe(NOTE)
+    const itself = chunks()
+    expect(itself).toBeGreaterThan(own)
+    expect(await onItsOwn()).toBe(NOTE)
+    expect(chunks()).toBe(itself)
+    // The same integration inside another site's call is another pair: nothing the first site's pair holds answers it.
+    expect(await throughRelay(second)).toBe(NOTE)
+    expect(chunks()).toBeGreaterThan(itself)
+    expect(await noNativeDialogs(shell)).toEqual([])
+  } finally {
+    await closeElectron(shell)
+    await Promise.all(opened.map(async (server) => { await server.close() }))
+    await rig.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)

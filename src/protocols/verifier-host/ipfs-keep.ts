@@ -1,20 +1,15 @@
-// What a page's code asks Orivon's own IPFS node to keep (`IPFS_0_1.add`, `pin`, `unpin`, `pins`, and `IPFS_0_2`'s import of a CAR): bytes
-// added to the node, a CID fetched and held, a folder imported, in the partition of the asking principal and nowhere else. The node announces
-// nothing. The host trusts it for storing and for nothing else: an added CID is read back from the node alone, through the verifying gatherer,
-// and its bytes compared with what was sent before the CID is handed to anyone, an imported root is the one the CAR's own header names and is
-// read back the same way, and a node that does not advertise `add`, `pin` or `car` in `x-orivon-node-features` answers `unavailable`.
+// What a page's code asks Orivon's own IPFS node to hold or list (`pin`, `unpin` and `pins`): a CID fetched and held in the partition of the
+// asking principal and nowhere else. The node announces nothing. The host trusts it for storing and for nothing else, and a node that does not
+// advertise `pin` in `x-orivon-node-features` answers `unavailable`. A folder or a file is added to the node through the node's own page.
 
-import { createHash } from 'node:crypto'
 import { readCapped } from '../gateways/gateways.js'
-import { carRoot } from '../ipfs/car-root.js'
 import { PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { Slots } from '../resolution/slots.js'
-import { CODE_PARTITION, canonicalCid, codeFailure, readSiteFile } from './code-reads.js'
-import type { DataGatherer } from '../resolution/providers.js'
+import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import type { NodeLink } from './node-link.js'
 import { partitionStoreKey } from './partition-key.js'
-import { MAX_ADD_BYTES, MAX_IMPORT_BYTES, MAX_PINS, clipMessage } from './protocol.js'
-import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsImport, IpfsPin, TunnelRoute } from './protocol.js'
+import { MAX_PINS, clipMessage } from './protocol.js'
+import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsPin, TunnelRoute } from './protocol.js'
 import { allowlisted } from './egress.js'
 import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, lacksWords } from './keep-words.js'
 import type { NodeFeature } from './keep-words.js'
@@ -55,31 +50,25 @@ export interface KeepDeps {
   readonly link: NodeLink
   /** Reaches the node's endpoint and nothing else. */
   readonly send: WebFetch
-  /** The node's row alone, which the read-back after an add is made through: never the person's load order, which can put a public gateway before the node. */
-  readonly readBack: DataGatherer
   /** Which partition's pin the node runs next. */
   readonly pinTurns: PinTurns
   /** Why the node may not serve a website of this tunnel (its traffic would show the site), or undefined. */
   readonly routeRefusal: (route: TunnelRoute | undefined) => string | undefined
 }
 
-const noNodeToReadFrom: DataGatherer = { id: 'ipfs-node', supports: () => false, mount: async () => { throw new Error('there is no IPFS node to reach') } }
-
 /** What keeping needs, from the host's configuration: the node only when the person reads IPFS from it, and a website of a tunnel only when the node would not show it. */
-export function keepDepsOf (config: HostConfig, fetch: WebFetch, link: NodeLink, readBack: DataGatherer | undefined): KeepDeps {
+export function keepDepsOf (config: HostConfig, fetch: WebFetch, link: NodeLink): KeepDeps {
   const { ipfsNode } = config
   return {
     node: ipfsNode,
     link,
     send: ipfsNode === undefined ? async () => { throw new Error('there is no IPFS node to reach') } : allowlisted([ipfsNode.endpoint], fetch, 'the IPFS node'),
-    readBack: readBack ?? noNodeToReadFrom,
     pinTurns: new PinTurns(),
     routeRefusal: (route) => route === undefined || config.tunnelSitesReadNodes?.[route] === true ? undefined : IPFS_NOT_TUNNELLED
   }
 }
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 export interface Prepared {
   readonly endpoint: string
@@ -158,67 +147,6 @@ function pinOf (value: unknown): IpfsPin | undefined {
   const canonical = typeof cid === 'string' ? canonicalCid(cid) : undefined
   if (canonical === undefined || (blocks !== undefined && !isCount(blocks)) || (bytes !== undefined && !isCount(bytes))) return undefined
   return { cid: canonical, ...(blocks !== undefined && { blocks }), ...(bytes !== undefined && { bytes }) }
-}
-
-export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ cid: string }>> {
-  const { bytes, partition, route } = request
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
-  const ready = await prepare(deps, partition, route, 'add', cancelled)
-  if (isFailure(ready)) return ready
-  try {
-    const response = await ready.write(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
-    if (!response.ok) return await statusFailure(response, 'the content')
-    const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
-    if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')
-    // The node is trusted to store, not to name: read the bytes back from the node alone, through the path that checks every block, and compare.
-    const pointer = { kind: 'ipfs', cid } as const
-    const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer, provenance: { via: 'address' } }], ready.signal, partition)
-    const back = await readSiteFile(mounted, undefined, MAX_ADD_BYTES, ready.signal)
-    if (!back.ok) return back
-    if (sha256(back.bytes) !== sha256(bytes)) return fail('unverifiable', 'the CID the node returned names other bytes than were added')
-    return { ok: true, cid }
-  } catch (error) {
-    return codeFailure(error)
-  }
-}
-
-function importedOf (value: unknown): IpfsImport | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const { cid, blocks, bytes } = value as Record<string, unknown>
-  const canonical = typeof cid === 'string' ? canonicalCid(cid) : undefined
-  return canonical === undefined || !isCount(blocks) || !isCount(bytes) ? undefined : { cid: canonical, blocks, bytes }
-}
-
-/** The CAR of a folder (at most `MAX_IMPORT_BYTES`) kept, pinned, in the caller's partition. The node checks every block and that the blocks are the DAG under one root; the host checks that the root it answers is the CAR's own, and that the node serves it. */
-export async function ipfsImport (request: Extract<HostRequest, { kind: 'ipfs-import' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ imported: IpfsImport }>> {
-  const { bytes, partition, route } = request
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_IMPORT_BYTES) return fail('refused', `what is imported is between 1 byte and ${String(MAX_IMPORT_BYTES)} bytes`)
-  const named = carRoot(bytes)
-  if (!named.ok) return fail('refused', named.reason)
-  const ready = await prepare(deps, partition, route, 'car', cancelled)
-  if (isFailure(ready)) return ready
-  try {
-    const send = async (): Promise<Response> => await ready.write(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
-    const response = await deps.pinTurns.run(partition, send, ready.signal)
-    if (response === undefined) return fail('limit', 'this site already has a pin or an import running or waiting: the node keeps one thing at a time, and a site has one turn')
-    // A 400 is the node saying the CAR is not a complete folder under its root: the page's to fix.
-    if (response.status === 400) {
-      await response.body?.cancel()
-      return fail('refused', 'the node would not take that CAR')
-    }
-    if (!response.ok) return await statusFailure(response, 'the import')
-    const imported = importedOf(await jsonOf(response))
-    if (imported === undefined) return fail('unavailable', 'the node answered an import with something unexpected')
-    if (imported.cid !== named.cid) return fail('unverifiable', 'the node kept other content than the CAR names')
-    // The node is trusted to store, not to name: its root block is read back from the node alone, through the path that checks every block.
-    const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: imported.cid }, provenance: { via: 'address' } }], ready.signal, partition)
-    const root = await mounted.open('/', undefined, ready.signal)
-    await root.body[Symbol.asyncIterator]().return?.()
-    return { ok: true, imported }
-  } catch (error) {
-    if (ready.signal.aborted) return fail('unavailable', 'the import was stopped, or did not finish in the time this call was given')
-    return codeFailure(error)
-  }
 }
 
 export async function ipfsPin (request: Extract<HostRequest, { kind: 'ipfs-pin' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ pin: IpfsPin }>> {

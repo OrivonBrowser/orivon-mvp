@@ -83,7 +83,7 @@ describe('the provider of a page-hosted integration', () => {
     s.page.channel.receive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [], serving: sent.at(-1)?.id })
     await settle()
     expect(s.partiesSeen).toEqual([{ caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', internal: true, tunnel: 'nym' }])
-    expect(s.page.seen.map((one) => one.parties)).toEqual([{ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' }])
+    expect(s.page.seen.map((one) => one.parties)).toEqual([{ caller: NODE, root: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'nym' }])
     s.page.channel.receive({ type: 'reply', id: sent.at(-1)?.id, ok: true, value: 5 })
     await expect(asked).resolves.toBe(5)
     expect(s.fallback.calls).toBe(0)
@@ -164,6 +164,25 @@ describe('the provider of a page-hosted integration', () => {
     expect((seen as Error).message).not.toContain('explorer')
     expect(s.fallback.calls).toBe(0)
     expect(s.strikes).toEqual([])
+  })
+
+  it('ends the walk as limit, in the browser\'s own words, when the function said the call reached a limit it keeps, and counts it against nobody', async () => {
+    const s = setup()
+    const asked = call(s).catch((error: unknown) => error)
+    await answerNext(s, { ok: false, code: 'limit', limited: true, detail: 'the space of this site is full' })
+    const seen = await asked
+    expect(seen).toMatchObject({ code: 'limit' })
+    expect((seen as Error).message).not.toContain('space')
+    expect(s.fallback.calls).toBe(0)
+    expect(s.strikes).toEqual([])
+  })
+
+  it('walks on, as before, from a function that failed with a limit of a nested call, since only the error `limit` makes ends the walk', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: false, code: 'limit' })
+    await expect(asked).resolves.toBe(99)
+    expect(s.fallback.calls).toBe(1)
   })
 
   it('walks on, as before, from a function that threw an invalid of its own, since only the error `refusal` makes ends the walk', async () => {

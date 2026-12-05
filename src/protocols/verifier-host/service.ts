@@ -43,11 +43,14 @@ import { postProgress } from './serve/load-progress-post.js'
 import { postingWalks } from './walk-listing.js'
 import { DEFAULT_LOAD_ORDER } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
+import { ResolutionError } from '../resolution/records.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
-import { codeOrderOf, ipfsFolder, ipfsGet, ipfsStat } from './code-reads.js'
-import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { codeOrderOf } from './code-order.js'
+import { ipfsFolder, ipfsGet } from './code-reads.js'
+import { ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { ipfsPublish } from './ipfs-publish.js'
+import { failingClosed, firstCounting } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
@@ -74,8 +77,11 @@ import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
+import { viaOfRow } from './scheme-row.js'
+import { throughRows } from './scheme-walk.js'
 import type { SchemeReads } from './scheme-row.js'
-import { acceptedRowSources } from './scheme-row-source.js'
+import { acceptedRowSources, rowsOfClaim } from './scheme-row-source.js'
+import type { SchemeRowSource } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
@@ -103,6 +109,8 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked before a principal's code is read through the row (`byRows`). Left out, none counts. */
+  readonly readerCounts?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
   /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
@@ -230,7 +238,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
+  const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -249,6 +257,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
+  // Whether main says the word of the reader behind `row` counts: a host given no way to ask, a failed ask and a read stopped meanwhile are a word that does not count.
+  const readerCounts = failingClosed(deps.readerCounts)
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
     if (tunnel === undefined && browserTunnel === undefined) return schemeAnswerer
     // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
@@ -261,6 +271,28 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel, undefined, carrierOf(tunnel)) }
     }
   }
+  /**
+   * The mounts of a principal's code for a scheme whose protocol brings rows of the record type its addresses name: read by the first row the person has On in the order the code's table walks
+   * (`codeOrderOf`) whose word counts, as that row, so the integration reads what that row reads and no other, and a tunnel's site is held to that row's own reach. A typed address names no row, and
+   * an integration asked with none could read through a program on this computer whatever the person set that row to. The word of a row counts only while main says so (`readerCounts`: how the person's
+   * Web3 Score providers rate the reader, the rule a page's `fetch` is held to); a row whose word does not count is passed over, and with none left the read is `unverifiable`. With no such row On
+   * nothing is read; a scheme with no such rows is asked as before.
+   */
+  const byRows = (base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter => ({
+    mount: async (scheme, name, partition, signal, progress, scope) => {
+      const claim = schemeRows.claimOf(scheme)
+      const ofClaim = rowsOfClaim(acceptedRowSources(config.protocolRows), claim)
+      if (ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
+      const turnedOn = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).filter((found): found is SchemeRowSource => found !== undefined)
+      if (turnedOn.length === 0) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const source = await firstCounting(turnedOn, readerCounts, signal)
+      if (source === undefined) throw new ResolutionError('unverifiable', `no source you have turned on that the providers you use rate above Level 1 loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const via = viaOfRow(source)
+      const refused = tunnelReadRefusal(config, tunnel, via)
+      if (refused !== undefined) throw refused
+      return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+    }
+  })
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
@@ -288,7 +320,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // host the read mounts is built here from a content id the host parsed itself, so the principal's code names neither a host nor a scheme, and the row asked is the scheme's
     // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
-    schemes,
+    schemes === undefined ? undefined : code ? byRows(schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows({ config, claimOf: schemeRows.claimOf, answerer: schemeAnswerer }, schemes, travels === 'direct' ? undefined : travels),
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
     everySites.push({ sites: made, code, registry: of })
     return made
@@ -321,7 +353,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered, readerCounts)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -353,7 +385,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }
 
-  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), nodeGatherer)
+  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
 
   /**
    * The nodes a name's account is asked of. On the direct route, the person's order, with the light client of the route among them when it runs. For a tunnel's websites only the
@@ -401,15 +433,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
-      case 'ipfs-stat': return await ipfsStat(request, codeSites, cancelled)
-      case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
+      case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
-      case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
-      case 'ipfs-import': return await ipfsImport(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled)
