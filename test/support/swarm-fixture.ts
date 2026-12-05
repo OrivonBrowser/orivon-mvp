@@ -1,0 +1,45 @@
+// A Swarm node for a spec, as the browser reaches one: the Swarm package's reader reads `localhost:1633` (the port the package's declaration lists for its node), so a spec starts the gateway fixture
+// there and lists a fixture packet in place of the package. The fixture packet is the package as the build makes it, the declaration, the reader's page and its script included, with one difference: its
+// node page runs no node (`swarm-fixture-node-host.ts`: the package's own verifying `get`, ready at once). Every chunk the reader checks is the real one's check, over the fixture's bytes.
+import { fileURLToPath } from 'node:url'
+import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { assemblePacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import type { BuiltPacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { pageScript } from '../../scripts/build/bundles/page-script.js'
+import { SWARM_API_PORT, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_READER_ENTRY, SWARM_READER_SCRIPT_PATH, swarmManifest } from '../../src/packages/swarm/integration/declaration.js'
+import { SWARM_NODE_PAGE, SWARM_READER_PAGE } from '../../src/packages/swarm/integration/pages.js'
+import { SWARM_PACKET } from '../../src/packages/swarm/listing.js'
+import { writeListing } from '../integrations/preinstalled-support.js'
+import type { Listing } from '../integrations/preinstalled-support.js'
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+
+/** The port the fixture node listens on: the one the package's declaration lists, which its reader reads. */
+export const SWARM_FIXTURE_PORT = SWARM_API_PORT
+
+type Options = NonNullable<Parameters<typeof startSwarmFixture>[0]>
+
+/** The gateway fixture at the port the package's reader reads. One runs at a time, as the only node there is on this computer. */
+export async function startSwarmNode (options: Options = {}): ReturnType<typeof startSwarmFixture> {
+  return await startSwarmFixture({ ...options, port: SWARM_FIXTURE_PORT })
+}
+
+let built: Promise<BuiltPacket> | undefined
+
+/** The fixture packet, made once for the run: the package's files with its node's page and script replaced by the fixture's. */
+function fixturePacket (): Promise<BuiltPacket> {
+  built ??= (async () => {
+    const scripts = {
+      [SWARM_NODE_SCRIPT_PATH]: await pageScript(ROOT, 'test/support/swarm-fixture-node-host.ts', 'orivonPacket'),
+      [SWARM_READER_SCRIPT_PATH]: await pageScript(ROOT, 'src/packages/swarm/reader/host.ts', 'orivonPacket')
+    }
+    return await assemblePacket(SWARM_PACKET, { pages: { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, [`/${SWARM_READER_ENTRY}`]: SWARM_READER_PAGE }, scripts: {}, manifest: swarmManifest }, scripts)
+  })()
+  return built
+}
+
+/** The listing a launch is given so the fixture packet takes the Swarm package's place and every other packet of the build is added as it is: spread `env` into the launch and call `dispose` after it. */
+export async function listSwarmNode (): Promise<Listing> {
+  const { site, files } = await fixturePacket()
+  return writeListing([], undefined, [{ site, files }])
+}
