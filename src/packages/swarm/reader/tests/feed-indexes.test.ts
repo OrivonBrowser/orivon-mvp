@@ -678,6 +678,29 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(spaces).toContain('space-101')
   })
 
+  it('answers the floor its row holds for a feed that taking the row in let go of from the floors held, at the most feeds a space keeps', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    const second = partitionedFeedIndexes(pageStorage(), { name })
+    const store = first.of('space-1')
+    store.record(OWNER, topicOf(0), 5n)
+    await first.settled()
+    // 255 more feeds are followed, and their rows are not written: the 256 floors of the space are held in memory, the oldest the one the row holds.
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      for (let n = 1; n <= 255; n++) store.record(OWNER, topicOf(n), 1n)
+      await first.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    // The other page follows a 257th feed of the space: the row then holds it beside the first, and taking it in lets go of the oldest floor held, the first feed's.
+    second.of('space-1').record(OWNER, topicOf(300), 1n)
+    await second.settled()
+    expect(await store.highest(OWNER, topicOf(0))).toBe(5n)
+    expect(await store.highest(OWNER, topicOf(300))).toBe(1n)
+    expect(await store.highest(OWNER, topicOf(255))).toBe(1n)
+  })
+
   it('clears every row and every old key at once, and a store made before the clearing writes nothing after it', async () => {
     const name = freshName()
     const page = pageStorage()

@@ -216,14 +216,15 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
 
   /**
    * The floors of `space`, each at the higher of the index this page holds and the one its row holds now, so the answer is never below a floor the other page of the origin has committed, a feed this page never
-   * followed included. A space not held open is read from its row and held open. A row that cannot be read throws, and nothing is held open for it: the next read tries again.
+   * followed included, and the floors of the row as it was read: taking them in keeps at most the feeds a space keeps, so a floor the row holds can be let go of from the map, and an answer for one feed is taken
+   * from both. A space not held open is read from its row and held open. A row that cannot be read throws, and nothing is held open for it: the next read tries again.
    */
-  const floorsOf = async (space: string, found: IDBDatabase): Promise<Map<string, bigint>> => {
+  const floorsOf = async (space: string, found: IDBDatabase): Promise<{ readonly floors: Map<string, bigint>, readonly row: ReadonlyMap<string, bigint> | undefined }> => {
     const floors = open.get(space)
     if (floors !== undefined) {
       const row = await rowNow(space, found)
       if (row !== undefined) takeIn(floors, row.feeds)
-      return floors
+      return { floors, row: row?.feeds }
     }
     if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
       await writeAgain(found)
@@ -233,10 +234,11 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       }
     }
     const born = generation
-    const read = new Map((await rowNow(space, found))?.feeds)
+    const row = (await rowNow(space, found))?.feeds
+    const read = new Map(row)
     // Every space was cleared, or this one retired, while the row was read: what it held is not held open.
     if (born === generation && !retired.has(space)) touched(space, read)
-    return read
+    return { floors: read, row }
   }
 
   /** Runs `step` after every earlier operation and resolves whether it committed; a failure is said once, as `what` names it, and is no failure of the caller's. */
@@ -341,8 +343,11 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
           const feed = `${owner}/${topic}`
           return run<bigint | undefined>(async (found) => {
             if (dead()) return undefined
-            const floors = await floorsOf(space, found)
-            return dead() ? undefined : floors.get(feed)
+            const { floors, row } = await floorsOf(space, found)
+            if (dead()) return undefined
+            const held = floors.get(feed)
+            const saved = row?.get(feed)
+            return held === undefined || (saved !== undefined && saved > held) ? saved : held
           })
             .catch(() => { throw new ResolutionError('unavailable', 'the floors of the feeds this site followed cannot be read, and a feed is not read without its floor') })
         },
@@ -354,7 +359,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
           // The space was let go of from memory since it was read: its row is read and the floor raised in one step, so a write that fails leaves the floor in memory, as a held space's does. A step that fails (the database does not open, the row cannot be read) keeps the floor in memory as well.
           void run(async (found) => {
             if (dead()) return
-            const floors = open.get(space) ?? await floorsOf(space, found)
+            const floors = open.get(space) ?? (await floorsOf(space, found)).floors
             // The browser retired the space, or cleared every space, while the row was read: nothing is held or written for it.
             if (!dead()) raise(space, floors, feed, index)
           }).catch(() => { keepUnread(space, dead, feed, index) })
