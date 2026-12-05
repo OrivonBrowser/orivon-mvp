@@ -43,7 +43,9 @@ export async function readerWordNow (row: string): Promise<boolean> {
 
 /**
  * Whether the word of the reader that checked the bytes behind `provenance` counts now: true when no reader's word is what checked them (a page nothing named a reader for is judged by
- * the rest of its load), else `readerWordNow`. The one place a page's grants, its Site info words and the host's header ask it, so they never say different things of one load.
+ * the rest of its load), else `readerWordNow`. The one function a page's grants and its Site info words ask, at each question. The host's header is the same rule asked of main through the host's own question
+ * (`answerReaderWord`): afresh for a document, a frame, a service worker's script and a principal's code, and answered from the last few seconds for the other files of a page. A document on screen keeps
+ * the word it was loaded under (`loaded-under-origin.ts`) until its tab loads again, so the one load is said one thing for as long as it is shown.
  */
 export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
   const checker = provenance.servedFrom?.checkedBy

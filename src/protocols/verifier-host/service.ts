@@ -107,9 +107,9 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
-  /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked before a principal's code is read through the row (`byRows`). Left out, none counts. */
+  /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked for the files of a page, from the answer kept a few seconds (`reader-word-asker.ts`). Left out, none counts. */
   readonly readerCounts?: (row: string) => Promise<boolean>
-  /** The same question asked afresh, for what outlives the read it answers (a document's word, a service worker's script, a principal's code); left out, `readerCounts` is used. */
+  /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and before a principal's code is read through a row (`byRows`); left out, `readerCounts` is used. */
   readonly readerCountsNow?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
   /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
