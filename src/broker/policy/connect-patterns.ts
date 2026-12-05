@@ -12,7 +12,7 @@
 // grammar and nothing else.
 
 import type { Pattern } from '../../contracts/index.js'
-import { canonicalAddress, classifyAddress, isPublicUnicast } from './address.js'
+import { canonicalAddress, classifyAddress, isFakeIpAnswer, isPublicUnicast } from './address.js'
 import { MAX_HOST_LENGTH, MAX_PORT, isAsciiHost, normalizeHost } from './canonical-host.js'
 
 /** A host at the limit, a colon, and the widest port range. */
@@ -172,12 +172,14 @@ export function hostSpecKind (spec: string): HostSpecKind {
  * resolved address to be public unicast, so matching the name can only ever
  * narrow what `address` already permitted.
  */
-export function hostMatches (spec: string, requested: string, address: string): boolean {
+export function hostMatches (spec: string, requested: string, address: string, fakeIpAnswers = false): boolean {
   const host = normalizeHost(spec)
+  // The two rules that stand for "a public address" accept the answer of a fake-IP proxy as well when the caller says the name is the authorisation (`checkConnect`'s `fakeIpAnswers`).
+  const publicAnswer = (): boolean => isPublicUnicast(address) || (fakeIpAnswers && isFakeIpAnswer(address))
 
   switch (hostSpecKind(spec)) {
     case 'any-public-unicast':
-      return isPublicUnicast(address)
+      return publicAnswer()
     case 'authorises-nothing':
       return false
     case 'address-literal': {
@@ -216,7 +218,7 @@ export function hostMatches (spec: string, requested: string, address: string): 
       // of the rebinding attack, so a name cannot be the evidence that the
       // range was intended. Reaching a LAN host requires declaring its address
       // literally, above.
-      return host === requested && isPublicUnicast(address)
+      return host === requested && publicAnswer()
   }
 }
 
@@ -232,11 +234,12 @@ export function patternAuthorises (
   parsed: ParsedPattern | null,
   requested: string,
   address: string,
-  port: number
+  port: number,
+  fakeIpAnswers = false
 ): boolean {
   if (parsed === null) return false
   if (!portMatches(parsed.port, port)) return false
-  return hostMatches(parsed.host, requested, address)
+  return hostMatches(parsed.host, requested, address, fakeIpAnswers)
 }
 
 /**

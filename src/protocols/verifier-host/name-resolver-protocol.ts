@@ -19,6 +19,11 @@ export const MAX_NAME_RESOLVERS = 2050
 export const MAX_NAMES_CALL_MS = 30_000
 /** A handle as main makes it for a resolver: lower case letters and digits, so it names a resolver of a namespace and nothing else. */
 export const NAME_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
+/**
+ * The row main puts on a mount it holds for its row (`reader-claims.ts`): the host named a row for a name main has no reply for, or none, so which row chose the records is unknown. It is
+ * no handle main makes (those are `r` and twelve hex digits), and a page that names it is shown at Level 1 at most, below whatever any row is rated at.
+ */
+export const UNREPLIED_ROW = 'nunreplied'
 
 /**
  * One row of a namespace's group that is a name resolver, as the host is told of it: the namespace is a top-level domain (`.sol`) or `*`, every

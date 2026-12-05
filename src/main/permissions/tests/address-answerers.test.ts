@@ -213,7 +213,7 @@ describe('usesChainNode', () => {
 
 describe('readsThroughNodeFor', () => {
   const view = createStandardRegistry(OFFICIAL_MODULES).asView()
-  const entries = [{ id: 'node-reader', uses: [{ code: 'ETH_NET_0_1_READONLY' }] }, { id: 'no-node', uses: [{ code: 'NAMES_0_3' }] }]
+  const entries = [{ id: 'node-reader', uses: [{ code: 'ETH_NET_0_1_READONLY' }] }, { id: 'no-node', uses: [{ code: 'NAMES_0_3' }] }, { id: 'names-provider', provides: ['NAMES_0_3'] }]
   const ctx = { integrations: { entries: () => entries }, standards: { view } } as never
 
   it('says whether the registry row declares a code of a node, and no for a row the registry does not hold', () => {
@@ -248,8 +248,50 @@ describe('readsThroughNodeFor, through the integrations that provide the codes a
   })
 
   it('is false when the integrations that provide its codes read through no node, and for an integration that provides a code it does not use', () => {
-    const reads = readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['IPFS_0_1'], ['NAMES_0_3']), reading('Q', [NODE_CODE], ['ETH_PRICE_0_1'])))
+    const reads = readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['IPFS_0_1'], ['NAMES_0_3']), reading('S', [], ['IPFS_0_1']), reading('Q', [NODE_CODE], ['ETH_PRICE_0_1'])))
     expect(reads('R')).toBe(false)
+  })
+
+  it('holds a resolver whose provider is itself a node, reached through a code that is no node\'s: what it provides says it is one', () => {
+    const node = reading('P', [], ['NAMES_0_3', NODE_CODE])
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), node))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', [], ['NAMES_0_3', 'ETH_PRICE_0_1'])))('R')).toBe(false)
+  })
+
+  it('holds a node provider reached at the second integration as at the first, and does not hold a resolver for the codes it provides itself', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', [], ['ADDRESS_LIST_0_1', NODE_CODE])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], [NODE_CODE]), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
+  })
+
+  it('holds a resolver whose provider is gone: a code nothing provides may have filled its cache through a node while something did', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'])))('R')).toBe(true)
+  })
+
+  it('holds a resolver whose only provider of a code it uses is itself: a cache it filled under that code has nothing to look at', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], ['NAMES_0_3'])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], ['NAMES_0_3']), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
+  })
+
+  it('holds a resolver whose provider uses a code that only that provider itself provides, and does not when another integration provides it too', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3', 'ADDRESS_LIST_0_1'])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', [], ['ADDRESS_LIST_0_1'])))('R')).toBe(false)
+  })
+
+  it('holds a resolver whose provider reads a code nothing provides, at any depth within the bound', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['IPFS_0_1'], ['NAMES_0_3'])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', ['IPFS_0_1'], ['ADDRESS_LIST_0_1'])))('R')).toBe(true)
+  })
+
+  it('holds a code it may do without as well: its cache was filled while the provider was installed', () => {
+    const optional = { id: 'R', uses: [{ code: 'NAMES_0_3', optional: true }] } as never
+    expect(readsThroughNodeFor(ctxOf(optional))('R')).toBe(true)
+  })
+
+  it('caps the page of a resolver whose provider was removed, never rating it by the resolver\'s row alone', () => {
+    const reads = readsThroughNodeFor(ctxOf(reading(ROW, ['NAMES_0_3'])))
+    const { deps: d } = deps({ answerOf: () => ({ decision: 'address', rows: [ROW] }), readsThroughNode: reads })
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }])
   })
 
   // R uses a code P1 provides, P1 a code P2 provides, and so on: the walk looks at R and three providers, and a provider past them it has reached and not looked at is held.

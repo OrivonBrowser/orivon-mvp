@@ -251,11 +251,11 @@ export interface Broker extends BrokerPresenceGrants {
     onListenersChanged(listener: () => void): () => void
   }
   /**
-   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`, `checkResolvedAnswers`): the same grants,
+   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`, `checkResolvedAnswers`, `ownAddress`, `answerRefused`): the same grants,
    * handles, socket allowance and listeners as `net`, so the instance is the integration it runs for, and only where its connections leave, which local ports it may
    * reach and whether a name's answers are held to the grant differ. A field left out is the broker's own.
    */
-  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers'>): Broker['net']
+  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net']
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
      * escape hatch, see handle-contracts.ts. */

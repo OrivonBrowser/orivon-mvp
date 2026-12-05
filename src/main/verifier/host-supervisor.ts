@@ -6,7 +6,7 @@ import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightC
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
-import { MAX_REPLIED_NAMES, NO_REPLIES, handleForm, heldToReplied } from './reader-claims.js'
+import { MAX_REPLIED_NAMES, NO_REPLIES, creditsUnaskedRow, handleForm, heldToReplied } from './reader-claims.js'
 import type { RepliedClaims, Unreplied } from './reader-claims.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
@@ -95,18 +95,18 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
   }
 
   /** Which kinds of held claim were said in the log since the host started: one line of each, so a host that gets it wrong fills no log. */
-  private readonly unrepliedSaid = new Set<'handle' | 'row' | 'bounded'>()
+  private readonly unrepliedSaid = new Set<'handle' | 'row' | 'bounded' | 'unasked'>()
 
   /**
    * Says once for each host, and for each kind, that a claim of it was held: the principal main answered as and the form of a handle, never a name or a site. A claim held because main keeps the replies of
-   * a bounded number of names only is said as that and never as the host's lie: the host may be truthful.
+   * a bounded number of names only is said as that: main cannot tell a host that lied from a name it forgot, so the line says neither.
    */
   private readonly saidUnreplied = (what: Unreplied): void => {
     const kind = what.bounded ? 'bounded' : what.kind
     if (this.unrepliedSaid.has(kind)) return
     this.unrepliedSaid.add(kind)
     if (what.bounded) {
-      console.error(`[verifier] main keeps what it replied to internal:verifier for the last ${String(MAX_REPLIED_NAMES)} names only, and the host asked about more since it started, so a page the host says was proved through providers is held as proved by a provider nobody rated; this does not say the host lied`)
+      console.error(`[verifier] main keeps what it replied to internal:verifier for the last ${String(MAX_REPLIED_NAMES)} names only, and the host asked about more since it started, so a page the host says was proved through providers, for a name main has no reply for, is held as proved by a provider nobody rated, and at Level 1 at most when it names a row; main cannot tell a host that lied from a name it forgot`)
     } else if (what.kind === 'row') {
       console.error('[verifier] the host credited a record to no name resolver row, or to one that no reply of main to internal:verifier answered for that name; the page is held as proved by a provider nobody rated')
     } else {
@@ -219,7 +219,16 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
           pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a resolver that is not installed`))
           break
         }
-        pending.resolve(heldToReplied(pending.request, message.value, events.repliedReaders ?? NO_REPLIES, this.saidUnreplied))
+        const claims = events.repliedReaders ?? NO_REPLIES
+        if (creditsUnaskedRow(pending.request, message.value, claims)) {
+          if (!this.unrepliedSaid.has('unasked')) {
+            this.unrepliedSaid.add('unasked')
+            console.error(`[verifier] dropped a ${pending.kind} reply from the host that credits a record to no name resolver row, or to one that no reply of main to internal:verifier answered for that name; the host sends none that is honest`)
+          }
+          pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a row main did not ask`))
+          break
+        }
+        pending.resolve(heldToReplied(pending.request, message.value, claims, this.saidUnreplied))
       }
     }
   }

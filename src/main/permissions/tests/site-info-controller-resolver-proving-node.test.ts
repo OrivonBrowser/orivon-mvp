@@ -9,7 +9,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { liveNameEvidence } from '../../verifier/name-evidence.js'
-import { heldToReplied } from '../../verifier/reader-claims.js'
+import { MAX_REPLIED_NAMES, createRepliedReaders, creditsUnaskedRow, heldToReplied } from '../../verifier/reader-claims.js'
 import { UNNAMED_NODES } from '../address-answerers.js'
 
 // A `.eth` page whose name a resolver package answered, proving it through its own reads of an Ethereum node, is shown at no more than the lowest of what the resolver's row and
@@ -132,5 +132,45 @@ describe('the trust of a page whose resolver the host says read through a node',
 
   it('is held as unrated when the host names a row main gave no reply for on this name, and does not borrow that row\'s rating', async () => {
     expect(await trustOf([ADDED.handle], levels, true, [ADDED.handle], 'r2')).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
+  })
+})
+
+// The host chooses the names its calls are made on behalf of, so it can fill the replies main keeps and make main forget a name. A mount that then names a row for a name main holds nothing for may
+// be a truthful host's page for a forgotten name, or a host that made the row up: main cannot tell, so the page is held at Level 1, below any row's rating.
+describe('the trust of a page whose mount names a row for a name main holds nothing for, past the bound of names main keeps', () => {
+  const mountRequest = { kind: 'mount', host: 'site.eth', partition: 'p' } as never
+
+  /** The replies of a host that made main keep 1,025 names of its own choosing: the oldest, with every row of it, is gone. */
+  const flooded = (): ReturnType<typeof createRepliedReaders> => {
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ANSWERED_ROW, [HELIOS.handle])
+    return readers
+  }
+
+  async function shownAfterFlood (nameRow: string, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>) {
+    const readers = flooded()
+    expect(readers.bounded()).toBe(true)
+    const said = { ...mount([HELIOS.handle]), nameRow }
+    expect(creditsUnaskedRow(mountRequest, said, readers)).toBe(false)
+    const name = liveNameEvidence(heldToReplied(mountRequest, said, readers, () => {}), NOW, {}, false, {}, (handle) => handle === ANSWERED_ROW ? ENS : undefined, (handle) => NODES.get(handle))
+    const sources: SiteTrustSources = {
+      isOriginServedFromCacheSync: () => false,
+      pinCoverageFor: () => undefined,
+      nameEvidenceFor: async () => name,
+      levelOverrideFor: () => undefined,
+      deliveryOverrideFor: () => undefined,
+      localDdocHashFor: async () => LOCAL_HASH,
+      providerVerdictFor: async (id) => judged3(id),
+      sourceLevelFor: rated(levels)
+    }
+    return await createSiteInfoController(ctx(), sources).siteTrustFor(ORIGIN, 7)
+  }
+
+  it('is at Level 1 at most when the row is one the host made up, though the row that answered is rated Level 1 and the made-up one is not rated', async () => {
+    expect(await shownAfterFlood('rmadeup00000', { [ENS.row]: 1 })).toMatchObject({ displayedLevel: 1, cappedBySource: true, sourceCap: { level: 1 } })
+  })
+
+  it('is at Level 1 at most when the row is a real one rated Level 4, since the host may have named any row and main holds no reply to say which chose the record', async () => {
+    expect(await shownAfterFlood(ANSWERED_ROW, { [ENS.row]: 4, [HELIOS.row]: 4 })).toMatchObject({ displayedLevel: 1, cappedBySource: true, sourceCap: { level: 1, rated: false } })
   })
 })

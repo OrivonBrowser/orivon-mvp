@@ -41,10 +41,14 @@ export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
 /** Whether the source's level is below what a page can reach, so the cap lowers some page: a source rated Level 4 lends a page its whole level and caps nothing. */
 export const sourceCapBinds = (cap: SourceCap): boolean => cap.level < 4
 
+/** Whether the cap is below what an unrated source lends and no rating stands behind it: the name resolver that chose the page's record could not be checked, so it is not a matter of what a provider rated. */
+const capOfUncheckedResolver = (cap: SourceCap): boolean => !cap.rated && cap.pending !== true && cap.level < UNRATED_SOURCE_LEVEL
+
 /** The sentence that says why a page shows less than its own level. */
 export function sourceCapNote (cap: SourceCap): string {
   const be = cap.plural === true ? 'are' : 'is'
   if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, ${be} rated.`
+  if (capOfUncheckedResolver(cap)) return `Capped at Level ${String(cap.level)}: the name resolver that chose this page's record could not be checked.`
   const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
   return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which ${be} ${rating}.`
 }
@@ -68,6 +72,7 @@ export function resolvedByNote (name: string): string {
 export function sourceRatingLine (cap: SourceCap): string {
   const [be, serves, lowers] = cap.plural === true ? ['are', 'they serve', 'they lower'] : ['is', 'it serves', 'it lowers']
   if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} ${be} rated.`
+  if (capOfUncheckedResolver(cap)) return `The name resolver that chose this page's record could not be checked, so a page shows at most Level ${String(cap.level)}.`
   if (!cap.rated) return `${cap.source} ${be} not rated by any Web3 Score provider, so a page ${serves} shows at most Level ${String(cap.level)}.`
   const by = cap.by === undefined ? '' : ` by ${cap.by}`
   return cap.level >= 4 ? `${cap.source} ${be} rated Level 4${by}, so ${lowers} no page ${serves}.` : `${cap.source} ${be} rated Level ${String(cap.level)}${by}, so a page ${serves} shows at most Level ${String(cap.level)}.`

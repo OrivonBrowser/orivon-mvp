@@ -6,6 +6,7 @@ import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
@@ -53,6 +54,7 @@ import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
+import { createAnswerRefusalLine } from './answer-refusal-line.js'
 import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -124,9 +126,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
        * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
        */
-      const netOf = (route: TunnelKind | undefined): HostNetDeps['net'] => {
+      const netOf = (route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        const live = (): Broker['net'] => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback))
+        const live = (): Broker['net'] => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused))
         const holding = <S extends { readonly localPort: number, onUnlink: (listener: () => void) => void }>(socket: S): S => {
           socket.onUnlink(loopback.hold(label, socket.localPort))
           return socket
@@ -209,7 +211,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netOf(spec.route), runs: () => runsNow(spec.principal), createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netOf(spec.route, createAnswerRefusalLine((message) => { console.warn(message) })), runs: () => runsNow(spec.principal), createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }

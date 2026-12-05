@@ -48,6 +48,14 @@ export function usesChainNode (entry: IntegrationEntry, view: Pick<StandardRegis
   return entryUses(entry).some(({ code }) => view === undefined || view.lookup(code)?.nodeKind === 'chain')
 }
 
+/**
+ * Whether the row is itself a node of a chain: it provides a code of one. A resolver that reaches such a row through another code the row provides reads through a node, though the row uses none.
+ * With no registry of standards to say which codes are nodes', a row that provides any code may be one.
+ */
+function providesChainNode (entry: IntegrationEntry, view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
+  return entryProvides(entry).some((code) => view === undefined || view.lookup(code)?.nodeKind === 'chain')
+}
+
 /** How a page that loaded through an address answer is known not to be held to any integration: `address` when the answer was an address and no row can be named for it, `undecided` when no decision stands to say how the page loaded. */
 export type UnprovenAnswer = 'address' | 'undecided'
 
@@ -150,20 +158,30 @@ const MAX_CODE_DEPTH = 3
 
 /**
  * Whether the entry reads through a node of a chain: it uses a code of one itself (`usesChainNode`), or it uses a code that an integration of `entries` provides and that one reads through a
- * node, to `MAX_CODE_DEPTH` integrations deep. A resolver that reads a chain through another integration's code answers from its cache without a node in its own declaration, so its
+ * node, or is a node itself (it provides a code of one), to `MAX_CODE_DEPTH` integrations deep. A resolver that reads a chain through another integration's code answers from its cache without a node in its own declaration, so its
  * answer is held as the nodes it may have read through are. Decided from the codes the declarations use and provide, never from who a row is; each integration is followed once, so a loop ends.
- * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none.
+ * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none. So is a used code that no installed integration
+ * provides, optional or not: the resolver's cache may have been filled while a provider that read through a node was installed, and removing it leaves the cache and nothing to look at. A code
+ * whose only provider is the integration that uses it is such a code: it names no other integration the walk could look at.
+ * What the rule leaves, since it decides from what is installed now: a used code whose only provider is a replacement that reads no node is met, so a cache the removed provider filled while it
+ * read through one is not held; and a loop back to the resolver the walk began with is not counted, so a provider the resolver uses, that uses a code only the resolver provides, is not held
+ * by it. Nothing in either reads a node as installed now, and an integration of the loop that does is found when the walk reaches it.
+ * Such a page is held at Level 2 at most for as long as a use is unmet.
  */
 export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly IntegrationEntry[], view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
   const seen = new Set<string>([entry.id])
   let level: readonly IntegrationEntry[] = [entry]
   for (let depth = 0; depth <= MAX_CODE_DEPTH && level.length > 0; depth += 1) {
-    if (level.some((each) => usesChainNode(each, view))) return true
+    // A provider reached through a code it provides is a node when it provides a code of one, whatever it uses; the entry the walk began with is the resolver, never the node it reads.
+    if (level.some((each) => usesChainNode(each, view) || (depth >= 1 && providesChainNode(each, view)))) return true
     const next: IntegrationEntry[] = []
     for (const each of level) {
       for (const { code } of entryUses(each)) {
-        for (const provider of entries) {
-          if (seen.has(provider.id) || !entryProvides(provider).some((provided) => satisfiesCode(provided, code))) continue
+        const providers = entries.filter((provider) => entryProvides(provider).some((provided) => satisfiesCode(provided, code)))
+        // A code nobody but the integration that uses it provides is unmet, the resolver the walk began with included: it is no provider to look at, and a cache filled under the code may have come through a node.
+        if (providers.every((provider) => provider.id === each.id)) return true
+        for (const provider of providers) {
+          if (seen.has(provider.id)) continue
           seen.add(provider.id)
           next.push(provider)
         }
