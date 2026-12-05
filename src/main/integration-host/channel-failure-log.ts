@@ -14,6 +14,8 @@ import { createHostConsoleLimit } from './host-console.js'
 export const DEADLINE_WORDS = 'the integration did not answer before the call\'s deadline'
 /** What the log says of a call whose deadline came while it waited for the document to provide the code, before the host had connected: the host's start took the call's time. */
 export const STARTING_WORDS = 'the call\'s deadline came while the integration\'s host was still starting'
+/** What the log says of a call that carried a stamp the browser retired while the call waited, and was not posted. */
+export const RETIRED_WORDS = 'the site space the call served was retired before it was posted to the integration'
 /** What the log says of the same call after the host connected: the document had not called `provide` for the code yet. */
 export const NOT_YET_PROVIDED_WORDS = 'the call\'s deadline came before the integration\'s document called provide for this code'
 /** A call the router gives up on at its deadline reaches the channel as an abandoned one a few milliseconds either side of `deadlineAt`; one abandoned this near it was ended by the deadline. */

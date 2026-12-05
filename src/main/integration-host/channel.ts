@@ -16,8 +16,9 @@ import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
 import { withoutCcipRead } from './channel-ccip.js'
-import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
+import { DEADLINE_WORDS, RETIRED_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
+import { createRetiredSpaces } from './channel-retired.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
@@ -62,6 +63,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   const turns = createPostingWindow()
+  const retired = createRetiredSpaces()
   const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true)
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
@@ -133,6 +135,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   function call (request: InboundCall): Promise<unknown> {
+    const routed = retired.mark()
     return (async () => {
       if (closed) throw fail('unavailable', 'the host is gone')
       const target = await awaitProvided(request.code, request.fn, request)
@@ -187,6 +190,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         timer?.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         turn.start(() => {
+          // A stamp retired while the call waited (in the window, or for the host to start) is refused here: the integration would keep what it writes under it, and is never told that stamp again.
+          if (retired.refuses(request.partition, routed)) {
+            finish({ ok: false, error: failures.ended(held.what, 'unavailable', RETIRED_WORDS, 'the space this call served was retired') })
+            return
+          }
           id = nextId++
           pending.set(id, held)
           if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: request.row }), ...(request.partition === undefined ? {} : { partition: request.partition }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
@@ -466,6 +474,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     call,
     receive,
     forget: (spaces, cleared) => {
+      retired.retire(spaces, cleared === true)
       const id = nextId++
       if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}) })) return false
       // True once the page's handler has received them; false when the host exits first.
