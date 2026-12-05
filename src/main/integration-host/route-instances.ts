@@ -2,7 +2,7 @@
 // whose own requests leave by that tunnel, so what a tunnelled site asks never goes out by this computer's address. An instance starts at the
 // first call that needs it, sleeps when it goes unused as any on-demand host does (and under memory pressure, which the pool decides), and is
 // never one that runs in the background. `createLoopbackRule` is the other half: an instance on one route may not connect to a local port that
-// a host on another route listens on. A page that declares a port to listen on (a node) has one route and no instance: two copies cannot hold one port, and an instance would
+// a host on another route listens on, and an instance on a tunnel's route that the nodes do not run through may reach no local port at all and listen on none. A page that declares a port to listen on (a node) has one route and no instance: two copies cannot hold one port, and an instance would
 // be started with the one-time offer of an earlier node the own host is carrying in. No Electron: the pool and the declaration's spec come in, so both run under plain vitest.
 import type { Principal } from '../../broker/policy/principal.js'
 import { IDLE_MS } from '../../integrations/lifetime.js'
@@ -16,12 +16,22 @@ export type RouteLabel = TunnelKind | 'own'
 export interface LoopbackRule {
   /** Records that a host on `label` listens on the local `port`; returns how to forget it (the listener closed). */
   readonly hold: (label: RouteLabel, port: number) => () => void
-  /** For `CreateBrokerOptions.loopbackGate` of a host on `label`: whether it may connect or send to the local `port`, which is so unless a host on another route holds it. */
+  /**
+   * For `CreateBrokerOptions.loopbackGate` of a host on `label`: whether it may connect or send to the local `port`. On a tunnel's route that the nodes may not serve
+   * (`nodesMayServe`) never: a program on this computer keeps the route it was started with, so it is neither reached nor, by a connection, started from that route.
+   * Elsewhere so unless a host on another route holds the port.
+   */
   readonly gateFor: (label: RouteLabel) => (port: number) => boolean
+  /** Whether a host on `label` may open a listener of its own: not on a tunnel's route that the nodes may not serve, where nothing is a node. Read at each call. */
+  readonly mayListen: (label: RouteLabel) => boolean
 }
 
-/** What the hosts of each route listen on: a port may be reached by hosts on the route that holds it, and by any host while none holds it. */
-export function createLoopbackRule (): LoopbackRule {
+/**
+ * What the hosts of each route listen on: a port may be reached by hosts on the route that holds it, and by any host while none holds it. `nodesMayServe` is the browser's one rule
+ * for whether the nodes serve a website of the tunnel (`nodesMayServeTunnelSites`); the rule never reads what a host is, only the route it is on.
+ */
+export function createLoopbackRule (nodesMayServe: (tunnel: TunnelKind) => boolean = () => true): LoopbackRule {
+  const noNodes = (label: RouteLabel): boolean => label !== 'own' && !nodesMayServe(label)
   const held = new Map<number, Map<RouteLabel, number>>()
   return {
     hold: (label, port) => {
@@ -38,7 +48,9 @@ export function createLoopbackRule (): LoopbackRule {
         if (byRoute.size === 0 && held.get(port) === byRoute) held.delete(port)
       }
     },
+    mayListen: (label) => !noNodes(label),
     gateFor: (label) => (port) => {
+      if (noNodes(label)) return false
       const byRoute = held.get(port)
       return byRoute === undefined || [...byRoute.keys()].every((holder) => holder === label)
     }
