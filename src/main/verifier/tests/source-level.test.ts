@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { BUILTIN_ROW_IDS, loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, seeded } from '../../integrations/tests/support.js'
@@ -25,6 +26,9 @@ function scoresOf (settled: Readonly<Record<string, { level: number, by: string 
 }
 
 const PINNED_ID = integrationIdOf(PINNED) ?? ''
+/** A row Orivon ships: the load order's own rows (`BUILTIN_ROW_IDS`), the only ones `sourceLevelOf` files under a registry id of its own. The rows a package brings, the IPFS ones among them, are read in the registry as an installed integration's. */
+const SHIPPED: typeof BUILTIN_ROW_IDS[number] = 'https'
+const SHIPPED_IDENTITY = { kind: 'builtin', rowId: loadEntryId(SHIPPED) } as const
 
 describe('entryIdOfRow', () => {
   it.each([
@@ -65,7 +69,7 @@ describe('sourceLevelOf for a row an installed integration brought', () => {
 
   it('reaches the same rating by the same path as a row Orivon ships', async () => {
     const shipped = { level: 4, by: 'Attila' }
-    for (const [row, identity] of [['ipfs-gateways', { kind: 'builtin', rowId: 'builtin:load-ipfs-gateways' }], [ROW, PINNED]] as const) {
+    for (const [row, identity] of [[SHIPPED, SHIPPED_IDENTITY], [ROW, PINNED]] as const) {
       const scores = scoresOf({ [integrationIdOf(identity) ?? '']: shipped })
       expect(await sourceLevelOf(registry(), scores)(row, 25)).toEqual(shipped)
       expect(scores.integrationFor).toHaveBeenCalledOnce()
@@ -107,37 +111,37 @@ describe('sourceLevelOf for a row Orivon ships', () => {
 
   it('asks for the verdict on the integration filed under the row, as the registry names it, waiting as long as it was told', async () => {
     const { levelFor, integrationFor, integrationKnown } = asked({ level: 3, by: 'Attila' })
-    expect(await levelFor('ipfs-gateways', 1500)).toEqual({ level: 3, by: 'Attila' })
-    expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: 'builtin:load-ipfs-gateways' }, 1500)
-    expect(integrationKnown).toHaveBeenCalledWith({ kind: 'builtin', rowId: 'builtin:load-ipfs-gateways' })
+    expect(await levelFor(SHIPPED, 1500)).toEqual({ level: 3, by: 'Attila' })
+    expect(integrationFor).toHaveBeenCalledWith(SHIPPED_IDENTITY, 1500)
+    expect(integrationKnown).toHaveBeenCalledWith(SHIPPED_IDENTITY)
   })
 
-  it.each(['owner', 'ipfs-node', 'ipfs-gateways', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
+  it.each(BUILTIN_ROW_IDS)('files the %s row under the id of its registry row', async (row) => {
     const { levelFor, integrationFor } = asked({ level: 4, by: 'Attila' })
     await levelFor(row, 10)
     expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: `builtin:load-${row}` }, 10)
   })
 
   it('answers not rated for a row no provider judged', async () => {
-    expect(await asked(undefined).levelFor('ipfs-node', 10)).toBe('not rated')
+    expect(await asked(undefined).levelFor(SHIPPED, 10)).toBe('not rated')
   })
 
   it('answers pending while the first provider in the order has yet to answer for the row', async () => {
     const { levelFor, integrationPending } = asked(undefined, true)
-    expect(await levelFor('ipfs-node', 10)).toBe('pending')
-    expect(integrationPending).toHaveBeenCalledWith({ kind: 'builtin', rowId: 'builtin:load-ipfs-node' })
+    expect(await levelFor(SHIPPED, 10)).toBe('pending')
+    expect(integrationPending).toHaveBeenCalledWith(SHIPPED_IDENTITY)
   })
 
   it('answers the level the providers settled, though a later lookup of the row is under way', async () => {
-    expect(await asked({ level: 4, by: 'Attila' }, true).levelFor('ipfs-node', 10)).toEqual({ level: 4, by: 'Attila' })
+    expect(await asked({ level: 4, by: 'Attila' }, true).levelFor(SHIPPED, 10)).toEqual({ level: 4, by: 'Attila' })
   })
 
   it('answers not rated for a level that is not one of the four', async () => {
-    expect(await asked({ level: 5, by: 'Attila' }).levelFor('ipfs-node', 10)).toBe('not rated')
+    expect(await asked({ level: 5, by: 'Attila' }).levelFor(SHIPPED, 10)).toBe('not rated')
   })
 
   it('answers not rated while the scores are not up', async () => {
-    expect(await sourceLevelOf({ integrations: undefined }, undefined)('ipfs-node', 0)).toBe('not rated')
+    expect(await sourceLevelOf({ integrations: undefined }, undefined)(SHIPPED, 0)).toBe('not rated')
   })
 })
 

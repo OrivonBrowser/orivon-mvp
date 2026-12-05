@@ -5,7 +5,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { moveInList, setState } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { DEFAULT_LOAD_ORDER, loadSlotsOf } from '../../../protocols/resolution/load-order.js'
+import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, loadSlotsOf } from '../../../protocols/resolution/load-order.js'
 import { loadEntryId, loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -17,8 +17,12 @@ const TORRENT = 'builtin:no-source-magnet'
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'
 const SOURCES = DEFAULT_LOAD_ORDER.map((row) => loadEntryId(row.id))
-const CHECKED = SOURCES.slice(0, 3)
-const SERVERS = SOURCES.slice(3)
+/** Where the stand-ins stand on a new profile: right before the first row a server is trusted for (`loadingGapsSource`), so the rows before it are the checked ones and the rest the servers'. */
+const FIRST_SERVER = DEFAULT_LOAD_ORDER.findIndex((row) => BUILTIN_ROWS.some((built) => built.id === row.id && (built.type === 'https' || built.type === 'http')))
+const CHECKED = SOURCES.slice(0, FIRST_SERVER)
+const SERVERS = SOURCES.slice(FIRST_SERVER)
+/** The list with `arw` put right after the first row of the servers and the other stand-in left where it was: before the servers. */
+const amongServers = (arw: string): string[] => [...CHECKED, TORRENT, SERVERS[0]!, arw, ...SERVERS.slice(1)]
 
 function open (userData: string, privateSession = false): IntegrationsService {
   const made = createIntegrationsService({ userData, privateSession, log: () => {} })
@@ -43,6 +47,11 @@ const place = (made: IntegrationsService, id: string, key: string, toIndex: numb
   expect(made.change((entries) => moveInList(entries, { id, key }, toIndex)).ok).toBe(true)
 }
 
+/** Puts the row `id` right after the row `after`, whichever places the others hold. */
+const placeAfter = (made: IntegrationsService, id: string, key: string, after: string): void => {
+  place(made, id, key, listOf(made).filter((each) => each !== id).indexOf(after) + 1)
+}
+
 describe('a record type no source gathers keeps its place in the load order', () => {
   it('has no stand-in for a record type a declaration brings a row for, and no row of it, until that integration is installed: core holds no row of its own for it', () => {
     const list = listOf(open(profile()))
@@ -54,9 +63,9 @@ describe('a record type no source gathers keeps its place in the load order', ()
   it('stays where the person put it after a save and a reload', () => {
     const dir = profile()
     const first = open(dir)
-    place(first, ARW, 'arw', 2)
+    placeAfter(first, ARW, 'arw', SERVERS[0]!)
     place(first, TORRENT, 'magnet', 9)
-    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2), TORRENT]
+    const expected = [...CHECKED, SERVERS[0]!, ARW, ...SERVERS.slice(1), TORRENT]
     expect(listOf(first)).toEqual(expected)
     expect(listOf(open(dir))).toEqual(expected)
   })
@@ -76,9 +85,9 @@ describe('a record type no source gathers keeps its place in the load order', ()
 
   it('is never a source: the order the walk follows has no row for it, whatever the registry holds', () => {
     const made = open(profile())
-    place(made, ARW, 'arw', 2)
+    placeAfter(made, ARW, 'arw', SERVERS[0]!)
     expect(loadOrderOf(made.entries())).toEqual(DEFAULT_LOAD_ORDER)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 3), TORRENT, ...SERVERS])
+    expect(shownOf(made)).toEqual(amongServers(ARW))
   })
 
   it('refuses to be switched on', () => {
@@ -99,11 +108,12 @@ describe('the first source installed for a record type takes the place of its ro
   it('lands where the row was and the row steps aside', () => {
     const dir = profile()
     const made = open(dir)
-    place(made, ARW, 'arw', 2)
+    placeAfter(made, ARW, 'arw', SERVERS[0]!)
     expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), MINE_ID, ...SOURCES.slice(2, 3), TORRENT, ...SERVERS])
+    expect(shownOf(made)).toEqual(amongServers(MINE_ID))
     expect(shownOf(open(dir))).toEqual(shownOf(made))
-    expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 2).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(2).map((row) => row.id)])
+    const after = FIRST_SERVER + 1
+    expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, after).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(after).map((row) => row.id)])
   })
 
   it('keeps the place of a source of a type a built-in gathers across a restart', () => {
@@ -117,10 +127,10 @@ describe('the first source installed for a record type takes the place of its ro
   it('brings the row back where it stood when the last source of the type goes', () => {
     const dir = profile()
     const made = open(dir)
-    place(made, ARW, 'arw', 2)
+    placeAfter(made, ARW, 'arw', SERVERS[0]!)
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(made.uninstall(MINE_ID).ok).toBe(true)
-    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 3), TORRENT, ...SERVERS]
+    const expected = amongServers(ARW)
     expect(shownOf(made)).toEqual(expected)
     expect(shownOf(open(dir))).toEqual(expected)
   })

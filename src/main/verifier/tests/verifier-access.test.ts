@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { holdForVerifier, namesVerifiedHost, prewarmVerifier, provideVerifierAccess } from '../verifier-access.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
@@ -13,9 +14,13 @@ describe('namesVerifiedHost', () => {
     }
   })
 
-  it('is true for an ipfs address and for a scheme-address host', () => {
-    expect(namesVerifiedHost('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')).toBe(true)
+  it('is true for a scheme-address host', () => {
     expect(namesVerifiedHost('https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon/')).toBe(true)
+  })
+
+  it('is false for an ipfs address: the scheme is the IPFS package\'s, and the only protocol built into this build is ENS (`BUILTIN_PROTOCOLS`)', () => {
+    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('ipfs')
+    expect(namesVerifiedHost('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')).toBe(false)
   })
 
   it('is false for a search, a site, a partial name and an empty box', () => {
