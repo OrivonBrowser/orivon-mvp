@@ -32,8 +32,9 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
   // An earlier version's node folder and key are lent to the node's page once, when its host starts.
   lendPreviousNode({ folder: inputs.folder, isPrivate: inputs.isPrivate, origin: originOf(IPFS_PACKET), broker: () => ctx.broker })
-  // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways.
-  if (!ctx.privateSession && ctx.integrations !== undefined) followNodeRow(ctx.integrations, originOf(IPFS_PACKET), inputs.folder === undefined ? memoryOwnedOffs() : fileOwnedOffs(inputs.folder))
+  // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. A private
+  // window follows it too, with a record that lives for the run: the rows it switches Off are the window's own copies, and the profile's are never written.
+  if (ctx.integrations !== undefined) followNodeRow(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate || inputs.folder === undefined ? memoryOwnedOffs() : fileOwnedOffs(inputs.folder))
   // The node's own settings are the package's: core reads them through the hook this fills.
   publishInstalledNodeSettings(ctx, installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate }))
   return pinning
