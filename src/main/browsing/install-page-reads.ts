@@ -12,7 +12,7 @@ import { netFetchJson } from './score-provider-client.js'
 /** Returns the lookup, which the standards publish as `websiteScore`, so a score is asked the same way by trust and by use. */
 export function installPageReads (
   ctx: SubsystemContext,
-  shell: Pick<ShellServices, 'settings' | 'scoreSources' | 'scoreMarks'>,
+  shell: Pick<ShellServices, 'settings' | 'scoreSources' | 'scoreMarks' | 'scoreProvider'>,
   names: Pick<PageScoreDeps, 'isDevEthName' | 'resolveEthContent'>
 ): PageScoreLookup & PageMarkLookup {
   // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058).
@@ -29,6 +29,6 @@ export function installPageReads (
   // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
   publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
   publishPageMark(ctx, websiteScore.markFor)
-  installPageFetch(ctx, shell.settings)
+  installPageFetch(ctx, shell.settings, shell.scoreProvider)
   return websiteScore
 }
