@@ -151,8 +151,7 @@ export function tunnelDefaultChanged (): void {
   idleHost()
   // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped, and a held node too: it starts again on the other path.
   for (const node of NODES.values()) node.recycle()
-  // What an integration's instance on a tunnel opened while the nodes served that tunnel does not outlive it.
-  nodeServingChanged()
+  nodeServingChanged() // what an instance opened while the nodes served a tunnel does not outlive it
   changed()
 }
 
