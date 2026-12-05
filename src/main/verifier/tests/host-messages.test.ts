@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('isFromHost name-scheme', () => {
   it.each([

@@ -14,7 +14,7 @@ import { partitionStoreKey } from '../partition-key.js'
 import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const ENDPOINT = 'https://swarm.endpoint'
@@ -56,7 +56,7 @@ const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [ENDPOINT], swarmFeedIndexes: {},
+    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [ENDPOINT], swarmFeedIndexes: {},
     loadOrder: orderWith({ id: ROW, mode: 'on' }),
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over

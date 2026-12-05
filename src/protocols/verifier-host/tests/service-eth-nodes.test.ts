@@ -9,7 +9,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { EthProviderEntry, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
-import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
@@ -58,7 +58,7 @@ afterEach(() => {
 })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
 function deps (): HostDeps & { posted: FromHost[], lightClients: number } {

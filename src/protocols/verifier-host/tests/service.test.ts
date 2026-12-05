@@ -19,7 +19,7 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { TEST_KEY, TOPIC, fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import { ETH_OG_PATHS, ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_OG_PATHS, ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -27,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -56,6 +56,15 @@ async function get (port: number, host: string, path = '/', partition = `https:/
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }) }) })
     }).on('error', reject).end()
   })
+}
+
+/** A host whose `.eth` row, the ENS package's, is asked through main for a name no fixture holds and finds nothing for it. */
+async function startWithNothingFound (overrides: Partial<HostConfig>, d: HostDeps): Promise<RunningHost> {
+  let started: RunningHost | undefined
+  const post = d.post
+  const host = await startHost(config(overrides), { ...d, post: (message) => { post(message); if (message.type === 'code-call' && message.code.startsWith('NAMES_')) queueMicrotask(() => { started?.codeReply({ type: 'code-reply', id: message.id, ok: true, value: { ownerDefault: null, records: [] } }) }) } })
+  started = host
+  return host
 }
 
 describe('startHost with Swarm', () => {
@@ -595,7 +604,7 @@ describe('startHost', () => {
 
   it('reports nothing for a name that does not resolve', async () => {
     const d = deps()
-    const host = await startHost(config(), d)
+    const host = await startWithNothingFound({}, d)
     running.push(host)
     expect((await get(host.port, 'unknown.eth')).status).toBeGreaterThanOrEqual(400)
     expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([])
@@ -657,7 +666,7 @@ describe('startHost', () => {
 describe('a name whose records are not found', () => {
   it('is forgotten: the host says it is no longer shown under a scheme, once, and has nothing to say of a name it never reported', async () => {
     const d = deps()
-    const host = await startHost(config({ nameSchemes: { 'was.eth': 'ipfs' } }), d)
+    const host = await startWithNothingFound({ nameSchemes: { 'was.eth': 'ipfs' } }, d)
     running.push(host)
     expect((await get(host.port, 'unknown.eth')).status).toBeGreaterThanOrEqual(400)
     expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([])

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPageScoreLookup, PAGE_LOOKUP_CAPACITY } from '../page-score-lookup.js'
 import type { PageScoreDeps } from '../page-score-lookup.js'
 import type { ManifestAtRoot } from '../../../loader/fetch/manifest-at-root.js'
@@ -96,6 +96,8 @@ describe('createPageScoreLookup -- for a routed app', () => {
 })
 
 describe('createPageScoreLookup', () => {
+  // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+  beforeEach(() => { routeDomains('eth') })
   afterEach(() => { routeNothing() })
 
   it('asks nothing when no provider is chosen', async () => {

@@ -214,9 +214,10 @@ describe('a resolver for a namespace a built-in protocol serves', () => {
 
   it('changes nothing for a name when no installed resolver is on: the built-in failure is the one the person reads', async () => {
     const without = await hostWith({ nameResolvers: [] })
-    const other = await hostWith({ nameResolvers: [ENTRY, ENS_ROW] })
+    const other = await hostWith({ nameResolvers: [ENTRY] })
     const reply = await without.host.answer({ kind: 'name-records', name: 'other.eth' })
-    expect(reply).toMatchObject({ ok: false, failure: 'unavailable' })
+    // No row answers `.eth` in either host and the host has no resolver of its own for it, so there is nothing to say of the name; the other namespace's rows change none of that.
+    expect(reply).toMatchObject({ ok: true, ownerDefault: null })
     expect(await other.host.answer({ kind: 'name-records', name: 'other.eth' })).toEqual(reply)
     expect(other.calls).toHaveLength(0)
   })

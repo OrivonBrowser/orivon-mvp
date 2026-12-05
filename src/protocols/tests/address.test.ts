@@ -56,6 +56,9 @@ describe('ProtocolAddresses', () => {
     for (const host of ['example.com', 'fixturens', 'site.fixturens.', 'a..fixturens', 'id.orv']) expect(live.servedName(host), host).toBeUndefined()
     router.setGroups([engineGroup('.fixturens')])
     expect(live.servedName('site.fixturens')).toBeUndefined()
+    // `.eth` is no name of the build's own: it is served while the router holds a resolver of it above the engine, and not otherwise.
+    expect(live.servedName('vitalik.eth')).toBeUndefined()
+    router.setGroups([integrationGroup('.eth'), engineGroup('.fixturens')])
     expect(live.servedName('vitalik.eth')).toEqual({ namespace: '.eth', name: 'vitalik.eth' })
   })
 
