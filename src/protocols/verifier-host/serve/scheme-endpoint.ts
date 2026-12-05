@@ -6,6 +6,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
+import { dnsRecordOf } from './scheme-dns-name.js'
 
 /** What the endpoint asks of the row of a scheme: its one spelling of a name as written. */
 export type CanonicalOf = (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string) => Promise<string>
@@ -32,7 +33,8 @@ export async function originOfAddress (addresses: ProtocolAddresses, claim: Sche
   // Only a spelling that is a host name once lowercased (nameOrigin lowercases it): encoded delimiters would otherwise end the host inside the Location.
   const named = claim.followsNames && isHostName(decoded.toLowerCase()) ? addresses.nameOrigin(decoded) : undefined
   if (named !== undefined) return named
-  const name = await canonical(scheme, decoded, signal, scope, partition)
+  // A DNS name is no spelling a row gives: the browser reads what it publishes when the page is mounted, so its one spelling is the name itself.
+  const name = dnsRecordOf(addresses, claim, decoded) !== undefined ? decoded.toLowerCase() : await canonical(scheme, decoded, signal, scope, partition)
   const origin = addresses.originFor(scheme, name)
   if (origin === undefined) throw new ResolutionError('invalid-name', `${scheme}://${name.slice(0, MAX_ADDRESS_NAME)} is too long, or not lowercase, to be a host of its own`)
   return origin

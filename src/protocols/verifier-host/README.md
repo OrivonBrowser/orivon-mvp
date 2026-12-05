@@ -299,8 +299,7 @@ the types a page gathers, Arweave and torrent, names its content by hash), and t
 and a body is streamed with one range read ahead and a check that the size and served path do not change and that every range makes progress. When a site anchors a DDOC tree the host
 reads `/.well-known/orivon-ddoc.json` and checks each file it holds whole (up to `MAX_BUFFERED_BYTES`, against the buffer budget) with `leafOf`; the source's `report` is asked again after
 each body and can only lower the result. The calls of one row are limited to eight at once, and the key every call carries is `partitionStoreKey(salt, partitionOnRoute(route, partition))`: another for the same profile space on each tunnel's route, and new for every load that
-has no profile space. A tunnel's set refuses an integration row (`INTEGRATION_NOT_TUNNELLED`) unless `HostConfig.tunnelSitesReadIntegrations` says the whole browser is on that tunnel,
-because the page's own connection is outside it otherwise.
+has no profile space. A tunnel's set reads an integration only where `tunnelReadRefusal` ([`tunnel-reads.ts`](tunnel-reads.ts)) allows: `tunnelSitesReadIntegrations`, and `tunnelSitesReadNodes` if it `reachesNode`.
 
 **A log query is checked in pieces, and refused in words when its logs cannot be checked in the call's time.** The light client proves each log against the receipts of its block, so it fetches the
 block, its receipts and, for a block outside the newest ones, the history contract's proof of its hash, for every block that holds a matching log, all at once, and checks them on one thread. The cost is
