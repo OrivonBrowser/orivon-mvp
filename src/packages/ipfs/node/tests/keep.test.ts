@@ -10,7 +10,7 @@ import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { MAX_ADD_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
 import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
-import { PinTurns, createKeeps } from '../keep.js'
+import { LIST_FULL_WORDS, PinTurns, createKeeps } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createNodeReader } from '../node-reader.js'
 import { createForget } from '../forget.js'
@@ -25,7 +25,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => void } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => boolean } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -232,10 +232,27 @@ describe('importing a folder as a CAR', () => {
   })
 })
 
+describe('a space that cannot be listed', () => {
+  const folder = async (): ReturnType<typeof buildDag> => await buildDag({ 'index.html': '<h1>hi</h1>' })
+
+  it('is refused unavailable before the node is asked to add, pin or import, and an unpin is not asked of the list', async () => {
+    const asked: string[] = []
+    const { keeps, node } = await started({ features: 'add,pin,car', kept: (space) => { asked.push(space); return false } })
+    const cid = node.roots['other']
+    expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(failure(await keeps.pin(SPACE, cid, false))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(asked).toEqual([SPACE, SPACE, SPACE])
+    expect(node.requests.filter((request) => /^\/orivon\/(add|import|pin\/)/.test(request))).toEqual([])
+    expect(await keeps.pin(SPACE, cid, true)).not.toMatchObject({ reason: LIST_FULL_WORDS })
+    expect(asked).toHaveLength(3)
+  })
+})
+
 describe('a clear of cached data', () => {
   it('lets go of the pins a space kept that the browser never named, from the spaces the page was asked to keep something in', async () => {
     const listed: string[] = []
-    const { keeps, node } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const { keeps, node } = await started({ features: 'add,pin', kept: (space) => { listed.push(space); return true } })
     const cid = await added(keeps, 'kept before the clear')
     await keeps.pin(SPACE, cid, false)
     const other = await added(keeps, 'kept by another site', OTHER)
@@ -256,7 +273,7 @@ describe('a clear of cached data', () => {
 
   it('notes the space of an add, a pin and an import, and of an unpin none', async () => {
     const listed: string[] = []
-    const { keeps } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const { keeps } = await started({ features: 'add,pin', kept: (space) => { listed.push(space); return true } })
     const cid = await added(keeps)
     await keeps.pin(SPACE, cid, false)
     expect(listed).toEqual([SPACE, SPACE])

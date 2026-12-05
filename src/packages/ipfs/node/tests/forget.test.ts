@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { createForget } from '../forget.js'
 import type { ForgetDeps, PendingStore } from '../forget.js'
-import { createKeptSpaces } from '../kept-spaces.js'
+import { MAX_KEPT_SPACES, createKeptSpaces } from '../kept-spaces.js'
 
 const SPACE = 'a'.repeat(43)
 const OTHER = 'b'.repeat(43)
@@ -126,20 +126,62 @@ describe('a clear of cached data the node page hears', () => {
 })
 
 describe('the spaces the page asked the node to keep something in', () => {
-  it('writes a space down once, however often it is asked for, and holds at most the bound', () => {
+  const spaceNumber = (at: number): string => String(at).padStart(43, '0')
+
+  it('writes a space down once, however often it is asked for', () => {
     let writes = 0
     const kept = createKeptSpaces({ read: () => [], write: () => { writes++ } })
-    for (let at = 0; at < 100; at++) kept.note(SPACE)
+    for (let at = 0; at < 100; at++) expect(kept.note(SPACE)).toBe(true)
     expect(writes).toBe(1)
     expect(kept.all()).toEqual([SPACE])
-    for (let at = 0; at < 5000; at++) kept.note(String(at).padStart(43, '0'))
-    expect(kept.all()).toHaveLength(4096)
-    expect(kept.all()).not.toContain(SPACE)
   })
 
-  it('runs on with a storage that cannot be read or written', () => {
+  it('holds at most the bound, refuses the space past it, and lets go of none to make room', () => {
+    const kept = createKeptSpaces({ read: () => [], write: () => {} })
+    expect(kept.note(SPACE)).toBe(true)
+    for (let at = 1; at < MAX_KEPT_SPACES; at++) expect(kept.note(spaceNumber(at))).toBe(true)
+    expect(kept.all()).toHaveLength(MAX_KEPT_SPACES)
+    expect(kept.note(OTHER)).toBe(false)
+    expect(kept.all()).toHaveLength(MAX_KEPT_SPACES)
+    expect(kept.all()[0]).toBe(SPACE)
+    expect(kept.all()).not.toContain(OTHER)
+    // A space already listed is still one the page may keep in, and a retired one makes room.
+    expect(kept.note(SPACE)).toBe(true)
+    kept.release([spaceNumber(1)])
+    expect(kept.note(OTHER)).toBe(true)
+  })
+
+  it('lets go of the pins of the first space at a clear when a 4,097th was refused', async () => {
+    const held = node({ [SPACE]: ['cid1'] })
+    const box = { stored: [] as string[] }
+    const kept = createKeptSpaces({ read: () => box.stored, write: (next) => { box.stored = [...next] } })
+    kept.note(SPACE)
+    for (let at = 1; at < MAX_KEPT_SPACES; at++) kept.note(spaceNumber(at))
+    expect(kept.note(OTHER)).toBe(false)
+    const pending = storage()
+    expect(createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).record([], true)).toBe(true)
+    expect(pending.stored).toContain(SPACE)
+    await createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).retry()
+    expect(held.held[SPACE]).toEqual([])
+    expect(held.state.unpinned).toEqual(['cid1'])
+    expect(box.stored).toEqual([])
+  })
+
+  it('refuses a space the storage could not write down, and lists it once the storage takes it', () => {
+    let refusing = true
+    const stored: string[][] = []
+    const kept = createKeptSpaces({ read: () => [], write: (next) => { if (refusing) throw new Error('full'); stored.push([...next]) } })
+    expect(kept.note(SPACE)).toBe(false)
+    expect(kept.all()).toEqual([])
+    refusing = false
+    expect(kept.note(SPACE)).toBe(true)
+    expect(stored).toEqual([[SPACE]])
+  })
+
+  it('runs on with a storage that cannot be read, and never throws', () => {
     const kept = createKeptSpaces({ read: () => { throw new Error('gone') }, write: () => { throw new Error('full') } })
     expect(() => { kept.note(SPACE); kept.release([SPACE]); kept.clear() }).not.toThrow()
+    expect(kept.note(SPACE)).toBe(false)
   })
 })
 
