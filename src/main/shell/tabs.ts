@@ -8,6 +8,7 @@ import type { LoadURLOptions, View, WebContentsView } from 'electron'
 import { join } from 'node:path'
 import { captureFaviconInto } from '../browsing/favicon.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
+import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import type { SubsystemContext } from '../registry.js'
 import { TabFactory } from './tab-factory.js'
 import { clampToRun, clearOfPairs, moveInOrder, pinnedCount } from './tab-order.js'
@@ -242,6 +243,9 @@ export class TabManager {
 
   /** createTab() for a trusted caller (the extension host), which has checked `target` itself. */
   openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, Electron.WebContents] | undefined { return this.opener.openTrusted(target, partition, tunnelChoice) }
+
+  /** The page of an integration's dashboard as a tab of its own, in the session that serves its files. */
+  openIntegrationPage (integration: IntegrationDashboard): [string, Electron.WebContents] | undefined { return this.opener.openIntegrationPage(integration) }
 
   /** A popup Chromium already built, as a tab of this window: the first tab of a window a shift-click opened. */
   adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void { this.opener.adoptPopup(view, partition, active, tunnelChoice) }

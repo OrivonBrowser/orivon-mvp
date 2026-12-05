@@ -6,7 +6,7 @@ import type { LibraryRef } from './library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, pageKey, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf } from './registry-commit.js'
@@ -119,10 +119,12 @@ const refuse = (reason: RegistryRefusal): { readonly ok: false, readonly reason:
 
 const WIDGET_KEY = /^widget:[a-z][a-z0-9-]*$/
 
+const PAGE_KEY = /^page:[a-z][a-z0-9-]*$/
+
 function isValidKey (type: IntegrationType, key: string): boolean {
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) return false
   switch (KEY_KIND_BY_TYPE[type]) {
-    case 'type': return key === type || (type === 'dashboard' && WIDGET_KEY.test(key))
+    case 'type': return key === type || (type === 'dashboard' && (WIDGET_KEY.test(key) || PAGE_KEY.test(key)))
     case 'scope': return key === BROWSER_SCOPE || isolationKeyFromUrl(key) === key
     case 'code': return parseStandardCode(key) !== null
     default: return true
@@ -429,6 +431,8 @@ export interface UpdatedDeclaration {
   readonly installedAt: number
   /** The new keys whose rows start idle though none is active, as `NewInstalled.idle` says. */
   readonly idleKeys?: readonly string[]
+  /** Whether a dashboard declaration is the page its package shows (`isPackagePage`) in the version the update moves to. Unsaid, the row stays what it is. */
+  readonly page?: boolean
 }
 
 /**
@@ -445,7 +449,8 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   const { declaration, declarationHash, origin, installedAt, idleKeys = [] } = next
   if (integrationPrincipal(origin, declaration.id) !== first.principal || `${origin}#${declaration.id}` !== id) return refuse('invalid-principal')
   if (!SHA256.test(declarationHash)) return refuse('invalid-entry')
-  const keys = keysOf(declaration)
+  const page = declaration.type === 'dashboard' && (next.page ?? first.key === pageKey(declaration.id))
+  const keys = page ? [pageKey(declaration.id)] : keysOf(declaration)
   const changedType = first.type !== declaration.type
   let current: readonly IntegrationEntry[] = entries
   // A row the declaration brings under an id of its own stays while the new declaration still brings it, in the mode the person gave it.

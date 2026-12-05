@@ -40,9 +40,26 @@ export const widgetKey = (widgetId: string): string => `${WIDGET_KEY_PREFIX}${wi
 
 export const isWidgetKey = (key: string): boolean => key.startsWith(WIDGET_KEY_PREFIX)
 
-/** How the rows of a type and key group: the type's group, except that a widget key of the dashboard type is additive. */
+/**
+ * The key of a `dashboard` row that is the page its package shows at `orivon://integrations/GUI/<name>`, not a dashboard: `page:<declaration id>`. A declaration is added under it when its `entry`
+ * is the file the manifest's `package.gui` names (`isPackagePage`). Its group is additive, so it is never the dashboard a new tab opens, and nothing that chooses a dashboard or gives it the
+ * list of integrations reaches it.
+ */
+export const PAGE_KEY_PREFIX = 'page:'
+
+export const pageKey = (declarationId: string): string => `${PAGE_KEY_PREFIX}${declarationId}`
+
+export const isPageKey = (key: string): boolean => key.startsWith(PAGE_KEY_PREFIX)
+
+/** Whether `declaration` is the page its package shows: a dashboard whose `entry` is the file `gui`, the manifest's `package.gui`, names. */
+export const isPackagePage = (declaration: Integration, gui: string | undefined): boolean => declaration.type === 'dashboard' && gui !== undefined && declaration.entry === gui
+
+/** Whether a row of the dashboard type is a dashboard the person can choose for a new tab: neither a widget a site offers nor the page of a package. */
+export const isDashboardChoice = (row: Pick<IntegrationEntry, 'type' | 'key'>): boolean => row.type === 'dashboard' && !isWidgetKey(row.key) && !isPageKey(row.key)
+
+/** How the rows of a type and key group: the type's group, except that a widget key and a page key of the dashboard type are additive. */
 export function groupOf (type: IntegrationType, key: string): GroupKind {
-  return type === 'dashboard' && isWidgetKey(key) ? 'additive' : GROUP_BY_TYPE[type]
+  return type === 'dashboard' && (isWidgetKey(key) || isPageKey(key)) ? 'additive' : GROUP_BY_TYPE[type]
 }
 
 /** The states a row of each group may be in: only an exclusive group has an idle row, only an ordered one an asking row. */
@@ -244,6 +261,12 @@ export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>, agentsO
 export function agentInUse<T extends Pick<IntegrationEntry, 'type' | 'state' | 'principal'>> (rows: readonly T[], agentsOn: boolean): T | undefined {
   return rows.find((row) => row.type === 'ai-agent' && row.principal !== undefined && runsHost(row, agentsOn))
 }
+
+/** The keys an installed declaration's rows may have: those it lists (`keysOf`), and for a dashboard the key of a package's page. */
+export const fitsDeclaration = (declaration: Integration, key: string): boolean => keysOf(declaration).includes(key) || (declaration.type === 'dashboard' && key === pageKey(declaration.id))
+
+/** The keys a declaration is installed under from a site whose manifest names the page `gui`: the page's own key for the package's page, else `keysOf`. */
+export const rowKeysOf = (declaration: Integration, gui: string | undefined): readonly string[] => isPackagePage(declaration, gui) ? [pageKey(declaration.id)] : keysOf(declaration)
 
 /** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */
 export function keysOf (declaration: Integration): readonly string[] {

@@ -4,7 +4,7 @@ import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { ETHEREUM_CODE } from './declaration.js'
+import { ENS_PACKAGE, ETHEREUM_CODE } from './declaration.js'
 import { ensNameFromHost } from './name.js'
 import { readNameOwner } from './owner.js'
 import { readNamePayTo } from './pay-to.js'
@@ -23,8 +23,11 @@ const HOST_NAME = /^[a-z0-9.-]{1,253}$/
 /** What a resolution may take when nothing says otherwise, in milliseconds. */
 const DEFAULT_BUDGET_MS = 45_000
 
-/** What a site asking this resolver to change a name is told: the change is the person's, made on the package's record page, one confirmed change at a time. */
-export const RECORD_CHANGE_ELSEWHERE = 'this resolver only reads names: the record page of the ENS package changes where a name points'
+/** Where the person finds the package's page: the address every installed package's page has. */
+const ENS_PACKAGE_ADDRESS = `orivon://integrations/GUI/${ENS_PACKAGE}`
+
+/** What a site asking this resolver to change a name is told: the change is the person's, made on the package's page, one confirmed change at a time. */
+export const RECORD_CHANGE_ELSEWHERE = `this resolver only reads names: the record page of the ENS package, at ${ENS_PACKAGE_ADDRESS}, changes where a name points`
 
 /** What a lookup of the names that hold nothing says: nothing, and nobody who vouches for it. */
 const NOTHING: TextAnswer = { ownerDefault: null, records: [] }

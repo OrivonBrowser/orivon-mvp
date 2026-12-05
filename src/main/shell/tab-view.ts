@@ -232,6 +232,9 @@ export function wireView (id: string, record: TabRecord): void {
       // never rebuilding it fresh.
       resetViewBackground(view)
     }
+    // The page of an integration's dashboard opened as a tab of its own (`TabFactory.integrationPage`) keeps its session while it shows that page and is a website's tab once it shows anything else.
+    const onItsOwnPage = !record.isDashboardTab && record.dashboardUrl !== undefined && isDashboardUrl(navigatedUrl, record.dashboardUrl)
+    if (!record.isDashboardTab && record.dashboardUrl !== undefined && !onItsOwnPage) delete record.dashboardUrl
     // Back to the new tab this view was made for. Only such a view: a page can steer any other view to this address
     // (TabRecord.isDashboardTab's own doc), and there it is an ordinary page with no new-tab preload.
     if (dashboardViews.has(view) && navigatedUrl === record.host.dashboardUrl) record.isDashboardTab = true
@@ -246,7 +249,7 @@ export function wireView (id: string, record: TabRecord): void {
       record.internalPage = null
       resetViewBackground(view)
     }
-    if (!record.isDashboardTab) {
+    if (!record.isDashboardTab && !onItsOwnPage) {
       const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice)
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
