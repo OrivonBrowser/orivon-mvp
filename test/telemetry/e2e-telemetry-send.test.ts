@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, HERMETIC_RESOLVER, findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -37,7 +37,7 @@ async function rig (consent: unknown): Promise<Rig> {
   const ingest = await startIngest()
   const folder = await telemetryHomeFolder()
   if (consent !== undefined) await writeFile(join(folder.home, 'consent.json'), JSON.stringify(consent), 'utf8')
-  const gateway = await startFixtureGateway({ level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' } })
+  const gateway = await startNamedGateway({ level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' } })
   const ordinary = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary page</title><body>ordinary</body>') })
   await new Promise<void>((resolve) => { ordinary.listen(0, '127.0.0.1', resolve) })
   return {
@@ -62,7 +62,7 @@ async function launchWith (r: Rig, env: Record<string, string> = {}, seedProfile
       ORIVON_TELEMETRY_TICK_MS: '300',
       ORIVON_TELEMETRY_ASSUME_ACTIVE: '1',
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'level.eth': `ipfs://${r.levelRoot}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: r.gatewayUrl,
+      ...ipfsGatewayEnv(r.gatewayUrl),
       ORIVON_TEST_DOH: `${r.gatewayUrl}/dns-query`,
       ...env
     }

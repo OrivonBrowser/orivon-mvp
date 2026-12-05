@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { widgetSiteFiles } from '../apps/integrations/widget-fixture/site.mjs'
 import { runCommand } from '../support/auth-support.js'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -40,13 +40,13 @@ async function bringsRows (popup: Page): Promise<string[]> {
 
 it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from its popover after one low-risk question, becomes no dashboard, and is removed with its row', async () => {
   await runPhase('widget-add', async (check) => {
-    const gateway = await startFixtureGateway({ site: await withDeclaredTree(widgetSiteFiles()) })
+    const gateway = await startNamedGateway({ site: await withDeclaredTree(widgetSiteFiles()) })
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { findPopup } from './score-provider-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { answerEveryQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -36,7 +36,7 @@ afterAll(async () => {
 
 it('installs a .eth app from verified IPFS content, pins its CID, and opens it from cache with the gateway gone', async () => {
   await runPhase('eth-install', async (check) => {
-    const gateway = await startFixtureGateway({ app: APP })
+    const gateway = await startNamedGateway({ app: APP })
     let gatewayClosed = false
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
@@ -44,7 +44,7 @@ it('installs a .eth app from verified IPFS content, pins its CID, and opens it f
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'app.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'app.eth': `ipfs://${root}` }), ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       await stubNativeDialogs(running)

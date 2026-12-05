@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { answerAccepting, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import type { QuestionText } from '../support/question-support.js'
@@ -32,7 +32,7 @@ afterAll(async () => {
 
 it('[app:transient-gateway-error-does-not-abort-an-install] installs an app whose files meet a gateway 502, pins its CID, and asks for consent', async () => {
   await runPhase('ipfs-install-transient-gateway', async (check) => {
-    const gateway = await startFixtureGateway({ app: APP })
+    const gateway = await startNamedGateway({ app: APP })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       const root = gateway.roots['app']!
@@ -42,7 +42,7 @@ it('[app:transient-gateway-error-does-not-abort-an-install] installs an app whos
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       await stubNativeDialogs(running)

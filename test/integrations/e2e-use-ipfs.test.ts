@@ -10,6 +10,7 @@ import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
@@ -46,13 +47,13 @@ let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  node = await startFixtureGateway(SITES, { features: 'add,pin' })
-  publicGateway = await startFixtureGateway(SITES)
+  node = await startNamedGateway(SITES, { features: 'add,pin' })
+  publicGateway = await startNamedGateway(SITES)
   node.tamper('docs', 'bad.txt')
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

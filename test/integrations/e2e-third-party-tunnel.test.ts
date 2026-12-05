@@ -22,6 +22,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
@@ -136,14 +137,15 @@ beforeAll(async () => {
   brokenDecoy = await host('direct-leak-broken')
   // A port nothing listens on: the tunnel is asked for the site and cannot reach what it maps it to.
   const closedPort = await new Promise<number>((resolve) => { const probe = createSocketServer(); probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => { resolve(port) }) }) })
-  real = await startFixtureGateway({ tunnelled: ETH_PAGE, whole: WHOLE_PAGE })
+  real = await startNamedGateway({ tunnelled: ETH_PAGE, whole: WHOLE_PAGE })
   // The gateway name the browser reads is the rig's, which holds the tunnel's own site and not the `.eth` page: a read of that page that did not go through the tunnel finds nothing.
   rig = await startRig({ v1: await withDeclaredTree(namedRelayTunnelSiteFiles({ names: {
     [WEB]: { host: '127.0.0.1', port: realWeb.port },
     [PLAIN]: { host: '127.0.0.1', port: pickedWeb.port },
     [NOPICK]: { host: '127.0.0.1', port: nopickReal.port },
     [BROKEN]: { host: '127.0.0.1', port: closedPort },
-    [GATEWAY]: { host: '127.0.0.1', port: Number(new URL(real.url).port) }
+    [GATEWAY]: { host: '127.0.0.1', port: Number(new URL(real.url).port) },
+    [READER_HOST]: { host: '127.0.0.1', port: real.tlsPort ?? 0 }
   } })) }, {})
   nymLog = join(dir, 'fake.log')
   writeFileSync(nymLog, '')
@@ -157,7 +159,7 @@ beforeAll(async () => {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: nymConfig,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
+      ...ipfsGatewayEnv(rig.gateway),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
     },
     args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP ${PLAIN} 127.0.0.1, MAP ${NOPICK} 127.0.0.1, MAP ${BROKEN} 127.0.0.1, MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
@@ -224,7 +226,7 @@ it('[third-party-tunnel] once the installed tunnel is the active one, the websit
   expect(await sessionName(plainUrl), 'and stays in the shared session').toBe('default')
 
   await navigateToFixture(app, `https://${ETH_SITE}/`, 'eth fixture')
-  expect((await asked()).some((entry) => entry.host === GATEWAY), 'the verifier host read the .eth name\'s gateway through the tunnel').toBe(true)
+  expect((await asked()).some((entry) => entry.host === READER_HOST), 'the IPFS reader read the .eth name\'s gateway through the tunnel').toBe(true)
   expect(real.requests.filter((request) => request.endsWith('?format=raw')).length, 'and the gateway behind the tunnel was asked').toBeGreaterThan(0)
   expect(rig.gateway.requests.some((request) => request.includes(real.roots['tunnelled']!)), 'while the gateway on the name\'s own address was never asked for it').toBe(false)
 }, 6 * QA_TEST_TIMEOUT_MS)
@@ -333,9 +335,9 @@ it('[third-party-tunnel] with the whole browser on the installed tunnel, a site 
   expect(nopickDecoy.hits(), 'nothing went direct').toBe(0)
   expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)
 
-  const gatewayAsked = (await asked()).filter((entry) => entry.host === GATEWAY).length
+  const gatewayAsked = (await asked()).filter((entry) => entry.host === READER_HOST).length
   await navigateToFixture(app, `https://${PLAIN_ETH}/`, 'eth fixture whole')
-  expect((await asked()).filter((entry) => entry.host === GATEWAY).length, 'the gateway the verifier host reads a .eth name from was reached through the tunnel').toBeGreaterThan(gatewayAsked)
+  expect((await asked()).filter((entry) => entry.host === READER_HOST).length, 'the gateway the IPFS reader reads a .eth name from was reached through the tunnel').toBeGreaterThan(gatewayAsked)
   expect(real.requests.some((request) => request.includes(real.roots['whole']!)), 'and the gateway behind the tunnel was asked for the name\'s page').toBe(true)
   expect(rig.gateway.requests.some((request) => request.includes(real.roots['whole']!)), 'while the gateway on the name\'s own address was never asked for it').toBe(false)
   expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)

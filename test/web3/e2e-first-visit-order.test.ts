@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import type { Page } from 'playwright'
@@ -31,7 +31,7 @@ afterAll(async () => {
 
 it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at-once] [app:first-visit-enters-where-the-page-is] [app:first-visit-deny-is-a-website] loads a first visit as a plain website while it asks, reloads as the app on Allow, at the address the page has written by then, with the rest of the bundle still undownloaded, and leaves a refused app as the plain website it is', async () => {
   await runPhase('first-visit-order', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       allowed: await withDeclaredTree(files('Allowed app', 'first.visit.allowed')),
       refused: await withDeclaredTree(files('Refused app', 'first.visit.refused'))
     })
@@ -42,7 +42,7 @@ it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

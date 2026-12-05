@@ -8,6 +8,8 @@
 //       for the name's outcome (an address, the one the resolver gave) and dials it with the name kept; a `.eth` page loads from that gateway, and
 //       so does one named by a DNSLink, read through the DNS-over-HTTPS server at the same name. The computer's proxy hears nothing of the name.
 // A gateway on this computer's own loopback address is no test of this: nothing in the chain decides an address.
+// The page's blocks come by the IPFS reader, whose gateways are the names its declaration lists and reached through the integration remap, so the name road is proved here for the
+// DNS-over-HTTPS server named by the host; the reader's own sockets are the subject of the specs of the integration path.
 // An Ethereum node named by a host leaves by the same fetch (the verifier host's one `net` request); the test build reads only loopback origins for
 // it, so the gateway stands for it here and `integration-guard.test.ts` for the rest.
 // Linux only: its computer's setting is GNOME's keyfile.
@@ -29,6 +31,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 
 const ENGINE = 'Orivon'
 const RESOLVER = 'Web2 names'
@@ -86,7 +89,7 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a
       const app = await launchWithoutDesktop(async () => await launchPhase(rig, {
         names: { [RESOLVER_SITE]: 'resolver', 'below.eth': 'below', 'above.eth': 'above', 'named.eth': 'dnslink://' + DNSLINK_DOMAIN },
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-        env: { ...desktop.env, ORIVON_TEST_IPFS_GATEWAYS: GATEWAY_URL.replace(/\/$/, ''), ORIVON_TEST_DOH: `${GATEWAY_URL}dns-query`, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: String(gatewayPort) }
+        env: { ...desktop.env, ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${GATEWAY_URL}dns-query`, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: String(gatewayPort) }
       }))
       running = app
       await recordLoadFailures(app)

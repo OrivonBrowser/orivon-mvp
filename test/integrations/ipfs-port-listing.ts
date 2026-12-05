@@ -20,10 +20,10 @@ const ADDRESS = 'ipfs-port-fixture.orivon.eth'
 /** The principal of the fixture node's one integration. */
 export const FIXTURE_NODE = integrationPrincipal(originOf({ address: ADDRESS }), 'node') ?? ''
 
-/** The listing a launch is given: the fixture as the only packet, named `orivon.ipfs-port-fixture`, declaring `port`, and no site. */
-export async function listFixtureIpfsNode (port: number = FIXTURE_NODE_PORT): Promise<Listing> {
+/** The listing a launch is given: the fixture, named `orivon.ipfs-port-fixture`, declaring `port`, and the packets `alongside` it (none: it is the only packet, and the build's own are not added), and no site. */
+export async function listFixtureIpfsNode (port: number = FIXTURE_NODE_PORT, alongside: readonly Awaited<ReturnType<typeof listFixtureSite>>[] = []): Promise<Listing> {
   const packet = await listFixtureSite(ADDRESS, ['node'], ipfsPortSiteFiles(port), { kind: 'owner', owner: `0x${'a1'.repeat(20)}` }, 'ipfs-port-fixture')
-  return writeListing([], [packet])
+  return writeListing([], [packet, ...alongside])
 }
 
 /** What one request for a listener came to: it opened, or the code it was refused with. */

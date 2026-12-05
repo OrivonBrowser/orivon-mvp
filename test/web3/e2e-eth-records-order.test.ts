@@ -12,7 +12,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, setMo
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
@@ -59,8 +59,8 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       console.log(`[records-order] ${pass ? 'ok  ' : 'FAIL'} ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const node = await startFixtureGateway(IPFS_SITES)
-    const publicGateway = await startFixtureGateway(IPFS_SITES)
+    const node = await startNamedGateway(IPFS_SITES)
+    const publicGateway = await startNamedGateway(IPFS_SITES)
     const swarm = await startSwarmFixture()
     const swarmSite = swarm.addSite({ 'index.html': page('records swarm', '<script src="app.js"></script>'), 'app.js': 'document.title = "records swarm: " + (localStorage.getItem("seen") ?? "nothing")' })
     const ownerCid = node.roots['owner']!
@@ -76,7 +76,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
         ...(order === undefined ? {} : { seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) } }),
         env: {
           ORIVON_TEST_ETH_FIXTURES: fixtures,
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
           ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: String(RETRY_WAIT_MS),

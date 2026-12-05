@@ -9,7 +9,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, expect, it } from 'vitest'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { PROFILES } from '../../src/main/route/site-partition.js'
@@ -67,7 +67,7 @@ it('deletes a site kept offline: its pin, files and storage go, it leaves the li
   await runPhase('web3sites-delete-kept-offline', async (check) => {
     const files = keptSiteFiles('web3sites.delete.kept', 'Delete kept site', '1.0.0')
     files['app.js'] = 'document.body.dataset.app = "ran"; const before = localStorage.getItem("visited") ?? "none"; document.body.dataset.before = before; localStorage.setItem("visited", "1"); const seen = (document.cookie.match(/(?:^|; )befores=([^;]*)/) ?? [])[1]; document.cookie = "befores=" + (seen === undefined ? "" : seen + ".") + before + "; max-age=3600; path=/"'
-    const gateway = await startFixtureGateway({ kept: await withDeclaredTree(files) })
+    const gateway = await startNamedGateway({ kept: await withDeclaredTree(files) })
     let app: ElectronApplication | undefined
     try {
       const started = await launchShell({ env: gatewayEnv(gateway.url) })
@@ -390,7 +390,7 @@ it('opens a site\'s folder, waits while a tab of the site is open, and deletes i
 
 it('disarms Delete after four seconds, and offers no folder to a site that keeps no files', async () => {
   await runPhase('web3sites-delete-arm-and-no-files', async (check) => {
-    const gateway = await startFixtureGateway({ silent: await withDeclaredTree(keptSiteFiles('web3sites.delete.silent', 'Delete silent site', '1.0.0', {})) })
+    const gateway = await startNamedGateway({ silent: await withDeclaredTree(keptSiteFiles('web3sites.delete.silent', 'Delete silent site', '1.0.0', {})) })
     let app: ElectronApplication | undefined
     try {
       const started = await launchShell({ env: gatewayEnv(gateway.url) })
@@ -423,7 +423,7 @@ it('lets go of the pins a site kept in the shared partition and in each profile\
   await runPhase('web3sites-delete-pins-in-profiles', async (check) => {
     const first = await startAppServer()
     const second = await startAppServer()
-    const node = await startFixtureGateway({}, { features: 'add,pin' })
+    const node = await startNamedGateway({}, { features: 'add,pin' })
     const salt = 'cd'.repeat(32)
     const profiles = [undefined, ...PROFILES]
     const keyOf = (origin: string, profile: (typeof profiles)[number]): string => partitionStoreKey(salt, codePartition(origin, 0, profile))

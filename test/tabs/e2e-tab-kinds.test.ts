@@ -17,6 +17,7 @@ import { clickAddressBarRetrying, pressKey, pressCommand } from '../support/e2e-
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 
@@ -32,7 +33,7 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
-  gateway = await startFixtureGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Kind ipfs</title><body><p>from ipfs</p></body>' } })
+  gateway = await startNamedGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Kind ipfs</title><body><p>from ipfs</p></body>' } })
   siteCid = gateway.roots['site'] as string
 })
 
@@ -84,7 +85,7 @@ for (const kind of KINDS) {
     const app = await launchElectron({
       appPath: '.',
       args: [HERMETIC_RESOLVER],
-      env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+      env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
     })
     try {
       expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)

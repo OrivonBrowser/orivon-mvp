@@ -14,6 +14,7 @@ import { launchShell } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { expectationAt } from './built-site-support.js'
 import type { Expectation } from './built-site-support.js'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 
 /** What `pack` printed and the build's expectation: the CID the archive's only root is. */
 export interface CarExpectation extends Expectation {
@@ -99,7 +100,7 @@ export async function readFromArchive (blocks: ReadonlyMap<string, Uint8Array>, 
 
 /** The shell launched with `gateway` as its only source of IPFS content, its verifier host started and listening (false when it never reported). */
 export async function launchOverGateway (gateway: string): Promise<{ readonly app: ElectronApplication, readonly chrome: Page, readonly listening: boolean }> {
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway } })
+  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway) } })
   const listening = await waitFor(async () => await app.evaluate(() => {
     const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
     seam?.start?.()

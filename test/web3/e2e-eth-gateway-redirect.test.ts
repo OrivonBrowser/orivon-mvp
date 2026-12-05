@@ -11,7 +11,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
 
@@ -61,7 +61,7 @@ async function showTab (chrome: Page, id: string): Promise<void> {
 
 it('opens a .eth.limo address as the .eth name, and leaves everything else on the gateway', async () => {
   await runPhase('eth-gateway-redirect', async (check) => {
-    const gateway = await startFixtureGateway({ site: { 'index.html': INDEX, 'page.html': PAGE } })
+    const gateway = await startNamedGateway({ site: { 'index.html': INDEX, 'page.html': PAGE } })
     const site = gateway.roots['site']!
     const server = createServer((request, response) => {
       response.setHeader('content-type', 'text/html; charset=utf-8')
@@ -86,7 +86,7 @@ it('opens a .eth.limo address as the .eth name, and leaves everything else on th
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'site.eth': `ipfs://${site}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         }
       })

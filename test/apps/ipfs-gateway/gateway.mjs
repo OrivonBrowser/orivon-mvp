@@ -88,7 +88,7 @@ async function readCar (bytes) {
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, reachable?: boolean, punch?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds), and `network` is where an announce and a name go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `reachable`: what `GET /orivon/provided` says of being dialled (a node on a shared network is reached); `punch`: the word a node started with `--punch-port` gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`), and with it `GET /orivon/publishing` carries the counts of hole punching, none for a node that does not punch; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
+ * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, reachable?: boolean, punch?: string, tls?: { cert: string, key: string }, named?: { cert: string, key: string }, port?: number }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds), and `network` is where an announce and a name go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `reachable`: what `GET /orivon/provided` says of being dialled (a node on a shared network is reached); `punch`: the word a node started with `--punch-port` gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`), and with it `GET /orivon/publishing` carries the counts of hole punching, none for a node that does not punch; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -385,11 +385,18 @@ export async function startFixtureGateway (sites, options = {}) {
     res.writeHead(400).end('not a trustless request')
   }
   const server = options.tls === undefined ? createServer(handle) : createTlsServer(options.tls, handle)
-  await new Promise((resolve) => { server.listen(0, HOST, resolve) })
+  await new Promise((resolve) => { server.listen(options.port ?? 0, HOST, resolve) })
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
+  // The same answers over HTTPS on a second port, for the names an integration declares (`named`): the shell dials the real name and a remap (`ORIVON_TEST_INTEGRATION_SERVERS`) lands here.
+  const named = options.named === undefined ? undefined : createTlsServer(options.named, handle)
+  if (named !== undefined) await new Promise((resolve) => { named.listen(0, HOST, resolve) })
+  const tlsPort = named === undefined ? undefined : /** @type {import('node:net').AddressInfo} */ (named.address()).port
 
   return {
     url: `${options.tls === undefined ? 'http' : 'https'}://${HOST}:${String(port)}`,
+    /** The loopback port `url` is on, and the port of the HTTPS listener `named` adds (undefined without it). */
+    port,
+    tlsPort,
     roots,
     keys,
     requests,
@@ -466,9 +473,12 @@ export async function startFixtureGateway (sites, options = {}) {
     },
     /** Gone at once, as a dead gateway is: open connections are cut, or a client that keeps reusing one holds close() open. */
     close: async () => {
-      const closed = new Promise((resolve) => { server.close(() => { resolve(undefined) }) })
-      server.closeAllConnections()
-      await closed
+      const closing = [server, ...(named === undefined ? [] : [named])].map(async (listener) => {
+        const closed = new Promise((resolve) => { listener.close(() => { resolve(undefined) }) })
+        listener.closeAllConnections()
+        await closed
+      })
+      await Promise.all(closing)
     }
   }
 }

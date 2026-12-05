@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, readShield, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITES = {
   level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' },
@@ -75,7 +75,7 @@ async function readWeb3Page (app: ElectronApplication): Promise<Web3Page> {
 
 it('shows Website Level 2 for a .eth name, through a DNSLink too, Level 1 for an ordinary page, and never Level 3 or above; Delivery Level 2 only for the proven name, and the shield paints each', async () => {
   await runPhase('eth-website-level', async (check) => {
-    const gateway = await startFixtureGateway(SITES, { dnslinks: { 'app.example': 'linked' } })
+    const gateway = await startNamedGateway(SITES, { dnslinks: { 'app.example': 'linked' } })
     const ordinary = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary page</title><body>ordinary</body>') })
     await new Promise<void>((resolve) => { ordinary.listen(0, '127.0.0.1', resolve) })
     const ordinaryUrl = `http://127.0.0.1:${String((ordinary.address() as AddressInfo).port)}/`
@@ -86,7 +86,7 @@ it('shows Website Level 2 for a .eth name, through a DNSLink too, Level 1 for an
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'level.eth': `ipfs://${gateway.roots['level']!}`, 'linked.eth': 'dnslink://app.example' }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         }
       })

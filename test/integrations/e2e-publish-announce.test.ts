@@ -19,6 +19,7 @@ import type { AnnouncingReading } from '../../src/main/announce/stats.js'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { runCommand } from '../support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, pressQuestionLink, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -50,7 +51,7 @@ const seedRelay = async (dir: string): Promise<void> => { await writeFile(join(d
 /** What a launch of the shell is given so that the IPFS node it reaches is `nodeUrl`'s fixture. */
 const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-  ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+  ...ipfsGatewayEnv(publicGateway),
   ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
   ORIVON_TEST_IPFS_NODE: nodeUrl,
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
@@ -61,9 +62,9 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
 
 beforeAll(async () => {
   network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: FEATURES, network })
-  peer = await startFixtureGateway({}, { network })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: FEATURES, network })
+  peer = await startNamedGateway({}, { network })
+  publicGateway = await startNamedGateway({})
   const launched = await launchShell({ seedProfile: seedRelay, env: envFor(node.url) })
   app = launched.app
   chrome = launched.chrome
@@ -611,7 +612,7 @@ describe('a browser quit and started again on the same profile folder', () => {
   // Its own browser and its own node, so that what the node holds is only what these cases publish.
   beforeAll(async () => {
     first = { app, chrome }
-    kept = await startFixtureGateway({}, { features: FEATURES, network })
+    kept = await startNamedGateway({}, { features: FEATURES, network })
     const launched = await launchShell({ seedProfile: seedRelay, env: envFor(kept.url) })
     app = launched.app
     chrome = launched.chrome

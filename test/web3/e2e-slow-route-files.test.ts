@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -39,11 +39,11 @@ afterEach(async () => {
 })
 
 async function launched (extra: { env?: Record<string, string>, args?: string[], seed?: (dir: string) => void } = {}) {
-  const gateway = await startFixtureGateway({ site: SITE })
+  const gateway = await startNamedGateway({ site: SITE })
   cleanups.push(async () => { await gateway.close() })
   const port = new URL(gateway.url).port
   const { app, chrome } = await launchShell({
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${gateway.roots['site']}` }), ORIVON_TEST_IPFS_GATEWAYS: `http://gw.slow.test:${port}`, ...extra.env },
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${gateway.roots['site']}` }), ...ipfsGatewayEnv(gateway), ...extra.env },
     args: [`--host-resolver-rules=MAP gw.slow.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, ...(extra.args ?? [])],
     seedProfile: async (userDataDir: string) => { extra.seed?.(userDataDir) }
   })
@@ -91,15 +91,15 @@ it('[app:page-says-files-did-not-load] a stylesheet that stays failed leaves the
 
 it('[app:slow-route-waits-for-bytes] over a slow route a stylesheet held back longer than a direct connection would wait still styles the page', async () => {
   // The gateway name is reachable only through the tunnel; a decoy on the same port on loopback is a fetch that skipped it.
-  const real = await startFixtureGateway({ site: SITE })
+  const real = await startNamedGateway({ site: SITE })
   cleanups.push(async () => { await real.close() })
-  const decoy = await startFixtureGateway({ site: SITE })
+  const decoy = await startNamedGateway({ site: SITE })
   cleanups.push(async () => { await decoy.close() })
   const decoyPort = new URL(decoy.url).port
-  const tunnel = await startSocks5Fixture({ preferAuth: true, names: { [`gw.slow.test:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } } })
+  const tunnel = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(real) } })
   cleanups.push(async () => { await tunnel.close() })
   const { app, chrome } = await launchShell({
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${real.roots['site']}` }), ORIVON_TEST_IPFS_GATEWAYS: `http://gw.slow.test:${decoyPort}` },
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${real.roots['site']}` }), ...ipfsGatewayEnv(decoy) },
     args: ['--host-resolver-rules=MAP gw.slow.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
     seedProfile: async (userDataDir: string) => {
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(tunnel.port)}` } }))
@@ -116,6 +116,6 @@ it('[app:slow-route-waits-for-bytes] over a slow route a stylesheet held back lo
   expect(await waitFor(async () => await background(view) === STYLED, 150_000), 'the stylesheet that took 40 s styled the page').toBe(true)
   expect(Date.now() - began, 'and it really was held back').toBeGreaterThanOrEqual(38_000)
   expect(await chipShown(chrome), 'and nothing says a file failed').toBe(false)
-  expect(tunnel.requests.some((request) => request.destination === 'gw.slow.test'), 'the gateway was asked through the tunnel').toBe(true)
+  expect(tunnel.requests.some((request) => request.destination === READER_HOST), 'the gateway was asked through the tunnel').toBe(true)
   expect(decoy.requests.filter((request) => request.endsWith('?format=raw')), 'and never around it').toEqual([])
 }, 12 * QA_TEST_TIMEOUT_MS)

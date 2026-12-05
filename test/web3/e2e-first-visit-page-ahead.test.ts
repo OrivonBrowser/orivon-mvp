@@ -11,7 +11,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from './first-visit-support.js'
 
@@ -50,13 +50,13 @@ it('[app:first-visit-page-reads-ahead-of-the-download] serves the page\'s many m
   await runPhase('first-visit-page-ahead', async (check) => {
     const large = Object.fromEntries(LARGE.map((path) => [path, randomBytes(LARGE_BYTES / 2).toString('hex')]))
     const largeBlocks = (await Promise.all(Object.values(large).map(leavesOf))).flat()
-    const gateway = await startFixtureGateway({ many: await withDeclaredTree(files(large)) }, { blockDelayMs: BLOCK_DELAY_MS })
+    const gateway = await startNamedGateway({ many: await withDeclaredTree(files(large)) }, { blockDelayMs: BLOCK_DELAY_MS })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       await stubNativeDialogs(running)

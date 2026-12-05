@@ -16,7 +16,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -49,10 +49,10 @@ async function grantsOf (app: Running, url: string): Promise<unknown> {
 it('serves an allowed tunnelled site that is not pinned yet from the shell, through its tunnel, and gives no grants to a document the shell did not answer', async () => {
   await runPhase('tunnelled-app-answered-by-the-shell', async (check) => {
     const sites = { entry: await withDeclaredTree(files('Tunnelled app', 'tunnelled.app')), held: await withDeclaredTree(files('Held app', 'held.app')) }
-    const decoy = await startFixtureGateway(sites)
-    const real = await startFixtureGateway(sites)
+    const decoy = await startNamedGateway(sites)
+    const real = await startNamedGateway(sites)
     const decoyPort = new URL(decoy.url).port
-    const socks = await startSocks5Fixture({ preferAuth: true, names: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } } })
+    const socks = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(real), [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } } })
     const blocksAsked = (gateway: typeof real): number => gateway.requests.filter((request) => request.endsWith('?format=raw')).length
     let app: Running | undefined
     try {
@@ -63,7 +63,7 @@ it('serves an allowed tunnelled site that is not pinned yet from the shell, thro
         args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'entry.eth': `ipfs://${real.roots['entry']}`, 'held.eth': `ipfs://${real.roots['held']}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`,
+          ...ipfsGatewayEnv(decoy),
           // The download is held back: both apps stay served live, and every file is checked as it is served.
           ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'
         },
@@ -93,7 +93,7 @@ it('serves an allowed tunnelled site that is not pinned yet from the shell, thro
       let grants: unknown = null
       const granted = await waitFor(async () => { grants = await grantsOf(running, `${entryOrigin}/`); return grants === 'granted:fs' }, 30_000)
       check(`its document, answered by the shell although the site is tunnelled and not pinned, holds its grants (${JSON.stringify(grants)})`, granted)
-      check('the gateway was read through the tunnel', socks.requests.some((request) => request.destination === GATEWAY) && blocksAsked(real) > 0)
+      check('the gateway was read through the tunnel', socks.requests.some((request) => request.destination === READER_HOST) && blocksAsked(real) > 0)
       check('and never directly, by the page, by the shell\'s own reads of the manifest and the files, or by the check of the tree', blocksAsked(decoy) === 0)
 
       // 2. The verifier host does not yet know the shell serves the next app: the document it answers itself is not the shell's.

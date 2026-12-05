@@ -19,7 +19,7 @@ import { moveInList } from '../../src/integrations/registry-edit.js'
 import { ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -86,8 +86,8 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
   await runPhase('loading-sources', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
-    const mirror = await startFixtureGateway({ mirrored: { 'index.html': page('mirrored page') }, tampered: { 'index.html': page('tampered page') }, second: { 'index.html': page('second page') } }, { tls, ipnsKeys: ['mirrored', 'tampered', 'second'] })
-    const gateways = await startFixtureGateway({ elsewhere: { 'index.html': page('elsewhere page') } })
+    const mirror = await startNamedGateway({ mirrored: { 'index.html': page('mirrored page') }, tampered: { 'index.html': page('tampered page') }, second: { 'index.html': page('second page') } }, { tls, ipnsKeys: ['mirrored', 'tampered', 'second'] })
+    const gateways = await startNamedGateway({ elsewhere: { 'index.html': page('elsewhere page') } })
     const declaration: Integration = { type: 'data-gathering', id: 'mirror', name: SOURCE_NAME, records: ['ipfs'], endpoint: mirror.url }
     const fixtures = JSON.stringify({
       'mirrored.eth': { contenthash: `ipns://${mirror.keys['mirrored']!}` },
@@ -100,7 +100,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
         appPath: '.',
         args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
         seedProfile: async (profile: string) => { seedSourceFirst(profile, declaration) },
-        env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ORIVON_TEST_IPFS_GATEWAYS: gateways.url, ORIVON_TEST_DOH: `${gateways.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
+        env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ...ipfsGatewayEnv(gateways), ORIVON_TEST_DOH: `${gateways.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
       await waitFor(() => app.windows().length === 2)
@@ -168,8 +168,8 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
   await runPhase('loading-sources-stalled', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-stalled-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
-    const mirror = await startFixtureGateway({ pinned: { 'index.html': page('pinned page') } }, { tls })
-    const stalled = await startFixtureGateway({}, { hang: true })
+    const mirror = await startNamedGateway({ pinned: { 'index.html': page('pinned page') } }, { tls })
+    const stalled = await startNamedGateway({}, { hang: true })
     const declaration: Integration = { type: 'data-gathering', id: 'mirror', name: SOURCE_NAME, records: ['ipfs'], endpoint: mirror.url }
     let running: ElectronApplication | undefined
     try {
@@ -177,7 +177,7 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
         appPath: '.',
         args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
         seedProfile: async (profile: string) => { seedSourceFirst(profile, declaration) },
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pinned.eth': { contenthash: `ipfs://${mirror.roots['pinned']!}` } }), ORIVON_TEST_IPFS_GATEWAYS: stalled.url, ORIVON_TEST_DOH: `${stalled.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pinned.eth': { contenthash: `ipfs://${mirror.roots['pinned']!}` } }), ...ipfsGatewayEnv(stalled), ORIVON_TEST_DOH: `${stalled.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
       await waitFor(() => app.windows().length === 2)

@@ -9,7 +9,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>framing fixture</title><body>framing</body>',
@@ -77,7 +77,7 @@ async function probeFrame (app: ElectronApplication, pageUrl: string, targetUrl:
 
 it("refuses to frame served .eth content from another origin, though the site's own path may frame itself", async () => {
   await runPhase('eth-framing', async (check) => {
-    const gateway = await startFixtureGateway({ framing: SITE })
+    const gateway = await startNamedGateway({ framing: SITE })
     const root = gateway.roots['framing']!
     const framer = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>framer</title><body>framer</body>') })
     await new Promise<void>((resolve) => { framer.listen(0, '127.0.0.1', resolve) })
@@ -87,7 +87,7 @@ it("refuses to frame served .eth content from another origin, though the site's 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'framing.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'framing.eth': `ipfs://${root}` }), ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

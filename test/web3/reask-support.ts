@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -118,7 +118,7 @@ export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http
 export async function startReaskRig (): Promise<ReaskRig> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-reask-tls-'))
   const tls = selfSigned(dir, ['127.0.0.1'])
-  const gateway = await startFixtureGateway({
+  const gateway = await startNamedGateway({
     reask: reaskSite('reask from ipfs', 'eth.orivon.reask'),
     plain: reaskSite('plain from ipfs', 'eth.orivon.reask.plain'),
     worker: reaskSite('worker from ipfs', 'eth.orivon.reask.worker', true),
@@ -157,7 +157,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
         env: {
           ORIVON_TEST_ETH_FIXTURES: fixtures,
           ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1',
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
           // The site stays on the verifier, so a move to its server is read there and not from a pin.
           ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'

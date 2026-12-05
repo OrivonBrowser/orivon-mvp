@@ -5,7 +5,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pressSheet, savedGrants, sheetGone, waitSheet, watchPages, withDeclaredTree } from './first-visit-support.js'
 
@@ -30,7 +30,7 @@ it('[app:first-visit-service-worker-is-checked] checks a service worker\'s scrip
     const honest = 'self.addEventListener("install", () => { fetch("/probe.js") })'
     const scripted = files('Script worker app', 'first.visit.sw.script', 'self.addEventListener("install", () => { console.log("BAD-WORKER-RAN") })')
     const fetching = files('Fetching worker app', 'first.visit.sw.fetch', honest)
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       fine: await withDeclaredTree(files('Fine worker app', 'first.visit.sw.fine', honest)),
       script: await withDeclaredTree(scripted, { ...scripted, 'sw.js': honest }),
       fetching: await withDeclaredTree({ ...fetching, 'probe.js': 'self.probed = "swapped"' }, fetching)
@@ -40,7 +40,7 @@ it('[app:first-visit-service-worker-is-checked] checks a service worker\'s scrip
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

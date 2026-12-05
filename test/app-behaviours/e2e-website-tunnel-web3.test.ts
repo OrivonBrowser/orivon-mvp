@@ -17,6 +17,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying, closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -46,17 +47,17 @@ const lookupsAsked = (gateway: typeof real): number => gateway.requests.filter((
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-website-tunnel-web3-e2e-'))
-  decoy = await startFixtureGateway({ tunnelled: SITE }, OPTIONS)
-  real = await startFixtureGateway({ tunnelled: SITE }, OPTIONS)
+  decoy = await startNamedGateway({ tunnelled: SITE }, OPTIONS)
+  real = await startNamedGateway({ tunnelled: SITE }, OPTIONS)
   const decoyPort = new URL(decoy.url).port
   socks = await startSocks5Fixture({
     preferAuth: true,
-    names: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } }
+    names: { ...tunnelGatewayNames(real), [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } }
   })
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${real.roots['tunnelled']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`,
+      ...ipfsGatewayEnv(decoy),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${decoyPort}/dns-query`
     },
     args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
@@ -92,7 +93,7 @@ async function openPopover (): Promise<Page> {
 it('[app:tunnelled-website-sends-nothing-direct] a .eth name with the tunnel on is read from its gateway through the tunnel, never directly, and is shown as fully tunnelled', async () => {
   await navigateToFixture(app, 'https://tunnelled.eth/', 'eth fixture')
   expect(blocksAsked(decoy), 'before the switch the verifier reads the gateway directly').toBeGreaterThan(0)
-  expect(socks.requests.filter((request) => request.destination === GATEWAY)).toEqual([])
+  expect(socks.requests.filter((request) => request.destination === GATEWAY || request.destination === READER_HOST)).toEqual([])
 
   const before = await openPopover()
   const lines = await before.locator('.tunnel-section .route-line').allTextContents()
@@ -109,7 +110,7 @@ it('[app:tunnelled-website-sends-nothing-direct] a .eth name with the tunnel on 
   expect((await waitForTab(chrome, { title: 'eth fixture' })).ok, 'the page loaded in the tunnel profile').toBe(true)
   const directBlocks = blocksAsked(decoy)
   expect(blocksAsked(real), 'the gateway was asked through the tunnel').toBeGreaterThan(0)
-  expect(socks.requests.find((request) => request.destination === GATEWAY)?.userId, 'signed in to the tunnel with credentials of its own').toBeDefined()
+  expect(socks.requests.find((request) => request.destination === READER_HOST)?.userId, 'signed in to the tunnel with credentials of its own').toBeDefined()
   expect(socks.requests.map((request) => request.destination).filter((name) => name.endsWith('.eth')), 'the name itself never went to the tunnel').toEqual([])
   await delay(1000)
   expect(blocksAsked(decoy), 'and nothing further went to the gateway directly').toBe(directBlocks)
