@@ -531,8 +531,8 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen[0]?.parties).toEqual({ caller: NODE })
   })
 
-  it('is a top-level call when it names a call it is not serving: one that ended, one never sent, and one another host is serving', async () => {
-    const r = rig()
+  it('is refused when it names a call it is not serving, and reaches no provider: a call that ended, one never sent, and one another host is serving', async () => {
+    const r = rig({ route: 'socks5' })
     const ended = await ask(r)
     r.channel.receive({ type: 'reply', id: ended.id, ok: true, value: 1 })
     await ended.settled
@@ -540,10 +540,20 @@ describe('a request the integration makes while it answers', () => {
     const theirs = await ask(other)
     for (const [index, serving] of [ended.id, 999, theirs.id].entries()) {
       await request(r, { id: 10 + index, serving })
-      expect(r.seen[index]?.context.depth).toBe(1)
-      expect(r.seen[index]?.parties).toEqual({ caller: NODE })
+      expect(answersOf(r.sent).at(-1), `serving ${String(serving)}`).toMatchObject({ id: 10 + index, ok: false, code: 'closed' })
     }
+    expect(r.seen, 'a call that serves no live call is not made on the integration\'s own route').toEqual([])
+  })
+
+  it('strikes a request that names a call this host was never asked, as it strikes a reply to one, and not one that merely ended', async () => {
+    const r = rig()
+    const ended = await ask(r)
+    r.channel.receive({ type: 'reply', id: ended.id, ok: true, value: 1 })
+    await ended.settled
+    await request(r, { id: 2, serving: ended.id })
     expect(r.strikes).toEqual([])
+    await request(r, { id: 3, serving: 999 })
+    expect(r.strikes).toHaveLength(1)
   })
 
   it('is made as the integration whatever the message says: it cannot name a caller, an origin, a declaration, a depth, a deadline or a party', async () => {

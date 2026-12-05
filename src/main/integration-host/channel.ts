@@ -254,6 +254,19 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     passLine(held.lines, now(), message.detail, message.fraction)
   }
 
+  /**
+   * The call this host is answering that a request says it is made inside, or undefined when it names none (a call on the integration's own behalf). A request that names a call
+   * this host is not answering (one that ended, or one it was never asked) is refused, never made on the integration's own behalf: its own route is the instance's, which is not the
+   * route of the call it meant to serve, so a name a tunnelled website asked would leave from this computer. An id it was never given is a strike, as a reply to one is.
+   */
+  function servedBy (serving: number | undefined): Pending | undefined {
+    if (serving === undefined) return undefined
+    const held = pending.get(serving)
+    if (held !== undefined) return held
+    if (serving >= nextId) deps.strike('a request inside a call the browser never made')
+    throw fail('closed', 'the call this request was made inside is no longer answered')
+  }
+
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
   const accountFunctions = (code: string): readonly string[] | null => moduleCodeOf(code) === ACCOUNT_CODE ? deps.account?.offers() ?? null : null
 
@@ -274,7 +287,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
 
   /** A call of the Account, answered by the door and by nothing else; what it serves is the chain of the call the host is answering, never the host's own say. */
   async function callAccount (message: Extract<FromIntegration, { type: 'call-code' }>, door: ChannelAccountDoor): Promise<unknown> {
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    const parent = servedBy(message.serving)
     const started = now()
     let serves: CallContext | undefined
     if (parent !== undefined) {
@@ -296,8 +309,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
   function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number, readonly chainRoot: string | undefined } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
-    // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    // A request is nested only inside a call this host is answering now; one that names no call is on the integration's own behalf, and one that names a call that is over is refused.
+    const parent = servedBy(message.serving)
     const started = now()
     let inside: CallContext | undefined
     let chainRoot: string | undefined

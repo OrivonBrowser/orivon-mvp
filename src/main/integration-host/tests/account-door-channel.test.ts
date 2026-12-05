@@ -87,11 +87,12 @@ describe('the Account through the channel of a site\'s own integration', () => {
     expect(seat.calls[0]?.serves).toBeUndefined()
   })
 
-  it('cannot name whom it serves: a message that names a call it is not serving is a call on its own behalf', async () => {
+  it('cannot name whom it serves: a message that names a call it is not serving is refused, and is no call on its own behalf', async () => {
     const seat = door()
     const r = rig({ account: seat.door })
-    await send(r, { serving: 9999, onBehalfOf: SITE })
-    expect(seat.calls[0]?.serves).toBeUndefined()
+    await send(r, { serving: 9999 })
+    expect(seat.calls).toEqual([])
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: false, code: 'closed' })
   })
 
   it('refuses a function the door does not offer, without reaching it', async () => {
