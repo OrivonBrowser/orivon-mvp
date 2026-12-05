@@ -45,8 +45,10 @@ export const pageAt = (app: ElectronApplication, prefix: string): Page | undefin
 export async function launchRunnerSite (options: { readonly scheme?: 'light' | 'dark', readonly runner?: string | null, readonly component?: boolean } = {}): Promise<RunnerRun> {
   const component = options.component === true
   const nodeName = component ? COMPONENT_NODE_NAME : NODE_NAME
+  // A component whose glue names `wasi:sockets` is installed only when its declaration declares a socket kind. This one declares a connection to a port nothing listens on and the spec grants none, so the node holds the network's door and reaches nothing.
+  const capabilities = { net: { tcp: { connect: ['127.0.0.1:9'] } } }
   const files = component
-    ? echoNetSiteFiles({ integrations: echoNetIntegrations('node').map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
+    ? echoNetSiteFiles({ integrations: echoNetIntegrations('node', capabilities).map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
     : runnerNodeSiteFiles(options.runner === undefined ? {} : { runner: options.runner })
   const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
   const origin = component ? COMPONENT_ORIGIN : `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
