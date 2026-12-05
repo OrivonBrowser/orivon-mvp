@@ -5,7 +5,7 @@ import { skeletonOf } from './confusables.js'
 
 /**
  * What a font draws alike in plain ASCII, once case is folded and only letters and digits are left: each row is the spellings that are read as one, longest first, and what they read as.
- * "Orlvon" is "Orivon" (l, i, 1 and the bar), "N0str" is "Nostr" (0 and o), "Bltcoin" is "Bitcoin", "rnoney" is "money" (rn and m), "vvallet" is "wallet" (vv and w).
+ * "Orlvon" is "Orivon" (l, i, 1 and the bar), "N0va" is "Nova" (0 and o), "Bltmap" is "Bitmap", "rnoney" is "money" (rn and m), "vvallet" is "wallet" (vv and w).
  */
 const ASCII_LOOKALIKES: ReadonlyArray<readonly [readonly string[], string]> = [
   [['rn'], 'm'],

@@ -235,7 +235,7 @@ const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) 
  * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
  * share ("Account", "Names", "Torrent"), so only a name that draws as the whole of it is refused; the services the marks stand for are refused
  * as a word or a run too. The names the build's packages carry (`shipped`) are held as a built-in row's are, to the whole of the name: a package's name is a title
- * too ("Bitcoin"), so "Bitcoin Price Feed" is no one's lookalike, and "Bitcoin" with a Cyrillic letter in it is. The marks they ship are refused byte for byte, as the build's own are.
+ * too ("Acme"), so "Acme Price Feed" is no one's lookalike, and "Acme" with a Cyrillic letter in it is. The marks they ship are refused byte for byte, as the build's own are.
  */
 export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>, shipped?: ShippedLook): BuiltInNames {
   return {
