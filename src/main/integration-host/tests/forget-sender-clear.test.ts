@@ -332,6 +332,53 @@ describe('a clear that has begun and not ended', () => {
     expect(fileLedger(path).load().owedAll?.slice().sort()).toEqual([IPFS, SWARM])
   })
 
+  it('keeps its mark while a second clear that began during it is not over: the end of the first never ends it, and a quit then still replaces the salt and owes every host the clear', () => {
+    const path = fresh()
+    const sender = marked(path)
+    sender.markClear()
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    // Writes for other reasons between the two ends carry the mark too.
+    sender.handed(IPFS, stamp(3))
+    sender.retired([stamp(3)])
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const replacing = salt()
+    const later = createForgetSender(fileLedger(path), undefined, replacing.replace)
+    expect(replacing.replaced.count).toBe(1)
+    const ipfs = host()
+    const swarm = host()
+    later.attach(IPFS, ipfs.send)
+    later.attach(SWARM, swarm.send)
+    // The first clear's end owed each host the stamps it retired one by one and the clear that covers them, as a clear that ended alone does, so a host is told its stamps and then `'all'`.
+    expect(ipfs.told).toEqual([[stamp(1), stamp(3)], 'all'])
+    expect(swarm.told).toEqual([[stamp(2)], 'all'])
+  })
+
+  it('ends its mark only when the last of several clears has ended', () => {
+    const path = fresh()
+    const sender = marked(path)
+    sender.markClear()
+    sender.markClear()
+    sender.retiredAll()
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    sender.handed(IPFS, stamp(3))
+    sender.retired([stamp(3)])
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+  })
+
+  it('keeps no count of a clear that was never announced: one that ends alone is the one clear, so the mark it wrote ends with it', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+  })
+
   it('keeps its mark when the write that ends it fails, and a write that then succeeds does not end it', () => {
     const path = fresh()
     const real = fileLedger(path)

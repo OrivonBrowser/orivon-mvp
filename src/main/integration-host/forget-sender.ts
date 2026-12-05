@@ -105,7 +105,8 @@ export interface ForgetSender {
   readonly retiredAll: () => void
   /**
    * The browser is about to clear what it kept about the sites visited, before anything is deleted or the salt replaced: a mark is written down, apart from the whole state, so a start after a quit in the
-   * middle owes every host the clear. It stays until `retiredAll` has written the clear as owed: every whole write between the two, a Delete's, a host that starts or a late answer, carries it.
+   * middle owes every host the clear. It stays until `retiredAll` has written the clear as owed: every whole write between the two, a Delete's, a host that starts or a late answer, carries it. Each call
+   * is one clear begun and each `retiredAll` one ended, since nothing makes the clears of two Settings pages wait for each other: the mark ends only when every clear that began has ended.
    */
   readonly markClear: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
@@ -165,18 +166,24 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   /** The live hosts, by `hostIdOf`. */
   const live = new Map<string, Set<ForgetSend>>()
   let sinceWhole = 0
-  /** Whether a clear was marked and has not yet been written down as owed: every whole write in between names the hosts, so the ledger keeps the mark and a quit still owes each of them the clear. */
-  let clearing = false
+  /**
+   * How many clears have begun and not ended: nothing makes the clears of two Settings pages wait for each other, so the end of one never ends the mark of another that began during it. Every whole write
+   * while one is in progress names the hosts, so the ledger keeps the mark and a quit still owes each of them the clear.
+   */
+  let clears = 0
+  /** Whether a clear that ended, or one a start could not finish, is not yet written down as owed: every whole write keeps the mark until the ending write has succeeded. */
+  let unwritten = false
   /** Every host this sender knows: the ones handed a stamp, every instance and the principal it belongs to, the ones that run and the ones owed something. */
   const everyHost = (): string[] => [...handedTo.keys(), ...[...instances].flatMap(([principal, ids]) => [principal, ...ids]), ...live.keys(), ...owed.keys(), ...owedAll]
 
   /**
-   * Writes what is held down whole, and says whether it was; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. While a clear is marked and not ended it carries the mark,
-   * so a write for another reason never forgets it; `ending` is the write that holds the clear as owed, and a successful one ends the mark.
+   * Writes what is held down whole, and says whether it was; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. While a clear is in progress, or one that ended is not
+   * yet written down as owed, it carries the mark, so a write for another reason never forgets it; `ending` is the write that holds the ended clear as owed, and a successful one ends the mark unless
+   * another clear is still in progress.
    */
   function write (ending = false): boolean {
     if (ledger === undefined) {
-      if (ending) clearing = false
+      if (ending) unwritten = false
       return true
     }
     sinceWhole = 0
@@ -191,8 +198,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     const hosts: Record<string, string[]> = {}
     for (const [principal, ids] of instances) hosts[principal] = [...ids]
     try {
-      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }), ...(clearing && !ending ? { clearMarked: [...new Set(everyHost())] } : {}) })
-      if (ending) clearing = false
+      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }), ...(clears > 0 || (unwritten && !ending) ? { clearMarked: [...new Set(everyHost())] } : {}) })
+      if (ending) unwritten = false
       return true
     } catch {
       // Told of at this run's retirements all the same.
@@ -286,8 +293,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   /** Every stamp some host was handed. */
   const everyStamp = (): string[] => [...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))]
 
-  function markClear (): void {
-    clearing = true
+  /** Writes the mark apart from the whole state, naming every host this sender knows. */
+  function writeMark (): void {
     const hosts = [...new Set(everyHost())]
     try {
       ledger?.markClear?.(hosts)
@@ -295,6 +302,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       // The whole write that follows is the record when it can be made; counts only, never a host.
       log?.(`[forget] the mark of a clear could not be written: ${String(hosts.length)} hosts would owe it`)
     }
+  }
+
+  function markClear (): void {
+    clears += 1
+    writeMark()
   }
 
   // A start after a clear that did not end, or whose whole write failed: the state read is from before it. Every host it holds, and every host the mark names (one that ran only at the clear), is owed the clear,
@@ -316,7 +328,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       handedTo.clear()
       write()
     } else {
-      clearing = true
+      unwritten = true
       retire(everyStamp())
     }
   }
@@ -375,7 +387,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     markClear,
     retiredAll () {
       // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
-      markClear()
+      // A clear that was never announced is the one clear this ends; the mark is written again, in case the one written when it began could not be.
+      if (clears === 0) clears = 1
+      writeMark()
+      clears -= 1
+      unwritten = true
       for (const host of everyHost()) oweClear(host)
       retire(everyStamp())
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
