@@ -262,10 +262,8 @@ export async function launchElectron ({
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
-  if (env['ORIVON_TEST_NODE_RPC'] === undefined) {
-    const nodes = fixtureNodesOf(env)
-    if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
-  }
+  const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
+  if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
   // And the welcome screen: off unless a test asks for it. Every launch here
   // has a fresh profile, so the default would put it over every page a test
   // drives, and the window count tests wait for would include its view.
@@ -317,7 +315,6 @@ export async function launchElectron ({
     // Inside the same try as the launch, so a throwing seed is cleaned up by
     // the same catch rather than leaking the directory it was given.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
-    // The provider a built packet names is read before the packet is added: a launch with no fixture names of its own is answered (packet-answers.mjs).
     stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
