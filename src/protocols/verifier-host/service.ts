@@ -101,7 +101,7 @@ export interface HostDeps {
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
-  /** `route` a lane other than the shared client's: a tunnel, for the client that answers the page reads of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
+  /** `route` a lane other than the shared client's: a tunnel, for the client that answers the page reads of the websites in that tunnel's profile; it reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
@@ -121,12 +121,6 @@ export interface HostDeps {
   readonly recordFetch: DirectFetch
   /** Everything a website in a tunnel's profile needs from the network goes through this and nothing else: that profile's front (`routed-fetch.ts`). */
   readonly routedFetch: (route: TunnelRoute) => WebFetch
-  /**
-   * What leaves outside the tunnel while the whole browser is on it (`outside-fetch.ts`), for the Ethereum light client when the person
-   * asked the nodes to run outside the tunnel (`HostConfig.ethereumOutside`). Absent in a host with no such path: the light client then
-   * follows the tunnel.
-   */
-  readonly outside?: { readonly send: WebFetch, readonly resolveHost: (host: string) => Promise<readonly string[]> }
   /**
    * How the Ethereum light client reaches a server the person runs on this computer or their home network, at an address literal
    * they typed in (`local-rpc-fetch.ts`): Node sockets to that address, never a proxy and never a tunnel, on every route. Absent in a

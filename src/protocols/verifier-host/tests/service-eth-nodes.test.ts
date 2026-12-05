@@ -1,6 +1,5 @@
 // The host reading a .eth name through the row of its group that main listed: the row is asked with `code-call` and answered with `code-reply`, the proof is the reply's own, the
-// order main sends while the host runs drops what was mounted under the old one, and a website in a tunnel's profile has its name asked on its tunnel's route whatever the person chose
-// for Ethereum outside the tunnel. Which Ethereum node answers the row is main's and the package's: `ens/integration/tests/resolver-node.test.ts` and `use-nodes.test.ts` hold the order
+// order main sends while the host runs drops what was mounted under the old one, and a website in a tunnel's profile has its name asked on its tunnel's route. Which Ethereum node answers the row is main's and the package's: `ens/integration/tests/resolver-node.test.ts` and `use-nodes.test.ts` hold the order
 // of the person's nodes, the first node's answer unproven and the next node's when the first cannot answer; `main/verifier/tests/ethereum-nodes.test.ts` holds the list main sends.
 
 import { request } from 'node:https'
@@ -150,12 +149,11 @@ describe('the host reading a .eth name through its row', () => {
       expect(made.lightClients).toBe(0)
     })
 
-    // A tunnelled website's name leaves by its tunnel's own copy of the row, never by this computer's route, and the person's choice of Ethereum outside the tunnel (the default)
-    // is about the browser's own Ethereum reads (`tunnel-route.test.ts`, `ethereum-route.test.ts`).
-    it('keeps its name on its tunnel\'s route for every tunnel and for the choice to run Ethereum outside the tunnel, asking no row on the direct route', async () => {
+    // A tunnelled website's name is asked on its tunnel's route, never by this computer's own (`tunnel-route.test.ts` holds the same claim with the light client in the host).
+    it('keeps its name on its tunnel\'s route for every tunnel, with the whole browser on a tunnel or not, asking no row on the direct route', async () => {
       for (const tunnel of ['nym', 'socks5', 'integration'] as const) {
         for (const front of [undefined, { port: 1 }]) {
-          const { host, made } = await started({ ethProviders: [NODE, HELIOS], ethereumOutside: true, ...(front === undefined ? {} : { front }) })
+          const { host, made } = await started({ ethProviders: [NODE, HELIOS], ...(front === undefined ? {} : { front }) })
           expect((await get(host, 'named.eth', tunnel)).status, `${tunnel} ${String(front !== undefined)}`).toBe(200)
           expect(codeCalls(made.posted).map((call) => call.route), `${tunnel} ${String(front !== undefined)}`).toEqual([tunnel])
           expect(made.lightClients).toBe(0)
@@ -165,13 +163,13 @@ describe('the host reading a .eth name through its row', () => {
 
     it('keeps its name on its tunnel\'s route for a row a message of an older main marked as reading Ethereum nodes: no row member takes a name off the tunnel', async () => {
       const marked = { ...ENS_ROW, ethereum: true } as NameResolverEntry
-      const { host, made } = await started({ nameResolvers: [marked], ethereumOutside: true })
+      const { host, made } = await started({ nameResolvers: [marked] })
       expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
       expect(codeCalls(made.posted).map((call) => call.route)).toEqual(['nym'])
     })
 
     it('never takes a row that opens a connection of its own off its tunnel: it is not asked there at all', async () => {
-      const { host, made } = await started({ nameResolvers: [{ ...ENS_ROW, reaches: true }], ethereumOutside: true })
+      const { host, made } = await started({ nameResolvers: [{ ...ENS_ROW, reaches: true }] })
       expect((await get(host, 'named.eth', 'nym')).status).toBeGreaterThanOrEqual(500)
       expect(codeCalls(made.posted)).toEqual([])
     })

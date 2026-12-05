@@ -5,7 +5,6 @@
 
 import { ownRequestsTunnelled } from '../route/own-requests.js'
 import type { TunnelKind } from '../route/route-state.js'
-import { systemProxyFor } from '../route/system-proxy.js'
 
 let followTunnel: () => boolean = () => false
 let nodesTunnel: () => TunnelKind = () => 'nym'
@@ -57,29 +56,13 @@ export function integrationsMayServeTunnelSites (tunnel: TunnelKind): boolean {
   return ownRequestsTunnelled() && nodesTunnel() === tunnel
 }
 
-/**
- * Whether the Ethereum light client runs outside the tunnel: the person left "Use tunnel to run network nodes" off, and, while the
- * whole browser is on the tunnel, no proxy of the system's own applies (a proxy the person set must keep carrying what leaves, T20;
- * the light client then follows the tunnel, as it does with the setting on).
- */
-export async function ethereumOutsideTunnel (tunnelled: boolean): Promise<boolean> {
-  const outside = await lightClientOutside(tunnelled)
-  console.error(routesLine(tunnelled))
-  return outside
-}
-
 /** The line the host's start logs of where the whole browser and the nodes leave (Rule 19): the nodes' route is named with what decided it. */
 export function routesLine (tunnelled: boolean): string {
   const cause = nodesTunnelCause()
   return `[verifier] routes: whole browser ${tunnelled ? 'on' : 'off'} the tunnel, nodes ${cause === undefined ? 'direct' : `through it (${cause})`}`
 }
 
-async function lightClientOutside (tunnelled: boolean): Promise<boolean> {
-  if (followTunnel()) return false
-  if (!tunnelled) return true
-  try {
-    return (await systemProxyFor('https://example.com/')).trim() === 'DIRECT'
-  } catch {
-    return false
-  }
+/** Logs `routesLine`, each time the host's config is built. */
+export function logRoutes (tunnelled: boolean): void {
+  console.error(routesLine(tunnelled))
 }

@@ -152,6 +152,16 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => true })).lightClient).toBeUndefined()
   })
 
+  it('hands the host no setting for Ethereum outside the tunnel, whatever the nodes setting says, and logs the route the nodes get', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethereumOutside')
+      expect(logged).toHaveBeenCalledWith('[verifier] routes: whole browser off the tunnel, nodes direct')
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
   it('hands the host no test network, whatever a test seam names for them: they are read through the nodes of the order too', async () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
     expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()

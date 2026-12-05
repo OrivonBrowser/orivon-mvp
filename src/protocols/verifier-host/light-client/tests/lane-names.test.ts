@@ -15,14 +15,14 @@ describe('laneNames', () => {
     expect(laneNames('direct', 'mainnet')).toEqual(laneNames('direct'))
     expect(laneNames('direct', 'sepolia')).toEqual({ execution: 'https://direct-sepolia-execution.orivon.invalid', consensus: 'https://direct-sepolia-consensus.orivon.invalid' })
     expect(laneNames('nym', 'hoodi').execution).toBe('https://nym-hoodi-execution.orivon.invalid')
-    const names = (['direct', 'nym', 'socks5', 'integration', 'front'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi'] as const).flatMap((network) => Object.values(laneNames(route, network))))
+    const names = (['direct', 'nym', 'socks5', 'integration'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi'] as const).flatMap((network) => Object.values(laneNames(route, network))))
     expect(new Set(names).size).toBe(names.length)
   })
 
   it('gives Gnosis Chain\'s client a pair of its own on every route, apart from every Ethereum network\'s', () => {
     expect(laneNames('direct', 'gnosis')).toEqual({ execution: 'https://direct-gnosis-execution.orivon.invalid', consensus: 'https://direct-gnosis-consensus.orivon.invalid' })
-    expect(laneNames('front', 'gnosis').consensus).toBe('https://front-gnosis-consensus.orivon.invalid')
-    const names = (['direct', 'nym', 'socks5', 'integration', 'front'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi', 'gnosis'] as const).flatMap((network) => Object.values(laneNames(route, network))))
+    expect(laneNames('integration', 'gnosis').consensus).toBe('https://integration-gnosis-consensus.orivon.invalid')
+    const names = (['direct', 'nym', 'socks5', 'integration'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi', 'gnosis'] as const).flatMap((network) => Object.values(laneNames(route, network))))
     expect(new Set(names).size).toBe(names.length)
   })
 })

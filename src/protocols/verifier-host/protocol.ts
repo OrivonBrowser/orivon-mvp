@@ -242,13 +242,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly tunnelSitesReadNodes?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
-  /**
-   * The browser's own Ethereum light client and the CCIP-Read lookups of a name's own resolver run outside the tunnel ("Use tunnel to
-   * run network nodes" is off): while the whole browser is on the tunnel (`front`) their requests leave through `HostDeps.outside`, and
-   * every other website's page reads go to a client that leaves by the front. A tunnel-profile website's name and page reads stay on
-   * its tunnel's own route whatever this says. Absent: they follow the tunnel.
-   */
-  readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` and `.og` names mapped to content with no light client: a contenthash, or an object of the name's records. */
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
