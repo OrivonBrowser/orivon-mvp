@@ -25,7 +25,7 @@ interface Page {
 export interface LoadsInFlight {
   /** Notes that request `request` for the page at `origin` on `route` began: until `end` of the same request, a mount for that origin on that route may be stamped. Notes nothing past `MAX_LOAD_PAGES`. */
   readonly begin: (request: string, origin: string, route: FetchRoute) => void
-  /** Notes that the request ended (completed, failed, was cancelled or was redirected off the integration path). A request not noted is nothing. */
+  /** Notes that the request ended (completed, failed, was cancelled or was redirected: every redirect ends the request, and the next stamp of the request notes it again under the page it reached). A request not noted is nothing. */
   readonly end: (request: string) => void
   /** Whether a request for the page at `origin` on `route` is in flight. */
   readonly has: (origin: string, route: FetchRoute) => boolean
