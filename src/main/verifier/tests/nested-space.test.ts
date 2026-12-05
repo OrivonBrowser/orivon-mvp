@@ -1,0 +1,166 @@
+// The space a call an integration makes inside a site's call keeps in: a space of its own for the pair of the site and the integration, which the site's Delete retires with the site's own and
+// no other integration can reach. The requests and the record of generations are the real ones; the IPFS node is a store keyed by the stamp each space is handed out as.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
+import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { createCodeFilesForgetter } from '../code-files-forget.js'
+import { CodePartitions, originOfKeeper } from '../code-partitions.js'
+import type { HostSupervisor } from '../host-supervisor.js'
+import { ListeningGate } from '../listening-gate.js'
+import { createVerifierRequests } from '../verifier-requests.js'
+import type { CodeSpace } from '../verifier-requests.js'
+
+const SALT = 'a'.repeat(64)
+const SITE = 'https://app.example'
+const OTHER_SITE = 'https://other.example'
+const X = integrationPrincipal('https://x.example', 'store') ?? ''
+const Y = integrationPrincipal('https://y.example', 'store') ?? ''
+const dirs: string[] = []
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true }) })
+
+function setup () {
+  const dir = join(mkdtempSync(join(tmpdir(), 'orivon-nested-space-')), 'verifier')
+  dirs.push(dir)
+  const partitions = new CodePartitions(dir, () => SALT)
+  /** What the node holds, by the stamp of each space. */
+  const held = new Map<string, Set<string>>()
+  const under = (stamp: string): Set<string> => held.get(stamp) ?? new Set()
+  const keep = (stamp: string, ...cids: string[]): void => { held.set(stamp, new Set([...under(stamp), ...cids])) }
+  const retired: string[] = []
+  partitions.onRetired = (stamp) => { retired.push(stamp) }
+  const request = vi.fn(async (message: { kind: string, partition: string, cid?: string }) => {
+    const stamp = partitionStoreKey(SALT, message.partition)
+    if (message.kind === 'ipfs-pins') return { ok: true, pins: [...under(stamp)].map((cid) => ({ cid })) } satisfies HostReplies['ipfs-pins']
+    under(stamp).delete(message.cid ?? '')
+    return { ok: true, pin: { cid: message.cid ?? '' } } satisfies HostReplies['ipfs-pin']
+  })
+  const gate = new ListeningGate(10_000)
+  gate.starting()
+  gate.listening()
+  const requests = createVerifierRequests({
+    startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}),
+    profileOf: () => undefined, throughTunnel: () => false, partitionSalt: () => SALT,
+    generationOf: (principal, profile) => partitions.generationOf(principal, profile),
+    noteKept: (principal) => { partitions.noteKept(principal) }
+  })
+  const space = (space: Omit<CodeSpace, 'keeping' | 'origin'> & { keeping?: boolean, origin?: string }): string => requests.verifierCodePartition({ origin: space.principal, keeping: false, ...space })
+  const forget = createCodeFilesForgetter({ partitions: () => partitions, pins: requests.verifierIpfsPinsIn, unpin: requests.verifierIpfsUnpinIn })
+  /** What Delete of the site at `origin` does: every principal of it, the site first. */
+  const remove = async (origin: string): Promise<void> => { for (const principal of partitions.principalsOf(origin)) await forget(principal) }
+  return { partitions, held, under, keep, retired, space, remove, requests }
+}
+
+describe('the space of a call an integration makes inside a site\'s call', () => {
+  it('is a space of its own for the site and that integration: not the site\'s own, not another integration\'s, not the integration\'s own', () => {
+    const { space } = setup()
+    const own = space({ principal: SITE })
+    const pairX = space({ principal: SITE, through: X })
+    const pairY = space({ principal: SITE, through: Y })
+    const xAlone = space({ principal: X })
+    const elsewhere = space({ principal: OTHER_SITE, through: X })
+    expect(new Set([own, pairX, pairY, xAlone, elsewhere]).size).toBe(5)
+    expect(space({ principal: SITE, through: X })).toBe(pairX)
+    expect(space({ principal: SITE })).toBe(own)
+    expect(pairX).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  })
+
+  it('holds what the integration kept for the site apart from the site\'s own pins: neither lists, lets go of or fills the other\'s', async () => {
+    const { space, keep, requests, partitions } = setup()
+    keep(space({ principal: SITE, keeping: true }), 'site-pin')
+    keep(space({ principal: SITE, through: X, keeping: true }), 'x-pin')
+    expect((await requests.verifierIpfsPinsIn(SITE, undefined, 1000))).toEqual({ ok: true, pins: [{ cid: 'site-pin' }] })
+    expect(partitions.principalsOf(SITE)).toHaveLength(2)
+    const pair = partitions.principalsOf(SITE).find((principal) => principal !== SITE) ?? ''
+    expect(await requests.verifierIpfsPinsIn(pair, undefined, 1000)).toEqual({ ok: true, pins: [{ cid: 'x-pin' }] })
+  })
+
+  it('is recorded against the site: its origin finds the pair, and two integrations of one site are two pairs', () => {
+    const { space, partitions } = setup()
+    space({ principal: SITE, through: X, keeping: true })
+    space({ principal: SITE, through: Y, keeping: true })
+    space({ principal: SITE, through: X, keeping: true })
+    const pairs = partitions.principalsOf(SITE).filter((principal) => principal !== SITE)
+    expect(pairs).toHaveLength(2)
+    expect(pairs.every((pair) => originOfKeeper(pair) === SITE)).toBe(true)
+    expect(partitions.principalsOf('https://x.example')).toEqual(['https://x.example'])
+  })
+
+  it('records nothing for a call that only reads, and nothing against the site itself for a keep inside its call', () => {
+    const { space, partitions } = setup()
+    space({ principal: SITE, through: X })
+    expect(partitions.principalsOf(SITE)).toEqual([SITE])
+    space({ principal: SITE, through: X, keeping: true })
+    expect(partitions.hasKept(SITE)).toBe(false)
+  })
+
+  it('is retired by the site\'s Delete with the site\'s own space, whatever the integration kept there', async () => {
+    const { space, keep, under, remove, retired } = setup()
+    const own = space({ principal: SITE, keeping: true })
+    const pairX = space({ principal: SITE, through: X, keeping: true })
+    const pairY = space({ principal: SITE, through: Y, keeping: true })
+    keep(own, 'site-pin')
+    keep(pairX, 'x-1', 'x-2')
+    keep(pairY, 'y-1')
+    await remove(SITE)
+    expect([own, pairX, pairY].map((stamp) => [...under(stamp)])).toEqual([[], [], []])
+    // Told to every host that was handed the stamps, besides the stamps of the other profiles' spaces that Delete retires as well.
+    expect(retired).toEqual(expect.arrayContaining([own, pairX, pairY]))
+    const after = [space({ principal: SITE }), space({ principal: SITE, through: X }), space({ principal: SITE, through: Y })]
+    expect(after.some((stamp) => [own, pairX, pairY].includes(stamp))).toBe(false)
+  })
+
+  it('names a pair that kept nothing anew when the site is deleted, so the site\'s next visit finds nothing read before', async () => {
+    const { space, remove } = setup()
+    const before = space({ principal: SITE, through: X })
+    await remove(SITE)
+    expect(space({ principal: SITE, through: X })).not.toBe(before)
+  })
+
+  it('leaves another site\'s pair alone when a site is deleted', async () => {
+    const { space, keep, under, remove } = setup()
+    const mine = space({ principal: SITE, through: X, keeping: true })
+    const theirs = space({ principal: OTHER_SITE, through: X, keeping: true })
+    keep(mine, 'mine')
+    keep(theirs, 'theirs')
+    await remove(SITE)
+    expect([...under(mine)]).toEqual([])
+    expect([...under(theirs)]).toEqual(['theirs'])
+    expect(space({ principal: OTHER_SITE, through: X })).toBe(theirs)
+  })
+})
+
+describe('the space of an integration that acts on its own behalf', () => {
+  it('is its own, kept against the integration, and not another integration\'s', async () => {
+    const { space, keep, under, partitions } = setup()
+    const x = space({ principal: X, keeping: true })
+    const y = space({ principal: Y, keeping: true })
+    keep(x, 'x-pin')
+    expect(x).not.toBe(y)
+    expect(partitions.hasKept(X)).toBe(true)
+    expect(partitions.hasKept(Y)).toBe(true)
+    expect([...under(y)]).toEqual([])
+  })
+})
+
+describe('a call a site makes itself', () => {
+  it('still keeps in the site\'s own space, and a Delete of the site lets go of it', async () => {
+    const { space, keep, under, remove, partitions } = setup()
+    const own = space({ principal: SITE, keeping: true })
+    keep(own, 'site-pin')
+    expect(partitions.hasKept(SITE)).toBe(true)
+    await remove(SITE)
+    expect([...under(own)]).toEqual([])
+  })
+})
+
+describe('a pair the browser cannot name', () => {
+  it('throws, so the call it serves is refused, for a root that runs for no origin and for one whose name is past what the host admits', () => {
+    const { space } = setup()
+    expect(() => space({ principal: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', through: X })).toThrow()
+    expect(() => space({ principal: `https://${'a'.repeat(190)}.example`, through: X })).toThrow()
+  })
+})

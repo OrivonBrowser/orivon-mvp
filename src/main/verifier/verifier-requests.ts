@@ -13,6 +13,7 @@ import type { LightClientNetwork } from '../../protocols/verifier-host/chain-par
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
+import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
@@ -36,6 +37,19 @@ const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kin
 /** The route of a profile: the tunnel it is the profile of, none for the direct one. */
 function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
   return profile === undefined || profile === 'direct' ? {} : { route: profile }
+}
+
+/** The space a call is kept in, as `verifierCodePartition` is asked for it. */
+export interface CodeSpace {
+  /** The principal whose space it is: a site, or an integration acting on its own behalf, or the root of the chain a nested call is made in. */
+  readonly principal: string
+  /** The integration that made the call inside `principal`'s chain: the space is then the pair's of the two, never `principal`'s own and never another integration's. */
+  readonly through?: string
+  /** The origin whose profile and route the space is in (the shared ones when none). */
+  readonly origin?: string | undefined
+  readonly webContentsId?: number | undefined
+  /** Whether the call writes through a module that reaches a store of files: it is recorded as a keep before the stamp is handed out. Never left out, so no caller can ask for a keep and not have it recorded. */
+  readonly keeping: boolean
 }
 
 export interface VerifierRequestInputs {
@@ -111,7 +125,8 @@ export interface VerifierRequests {
   verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
-  verifierCodePartition: (principal: string, origin?: string, webContentsId?: number, keeping?: boolean) => string
+  /** The stamp of the space a call is kept in (`CodeSpace`): the one name the IPFS node's store holds that space under. */
+  verifierCodePartition: (space: CodeSpace) => string
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['swarm-get']>
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
@@ -286,16 +301,18 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   /**
-   * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
+   * The stamp of the space the browser keeps for a call's code reads and keeps in, in the profile of `space.origin` (the shared one when none), which is all an integration is told of the
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one), and is the
-   * key the IPFS node's store holds that space under. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a generation this build cannot read
-   * (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written. Its one caller, `hostedPartitionOf`,
-   * refuses the call it serves then.
+   * key the IPFS node's store holds that space under. A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation
+   * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
+   * generation this build cannot read (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written.
+   * Its one caller, `hostedPartitionOf`, refuses the call it serves then.
    */
-  function verifierCodePartition (principal: string, origin?: string, webContentsId?: number, keeping = false): string {
-    // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again. Throws when it cannot be recorded, so no keep starts that Delete could not find.
-    if (keeping) inputs.noteKept(principal)
-    const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
+  function verifierCodePartition (space: CodeSpace): string {
+    const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
+    const principal = space.through === undefined ? space.principal : nestedSpacePrincipal(space.principal, space.through, inputs.generationOf(space.principal, profile))
+    // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again (a pair's is found by its site's origin). Throws when it cannot be recorded, so no keep starts that Delete could not find.
+    if (space.keeping) inputs.noteKept(principal)
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
 

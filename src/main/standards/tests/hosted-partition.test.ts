@@ -20,36 +20,55 @@ const LEAF = integrationPrincipal('https://leaf.example', 'leaf') ?? ''
 const never = new AbortController().signal
 
 /** A stamp that names the space it was asked for, so a test reads whose space a call was given. */
-const stampOf = (): { stamp: PartitionStamp, asked: Array<[string, string | undefined, number | undefined]> } => {
-  const asked: Array<[string, string | undefined, number | undefined]> = []
-  return { stamp: (principal, origin, webContentsId) => { asked.push([principal, origin, webContentsId]); return `space:${principal}@${String(origin)}` }, asked }
+const stampOf = (): { stamp: PartitionStamp, asked: Array<[string, string | undefined, string | undefined, number | undefined, boolean]> } => {
+  const asked: Array<[string, string | undefined, string | undefined, number | undefined, boolean]> = []
+  return {
+    stamp: ({ principal, through, origin, webContentsId, keeping }) => { asked.push([principal, through, origin, webContentsId, keeping]); return `space:${principal}${through === undefined ? '' : `+${through}`}@${String(origin)}` },
+    asked
+  }
 }
 
-describe('the stamp of the space a hosted call serves', () => {
+describe('the stamp of the space a hosted call keeps in', () => {
   it('is the calling site\'s own, in the route of its tab', () => {
     const { stamp, asked } = stampOf()
-    expect(hostedPartitionOf(stamp, () => {})({ caller: SITE, sender: 7 })).toBe(`space:${SITE}@${SITE}`)
-    expect(asked).toEqual([[SITE, SITE, 7]])
+    expect(hostedPartitionOf(stamp, () => {})({ caller: SITE, sender: 7 }, false)).toBe(`space:${SITE}@${SITE}`)
+    expect(asked).toEqual([[SITE, undefined, SITE, 7, false]])
   })
 
-  it('is the root site\'s for a call an integration made inside the site\'s, whichever integration made it, and never that integration\'s or none', () => {
+  it('is a space of its own for the root site and the integration that made a call inside the site\'s, never the site\'s own and never another integration\'s', () => {
     const { stamp, asked } = stampOf()
     const stampOfCall = hostedPartitionOf(stamp, () => {})
-    for (const middle of [MIDDLE, OTHER_MIDDLE]) {
-      expect(stampOfCall({ caller: middle, root: SITE, onBehalfOf: SITE, sender: 7 })).toBe(`space:${SITE}@${SITE}`)
-    }
-    expect(asked).toEqual([[SITE, SITE, 7], [SITE, SITE, 7]])
+    const direct = stampOfCall({ caller: SITE, sender: 7 }, false)
+    const stamps = [MIDDLE, OTHER_MIDDLE].map((middle) => stampOfCall({ caller: middle, root: SITE, onBehalfOf: SITE, sender: 7 }, false))
+    expect(new Set([direct, ...stamps]).size).toBe(3)
+    expect(stamps).toEqual([`space:${SITE}+${MIDDLE}@${SITE}`, `space:${SITE}+${OTHER_MIDDLE}@${SITE}`])
+    expect(asked.slice(1)).toEqual([[SITE, MIDDLE, SITE, 7, false], [SITE, OTHER_MIDDLE, SITE, 7, false]])
   })
 
-  it('is none for a call the browser made for itself or an integration made on its own behalf, whatever it passes through', () => {
+  it('is an integration\'s own space for a call it made on its own behalf, and a pair\'s for a call inside it', () => {
     const { stamp, asked } = stampOf()
     const stampOfCall = hostedPartitionOf(stamp, () => {})
-    expect(stampOfCall({ caller: 'internal:verifier', onBehalfOf: SITE })).toBeUndefined()
-    expect(stampOfCall({ caller: 'internal:verifier', root: SITE })).toBeUndefined()
-    expect(stampOfCall({ caller: MIDDLE })).toBeUndefined()
-    expect(stampOfCall({ caller: LEAF, root: MIDDLE, onBehalfOf: MIDDLE })).toBeUndefined()
-    expect(stampOfCall({ caller: LEAF, root: 'internal:payments', onBehalfOf: SITE })).toBeUndefined()
-    expect(stampOfCall({ caller: LEAF, onBehalfOf: SITE })).toBeUndefined()
+    expect(stampOfCall({ caller: MIDDLE }, false)).toBe(`space:${MIDDLE}@https://middle.example`)
+    expect(stampOfCall({ caller: LEAF, onBehalfOf: SITE }, false)).toBe(`space:${LEAF}@${SITE}`)
+    expect(stampOfCall({ caller: LEAF, root: MIDDLE, onBehalfOf: MIDDLE }, false)).toBe(`space:${MIDDLE}+${LEAF}@https://middle.example`)
+    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [LEAF, undefined], [MIDDLE, LEAF]])
+  })
+
+  it('asks for the keep the call is, and for no other', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    stampOfCall({ caller: SITE }, true)
+    stampOfCall({ caller: MIDDLE, root: SITE }, true)
+    stampOfCall({ caller: MIDDLE }, false)
+    expect(asked.map((each) => each[4])).toEqual([true, true, false])
+  })
+
+  it('is none for a call the browser made for itself, whatever it passes through', () => {
+    const { stamp, asked } = stampOf()
+    const stampOfCall = hostedPartitionOf(stamp, () => {})
+    expect(stampOfCall({ caller: 'internal:verifier', onBehalfOf: SITE }, true)).toBeUndefined()
+    expect(stampOfCall({ caller: 'internal:verifier', root: SITE }, true)).toBeUndefined()
+    expect(stampOfCall({ caller: LEAF, root: 'internal:payments', onBehalfOf: SITE }, true)).toBeUndefined()
     expect(asked).toEqual([])
   })
 })
@@ -59,7 +78,7 @@ describe('a stamp the browser cannot make', () => {
     const lines: string[] = []
     for (const failure of [new Error('unavailable: the tab\'s tunnel cannot carry this page'), 'code storage is stopped']) {
       const stampOfCall = hostedPartitionOf(() => { throw failure }, (line) => { lines.push(line) })
-      expect(() => stampOfCall({ caller: SITE, sender: 7 })).toThrow(expect.objectContaining({ code: 'unavailable' }))
+      expect(() => stampOfCall({ caller: SITE, sender: 7 }, false)).toThrow(expect.objectContaining({ code: 'unavailable' }))
     }
     expect(lines).toHaveLength(2)
     expect(lines[1]).toContain('code storage is stopped')
@@ -68,7 +87,7 @@ describe('a stamp the browser cannot make', () => {
 
   it('is not asked for a call that has no space, so a call of the browser\'s own never fails with it', () => {
     const stampOfCall = hostedPartitionOf(() => { throw new Error('stopped') }, () => {})
-    expect(stampOfCall({ caller: 'internal:verifier' })).toBeUndefined()
+    expect(stampOfCall({ caller: 'internal:verifier' }, true)).toBeUndefined()
   })
 })
 
@@ -84,7 +103,7 @@ describe('a call an integration makes inside a site\'s call', () => {
       principal: LEAF, name: 'Leaf', where: 'a hidden page', codes: [NET],
       channelFor: async () => { started.channels += 1; return channel },
       partiesOf: (context: ProviderContext) => router?.partiesOf(context),
-      partitionOf: hostedPartitionOf(stamp, (line) => { lines.push(line) }),
+      partitionOf: (parties, call) => hostedPartitionOf(stamp, (line) => { lines.push(line) })(parties, call.writes),
       registry: view, strike: () => {}
     })
     router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
@@ -97,7 +116,7 @@ describe('a call an integration makes inside a site\'s call', () => {
     return next.context
   }
 
-  it('is handed the root site\'s space, at every depth, and the context it serves names the root for a call it makes in turn', async () => {
+  it('is handed a space of its own for the root site and the integration that made the call, at every depth, and the context it serves names the root for a call it makes in turn', async () => {
     const { stamp, asked } = stampOf()
     const { router, handed } = chain(stamp)
     const first = topLevel(SITE, Date.now(), 10_000, undefined, 7)
@@ -106,18 +125,19 @@ describe('a call an integration makes inside a site\'s call', () => {
     const deeper = second(inside, OTHER_MIDDLE)
     await router.forBroker.call(request(deeper), never)
     await router.forBroker.call(request(first), never)
-    expect(handed.map((each) => each.partition)).toEqual([`space:${SITE}@${SITE}`, `space:${SITE}@${SITE}`, `space:${SITE}@${SITE}`])
+    expect(handed.map((each) => each.partition)).toEqual([`space:${SITE}+${MIDDLE}@${SITE}`, `space:${SITE}+${OTHER_MIDDLE}@${SITE}`, `space:${SITE}@${SITE}`])
     expect(handed.map((each) => each.serves?.root)).toEqual([SITE, SITE, undefined])
-    expect(asked.every(([principal, origin, sender]) => principal === SITE && origin === SITE && sender === 7)).toBe(true)
+    expect(asked.every(([principal, , origin, sender]) => principal === SITE && origin === SITE && sender === 7)).toBe(true)
   })
 
-  it('is handed no space when the chain was not a site\'s: the browser\'s own call, or an integration\'s own', async () => {
+  it('is handed no space when the browser made the chain, and an integration\'s own space when it acts on its own behalf', async () => {
     const { stamp, asked } = stampOf()
     const { router, handed } = chain(stamp)
     await router.forBroker.call(request(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE)), never)
+    await router.forBroker.call(request(topLevel(MIDDLE, Date.now(), 10_000)), never)
     await router.forBroker.call(request(second(topLevel(MIDDLE, Date.now(), 10_000), OTHER_MIDDLE)), never)
-    expect(handed.map((each) => each.partition)).toEqual([undefined, undefined])
-    expect(asked).toEqual([])
+    expect(handed.map((each) => each.partition)).toEqual([undefined, `space:${MIDDLE}@https://middle.example`, `space:${MIDDLE}+${OTHER_MIDDLE}@https://middle.example`])
+    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [MIDDLE, OTHER_MIDDLE]])
   })
 
   it('is refused, with the reason in the report and before the host is started, when the browser cannot name the space of its site', async () => {
