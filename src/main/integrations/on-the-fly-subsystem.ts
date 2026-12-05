@@ -152,7 +152,7 @@ export const onTheFlySubsystem: Subsystem = {
     integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { failed('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
     publishOnTheFly(ctx, onTheFly)
     // The pages a site's own protocol serves: a scheme is the site's for as long as it is open, and the person is asked once.
-    installProtocolScopes(ctx, () => ctx.onTheFly, pageTracker)
+    installProtocolScopes(ctx, () => ctx.onTheFly, pageTracker, failed)
   },
   // The pool shuts the hosts down; the files they ran from go with the process.
   beforeQuit: async () => { await leave?.() }
