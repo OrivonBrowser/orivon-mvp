@@ -15,6 +15,10 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
+import { isLoopbackHost } from '../../broker/policy/origin.js'
+import { answeredRoutes } from './answered-routes.js'
+import { noteTunnelAnswered } from './tunnel-answered.js'
+import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
@@ -58,6 +62,15 @@ export function askRouteOfIdentity (identity: string): FrontAskRoute | undefined
   if (identity === DIRECT_PROFILE_ORIGIN) return undefined
   const profile = (Object.keys(PROFILE_ORIGINS) as Profile[]).find((candidate) => PROFILE_ORIGINS[candidate] === identity)
   return profile === undefined ? undefined : { route: kindOfProfile(profile) }
+}
+
+/**
+ * The route whose latch the first byte back through the front of `identity` answers: a tunnel profile's tunnel, or the whole browser's while the shared identity's front carries
+ * it. A front of an app or of an integration answers nobody's wait.
+ */
+export function answeredRouteOf (identity: string): AnsweredRoute | undefined {
+  if (identity === SHARED_ORIGIN) return 'browser'
+  return PROFILE_ORIGIN_SET.has(identity) ? askRouteOfIdentity(identity)?.route : undefined
 }
 
 /** The identity a profile's session is prepared under. */
@@ -154,7 +167,12 @@ export interface RouteHub {
   front: (origin: string) => Promise<RouteFront>
   /** The credentials the front listening on `port` expects, for the proxy challenge Chromium answers through the app. */
   credentialsForPort: (port: number) => { readonly username: string, readonly password: string } | undefined
-  /** Call when the proxy address saved in the settings changed: every origin that goes through the proxy drops its connections and is told. */
+  /**
+   * Call when what carries the tunnel `kind` moved under its route (the proxy's address, the endpoint its own host listens at, the level its connections are made at): whatever answered through the tunnel
+   * was the tunnel as it was, so the routes it carries (`AnsweredRoutes.carriedBy`) are forgotten and the next load through them waits for a first answer again. Drops no connection and tells no origin.
+   */
+  carrierMoved: (kind: TunnelKind) => void
+  /** Call when the proxy address saved in the settings changed: every origin that goes through the proxy drops its connections and is told, and what answered through the proxy is forgotten. */
   addressChanged: () => void
   /** Call when the default tunnel changed from `previous`: the shared identity and every origin with no entry of its own move to the new tunnel. */
   defaultKindChanged: (previous: TunnelKind) => void
@@ -168,7 +186,7 @@ export interface RouteHub {
   onChange: (listener: (origin: string, routed: boolean, cause: RouteChangeCause) => void) => () => void
   /**
    * The active tunnel integration changed, or went: every origin that chose the third-party tunnel, by an entry or by the default as it
-   * was (`previousDefault`) or is, drops its connections and is told its route moved. Nothing is rewritten.
+   * was (`previousDefault`) or is, drops its connections and is told its route moved, and what answered through that tunnel is forgotten. Nothing is rewritten.
    */
   integrationChanged: (previousDefault?: TunnelKind) => void
   /** Resolves when the fronts of switched-off apps have stopped. */
@@ -193,6 +211,22 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const stopping = new Set<Promise<void>>()
   const listeners = new Set<(origin: string, routed: boolean, cause: RouteChangeCause) => void>()
   const emit = (origin: string, routed: boolean, cause: RouteChangeCause): void => { for (const listener of [...listeners]) listener(origin, routed, cause) }
+
+  /**
+   * `provider`, telling `answered` once for each connection it opens to a target that is not this computer, when the first byte of the target's answer comes back through it: the
+   * tunnel carried a response. A connection that was only opened, or that failed, tells nothing. The stream comes back paused (the provider's contract) and stays so.
+   */
+  const answering = (provider: RouteProvider, answered: () => void): RouteProvider => ({
+    ...provider,
+    connect: async (host, port, signal) => {
+      const socket = await provider.connect(host, port, signal)
+      if (!isLoopbackHost(host)) {
+        socket.once('data', () => { try { answered() } catch { /* what listens is not the connection's */ } })
+        socket.pause()
+      }
+      return socket
+    }
+  })
 
   /** Everything that goes through an app's route, from any caller, counts toward its health. */
   const tracked = (key: string, provider: RouteProvider): RouteProvider => ({
@@ -265,15 +299,18 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
    * so its connections never share a circuit or a log line with its site's tabs, the shared identity or another declaration.
    * It is keyed by the principal, never read as an origin: `identityOf` would file it under the shared identity or its site's.
    */
-  const hostTable = (targetOfIntegration: (principal: string) => RouteTarget | undefined): RouteFor => createRouteFor({
+  const hostTable = (targetOfIntegration: (principal: string) => RouteTarget | undefined, answers: (principal: string) => readonly AnsweredRoute[]): RouteFor => createRouteFor({
     targetFor: targetOfIntegration,
     providerFor: (principal, target) => {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
-      return tracked(identity, build(identity, target))
+      return answering(tracked(identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
     }
   })
+  // An integration's host dials through the route's provider with no front between, so the first byte of what it is answered is seen at the provider, for the routes `answeredBy` says.
+  const { answeredBy, carriedBy, forget: forgetAnswered } = answeredRoutes({ everywhere, browserKind: () => present(defaultKind()), standsIn: (kind) => kind !== 'integration' && !integrationActive() && builtInKind() === kind })
+  const carrierMoved = (kind: TunnelKind): void => { forgetAnswered(carriedBy(kind)) }
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
@@ -285,6 +322,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const integrationTable = hostTable((principal) => {
     const kind = hostKindOf(principal)
     return kind === undefined ? undefined : options.targetOf(kind)
+  }, (principal) => {
+    const kind = hostKindOf(principal)
+    return kind === undefined ? [] : answeredBy(kind)
   })
   const integrationRoute = (principal: string): Route | undefined => {
     const kind = hostKindOf(principal)
@@ -299,7 +339,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     if (options.activeTunnelPrincipal?.(kind) === principal) return undefined
     let viaTable = viaTables.get(kind)
     if (viaTable === undefined) {
-      viaTable = hostTable(() => options.targetOf(kind))
+      viaTable = hostTable(() => options.targetOf(kind), () => answeredBy(kind))
       viaTables.set(kind, viaTable)
     }
     return viaTable(principal) ?? REFUSING_ROUTE
@@ -361,8 +401,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
         // Recorded as listening only while it is still the app's front: one that was switched off meanwhile is closing.
         const provider = (): RouteProvider | undefined => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider
         const asks = askRouteOfIdentity(origin)
+        const answers = answeredRouteOf(origin)
         const starting: Promise<RouteFront> = startRouteFront({
           provider,
+          ...(answers === undefined ? {} : { onAnswered: () => { noteTunnelAnswered(answers) } }),
           ...(options.integrationOpen === undefined || asks === undefined ? {} : { integration: options.integrationOpen(provider, asks.route) }),
           // Its secret answers a proxy challenge for its port alone, so it goes with the port: a program that takes the port next is never answered.
           onClosed: () => { void starting.then((front) => { if (started.get(origin) === front) { started.delete(origin); fronts.delete(origin) } }, () => {}) }
@@ -377,8 +419,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       for (const front of started.values()) if (front.port === port) return { username: front.username, password: front.secret }
       return undefined
     },
+    carrierMoved,
     addressChanged: () => {
       health.clear()
+      carrierMoved('socks5')
       // With the list unreadable, setting or clearing the address changes which origins are routed at all.
       const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...thirdPartyProfile(), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
@@ -393,6 +437,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     },
     defaultKindChanged: (previous) => {
       health.clear()
+      // The whole browser's tunnel is another one, and the third-party tunnel is carried by the default while no integration is active.
+      forgetAnswered(['browser', ...(integrationActive() ? [] : ['integration' as const])])
       // The shared identity and every installed app that follows the default; an origin with an entry of its own, a website or an app, is where it was.
       const candidates = new Set([SHARED_ORIGIN, ...thirdPartyProfile(), ...fronts.keys(), ...(options.installed?.() ?? []), ...store.entries().filter(([, entry]) => entry === 'integration').map(([origin]) => origin)])
       for (const origin of candidates) {
@@ -409,6 +455,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       health.clear()
       const now = everywhere()
       if (now === previous) return
+      forgetAnswered(['browser'])
       // The shared identity, and every installed app that follows the default (whether or not it has been used since the start). An origin with an entry of its own, a website or an app, is where it was.
       const affected = new Set([SHARED_ORIGIN, ...(options.installed?.() ?? [])])
       for (const origin of affected) {
@@ -422,6 +469,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     },
     integrationChanged: (previousDefault = defaultKind()) => {
       health.clear()
+      forgetAnswered(['integration', ...(everywhere() && (defaultKind() === 'integration' || previousDefault === 'integration') ? ['browser' as const] : [])])
       // Every origin that chose the third-party tunnel, by an entry or by the default as it was or is now. An origin that chose another tunnel is where it was.
       const candidates = new Set([SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, ...fronts.keys(), ...store.origins(), ...(options.installed?.() ?? [])])
       for (const origin of candidates) {

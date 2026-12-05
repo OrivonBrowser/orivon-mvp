@@ -47,6 +47,12 @@ const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MA
 const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
+/**
+ * Runs `call`, one the host makes to a row that main carries to the integration, as the load that is running asking the tunnel the load leaves by (`TunnelLatch.carrying`),
+ * and gives its answer back. The answer is the row's word and proves nothing came back through the tunnel.
+ */
+export type CallCarrier = <T>(call: () => Promise<T>) => Promise<T>
+
 export interface SchemeAnswererDeps {
   readonly asker: ProtocolAsker
   /** The claim of `scheme` now, with the handle of the row that answers it. */
@@ -71,9 +77,10 @@ export interface SchemeAnswerer {
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
    * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
-   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. Throws a `ResolutionError`.
+   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. `carrier`: how the calls that serve the site's content
+   * ask the tunnel the route leaves by, when it is one: the row's requests are carried by main, which the host's own fetches to that tunnel's latch do not see. Throws a `ResolutionError`.
    */
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim, carrier?: CallCarrier) => Promise<MountedSite>
 }
 
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
@@ -159,7 +166,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
       return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope, route }, signal)
     },
-    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via) {
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via, carrier) {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
@@ -178,7 +185,8 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       }
       const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
       try {
-        const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
+        const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report)
+        const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         const site = createProtocolSite(answer, {
           row: claim.by.row,
@@ -186,7 +194,10 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           budget,
           partition,
           ...(signal === undefined ? {} : { signal }),
-          read: async (call: ProtocolRead, readSignal, readReport) => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+          read: async (call: ProtocolRead, readSignal, readReport) => {
+            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+            return carrier === undefined ? await read() : await carrier(read)
+          }
         })
         loading?.done(CHECK_WORDS.unchecked.words)
         return site

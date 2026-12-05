@@ -11,7 +11,7 @@ import type { RoutePace } from '../../protocols/route-pace.js'
 import { paceOn } from '../../protocols/verifier-host/pace.js'
 import { NameOutcomeBusy } from '../verifier/name-outcome-asker.js'
 import type { AskLimit } from './ask-limit.js'
-import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
+import { FrontRefusal, localStream, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
 import { dialledAddresses, portDialledAt } from './front-addresses.js'
 import { createHostConnections } from './host-connections.js'
@@ -192,11 +192,11 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       return socket
     }
 
-    /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. */
+    /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. The stream is marked local: its bytes are the listener's, and answer no tunnel's wait. */
     const viaVerifier = async (): Promise<Socket> => {
       const port = shared.verifierPort(carriedPort, route.tunnel)
       if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
-      return await dialled(async () => await dialVerifier(port, target.signal), 'content')
+      return await dialled(async () => localStream(await dialVerifier(port, target.signal)), 'content')
     }
 
     switch (outcome.kind) {

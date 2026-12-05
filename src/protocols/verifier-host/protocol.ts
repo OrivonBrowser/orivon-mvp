@@ -18,6 +18,8 @@ import type { DnslinkValuesAnswer, NameOwnerAnswer, NamePayToAnswer, NamePayToRe
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
+import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
@@ -34,6 +36,8 @@ export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
 export * from './scheme-claim-protocol.js'
 export * from './protocol-call-protocol.js'
+export * from './tunnel-answered-protocol.js'
+export * from './tunnel-routes.js'
 export * from './relay-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
@@ -74,9 +78,6 @@ export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
-
-/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
-export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
@@ -146,7 +147,7 @@ export interface ShellServes {
   readonly seq?: number
 }
 
-export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
+export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, TunnelAnsweredConfig {
   readonly port: number
   /**
    * The loopback port of each tunnel's listener, beside `port`, which is the host's own road's. A front on a tunnel splices a connection to the listener of its own tunnel, so the route
@@ -442,6 +443,8 @@ export type ToHost =
   | NameResolversMessage
   | NamePathsMessage
   | RequestsCarriedMessage
+  | TunnelAnsweredMessage
+  | TunnelForgottenMessage
   | ProtocolSchemesMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */

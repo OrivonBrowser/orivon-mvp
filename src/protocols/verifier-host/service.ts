@@ -23,8 +23,8 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import { ANSWERED_ROUTES, ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -73,7 +73,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
-import type { SchemeAnswerer } from './scheme-answerer.js'
+import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
@@ -83,7 +83,7 @@ import { tunnelReadRefusal } from './tunnel-reads.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource, readonly latch: TunnelLatch }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -175,6 +175,10 @@ export interface RunningHost {
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
   /** Main's answer to a call to the active row of an address scheme. */
   protocolReply: (message: Extract<ToHost, { type: 'protocol-reply' }>) => void
+  /** Main's word that the first byte of an answer came back through the front of `route`: it answers that tunnel's latch, which nothing a reader answers does. A route that is not one is dropped. */
+  tunnelAnswered: (route: AnsweredRoute) => void
+  /** Main's word that what carries `route` changed: nothing has answered through it as it is now, whatever the host's own requests or main told before. */
+  tunnelForgotten: (route: AnsweredRoute) => void
   /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
@@ -200,6 +204,18 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
+  // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
+  const tunnelSets = new Map<TunnelRoute, TunnelSet>()
+  // The tunnel a table's loads leave through: the whole browser's while it is on one, or the tunnel of a profile's table once started. A table on none has none.
+  const latchOf = (tunnel: TunnelRoute | undefined): TunnelLatch | undefined => tunnel === undefined ? browserTunnel : tunnelSets.get(tunnel)?.latch
+  // The calls a row serves a load's content with are carried by main, so no fetch of the host's sees them: they are the load's requests through the tunnel its table leaves by, told to that tunnel's latch (`TunnelLatch.carrying`).
+  const carrierOf = (tunnel: TunnelRoute | undefined): CallCarrier | undefined => tunnel === undefined && browserTunnel === undefined ? undefined : async (call) => {
+    const latch = latchOf(tunnel)
+    return latch === undefined ? await call() : await latch.carrying(call)
+  }
+  // The tunnels main said have carried a response back (`TunnelAnsweredMessage`): the only thing, besides the host's own fetches, that answers a latch. A tunnel whose table starts later is answered when it starts.
+  const answeredRoutes = new Set<AnsweredRoute>((config.tunnelsAnswered ?? []).filter((route) => ANSWERED_ROUTES.includes(route)))
+  if (answeredRoutes.has('browser')) browserTunnel?.answeredThrough()
   // What a row a protocol integration brought asks is made from the answerer its own scheme row is part of, so it is looked up when an address is opened, not when the protocols start.
   // A table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
   const rowReadsIn = (tunnel: TunnelRoute | undefined): (() => SchemeReads) => () => {
@@ -211,7 +227,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return {
       admit,
       canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel) },
-      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via) }
+      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
@@ -234,7 +250,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
-    if (tunnel === undefined) return schemeAnswerer
+    if (tunnel === undefined && browserTunnel === undefined) return schemeAnswerer
     // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
     const admit = (scheme: string): void => {
       const refused = tunnelReadRefusal(config, tunnel, schemeRows.claimOf(scheme) ?? {})
@@ -242,7 +258,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     }
     return {
       canonical: async (scheme, written, signal, scope, partition, via) => { admit(scheme); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel) },
-      mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+      mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel, undefined, carrierOf(tunnel)) }
     }
   }
   schemeRows.follow(BUILTIN_ADDRESSES)
@@ -250,8 +266,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
-  // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
-  const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by the source its records were tried on, which is known once a row is chosen for them, and as the bare name once they are found not to exist.
   const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
@@ -287,7 +301,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
+      if (answeredRoutes.has(tunnel)) protocolsOf.latch.answeredThrough()
       tunnelSets.set(tunnel, set)
     }
     return set
@@ -429,6 +444,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     },
     gatherReply: (message) => { stores.gather.reply(message) },
     protocolReply: (message) => { protocolAsker.reply(message) },
+    tunnelAnswered: (route) => {
+      if (!ANSWERED_ROUTES.includes(route)) return
+      answeredRoutes.add(route)
+      latchOf(route === 'browser' ? undefined : route)?.answeredThrough()
+    },
+    tunnelForgotten: (route) => {
+      if (!ANSWERED_ROUTES.includes(route)) return
+      answeredRoutes.delete(route)
+      latchOf(route === 'browser' ? undefined : route)?.forget()
+    },
     callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {

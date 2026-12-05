@@ -4,6 +4,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
+import type { CallCarrier } from '../scheme-answerer.js'
 import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
@@ -154,6 +155,34 @@ describe('mount', () => {
     expect(read.call).toEqual({ fn: 'read', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 1024 * 1024 })
     expect(read.partition).toBe(asked[0]?.partition)
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
+  })
+
+  it('hands the calls that serve a site\'s content to the carrier, the mount and each read, and the spelling of a name to none', async () => {
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
+      ? MOUNTED
+      : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
+    // The calls the carrier ran, in the order they were made: what a row answers is returned as it was, and answers nothing for the tunnel.
+    const carried: string[] = []
+    const carrier: CallCarrier = async (call) => {
+      const answer = await call()
+      carried.push(asked.at(-1)?.call.fn ?? '')
+      return answer
+    }
+    const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, undefined, 'nym', undefined, carrier)
+    expect(carried).toEqual(['mount'])
+    expect(asked.map((ask) => ask.call.fn)).toEqual(['canonical', 'mount'])
+    const file = await site.open('/a', undefined, undefined, undefined, '')
+    expect(file.size).toBe(3)
+    expect(carried).toEqual(['mount', 'read'])
+  })
+
+  it('asks the row of a mount with no carrier as it always did, and does not ask the carrier of a call that is refused before it is made', async () => {
+    const seen: string[] = []
+    const carrier: CallCarrier = async (call) => { seen.push('carried'); return await call() }
+    const { answerer, asked } = harness(() => ({ name: null, refusal: 'no' }))
+    await expect(answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, undefined, 'nym', undefined, carrier)).rejects.toMatchObject({ failure: 'invalid-name' })
+    expect(asked.map((ask) => ask.call.fn)).toEqual(['canonical'])
+    expect(seen).toEqual([])
   })
 
   it('gives a space the same key every time and another space another, as no key outlives the profile it was made for', async () => {

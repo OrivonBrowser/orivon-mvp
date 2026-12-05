@@ -6,7 +6,7 @@ import { connect as netConnect, createServer as createTcpServer } from 'node:net
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FRONT_ANSWER_HEADER, FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
+import { FRONT_ANSWER_HEADER, FrontRefusal, forwardedStream, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -559,5 +559,109 @@ describe('a front given `open`', () => {
     const started = await startRouteFront({})
     cleanups.push(async () => { await started.close() })
     expect((await connectThrough(started, 'any.test:443', basic(started))).status).toBe('HTTP/1.1 503 Service Unavailable')
+  })
+})
+
+describe('the first byte an answer brings back', () => {
+  /** A target that says nothing until the client has sent it something, and then answers. */
+  async function quietServer (): Promise<number> {
+    const server = createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.write('hello') }) })
+    return await listening(server)
+  }
+
+  async function answeringFront (provider: RouteProvider, onAnswered: () => void): Promise<RouteFront> {
+    const started = await startRouteFront({ provider: () => provider, onAnswered })
+    cleanups.push(async () => { await started.close() })
+    return started
+  }
+
+  const nextData = async (socket: Socket): Promise<string> => await new Promise((resolve) => { socket.once('data', (chunk) => { resolve(chunk.toString()) }) })
+
+  it('is told once, when the target answers through a tunnel the route opened, and not when the tunnel was only opened', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), answered)
+    const { status, socket } = await connectThrough(f, 'echo.test:443', basic(f as RouteFront))
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    expect(answered).not.toHaveBeenCalled()
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told when a forwarded request is answered, and not when the route cannot open', async () => {
+    const seen: Seen[] = []
+    const target = await webServer(seen)
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'web.test:80': target }), answered)
+    expect((await getThrough(f, 'http://nobody.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    expect(answered).not.toHaveBeenCalled()
+    expect((await getThrough(f, 'http://web.test/', { 'proxy-authorization': basic(f) })).status).toBe(200)
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is never told of a target on this computer, whose bytes no tunnel carried', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ '127.0.0.1:9999': target, 'localhost:9999': target }), answered)
+    for (const host of ['127.0.0.1:9999', 'localhost:9999']) {
+      const { socket } = await connectThrough(f, host, basic(f))
+      socket.write('ping')
+      expect(await nextData(socket)).toBe('hello')
+    }
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('keeps carrying the bytes when what listens throws', async () => {
+    const target = await quietServer()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), () => { throw new Error('the listener is broken') })
+    const { socket } = await connectThrough(f, 'echo.test:443', basic(f))
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+  })
+})
+
+describe('what the front says itself is no answer', () => {
+  async function answeringFront (provider: RouteProvider, onAnswered: () => void): Promise<RouteFront> {
+    const started = await startRouteFront({ provider: () => provider, onAnswered })
+    cleanups.push(async () => { await started.close() })
+    return started
+  }
+
+  it('is never told of a refusal, a 502 for a route that failed, or the front\'s own 200 for a tunnel that opened', async () => {
+    const answered = vi.fn()
+    const closing = createTcpServer((socket) => { socket.on('error', () => {}); socket.on('data', () => { socket.destroy() }) })
+    const port = await listening(closing)
+    const f = await answeringFront(providerFor({ 'shut.test:80': port, 'shut.test:443': port }), answered)
+    // The route cannot reach the name: the front writes 502 itself.
+    expect((await connectThrough(f, 'nobody.test:443', basic(f))).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect((await getThrough(f, 'http://nobody.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    // The route opened and the target hung up with nothing said: the front's own 200, and its own 502.
+    const { status, socket } = await connectThrough(f, 'shut.test:443', basic(f))
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    socket.write('ping')
+    expect((await getThrough(f, 'http://shut.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    // No secret: the front's own 407.
+    expect((await connectThrough(f, 'shut.test:443', undefined)).status).toBe('HTTP/1.1 407 Proxy Authentication Required')
+    expect((await getThrough(f, 'http://shut.test/')).status).toBe(407)
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('is never told of a proxy\'s refusal that the front replaces with its own page, whatever bytes the proxy sent', async () => {
+    const answered = vi.fn()
+    const seen: Seen[] = []
+    const port = await webServer(seen)
+    const refusing: RouteProvider = {
+      connect: async () => await new Promise((resolve, reject) => {
+        const socket = netConnect({ host: '127.0.0.1', port })
+        socket.once('connect', () => { socket.pause(); resolve(forwardedStream(socket, () => new FrontRefusal(502, 'the proxy refused'))) })
+        socket.once('error', reject)
+      })
+    }
+    const f = await answeringFront(refusing, answered)
+    const response = await getThrough(f, 'http://web.test/', { 'proxy-authorization': basic(f) })
+    expect(response.status).toBe(502)
+    expect(response.headers[FRONT_ANSWER_HEADER]).toBeDefined()
+    expect(answered).not.toHaveBeenCalled()
   })
 })

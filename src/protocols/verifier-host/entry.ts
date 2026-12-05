@@ -130,6 +130,14 @@ function main (): void {
       road?.set(message.carried)
       return
     }
+    if (message.type === 'tunnel-answered') {
+      host?.then((running) => { running.tunnelAnswered(message.route) }, () => {})
+      return
+    }
+    if (message.type === 'tunnel-forgotten') {
+      host?.then((running) => { running.tunnelForgotten(message.route) }, () => {})
+      return
+    }
     if (message.type === 'protocol-schemes') {
       host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
       return
