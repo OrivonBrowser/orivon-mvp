@@ -45,13 +45,14 @@ function setup () {
     startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}),
     profileOf: () => undefined, throughTunnel: () => false, partitionSalt: () => SALT,
     generationOf: (principal, profile) => partitions.generationOf(principal, profile),
-    noteKept: (principal) => { partitions.noteKept(principal) }
+    noteKept: (principal) => { partitions.noteKept(principal) },
+    noteRead: (principal) => { partitions.noteRead(principal) }
   })
   const space = (space: Omit<CodeSpace, 'keeping' | 'origin'> & { keeping?: boolean, origin?: string }): string => requests.verifierCodePartition({ origin: space.principal, keeping: false, ...space })
   const forget = createCodeFilesForgetter({ partitions: () => partitions, pins: requests.verifierIpfsPinsIn, unpin: requests.verifierIpfsUnpinIn })
   /** What Delete of the site at `origin` does: every principal of it, the site first. */
   const remove = async (origin: string): Promise<void> => { for (const principal of partitions.principalsOf(origin)) await forget(principal) }
-  return { partitions, held, under, keep, retired, space, remove, requests }
+  return { partitions, held, under, keep, retired, space, remove, requests, request }
 }
 
 describe('the space of a call an integration makes inside a site\'s call', () => {
@@ -89,11 +90,15 @@ describe('the space of a call an integration makes inside a site\'s call', () =>
     expect(partitions.principalsOf('https://x.example')).toEqual(['https://x.example'])
   })
 
-  it('records nothing for a call that only reads, and nothing against the site itself for a keep inside its call', () => {
+  it('is recorded the first time it is named, whether the call keeps or only reads, and nothing is recorded as kept for a call that only reads or against the site itself', () => {
     const { space, partitions } = setup()
     space({ principal: SITE, through: X })
-    expect(partitions.principalsOf(SITE)).toEqual([SITE])
+    const [, pair] = partitions.principalsOf(SITE)
+    expect(partitions.principalsOf(SITE)).toEqual([SITE, pair])
+    expect(partitions.hasKept(pair ?? '')).toBe(false)
     space({ principal: SITE, through: X, keeping: true })
+    expect(partitions.principalsOf(SITE)).toEqual([SITE, pair])
+    expect(partitions.hasKept(pair ?? '')).toBe(true)
     expect(partitions.hasKept(SITE)).toBe(false)
   })
 
@@ -113,11 +118,19 @@ describe('the space of a call an integration makes inside a site\'s call', () =>
     expect(after.some((stamp) => [own, pairX, pairY].includes(stamp))).toBe(false)
   })
 
-  it('names a pair that kept nothing anew when the site is deleted, so the site\'s next visit finds nothing read before', async () => {
-    const { space, remove } = setup()
+  it('names a pair that only read anew when the site is deleted and tells every host its old stamp, so what the hosts kept under it goes and the site\'s next visit finds nothing read before', async () => {
+    const { space, remove, retired } = setup()
     const before = space({ principal: SITE, through: X })
     await remove(SITE)
+    expect(retired).toContain(before)
     expect(space({ principal: SITE, through: X })).not.toBe(before)
+  })
+
+  it('does not start the node for a pair that only read: Delete lists no pin for it', async () => {
+    const { space, remove, request } = setup()
+    space({ principal: SITE, through: X })
+    await remove(SITE)
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('leaves another site\'s pair alone when a site is deleted', async () => {

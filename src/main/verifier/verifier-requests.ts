@@ -76,7 +76,7 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partition. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition, the chunks the host keeps for it and every stamp it was handed. Throws when it cannot be recorded. */
   readonly noteRead?: (principal: string) => void
   /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
   readonly noteKeyed?: (principal: string) => void
@@ -312,6 +312,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
     const principal = space.through === undefined ? space.principal : nestedSpacePrincipal(space.principal, space.through, inputs.generationOf(space.principal, profile))
     // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again (a pair's is found by its site's origin). Throws when it cannot be recorded, so no keep starts that Delete could not find.
+    // A pair is recorded at its first naming whether or not the call keeps (a host keeps what it reads under the stamp too, and the site's Delete retires and tells it), whatever modules the call reaches.
+    if (space.through !== undefined) {
+      if (inputs.noteRead === undefined) throw new Error('no record is kept of the spaces handed to the integrations of a site')
+      inputs.noteRead(principal)
+    }
     if (space.keeping) inputs.noteKept(principal)
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
