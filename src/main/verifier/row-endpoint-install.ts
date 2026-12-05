@@ -16,6 +16,9 @@ import { ethTestSeam } from './test-seam.js'
 import type { ClaimedRow } from '../../integrations/claimed-schemes.js'
 import type { CallRow } from '../../contracts/index.js'
 
+/** How long the answer to whether a proxy applies is kept. */
+const PROXY_READ_MS = 30_000
+
 /**
  * The `endpointOf` for `protocolRowOf`, made over the registry's rows: a request to a row's server is the declaring integration's, counted in a bucket of its own at the rate a host's control calls are, and
  * answered `unavailable` once the integration is off or removed.
@@ -23,12 +26,18 @@ import type { CallRow } from '../../contracts/index.js'
 export function installRowEndpoints (entries: () => readonly IntegrationEntry[]): (call: RowCall) => (declared: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint'] {
   const meter = createControlLimiter(() => Date.now())
   const directFetch = createDirectFetch()
+  // Whether a proxy applies is asked of the system, which costs a probe: it is read again after a while, not for every block a reader asks. A check that cannot answer says a proxy applies.
+  let proxyRead: { readonly at: number, readonly noProxy: Promise<boolean> } | undefined
+  const noProxy = async (): Promise<boolean> => {
+    if (proxyRead === undefined || Date.now() - proxyRead.at > PROXY_READ_MS) proxyRead = { at: Date.now(), noProxy: ccipDirectFor(ethTestSeam() !== undefined).catch(() => false) }
+    return await proxyRead.noProxy
+  }
   return rowEndpointsOf({
     transportOf: rowTransportOf({
       fetchOn: (route) => ownFetchForTab(async (url, init) => await net.fetch(url, init), route),
       resolveHost: electronResolveHost,
       directFetch,
-      noProxy: async () => await ccipDirectFor(ethTestSeam() !== undefined),
+      noProxy,
       ownTunnelled: ownRequestsTunnelled
     }),
     allowLoopback: () => ethTestSeam()?.recordUrlsOnLoopback === true,
