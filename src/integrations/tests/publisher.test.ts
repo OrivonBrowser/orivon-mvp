@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { canonicalOwner, isPublisher, judgePublisher, MAX_OWNER, publisherOf, publisherWords } from '../publisher.js'
+import { canonicalOwner, isPublisher, judgePublisher, MAX_OWNER, publisherOf, publisherWords, STOP_WORDS } from '../publisher.js'
 import type { Publisher, PublisherRead } from '../publisher.js'
 
 const A = `0x${'a'.repeat(40)}`
@@ -119,5 +119,11 @@ describe('how an account is written in a record', () => {
     expect(canonicalOwner(`0X${'AB'.repeat(32)}`)).toBe(`0x${'ab'.repeat(32)}`)
     expect(canonicalOwner(BASE58)).toBe(BASE58)
     expect(canonicalOwner('Alice.Eth')).toBe('Alice.Eth')
+  })
+})
+
+describe('the words a stop is given', () => {
+  it('has words for every reason, which the health card says after "Needs your OK: "', () => {
+    expect(STOP_WORDS).toEqual({ 'new-publisher': 'new publisher', 'not-recorded': 'publisher not recorded', 'update-undone': 'update not applied' })
   })
 })

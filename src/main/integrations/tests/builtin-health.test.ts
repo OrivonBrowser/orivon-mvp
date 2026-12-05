@@ -136,7 +136,7 @@ describe('the health of a row Orivon turned off', () => {
 describe('the health of an integration that waits for the person to accept its publisher', () => {
   const principal = 'integration:https://site.example#node'
   const declaration = nodeDeclaration('node', ['ETH_NET_0_1'])
-  const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded' | 'update-undone', at: number }>) => {
+  const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
     const health = createBuiltinHealth({
       settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
@@ -147,15 +147,13 @@ describe('the health of an integration that waits for the person to accept its p
   }
 
   it('says why in the words of the stop, before anything else about the row', () => {
-    const stops = new Map<string, { reason: 'new-publisher' | 'not-recorded' | 'update-undone', at: number }>()
+    const stops = new Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>()
     const of = sourcesOf(world(), stops)
     expect(of().status).not.toBe('needs-ok')
     stops.set(principal, { reason: 'new-publisher', at: 1 })
     expect(of()).toEqual({ status: 'needs-ok', reason: 'new publisher' })
     stops.set(principal, { reason: 'not-recorded', at: 1 })
     expect(of()).toEqual({ status: 'needs-ok', reason: 'publisher not recorded' })
-    stops.set(principal, { reason: 'update-undone', at: 1 })
-    expect(of()).toEqual({ status: 'needs-ok', reason: 'update not applied' })
     stops.delete(principal)
     expect(of().status).not.toBe('needs-ok')
   })
