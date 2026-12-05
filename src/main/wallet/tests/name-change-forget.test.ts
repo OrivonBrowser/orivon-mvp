@@ -146,6 +146,19 @@ describe('what the browser drops of a name once a call that changes it was signe
     error.mockRestore()
   })
 
+  it('logs a hook that throws while it follows the landing, and the page is not troubled by a rejection nobody handles', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const told = nameChangeForgetter({ forget: () => {}, ended: () => { throw new Error('hook gone') } })
+    told(['site.eth'], async () => 'landed')
+    await vi.advanceTimersByTimeAsync(NAME_CHANGE_FIRST_MS)
+    process.off('unhandledRejection', unhandled)
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(unhandled).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it('drops at most a few names of one call', () => {
     const forget = vi.fn()
     nameChangeForgetter({ forget })(Array.from({ length: 40 }, (_, index) => `n${String(index)}.eth`), undefined)

@@ -63,7 +63,7 @@ export function nameChangeForgetter (forgetting: NameForgetting): (names: readon
     drop()
     const watch = (waited: number, wait: number): void => {
       later(() => {
-        void readLanding(landing).then((found) => {
+        readLanding(landing).then((found) => {
           drop()
           const total = waited + wait
           if (found === 'landed') {
@@ -74,7 +74,7 @@ export function nameChangeForgetter (forgetting: NameForgetting): (names: readon
           } else {
             watch(total, Math.min(wait * 2, NAME_CHANGE_STEP_MAX_MS, NAME_CHANGE_CAP_MS - total))
           }
-        })
+        }).catch((error: unknown) => { console.error('[wallet] a changed name could not be followed to its landing:', error) })
       }, wait)
     }
     watch(0, NAME_CHANGE_FIRST_MS)
