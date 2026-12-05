@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UNNAMED_NODES, UNNAMED_NODES_ROW, addressAnswerersFor, addressAnswerersOf, addressProvedByOf, readsThroughNodeFor, unprovenAnswerFor, unprovenAnswerOf, usesChainNode } from '../address-answerers.js'
+import { UNNAMED_NODES, UNNAMED_NODES_ROW, addressAnswerersFor, addressAnswerersOf, addressProvedByOf, readsThroughNodeFor, readsThroughNodeVia, unprovenAnswerFor, unprovenAnswerOf, usesChainNode } from '../address-answerers.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { FORGOTTEN_NODE } from '../../verifier/name-evidence.js'
@@ -223,6 +223,50 @@ describe('readsThroughNodeFor', () => {
 
   it('holds no row to read through a node while the registry of integrations is not up', () => {
     expect(readsThroughNodeFor({ standards: { view } } as never)('node-reader')).toBe(false)
+  })
+})
+
+describe('readsThroughNodeFor, through the integrations that provide the codes a row uses', () => {
+  const view = createStandardRegistry(OFFICIAL_MODULES).asView()
+  const reading = (id: string, uses: string[], provides: string[] = []): never => ({ id, uses: uses.map((code) => ({ code })), provides }) as never
+  const NODE_CODE = 'ETH_NET_0_1_READONLY'
+  const ctxOf = (...entries: never[]): never => ({ integrations: { entries: () => entries }, standards: { view } }) as never
+
+  it('is true for a resolver that uses a code another integration provides, when that integration uses a code of a node', () => {
+    const reads = readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', [NODE_CODE], ['NAMES_0_3'])))
+    expect([reads('R'), reads('P')]).toEqual([true, true])
+  })
+
+  it('follows a code through more than one integration', () => {
+    const reads = readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', [NODE_CODE], ['ADDRESS_LIST_0_1'])))
+    expect(reads('R')).toBe(true)
+  })
+
+  it('follows a code an integration may do without, as it may be used', () => {
+    const optional = { id: 'R', uses: [{ code: 'NAMES_0_3', optional: true }] } as never
+    expect(readsThroughNodeFor(ctxOf(optional, reading('P', [NODE_CODE], ['NAMES_0_3'])))('R')).toBe(true)
+  })
+
+  it('is false when the integrations that provide its codes read through no node, and for an integration that provides a code it does not use', () => {
+    const reads = readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['IPFS_0_1'], ['NAMES_0_3']), reading('Q', [NODE_CODE], ['ETH_PRICE_0_1'])))
+    expect(reads('R')).toBe(false)
+  })
+
+  it('ends on a loop of integrations that call each other, and answers for the ones that read through a node', () => {
+    const loop = [reading('A', ['NAMES_0_3'], ['IPFS_0_1']), reading('B', ['IPFS_0_1'], ['NAMES_0_3'])]
+    expect(readsThroughNodeFor(ctxOf(...loop))('A')).toBe(false)
+    expect(readsThroughNodeFor(ctxOf(...loop, reading('C', [NODE_CODE], ['IPFS_0_1'])))('A')).toBe(true)
+  })
+
+  it('reads the entries once per integration however many keys it is installed under', () => {
+    const entries = [reading('R', ['NAMES_0_3']), reading('R', ['NAMES_0_3']), reading('P', [NODE_CODE], ['NAMES_0_3']), reading('P', [NODE_CODE], ['NAMES_0_3'])]
+    expect(readsThroughNodeVia(entries[0] as never, entries as never, view)).toBe(true)
+  })
+
+  it('holds the answer a resolver gave from its cache to the unnamed nodes row when the code it uses is served through a node', () => {
+    const reads = readsThroughNodeFor(ctxOf(reading(ROW, ['NAMES_0_3']), reading(OTHER, [NODE_CODE], ['NAMES_0_3'])))
+    const { deps: d } = deps({ answerOf: () => ({ decision: 'address', rows: [ROW] }), readsThroughNode: reads })
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }])
   })
 })
 

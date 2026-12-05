@@ -2,7 +2,8 @@ import { profileForTab, tabChoiceOfContents, type TabTunnelChoice } from '../rou
 import { kindOfProfile, type Profile } from '../route/site-partition.js'
 import { NAME_ROUTER, type DecisionRoute, type HostAnswer } from '../../protocols/name-router.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { entryUses } from '../../integrations/dependency-graph.js'
+import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { nodeRowsOf } from '../verifier/name-evidence.js'
 import type { NodeRowOf, ResolverRow } from '../verifier/name-evidence.js'
@@ -144,14 +145,43 @@ function depsFor (ctx: AnswererContext, shownAnswer: AddressAnswererDeps['shownA
   }
 }
 
+/** How many integrations deep a used code is followed to the integrations that provide it: the resolver's providers, theirs, and theirs. */
+const MAX_CODE_DEPTH = 3
+
 /**
- * Whether the row of the registry declares a code of a node (`usesChainNode`), read when asked. A row the registry does not hold reads through none, and is rated as no row is.
+ * Whether the entry reads through a node of a chain: it uses a code of one itself (`usesChainNode`), or it uses a code that an integration of `entries` provides and that one reads through a
+ * node, to `MAX_CODE_DEPTH` integrations deep. A resolver that reads a chain through another integration's code answers from its cache without a node in its own declaration, so its
+ * answer is held as the nodes it may have read through are. Decided from the codes the declarations use and provide, never from who a row is; each integration is followed once, so a loop ends.
+ */
+export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly IntegrationEntry[], view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
+  const seen = new Set<string>([entry.id])
+  let level: readonly IntegrationEntry[] = [entry]
+  for (let depth = 0; depth <= MAX_CODE_DEPTH && level.length > 0; depth += 1) {
+    if (level.some((each) => usesChainNode(each, view))) return true
+    const next: IntegrationEntry[] = []
+    for (const each of level) {
+      for (const { code } of entryUses(each)) {
+        for (const provider of entries) {
+          if (seen.has(provider.id) || !entryProvides(provider).some((provided) => satisfiesCode(provided, code))) continue
+          seen.add(provider.id)
+          next.push(provider)
+        }
+      }
+    }
+    level = next
+  }
+  return false
+}
+
+/**
+ * Whether the row of the registry reads through a node (`readsThroughNodeVia`), read when asked. A row the registry does not hold reads through none, and is rated as no row is.
  * It is how an answer that names no node is told from one whose resolver reads through none: an address answer (`addressProvedByOf`) and a record (`site-trust-reader.ts`) alike.
  */
 export function readsThroughNodeFor (ctx: AnswererContext): (row: string) => boolean {
   return (row) => {
-    const entry = ctx.integrations?.entries().find((each) => each.id === row)
-    return entry !== undefined && usesChainNode(entry, ctx.standards?.view)
+    const entries = ctx.integrations?.entries() ?? []
+    const entry = entries.find((each) => each.id === row)
+    return entry !== undefined && readsThroughNodeVia(entry, entries, ctx.standards?.view)
   }
 }
 
