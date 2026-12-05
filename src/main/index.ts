@@ -60,7 +60,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
@@ -380,9 +380,9 @@ export function boot (runtime: Runtime): void {
     if (!ctx.privateSession) payKeyDebtsWhenReady(ipfsPublishingNode, lastingAddresses)
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     installHeldSources(ctx, shell)
-    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
+    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.
     const watched = ctx.integrations
-    if (watched !== undefined) watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle))
+    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.nodeLightClient') lightClientSettingChanged()

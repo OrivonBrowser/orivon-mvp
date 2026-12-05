@@ -174,12 +174,15 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
 
   /**
    * Where a test build's fixture seam takes its turn in a group: the place of the host's own row, which the seam stands in for since the host's own resolvers need a chain
-   * a test build lacks; a group with no row of the host's own gives it the place of its last resolver row. Never ahead of a row above that place, so what the person
-   * ordered above it answers first, and a row below it is never asked for a name the seam holds, as the host's own resolvers would have ended the chain there.
+   * a test build lacks; else the place of the row the suite named (`standIn`), the resolver of the group a build ships, whose answers a test build cannot make; else the place of
+   * the group's last resolver row. Never ahead of a row above that place, so what the person ordered above it answers first, and a row below it is never asked for a name the seam
+   * holds, as the resolver it stands in for would have ended the chain there.
    */
   const standInAt = (rows: readonly ChainRow[]): number => {
     const own = rows.findIndex((row) => row.kind === 'integration' && row.own === true)
-    return own >= 0 ? own : rows.findLastIndex((row) => row.kind === 'integration')
+    if (own >= 0) return own
+    const named = rows.findIndex((row) => row.kind === 'integration' && row.standIn === true)
+    return named >= 0 ? named : rows.findLastIndex((row) => row.kind === 'integration')
   }
 
   /**
@@ -206,7 +209,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     return group.map((entry): ChainRow => {
       if (isEngineEntry(entry)) return { kind: 'engine', state: entry.closed === undefined ? entry.state ?? 'on' : 'off', ...(entry.closed === undefined ? {} : { closed: entry.closed }) }
       const state = entry.state ?? 'on'
-      return entry.own === true ? ownRow(state, entry.handle) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry), handle: entry.handle }
+      return entry.own === true ? ownRow(state, entry.handle) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry), handle: entry.handle, ...(entry.standIn === true ? { standIn: true as const } : {}) }
     })
   }
 

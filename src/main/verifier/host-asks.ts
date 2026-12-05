@@ -21,6 +21,7 @@ import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
+import { ethTestSeam } from './test-seam.js'
 import type { PendingPacket } from './pending-resolvers.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import type { CallKey, ChosenRow } from './chosen-for-call.js'
@@ -123,6 +124,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     // The groups the name router holds, read from the same registry and the same list of resolvers not added, so the host asks the rows in the order the router decided a path from, and a namespace the router keeps closed is closed for the host too.
     groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }, [], (options.pending ?? (() => PENDING_RESOLVERS.packets()))()) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
+    standsIn: (id) => ethTestSeam()?.namesInPlaceOf === id,
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })

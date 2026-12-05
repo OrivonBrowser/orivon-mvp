@@ -52,6 +52,8 @@ export interface EthTestSeam {
   readonly ethRpc?: string
   /** The nodes the router asks first among the rows, for the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
   readonly nodes?: FixtureNodes
+  /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
+  readonly namesInPlaceOf?: string
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
@@ -149,7 +151,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

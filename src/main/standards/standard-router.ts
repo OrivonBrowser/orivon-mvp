@@ -107,7 +107,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /** The providers that may answer this call, in the order to ask them. */
   function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const table = tableFor(code, moduleCode, group, caller)
+    const walked = tableFor(code, moduleCode, group, caller)
+    // A call that names its provider asks that row: a test build's stand-in takes its turn in a walk, never the place of a row that is asked by name (a resolver of several namespaces is named for one the stand-in does not serve).
+    const table = only === undefined || registry.isCoreAnswered(code, group) || walked.some((provider) => provider.id === only) ? walked : providers.providersFor(moduleCode, caller)
     let key: string | null = null
     let byNamespace = false
     if (keyed) {

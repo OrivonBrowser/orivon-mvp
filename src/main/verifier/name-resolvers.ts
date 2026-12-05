@@ -27,6 +27,8 @@ export interface NameResolversDeps {
   readonly groups: () => readonly NameGroup[]
   /** The row of the registry a router row stands for: the integration `id`, installed under the group's `key`. */
   readonly entryOf: (id: string, key: string) => IntegrationEntry | undefined
+  /** A test build only: whether the suite named this registry row as the one the fixture names stand in for. Absent in every other build and for a suite that names none. */
+  readonly standsIn?: (id: string) => boolean
   /** Tells the running host the new list; says nothing when none runs, whose next start is given the list in its config. */
   readonly send: (resolvers: readonly NameChainEntry[]) => void
   readonly log?: (message: string) => void
@@ -105,7 +107,8 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           reaches: opensConnection(entry),
           state: row.state,
           ...(code === undefined ? {} : { code }),
-          ...(own ? { own: true as const } : {})
+          ...(own ? { own: true as const } : {}),
+          ...(deps.standsIn?.(entry.id) === true ? { standIn: true as const } : {})
         })
       }
     }

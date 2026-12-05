@@ -171,7 +171,7 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   passes `sandbox: true`. On a machine with no usable sandbox (no setuid
  *   helper and unprivileged user namespaces disabled), the launch throws
  *   a clear error instead of returning a window-less app or hanging -- see
- *   waitForShellWindow's SHELL_WINDOW_WAIT_MS bound below.
+ *   the sandbox check below, bounded by CHROME_READY_TIMEOUT_MS.
  * @param {(app: import('playwright').ElectronApplication) => void} [options.onLaunch] Called with the app as
  *   soon as Playwright has it, before any wait here, for a spec that listens to windows from their first load.
  * @param {boolean} [options.chrome] Default true: before returning, wait until the shell's chrome view is
@@ -412,16 +412,17 @@ export async function launchElectron ({
   // waitForShellWindow never throws (its own header) -- a plain sandboxed
   // launch that fails to open a window would otherwise come back here
   // silently, indistinguishable from a slow-but-healthy one, and a caller's
-  // very next window-dependent call would hang instead. Bounded by the same
-  // SHELL_WINDOW_WAIT_MS the wait above already spent, so this adds no new
-  // wait of its own.
+  // very next window-dependent call would hang instead. The first window follows the
+  // packages the build carries (about 20 s of a fresh profile's start), so the check waits
+  // CHROME_READY_TIMEOUT_MS in all, as the chrome wait below does; a window ends it at once.
   if (sandbox) {
+    await waitForShellWindow(app, CHROME_READY_TIMEOUT_MS - SHELL_WINDOW_WAIT_MS)
     const hasWindow = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length > 0).catch(() => false)
     if (!hasWindow) {
       const output = mainOutput(app)
       await closeElectron(app)
       throw new Error(
-        `Sandboxed launch (chromiumSandbox: true) produced no window within ${String(SHELL_WINDOW_WAIT_MS)}ms -- ` +
+        `Sandboxed launch (chromiumSandbox: true) produced no window within ${String(CHROME_READY_TIMEOUT_MS)}ms -- ` +
         'likely no usable Chromium sandbox on this machine (no setuid chrome-sandbox helper, and ' +
         `unprivileged user namespaces disabled). Main process output:\n${output}`
       )

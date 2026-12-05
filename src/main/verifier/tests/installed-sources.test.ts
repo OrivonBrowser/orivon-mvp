@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { EndpointSource, GatherSource } from '../../../protocols/verifier-host/protocol.js'
 import { InstalledSources } from '../installed-sources.js'
 
@@ -54,6 +54,21 @@ describe('InstalledSources', () => {
     expect(installed.changed()).toBe(true)
     installed.forHost()
     expect(installed.changed()).toBe(false)
+  })
+
+  it('puts a host to sleep that was built before the sources there are now, once, and never one built with them', () => {
+    const { installed, set } = rig()
+    const idle = vi.fn()
+    installed.forHost()
+    set([MIRROR])
+    installed.settle(idle)
+    expect(idle).toHaveBeenCalledTimes(1)
+    installed.settle(idle)
+    expect(idle).toHaveBeenCalledTimes(1)
+    set([MIRROR, BEE])
+    installed.forHost()
+    installed.settle(idle)
+    expect(idle).toHaveBeenCalledTimes(1)
   })
 
   it('calls the same sources in another order a change', () => {

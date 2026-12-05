@@ -130,6 +130,8 @@ it('draws on each row of the Loading table the mark its provider gave the source
     expect((await marksIn(row('http')))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
 
     // A source nobody judged says so, as every other list does; the owner's own record is a row of the table like the rest.
+    // A row a package brought is asked of every provider the build lists as well as the person's, so it says so once the last of them has answered, as the rows above did.
+    expect(await waitFor(async () => (await marksIn(row(ETHFS_ROW)))[0]?.name === NO_JUDGEMENT, 30_000)).toBe(true)
     expect((await marksIn(row(ETHFS_ROW)))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
     expect(await wearing('owner')).toBe('Web?')
 

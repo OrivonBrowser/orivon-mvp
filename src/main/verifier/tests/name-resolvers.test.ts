@@ -26,7 +26,7 @@ const resolver = (id: string, namespace: string, origin = 'https://one.example',
 
 interface Registry { entries: readonly IntegrationEntry[], groups?: readonly NameGroup[], state?: (entry: IntegrationEntry) => 'revoked' | 'stopped' | undefined }
 
-function service (registry: Registry, extra: { log?: (message: string) => void } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
+function service (registry: Registry, extra: { log?: (message: string) => void, standsIn?: (id: string) => boolean } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
   const sent: Array<readonly unknown[]> = []
   const source = (): Parameters<typeof nameGroupsOf>[0] => ({
     entries: () => registry.entries,
@@ -39,7 +39,8 @@ function service (registry: Registry, extra: { log?: (message: string) => void }
     groups: () => registry.groups ?? nameGroupsOf(source(), told, () => {}),
     entryOf: (id, key) => registry.entries.find((entry) => entry.id === id && entry.key === key),
     send: (list) => sent.push(list),
-    ...(extra.log === undefined ? {} : { log: extra.log })
+    ...(extra.log === undefined ? {} : { log: extra.log }),
+    ...(extra.standsIn === undefined ? {} : { standsIn: extra.standsIn })
   })
   return { sent, registry, resolvers }
 }
@@ -59,6 +60,14 @@ describe('the rows of the groups handed to the verifier host', () => {
     const list = service({ entries }).resolvers.entries()
     expect(list.map((entry) => [entry.namespace, 'kind' in entry ? entry.kind : entry.name])).toEqual([['.orv', 'A'], ['.orv', 'B'], ['.orv', 'engine'], ['.sol', 'C'], ['.sol', 'engine']])
     expect(new Set(resolverRows(list).map((entry) => entry.handle)).size).toBe(3)
+  })
+
+  it('marks the row the suite named as the one the fixture names stand in for, and no other', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://two.example'))
+    const named = rowNamed(entries, 'B')
+    const { resolvers } = service({ entries }, { standsIn: (id) => id === named.id })
+    expect(resolverRows(resolvers.entries()).map((entry) => [entry.name, entry.standIn === true])).toEqual([['A', false], ['B', true]])
+    expect(resolverRows(service({ entries }).resolvers.entries()).some((entry) => entry.standIn !== undefined)).toBe(false)
   })
 
   it('never hands out the id or the principal of a provider, and a handle names its provider only for the list last handed out', () => {

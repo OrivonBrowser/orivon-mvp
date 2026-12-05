@@ -44,6 +44,8 @@ export interface NameResolverEntry {
   readonly own?: true
   /** Main has no provider behind this row that answers a names code (a row of the router that is no installed resolver, or whose resolver provides none): it is still a row of the group, so it takes its place, and asking it fails. */
   readonly unaskable?: true
+  /** A test build only: the suite named this row as the one the fixture names stand in for (`ORIVON_TEST_NAMES_IN_PLACE_OF`), so they answer at its turn in the group and not at the last row's. */
+  readonly standIn?: true
 }
 
 /** The row of a namespace's group for the browser's own engine: Chromium's networking, which takes a name the rows above it left. It is never asked, only reached. */

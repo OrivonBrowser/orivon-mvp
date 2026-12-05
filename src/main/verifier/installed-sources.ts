@@ -47,6 +47,14 @@ export class InstalledSources {
     this.applied = now
     return true
   }
+
+  /**
+   * Calls `idle` when the host was built with other sources than there are now. The watch of the registry tells only of changes made after it began, so a host built before that
+   * (one a test build starts at launch, or a request made before the registry was published) learns of the sources installed since only here.
+   */
+  settle = (idle: () => void): void => {
+    if (this.changed()) idle()
+  }
 }
 
 export const installedSources = new InstalledSources()
