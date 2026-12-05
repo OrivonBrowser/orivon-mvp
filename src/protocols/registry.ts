@@ -155,7 +155,10 @@ export interface WalkedSite {
   readonly askAfter?: string
 }
 
-/** The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check. */
+/**
+ * The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check of its own: the one exception is the word of a reader whose protocol
+ * declares the type its identity (`checksIdentity`), which counts only up to that reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`).
+ */
 const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
 
 /**
