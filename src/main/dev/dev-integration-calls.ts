@@ -63,6 +63,8 @@ export interface HostCallSeam {
   scoreCalls: () => readonly ScoreCall[]
   /** Who the router is waiting for now. */
   tracked: () => readonly TrackedWait[]
+  /** Tells the host of `principal` the spaces the browser retired, or with `cleared` that it retired every one, as the sender does at a Delete and at a Clear; resolves with whether its handler received them. */
+  forget: (principal: Principal, spaces: readonly string[], cleared?: true) => Promise<boolean>
 }
 
 const SCORE = 'WEB3_SCORE_0_1'
@@ -157,7 +159,11 @@ export function createHostCallSeam (deps: {
       deps.providers.order(SCORE, [RECORDER])
     },
     scoreCalls: () => scores.map((call) => ({ ...call })),
-    tracked: () => deps.tracker.list().map((call) => ({ caller: call.caller, onBehalfOf: call.onBehalfOf, code: call.code }))
+    tracked: () => deps.tracker.list().map((call) => ({ caller: call.caller, onBehalfOf: call.onBehalfOf, code: call.code })),
+    forget: async (principal, spaces, cleared) => {
+      const channel = await deps.channels()?.channelFor(principal)
+      return channel === undefined ? false : await channel.forget(spaces, cleared)
+    }
   }
 }
 
