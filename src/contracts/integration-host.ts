@@ -96,7 +96,8 @@ export interface IntegrationCallContext {
    * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two spaces, and the same for one space until its data is cleared (`OrivonIntegrationHost.onForget`).
    * - It is the stamp of the space on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
    * - A Delete of a site retires the site's own space and every pair space made with the site at the root of its chain, whether the integration kept something in it or only read, and tells
-   *   `onForget` each stamp; the removal of the integration that made the nested calls names each pair it holds anew, so a reinstalled integration is handed a new stamp for each.
+   *   `onForget` each stamp; the removal of the integration that made the nested calls names each pair it holds anew, so a reinstalled integration is handed a new stamp for each,
+   *   for as long as the browser still holds the integration's retirement count (it holds the newest 4,096 retirements of every principal together; past that, a pair may be named as it was before the removal).
    */
   readonly partition?: string
 }
