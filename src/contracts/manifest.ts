@@ -186,7 +186,7 @@ export interface PackageInfo {
    * `PACKAGE_LIMITS.pictureBytes`. The browser vets the file by its content as it does `IntegrationBase.icon`, and draws a mark of its own when it refuses it.
    */
   readonly picture?: string
-  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. */
+  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. It may be the `entry` of one of the site's `dashboard` integrations, which the browser then opens as a tab of its own that runs as the site, and never offers as the dashboard of a new tab. */
   readonly gui?: string
   /** One absolute `https:` URL, as `support.issues` is. */
   readonly homepage?: string

@@ -27,7 +27,7 @@ const DEFAULT_BUDGET_MS = 45_000
 const ENS_PACKAGE_ADDRESS = `orivon://integrations/GUI/${ENS_PACKAGE}`
 
 /** What a site asking this resolver to change a name is told: the change is the person's, made on the package's page, one confirmed change at a time. */
-export const RECORD_CHANGE_ELSEWHERE = `this resolver only reads names: the page of the ENS package, ${ENS_PACKAGE_ADDRESS}, changes where a name points`
+export const RECORD_CHANGE_ELSEWHERE = `this resolver only reads names: the record page of the ENS package, at ${ENS_PACKAGE_ADDRESS}, changes where a name points`
 
 /** What a lookup of the names that hold nothing says: nothing, and nobody who vouches for it. */
 const NOTHING: TextAnswer = { ownerDefault: null, records: [] }

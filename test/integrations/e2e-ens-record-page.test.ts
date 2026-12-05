@@ -94,7 +94,9 @@ it('[app:names-record-page-opens-from-its-package-page] opens the record page of
   const page = await openPackagePage(app, chrome, 'orivon.ens')
   expect(await waitFor(() => recordsPage() !== undefined, 60_000), 'the record page opened').toBe(true)
   records = recordsPage() as Page
-  expect(await records.locator('h1').textContent()).toBe('Orivon\'s ENS record page')
+  await records.waitForLoadState('load').catch(() => {})
+  console.log('RECORDS-PAGE', records.url(), JSON.stringify(await records.evaluate(() => `${document.title}|${document.documentElement.outerHTML.slice(0, 700)}|orivon:${typeof (window as unknown as { orivon?: unknown }).orivon}`).catch((error: unknown) => String(error))), JSON.stringify(app.windows().map((each) => each.url())))
+  expect(await records.locator('h1').textContent({ timeout: 20_000 })).toBe('Orivon\'s ENS record page')
   expect(await page.locator('.gui-slot').textContent()).toContain('open in a tab of its own')
 
   const { sheet, said } = await changing('site.eth', FOREIGN, 'reject')
