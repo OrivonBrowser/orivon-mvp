@@ -44,7 +44,16 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     expect(used(undefined, nodeOrder)).toBe(true)
     expect(used(undefined, rowsOf('off', 'on'))).toBe(false)
     expect(used(undefined, rowsOf('ask', 'ask'))).toBe(true)
-    expect(used(undefined, DEFAULT_LOAD_ORDER), 'no row reads through a node: nothing says it is Off').toBe(true)
+  })
+
+  it('reads nothing from the node while the order holds no row that reaches one: a person\'s Off is never undone by a row that is not there yet', () => {
+    // An earlier build's word for the node, which no integration declares now: it is no row of the registry, so it says nothing.
+    const dropped = [...DEFAULT_LOAD_ORDER, { id: 'ipfs-node', mode: 'off' as const }]
+    expect(ipfsNodeRowUsed(dropped, []), 'the packet that brings the row is not in the registry yet').toBe(false)
+    expect(ipfsNodeRowUsed(DEFAULT_LOAD_ORDER, []), 'the package was removed').toBe(false)
+    expect(used(undefined, DEFAULT_LOAD_ORDER), 'the package is installed and its row is not in the order').toBe(false)
+    expect(used(undefined, rowsOf('off', 'on')), 'the row is there, Off').toBe(false)
+    expect(used(undefined, rowsOf('on', 'ask')), 'the row is there, On').toBe(true)
   })
 
   it('turns on a row an integration declares for public gateways in a test build, and leaves every other declared row and an ordinary build alone', () => {

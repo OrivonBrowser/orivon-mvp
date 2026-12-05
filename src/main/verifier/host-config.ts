@@ -86,13 +86,13 @@ function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonl
 }
 
 /**
- * Whether IPFS may be read from the node Orivon runs: the order holds no row that reads IPFS through a node on this computer, or one of them is not Off. `sources` are
- * the rows the integrations brought that say which of them reach a node.
+ * Whether IPFS may be read from the node Orivon runs: the order holds a row that reads IPFS through a node on this computer, and one of them is not Off. `sources` are
+ * the rows the integrations brought that say which of them reach a node. An order with no such row reads nothing from the node: the integration that brings the row is not in
+ * the registry yet (or was removed), and a person's Off for the row it replaces must not be undone by its absence.
  */
 export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
   const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode === true).map((source) => source.row))
-  const held = rows.filter((row) => nodeRows.has(row.id))
-  return held.length === 0 || held.some((row) => row.mode !== 'off')
+  return rows.some((row) => nodeRows.has(row.id) && row.mode !== 'off')
 }
 
 /** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. */
