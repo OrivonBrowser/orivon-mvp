@@ -1,9 +1,9 @@
 // The three functions of `PROTOCOL_0_1` for `ipfs://` and `ipns://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
 // reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
-// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways; one that serves no row (a typed address) reads from the node only, since nothing
-// is asked of a gateway the person has not allowed. A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone,
-// through the fetch the browser gives for it, the only way the reader reaches it; a row that names neither is answered `unavailable` and nothing is read. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
+// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways.
+// A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone, through the fetch the browser gives for it, the only way the reader reaches it;
+// a call that names no row, or a row that is neither of these, is answered `unavailable` and nothing is read: a typed address names no row, and the browser asks for it once per row the person has On, each as that row. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
@@ -105,12 +105,13 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const mounts = new Map<string, Mounted>()
 
   /**
-   * The gatherer a call reads with, by the row it serves: the node's for a typed address (no row) and for the node's row, the gateways' for the gateways' row, and for a row
-   * another integration brought a gatherer over the fetch its context gives, made for this call alone since that fetch is bound to the call's route. Any other row is refused.
+   * The gatherer a call reads with, by the row it serves: the node's for the node's row, the gateways' for the gateways' row, and for a row another integration brought a gatherer over
+   * the fetch its context gives, made for this call alone since that fetch is bound to the call's route. A call with no row is refused, as is any other row: whether the node or
+   * the gateways may be read is the person's choice, of which the row is the only word this reader is given, so it never reads for a call that names none.
    */
   const gathererFor = (context: IntegrationCallContext): DataGatherer => {
     const row = context.row
-    if (row === undefined) return node
+    if (row === undefined) throw new ResolutionError('unavailable', 'this reader reads for a row of your load order, and this call names none')
     if (row.endpoint !== undefined) {
       const { origin, fetch: reach } = row.endpoint
       // The gatherer asks for blocks by their address on the server, only for paths of that one server; an IPNS record is asked of the same server and no name service.

@@ -27,6 +27,8 @@ function rowOver (blocks = dag.blocks) {
   return { gw, seen, row: createIpfsRow({ fetch, node: NODE, gateways: [GATEWAY], limits: { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 500 }, newMountId: (() => { let n = 0; return () => `m${String(++n)}` })() }) }
 }
 
+/** The call context of a walk's row `node`: the row a mount is made for. */
+const AS_NODE = { id: 'r1', own: NODE_ROW }
 const text = (bytes: unknown): string => new TextDecoder().decode(bytes as Uint8Array)
 
 describe('the IPFS row of PROTOCOL_0_1', () => {
@@ -51,9 +53,9 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(await row.canonical(contextOf(), 'ipns', key)).toEqual({ name: key, refusal: null })
   })
 
-  it('mounts a CID and answers a path in slices, every block checked, from the node when no row is named', async () => {
+  it('mounts a CID and answers a path in slices, every block checked, from the node for the row `node`', async () => {
     const { row, gw, seen } = rowOver()
-    const mounted = await row.mount(contextOf(), 'ipfs', CID, 'partition-a') as { mountId: string, identity: string, problem: null }
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', CID, 'partition-a') as { mountId: string, identity: string, problem: null }
     expect(mounted).toMatchObject({ mountId: 'm1', problem: null, identity: expect.stringMatching(/^cid:b/) })
     const first = await row.read(contextOf(), mounted.mountId, '/', '', 0, 5) as { status: number, headers: Array<{ name: string, value: string }>, size: number, bytes: Uint8Array, end: boolean }
     expect(first).toMatchObject({ status: 200, size: 13, end: false })
@@ -63,6 +65,16 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(rest.end).toBe(true)
     expect(gw.requests.every((url) => url.startsWith(NODE))).toBe(true)
     expect(seen.some((each) => each[PARTITION_HEADER] === 'partition-a')).toBe(true)
+  })
+
+  it('reads nothing for a call that names no row, from the node or a gateway: a typed address is walked by the browser through the person\'s rows, each asked as that row', async () => {
+    const { row, gw } = rowOver()
+    gw.missing.delete(GATEWAY)
+    expect(await row.mount(contextOf(), 'ipfs', CID, 'partition-a')).toMatchObject({ mountId: null, identity: null, problem: 'unavailable', detail: expect.stringContaining('names none') })
+    expect(await row.mount(contextOf(), 'ipns', CID, 'partition-a')).toMatchObject({ mountId: null, problem: 'unavailable' })
+    expect(gw.requests).toEqual([])
+    // What reads nothing still spells an address, so the browser can ask it before it asks for a row.
+    expect(await row.canonical(contextOf(), 'ipfs', CID)).toEqual({ name: CID, refusal: null })
   })
 
   it('reads from the gateways only for the row `gateways`, and from the node for the row `node`', async () => {
@@ -102,7 +114,7 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
   it('redirects a folder without an index to its slash form and lists it under a policy that loads nothing', async () => {
     const folder = await buildDag({ 'docs/a.txt': 'alpha', 'docs/b.txt': 'beta' })
     const { row } = rowOver(folder.blocks)
-    const mounted = await row.mount(contextOf(), 'ipfs', folder.root.toString(), '') as { mountId: string }
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', folder.root.toString(), '') as { mountId: string }
     expect(await row.read(contextOf(), mounted.mountId, '/docs', 'x=1', 0, 1000)).toMatchObject({ status: 301, headers: [{ name: 'location', value: '/docs/?x=1' }] })
     const listing = await row.read(contextOf(), mounted.mountId, '/docs/', '', 0, 100000) as { status: number, headers: Array<{ name: string, value: string }>, bytes: Uint8Array }
     expect(listing.status).toBe(200)
@@ -112,18 +124,18 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
 
   it('answers a missing path with a 404 page and an unknown mount with a refusal, and forgets the oldest mount past its bound', async () => {
     const { row } = rowOver()
-    const mounted = await row.mount(contextOf(), 'ipfs', CID, '') as { mountId: string }
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', CID, '') as { mountId: string }
     expect(await row.read(contextOf(), mounted.mountId, '/nothing.html', '', 0, 100)).toMatchObject({ status: 404 })
     await expect(row.read(contextOf(), 'nope', '/', '', 0, 100)).rejects.toMatchObject({ code: 'invalid' })
     const small = createIpfsRow({ fetch: fakeGateways(dag.blocks).fetch, node: NODE, maxMounts: 1, newMountId: (() => { let n = 0; return () => `s${String(++n)}` })() })
-    await small.mount(contextOf(), 'ipfs', CID, '')
-    await small.mount(contextOf(), 'ipfs', CID, '')
+    await small.mount(contextOf(AS_NODE), 'ipfs', CID, '')
+    await small.mount(contextOf(AS_NODE), 'ipfs', CID, '')
     await expect(small.read(contextOf(), 's1', '/', '', 0, 10)).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('says what it is doing on the loading screen under the integration\'s name', async () => {
     const { row } = rowOver()
-    const context = contextOf()
+    const context = contextOf(AS_NODE)
     await row.mount(context, 'ipfs', CID, '')
     expect(context.lines.length).toBeGreaterThan(0)
   })
