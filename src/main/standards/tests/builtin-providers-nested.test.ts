@@ -47,7 +47,7 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
   const at = (index: number) => (call: unknown[]): unknown => call[index]
   return [
     { name: 'swarm get', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmGet, origin: at(5) },
-    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
     { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
   ]
@@ -64,7 +64,7 @@ describe('a read an integration makes inside a call', () => {
 
   it('keeps the integration as the principal whose space the work happens in', async () => {
     const verifier = verifierOf()
-    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP }), async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(verifier.verifierRecordFetch.mock.calls[0]?.[0]).toBe(RESOLVER)
   })
 

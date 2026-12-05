@@ -15,6 +15,8 @@ export interface SchemeRowSource {
   readonly scheme: string
   /** The handle of the integration that reads the row, as `protocol-schemes` names a claim's row: only main maps it back. */
   readonly handle: string
+  /** The handle of the claim of the integration that reads the row (`SchemeClaim.by.row`): how the host knows a row belongs to the integration that claims its scheme, whatever words another integration gives its own rows. */
+  readonly claim?: string
   /** The integration's name, shown over the words of the loading screen. */
   readonly name: string
   /** The site that offered the integration, as a person reads it; absent for one the browser carries. */
@@ -50,12 +52,20 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   const kept: SchemeRowSource[] = []
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
-    const { row, record, scheme, handle, name, site, words, reachesNode, checksIdentity } = candidate as Record<string, unknown>
+    const { row, record, scheme, handle, claim, name, site, words, reachesNode, checksIdentity } = candidate as Record<string, unknown>
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
     const worded = wordsOf(words)
-    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(reachesNode === true ? { reachesNode: true as const } : {}), ...(checksIdentity === true ? { checksIdentity: true as const } : {}), ...(worded === undefined ? {} : { words: worded }) })
+    kept.push({ row, record, scheme, handle, ...(isRowHandle(claim) ? { claim } : {}), name, ...(typeof site === 'string' ? { site } : {}), ...(reachesNode === true ? { reachesNode: true as const } : {}), ...(checksIdentity === true ? { checksIdentity: true as const } : {}), ...(worded === undefined ? {} : { words: worded }) })
   }
   return kept
+}
+
+/**
+ * The rows `claim`'s integration reads, for the record type its addresses name: the rows whose `claim` is the claim's own handle. Matched by that id and never by the words of a row, which any
+ * integration may give its own rows, so an integration that writes another's name and site is not asked in its place.
+ */
+export function rowsOfClaim (sources: readonly SchemeRowSource[], claim: { readonly identity?: string, readonly by: { readonly row: string } } | undefined): SchemeRowSource[] {
+  return claim?.identity === undefined ? [] : sources.filter((source) => source.record === claim.identity && source.claim === claim.by.row)
 }

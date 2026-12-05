@@ -69,6 +69,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     record: found.record,
     scheme: found.scheme,
     handle: rowHandleFor(source, entries, found),
+    // The claim of the integration that reads the row, whose handle the host compares with a scheme's claim to know whose rows are the claimant's.
+    claim: handleFor(source, entries, { row: found.reader.id, scheme: found.scheme }),
     // A row another integration brought is shown under that integration's name and site: its server is the one the person chose, and the reader only reads it.
     name: found.endpoint?.name ?? found.reader.name,
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),

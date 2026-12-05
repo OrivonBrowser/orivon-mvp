@@ -43,7 +43,7 @@ export function ipfsRowSources (reaching = false): SchemeRowSource[] {
     return declared === undefined ? undefined : { source: declared.source ?? IPFS_DECLARATION.name, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
   }
   return [{ row: NODE_ROW_ID, handle: NODE_HANDLE, words: wordsOf(NODE_ROW) }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE, words: wordsOf(GATEWAYS_ROW) }]
-    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(IPFS_DECLARATION.identity === IPFS_RECORD ? { checksIdentity: true as const } : {}), ...(words === undefined ? {} : { words }) }))
+    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', claim: CLAIM_HANDLE, name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(IPFS_DECLARATION.identity === IPFS_RECORD ? { checksIdentity: true as const } : {}), ...(words === undefined ? {} : { words }) }))
 }
 
 /** The claims `followSchemeClaims` makes for the two schemes the reader serves. */

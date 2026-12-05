@@ -7,7 +7,7 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -30,8 +30,10 @@ const mount = (over: Partial<MountedSite>): MountedSite => ({
 const record = (site: MountedSite): SiteRecord => ({ site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
 
 /** By host: a site its node checked, a site a plain HTTP server served, and a site some other server served. */
+const READER = 'https://reader.example#ipfs@ipfs'
 const mounted: Record<string, SiteRecord> = {
   'checked.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
+  'reader.eth': record(mount({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
   'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
   'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
 }
@@ -102,6 +104,24 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(current.status).toBe(304)
     expect(current.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect((await get('plain.eth', file, '/app.js', 'HEAD')).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
+  })
+
+  it('names the reader whose word is the only check of the bytes, on every answer that says they were checked, and no reader when Orivon hashed them itself', async () => {
+    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' }
+    const whole = await get('reader.eth', DOCUMENT)
+    expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
+    expect(whole.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
+    expect((await get('reader.eth', { ...file, range: 'bytes=0-3' }, '/app.js')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
+    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    expect(current.status).toBe(304)
+    expect(current.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
+    expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
+    expect((await get('checked.eth', DOCUMENT)).headers[CHECKED_BY_HEADER]).toBeUndefined()
+    expect((await get('plain.eth', DOCUMENT)).headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('takes the reader from the load and never from the request', async () => {
+    expect((await get('checked.eth', { ...DOCUMENT, [CHECKED_BY_HEADER]: 'someone-else' })).headers[CHECKED_BY_HEADER]).toBeUndefined()
   })
 
   it('takes the value from the load and never from the request', async () => {

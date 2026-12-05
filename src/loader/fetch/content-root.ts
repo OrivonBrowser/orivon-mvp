@@ -26,6 +26,13 @@ export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
 export const LOADED_CHECKED = 'checked'
 
 /**
+ * Set by the verifier, beside a `LOADED_UNDER_HEADER` of `checked`, when the only check of the bytes is the word of the installed reader that served them (`ServedFrom.checkedBy`):
+ * the reader's row, percent-encoded. A read by address (`orivon.fetch`) takes it to ask the Web3 Score providers how well that reader is rated before it tells a page the bytes were
+ * checked. Absent when Orivon hashed the bytes itself. Like the other marks, it is the verifier's own word, believed only for a host the front decided `content`.
+ */
+export const CHECKED_BY_HEADER = 'x-orivon-checked-by'
+
+/**
  * The header a browser puts, as `script`, on its request for a service worker's script. The verifier's server refuses such a request for a mount
  * nothing checked, since a worker outlives the load that registered it. A host the shell serves is read by the shell's handler and not by the
  * browser, so the handler names the header itself (`../serve/live-serve.ts`).

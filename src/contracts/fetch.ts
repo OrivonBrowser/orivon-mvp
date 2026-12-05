@@ -59,7 +59,8 @@ export interface OrivonFetchInit {
  *   frees its place unread.
  * - A path the content does not hold, under a name or a content address
  *   whose content was found, is an answer, not a failure: a `Response` with
- *   status 404, `checked` true, and no body. A Web2 server's own 404 is
+ *   status 404, no body, and `checked` true when the content was checked as
+ *   `checked` below says. A Web2 server's own 404 is
  *   answered as the server sent it, body included, with `checked` false.
  * - `clone()` is the web's: it keeps `status`, `statusText`, `headers` and the
  *   body, and loses `url`, `redirected` and `checked`, because those are
@@ -80,10 +81,17 @@ export interface OrivonFetchResponse extends Response {
    */
   readonly redirected: boolean
   /**
-   * True only when Orivon checked the bytes against the content address the
+   * True only when the bytes were checked against the content address the
    * name or the scheme named (an `ipfs://` or `bzz://` reference, or a name's
-   * content record): every byte the body delivers was checked before it was
-   * delivered. A check that fails before the head rejects the call. A file
+   * content record), by Orivon or by the reader that serves that kind of
+   * address, and no Web3 Score provider the person has on rates that reader
+   * Level 1. Orivon checks what its own sources read. For a kind of address
+   * whose reader is an integration, the reader's own check of the bytes is
+   * the check: it counts when nobody has rated the reader, or a provider
+   * rated it Level 2 or above, and never when a provider rated it Level 1.
+   * Either way every byte the body delivers was checked before it was
+   * delivered. A check that fails before the head
+   * rejects the call. A file
    * too large for the browser to hold is checked block by block as it
    * streams, after the head, so a block that fails its check, or cannot be
    * fetched, ends the body's stream with `'reset'`, never a short body that

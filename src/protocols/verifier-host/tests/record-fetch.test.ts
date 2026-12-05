@@ -186,7 +186,7 @@ describe('a fetch of IPFS content by its content id', () => {
     expect(inFolder.ok && inFolder.identity).toBe(`cid:${folder.root.toString()}`)
     const alone = await fetchOf(host, { recordType: 'ipfs', value: file.root.toString() })
     expect(alone.ok && text(alone.bytes)).toBe('hello')
-    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType', 'servedBy'].includes(key))).toEqual([])
+    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType', 'servedBy', 'checkedBy'].includes(key))).toEqual([])
     // Nothing is looked up that the page chose: no name is resolved, no DNS record asked, only the gateway is read.
     expect(reached.filter((url) => !url.startsWith(`${GATEWAY}/`))).toEqual([])
   })
@@ -267,6 +267,8 @@ describe('a fetch through a source that runs as a page', () => {
     expect(reply.ok && reply.identity).toBe(`arw:${TXID}`)
     expect(reply.ok && Object.keys(reply).sort()).toEqual(expect.arrayContaining(['bytes', 'identity', 'ok']))
     expect(reply.ok && reply.servedBy).toBe('Arweave example')
+    // The word of the source that ran as a page is the only check of what it read, so the reply names its row for main to ask how it is rated.
+    expect(reply.ok && reply.checkedBy).toBe(ROW)
     expect(calls[0]).toMatchObject({ row: ROW, onBehalfOf: PARTY, call: { fn: 'mount', recordType: 'arw', value: TXID } })
     const key = partitionStoreKey(SALT, PARTITION)
     expect(calls.every((call) => call.partition === key && call.onBehalfOf === PARTY)).toBe(true)

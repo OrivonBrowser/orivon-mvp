@@ -35,8 +35,16 @@ address answer would otherwise stand in front of the served row.
 
 - The shield and the Web3 Score page name an unrated reader as the cap on a page it checked, as for any row.
 - A reader rated Level 1 holds its pages at Level 1.
-- *Provisional*: a read by address (`orivon.fetch`, the `fetch` of a record) carries no level, so it takes the verifier's word that the content was checked, whatever the reader is rated at. A rating gate on those reads, made in main
-  from the row `ServedFrom.checkedBy` names, would settle it; it needs the owner's threshold (Level 1 only, or a rated reader only).
+- A read by address (`orivon.fetch`, the `fetch` of a record) carries no level, so the reader's rating decides the one yes or no it gives. The host names the reader whose word is the only check of the bytes (`ServedFrom.checkedBy`)
+  on the answer, and main asks the person's providers about that row on each read (`readerWordCounts`, nothing kept between reads). A reader rated Level 1 makes the read not `checked` (`orivon.fetch`, for a file and for the 404 of
+  a path the checked root lacks) or `unavailable` (the `fetch` of a record, as when no row's content was checked). A reader nobody rated, one still being asked about and one the registry cannot name count, as they lend a page
+  Level 2; a reader rated Level 2 or above counts. Decided from the row's rating alone, never from an id, a scheme or a package. The walk is not asked to pass the row over: a mount is kept across reads, and a rating that moves
+  between two reads must decide the second.
+- A page's code read of content (`byRows`, the `get`, `list` and `stat` of a content handle) reaches the row the order names by the row's claim handle, never by the words it is shown under. It does not yet take the
+  rating gate above: the host that chooses the row does not hold the ratings, so passing a Level 1 row over needs the host to ask main (a new ask beside the protocol calls) for the row's word before it mounts. Open until built.
+- *Provisional* (open question Q-FETCH-CHECKED, option A built): the threshold is "every reader except one rated Level 1". The shipped IPFS reader is unrated for a person with no Web3 Score provider (a built-in's level comes only
+  from the providers' verdict on its identity, and an unrated source lends Level 2), so a stricter rule, B "a rated reader only", would turn `checked` off for every IPFS fetch by that person, which public main answers checked
+  today. B is one comparison in `readerWordCounts` and a changed unit. C, a `checkedLevel` on the answer for the app to judge, is a change to `src/contracts/`, released as its own public PR first, and would leave the gate to the app.
 
 ## Reversibility
 

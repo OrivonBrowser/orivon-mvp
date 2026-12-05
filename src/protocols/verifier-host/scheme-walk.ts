@@ -19,16 +19,10 @@ import type { HostConfig, TunnelRoute } from './protocol.js'
 import { NoIntegrationNow, OpensOnlyFrom } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
 import { installedOfRow, viaOfRow } from './scheme-row.js'
-import { acceptedRowSources } from './scheme-row-source.js'
+import { acceptedRowSources, rowsOfClaim } from './scheme-row-source.js'
 import type { SchemeRowSource } from './scheme-row-source.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
 import { tunnelReadRefusal } from './tunnel-reads.js'
-
-/** The rows the protocol that answers `claim` brought for the record type its addresses name: none for a claim that names no type or a protocol that brought none. */
-export function rowsOfClaim (rows: readonly unknown[] | undefined, claim: SchemeClaim | undefined): SchemeRowSource[] {
-  if (claim?.identity === undefined) return []
-  return acceptedRowSources(rows).filter((source) => source.record === claim.identity && source.name === claim.by.name && source.site === claim.by.site)
-}
 
 export interface RowMountDeps {
   readonly config: Pick<HostConfig, 'protocolRows' | 'tunnelSitesReadIntegrations' | 'tunnelSitesReadNodes'>
@@ -56,7 +50,7 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
     mount: base.mount,
     through: async (scheme, name, partition, signal, progress, scope, walk) => {
       const claim = claimOf(scheme)
-      const rows = rowsOfClaim(config.protocolRows, claim)
+      const rows = rowsOfClaim(acceptedRowSources(config.protocolRows), claim)
       if (claim === undefined || rows.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
       const sources = new Map(rows.map((source) => [source.row, source]))
       const installed: InstalledRows = Object.fromEntries(rows.map((source) => [source.row, installedOfRow(source)]))
