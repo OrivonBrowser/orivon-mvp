@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import { claimedSchemes } from '../claimed-schemes.js'
+import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { ORIGIN, accepted, builtIn, installed, installedId, seeded } from './fixtures.js'
 
 const none = (): undefined => undefined
+/** A scheme a built-in protocol descriptor serves, which no integration may claim. */
+const BUILTIN_SCHEME = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)[0] as string
 /** Turns off the row `id`. */
 const withdrawn = (id: string) => (entry: IntegrationEntry): string | undefined => entry.id === id ? 'withdrawn' : undefined
 
@@ -55,10 +58,15 @@ describe('claimedSchemes', () => {
     const entries = seeded(
       installed({ type: 'link-scheme', id: 'links', name: 'Links', schemes: ['fixproto'] } as Integration, 'fixproto'),
       installed(protocolOf('web', ['https']), 'https', { origin: ORIGIN }),
-      installed(protocolOf('own', ['ipfs']), 'ipfs'),
+      installed(protocolOf('own', [BUILTIN_SCHEME]), BUILTIN_SCHEME),
       installed(protocolOf('mine', ['mynet']), 'mynet')
     )
     expect(schemesOf(entries)).toEqual(['mynet'])
+  })
+
+  it('claims a scheme no built-in protocol descriptor serves, `ipfs` among them: the IPFS package serves it as an integration', () => {
+    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('ipfs')
+    expect(schemesOf(seeded(installed(protocolOf('own', ['ipfs']), 'ipfs')))).toEqual(['ipfs'])
   })
 
   it('claims a scheme once and lists the schemes in the order of the rows', () => {
