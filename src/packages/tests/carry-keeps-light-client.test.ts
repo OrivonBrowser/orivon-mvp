@@ -3,6 +3,7 @@ import { setState } from '../../integrations/registry-edit.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchOf } from '../../main/integrations/builtins/network-nodes.js'
 import { createIntegrationsService } from '../../main/integrations/integrations-service.js'
+import type { IntegrationsService } from '../../main/integrations/integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../../main/integrations/seed-builtins.js'
 import { profile as profileDir } from '../../main/integrations/tests/support.js'
 import { originOf } from '../../main/preinstalled/snapshot.js'
@@ -99,14 +100,17 @@ function both (earlier: boolean) {
     get: (key: 'web3.nodeLightClient' | 'web3.nodeLightClientCarried' | 'web3.lightClient') => values[key],
     set: (key: 'web3.nodeLightClient' | 'web3.nodeLightClientCarried', value: boolean) => { values[key] = value; notify(key) }
   }
-  const start = (): (() => void) => mirrorBuiltins(service, {
+  // While `gate.blocked`, the registry refuses every change, as one whose file cannot be used does.
+  const gate = { blocked: false }
+  const refusing: IntegrationsService = { ...service, change: (edit) => gate.blocked ? { ok: false, reason: 'list-unreadable' } : service.change(edit) }
+  const start = (): (() => void) => mirrorBuiltins(refusing, {
     settings: { get: () => undefined, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
     lightClient: nodeSwitchOf(settings)
   })
   const carry = (): void => carryHeliosSwitch({ ...inputs, rows: () => rows })
   const person = (state: 'on' | 'off'): void => { expect(service.change((all) => setState(all, { id: GNOSIS_LIGHT_CLIENT_ID, key: KEY }, state)).ok).toBe(true) }
   const gnosisRow = () => service.entries().find((each) => each.id === GNOSIS_LIGHT_CLIENT_ID && each.key === KEY)
-  return { values, switched, rows, start, carry, person, gnosisRow }
+  return { values, switched, rows, start, carry, person, gnosisRow, gate, announce: notify }
 }
 
 describe('each consumer of the earlier switch takes its "off" once, whatever the order of starts', () => {
@@ -156,6 +160,25 @@ describe('each consumer of the earlier switch takes its "off" once, whatever the
     expect(gnosisRow()?.state).toBe('on')
     expect(values['web3.nodeLightClient']).toBe(true)
     expect(switched).toEqual([ROW.id])
+  })
+
+  it('carries Helios\'s switch at a later start whatever the Gnosis row\'s start did while the registry refused it, and the Gnosis setting stays off throughout', () => {
+    const { values, switched, rows, start, carry, gnosisRow, gate, announce } = both(false)
+    gate.blocked = true
+    const stop = start()
+    carry()
+    announce('network.route.kind')
+    announce('network.route.kind')
+    expect(values['web3.nodeLightClient']).toBe(false)
+    expect(values['web3.lightClient']).toBe(false)
+    gate.blocked = false
+    stop()
+    start()
+    rows.push(ROW)
+    carry()
+    expect(switched).toEqual([ROW.id])
+    expect(gnosisRow()?.state).toBe('off')
+    expect(values['web3.nodeLightClient']).toBe(false)
   })
 
   it('keeps both carries off a profile whose switch was on: nothing is switched off and no flag is set', () => {

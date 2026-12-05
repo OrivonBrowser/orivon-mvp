@@ -142,6 +142,9 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
       } finally {
         writingLight = false
       }
+      // A registry that refused the change (a file of it cannot be used) holds the row where it was, so the two did not agree: the next look is a start look again, where the one that is off wins,
+      // and a refused follow is never read as the person moving the row.
+      if (lightRowOn(service) !== agreed) seenLight = undefined
     }
   }
   const sync = (): void => {

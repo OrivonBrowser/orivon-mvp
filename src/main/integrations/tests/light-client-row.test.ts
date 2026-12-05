@@ -35,7 +35,8 @@ function settingsOf (held: Held) {
     settings: { get: (key) => key === 'network.route.kind' ? 'nym' : undefined, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
     lightClient: nodeSwitchOf({ get: (key) => values[key], set: write })
   }
-  return { values, sources, write }
+  const announce = (key: string): void => { for (const listener of [...listeners]) listener({ key }) }
+  return { values, sources, write, announce }
 }
 
 function started (held: Held) {
@@ -121,6 +122,60 @@ describe('Gnosis Chain\'s light client row and its setting', () => {
     expect(row(service)?.state).toBe('off')
     write(NODE, true)
     expect(row(service)?.state).toBe('on')
+  })
+
+  describe('while the registry refuses a change (a file of it cannot be used)', () => {
+    /** The service as it answers while a file of the registry is blocked: every change is refused, and the rows stay as they were. */
+    function gated (service: IntegrationsService) {
+      const state = { blocked: true }
+      const refusing: IntegrationsService = { ...service, change: (edit) => state.blocked ? { ok: false, reason: 'list-unreadable' } : service.change(edit) }
+      return { refusing, state }
+    }
+
+    it('never reads the refused follow as the person\'s move of the row: a later sync leaves a setting that is off off', () => {
+      const { service, values, sources, announce } = started({ earlier: true, row: false })
+      const { refusing } = gated(service)
+      mirrorBuiltins(refusing, sources)
+      expect(row(service)?.state).toBe('on')
+      announce('network.route.kind')
+      announce('network.route.kind')
+      expect(values[NODE]).toBe(false)
+    })
+
+    it('follows the setting once the file is mended, and stays off through every look in between', () => {
+      const { service, values, sources, announce } = started({ earlier: true, row: false })
+      const { refusing, state } = gated(service)
+      mirrorBuiltins(refusing, sources)
+      announce('network.route.kind')
+      state.blocked = false
+      announce('network.route.kind')
+      expect(row(service)?.state).toBe('off')
+      expect(values[NODE]).toBe(false)
+    })
+
+    it('reads the person\'s own change of the setting the same way: a refused follow of it is not a move of the row', () => {
+      const { service, values, sources, write, announce } = started({ earlier: true })
+      const { refusing, state } = gated(service)
+      mirrorBuiltins(refusing, sources)
+      write(NODE, false)
+      expect(row(service)?.state).toBe('on')
+      announce('network.route.kind')
+      expect(values[NODE]).toBe(false)
+      state.blocked = false
+      announce('network.route.kind')
+      expect(row(service)?.state).toBe('off')
+    })
+
+    it('takes the earlier "off" at the first look that can follow, and records it once', () => {
+      const { service, values, sources, announce } = started({ earlier: false })
+      const { refusing, state } = gated(service)
+      mirrorBuiltins(refusing, sources)
+      expect(values[NODE]).toBe(false)
+      state.blocked = false
+      announce('network.route.kind')
+      expect(row(service)?.state).toBe('off')
+      expect(values).toEqual({ [EARLIER]: false, 'web3.lightClientCarried': false, [NODE]: false, 'web3.nodeLightClientCarried': true })
+    })
   })
 
   it('does nothing while the registry holds no row for it, and records nothing: the next start takes the earlier "off"', () => {
