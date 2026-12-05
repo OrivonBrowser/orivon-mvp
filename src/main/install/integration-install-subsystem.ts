@@ -165,7 +165,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     // A rule this version holds that the one an integration was installed under did not takes the use away before its grants are restored: the reason goes to the log and a report, the row and its data stay.
-    const rules = { integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal: string) => { ctx.integrationHost?.refuseStarts(principal as Principal) } }
+    const rules = { integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal: string, why: string) => { ctx.integrationHost?.refuseStarts(principal as Principal, why) } }
     const { notRegistered } = recheckInstalledRules(rules)
     // A standard installed or removed while Orivon runs changes what the rules read, so every integration is held to them again once the change settles.
     recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener) })

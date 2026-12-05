@@ -23,8 +23,8 @@ export interface RulesAtStart {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
   readonly standards: StandardsRead
   readonly use: Pick<BrokerUseMethods, 'revokePrincipal'>
-  /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered. */
-  readonly refuseStarts: (principal: string) => void
+  /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
+  readonly refuseStarts: (principal: string, why: string) => void
   /**
    * Given when a standard was installed or removed during the run: the principals the start left unstarted, which stay as they were until a start that holds the definition.
    * Every other installed integration is judged again, one that provides a code with no definition now as one that answers others, and none is newly refused a start for that.
@@ -52,6 +52,10 @@ export interface RuleRefusal {
 }
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
+const NOT_DEFINED = 'Not started in this run: a code it provides has no definition here.'
+const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser could not take that use away.'
+const PRIVATE_REFUSED = 'Not started in this private window: a rule of this version refused a use it held.'
+
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
 
 /** What a start did: the uses it took away, and the principals it leaves unregistered and unstarted for the run. */
@@ -88,7 +92,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
     if (undefinedCodes.length > 0 && leftAlone === undefined) {
       notRegistered.add(principal)
-      refuseStarts(principal)
+      refuseStarts(principal, NOT_DEFINED)
       log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
       noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
       continue
@@ -128,11 +132,11 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
       }
     }
-    if (integrations.privateSession && refused.size > 0) refuseStarts(principal)
+    if (integrations.privateSession && refused.size > 0) refuseStarts(principal, PRIVATE_REFUSED)
     // A group the broker still holds is live for whatever runs, and the person may switch the row back on: no host starts whether or not the row could be turned off.
     if (unremoved) {
       notRegistered.add(principal)
-      refuseStarts(principal)
+      refuseStarts(principal, NOT_TAKEN)
     }
     const wasOn = needed && integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
     let result: Pick<RuleRefusal, 'turnedOff' | 'turnOffFailed'> = { turnedOff: false }

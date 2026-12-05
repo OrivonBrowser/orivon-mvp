@@ -28,7 +28,7 @@ import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
-import { createRemovalHold, heldSpecs } from './removal-hold.js'
+import { createRemovalHold, heldCondition, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
@@ -75,7 +75,7 @@ export interface IntegrationHost extends HostPool {
   /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
   onTheFlyFrom: (read: (principal: Principal) => HostSpec | null) => void
   /** The removal of an installed integration begins: from here no host and no tunnel server starts for it, though its row is still listed, until `allowStarts`. Counted. */
-  refuseStarts: (principal: Principal) => void
+  refuseStarts: (principal: Principal, why?: string) => void
   /** One removal of the integration is over, because its row is gone or the removal was refused. */
   allowStarts: (principal: Principal) => void
 }
@@ -355,7 +355,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, report: kept.report,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         limiter,
