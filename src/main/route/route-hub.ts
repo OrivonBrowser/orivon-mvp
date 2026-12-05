@@ -15,6 +15,7 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
+import { isLoopbackHost } from '../../broker/policy/origin.js'
 import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
@@ -205,6 +206,22 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const listeners = new Set<(origin: string, routed: boolean, cause: RouteChangeCause) => void>()
   const emit = (origin: string, routed: boolean, cause: RouteChangeCause): void => { for (const listener of [...listeners]) listener(origin, routed, cause) }
 
+  /**
+   * `provider`, telling `answered` once for each connection it opens to a target that is not this computer, when the first byte of the target's answer comes back through it: the
+   * tunnel carried a response. A connection that was only opened, or that failed, tells nothing. The stream comes back paused (the provider's contract) and stays so.
+   */
+  const answering = (provider: RouteProvider, answered: () => void): RouteProvider => ({
+    ...provider,
+    connect: async (host, port, signal) => {
+      const socket = await provider.connect(host, port, signal)
+      if (!isLoopbackHost(host)) {
+        socket.once('data', () => { try { answered() } catch { /* what listens is not the connection's */ } })
+        socket.pause()
+      }
+      return socket
+    }
+  })
+
   /** Everything that goes through an app's route, from any caller, counts toward its health. */
   const tracked = (key: string, provider: RouteProvider): RouteProvider => ({
     ...provider,
@@ -276,15 +293,20 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
    * so its connections never share a circuit or a log line with its site's tabs, the shared identity or another declaration.
    * It is keyed by the principal, never read as an origin: `identityOf` would file it under the shared identity or its site's.
    */
-  const hostTable = (targetOfIntegration: (principal: string) => RouteTarget | undefined): RouteFor => createRouteFor({
+  const hostTable = (targetOfIntegration: (principal: string) => RouteTarget | undefined, answers: (principal: string) => readonly AnsweredRoute[]): RouteFor => createRouteFor({
     targetFor: targetOfIntegration,
     providerFor: (principal, target) => {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
-      return tracked(identity, build(identity, target))
+      return answering(tracked(identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
     }
   })
+  /**
+   * The routes a byte back through the tunnel `kind` answers: its own, and the whole browser's while the whole browser is on that tunnel. An integration's host dials through the
+   * route's provider with no front between, so this is where the first byte of what it is answered is seen.
+   */
+  const answeredBy = (kind: TunnelKind): readonly AnsweredRoute[] => everywhere() && kind === present(defaultKind()) ? [kind, 'browser'] : [kind]
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
@@ -296,6 +318,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const integrationTable = hostTable((principal) => {
     const kind = hostKindOf(principal)
     return kind === undefined ? undefined : options.targetOf(kind)
+  }, (principal) => {
+    const kind = hostKindOf(principal)
+    return kind === undefined ? [] : answeredBy(kind)
   })
   const integrationRoute = (principal: string): Route | undefined => {
     const kind = hostKindOf(principal)
@@ -310,7 +335,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     if (options.activeTunnelPrincipal?.(kind) === principal) return undefined
     let viaTable = viaTables.get(kind)
     if (viaTable === undefined) {
-      viaTable = hostTable(() => options.targetOf(kind))
+      viaTable = hostTable(() => options.targetOf(kind), () => answeredBy(kind))
       viaTables.set(kind, viaTable)
     }
     return viaTable(principal) ?? REFUSING_ROUTE
