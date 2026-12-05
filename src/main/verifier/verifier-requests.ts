@@ -6,7 +6,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, EthTestNetwork, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, EthTestNetwork, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
@@ -14,7 +14,7 @@ import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
 import { randomBytes } from 'node:crypto'
-import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
+import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -114,6 +114,12 @@ export interface VerifierRequests {
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   verifierCodePartition: (principal: string, origin?: string, webContentsId?: number, keeping?: boolean) => string
+  /**
+   * The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it: made as a code stamp is, from the partition's name and the generation a
+   * Delete of the site raised, so the next load is handed another and the stamp a Delete retires is the one handed. It records the site as one whose partitions a Delete retires. Throws when code storage
+   * is stopped or holds a generation this build cannot read: a stamp named without it could be a retired space's.
+   */
+  verifierMountSpace: (origin: string, route?: FetchRoute) => string
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean) => Promise<EthRpcReply>
@@ -300,6 +306,13 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
 
+  function verifierMountSpace (origin: string, route: FetchRoute = 'direct'): string {
+    // Recorded before the stamp is handed out: a Delete of the site finds the partitions to retire only for a principal it knows read or kept something.
+    inputs.noteRead?.(origin)
+    const profile = inputs.profileOf(origin)
+    return stampOf(partitionOnRoute(route, codePartition(origin, inputs.generationOf(origin, profile), profile)))
+  }
+
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
   async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-get']> {
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
@@ -403,5 +416,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

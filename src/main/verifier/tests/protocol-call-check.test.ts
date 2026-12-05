@@ -83,3 +83,14 @@ describe('a protocol-call from the verifier host', () => {
     expect(isFromHost({ type: 'protocol-cancel' })).toBe(false)
   })
 })
+
+describe('the origin a protocol-call names', () => {
+  it('is a website\'s own origin, and only on a mount: the stamp a row is handed is made from it', () => {
+    expect(isFromHost(call({ call: mount(), origin: 'https://hash.bzz.orivon' }))).toBe(true)
+    expect(isFromHost(call({ call: mount(), origin: 'http://localhost:8080' }))).toBe(true)
+    expect(isFromHost(call({ call: mount() }))).toBe(true)
+    for (const forged of ['https://a.example/path', 'https://a.example#frag', 'a.example', '', 7, null, {}, `https://${'a'.repeat(300)}.example`, 'code:app.example']) expect(isFromHost(call({ call: mount(), origin: forged })), String(forged)).toBe(false)
+    expect(isFromHost(call({ call: { fn: 'canonical', name: 'Hello' }, origin: 'https://hash.bzz.orivon' }))).toBe(false)
+    expect(isFromHost(call({ call: read(), origin: 'https://hash.bzz.orivon' }))).toBe(false)
+  })
+})

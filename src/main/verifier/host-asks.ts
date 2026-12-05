@@ -4,7 +4,8 @@
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
-import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, EthTestNetwork, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
 import type { CodeCall } from './code-call-answerer.js'
@@ -35,6 +36,8 @@ export interface HostAsksOptions {
   readonly send?: (message: ToHost) => void
   /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
   readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
+  /** The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it (`verifierMountSpace`); without it a row is handed the host's key. */
+  readonly mountSpace?: (origin: string, route: FetchRoute) => string
 }
 
 export interface HostAsks {
@@ -71,6 +74,7 @@ export interface HostAsks {
 
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
+  const { mountSpace } = options
   const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
@@ -113,7 +117,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
     rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
-    handed: (provider, space) => { retiredSpaces.hand(provider, space) }
+    ...(mountSpace === undefined ? {} : { spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }) }),
+    handed: (provider, space, site) => { retiredSpaces.hand(provider, space, site) }
   })
   return {
     ethereumNodes,

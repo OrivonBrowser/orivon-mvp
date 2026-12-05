@@ -6,7 +6,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
@@ -34,8 +34,16 @@ export interface ProtocolAnswererDeps {
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
-  /** Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it. */
-  readonly handed?: (provider: string, space: string) => void
+  /**
+   * The stamp of the space the browser keeps for the page at `origin` on `route`, with the top-level site it counts for, made as a code stamp is (the partition's name and the generation a Delete of the
+   * site raised): the row is handed it, never the host's key, so a Delete retires it and the next load is handed another. Throws when none can be named. Without it a mount is handed the host's key.
+   */
+  readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
+  /**
+   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw refuses the mount:
+   * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
+   */
+  readonly handed?: (provider: string, space: string, site?: string) => void
 }
 
 export interface ProtocolAnswerer {
@@ -60,7 +68,7 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
+export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -116,8 +124,16 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        if (asked.partition !== '') handed?.(provider, asked.partition)
-        args = [scheme, asked.name, asked.partition]
+        let space = asked.partition
+        let site: string | undefined
+        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
+        if (message.origin !== undefined && spaceOf !== undefined) {
+          try { ({ space, site } = spaceOf(message.origin, message.route ?? 'direct')) } catch { return { ok: false, code: 'unavailable' } }
+        }
+        if (space !== '') {
+          try { handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        }
+        args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
