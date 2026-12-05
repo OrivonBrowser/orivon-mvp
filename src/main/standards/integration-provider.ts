@@ -15,7 +15,7 @@ import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { failedSaying } from './failure-words.js'
-import { reportedWords, wasUnsent } from '../integration-host/channel-words.js'
+import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
@@ -46,13 +46,28 @@ export interface IntegrationProviderOptions {
    * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
    */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
-  /** Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. */
-  readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean }, route?: TunnelKind) => void
+  /**
+   * Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other, with whether the call may leave data
+   * under it and the route of the host asked. It is awaited once the host is started and before the call is sent, and a throw or a rejection refuses the call `unavailable`: nothing was sent.
+   */
+  readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean }, route?: TunnelKind) => void | Promise<void>
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
 
 const unavailable = (message: string): Error => fail('unavailable', message)
+
+/**
+ * Waits for the record of the stamp this call hands, and refuses the call when the record is refused (a throw or a rejection): nothing has been sent, so the router walks on, a write included, since
+ * `unavailable` leaves no doubt that the integration was not asked.
+ */
+async function recorded (record: () => void | Promise<void>): Promise<void> {
+  try {
+    await record()
+  } catch {
+    throw unsent(unavailable('the integration cannot hold more for the site this call serves'))
+  }
+}
 
 /** The stamp of the space `parties` serve, or `unavailable` when the browser cannot name one: nothing has left yet, so the walk goes on even for a write, and the host is not started for it. */
 function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, call: { readonly code: string, readonly writes: boolean }): string | undefined {
@@ -154,9 +169,11 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        // The host that answers is known: a stamp this call hands is recorded for it, and for no other host.
-        context.hostAsked?.(route)
-        if (partition !== undefined) options.handed?.(principal, partition, { code, writes: writes(options.registry, code, fn) }, route)
+        // The host that answers is known: a stamp this call hands is recorded for it, and for no other host, before the integration can see it.
+        await recorded(async () => {
+          await context.hostAsked?.(route)
+          if (partition !== undefined) await options.handed?.(principal, partition, { code, writes: writes(options.registry, code, fn) }, route)
+        })
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)

@@ -22,15 +22,16 @@ const mount = (route?: 'nym'): Message => ({
 })
 
 /** X's provider as the browser wires it for a mount: the host it asks is the one `serveRoute` names for the load's tunnel, given the tunnel X's own host leaves by. */
-function through (ownTunnel: TunnelKind | undefined) {
+function through (ownTunnel: TunnelKind | undefined, refusing = false) {
   const asked: Array<TunnelKind | undefined> = []
+  const sent: string[] = []
   const forgets = createForgetSender()
   const told: string[] = []
   const hearing = (host: string): ForgetSend => (spaces, cleared) => { told.push(`${host}:${cleared === true ? 'all' : spaces.join(',')}`); return true }
   const parties = new WeakMap<ProviderContext, Partial<ServedParties>>()
   const provider: CodeProvider = createIntegrationProvider({
     principal: X, name: 'x', where: 'w', codes: ['PROTOCOL_0_1'],
-    channelFor: async (_principal, route) => { asked.push(route); return { call: async () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }) } as never },
+    channelFor: async (_principal, route) => { asked.push(route); return { call: async () => { sent.push('call'); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } } } as never },
     partiesOf: (context) => ({ caller: 'internal:verifier', internal: true, ...parties.get(context) }) as ServedParties,
     serves: (served) => serveRoute({ routedApp: () => false, siteTunnel: () => undefined, ownTunnel: () => ownTunnel }, served),
     registry: { lookup: () => null, checkResult: () => ({ ok: true }) } as never,
@@ -43,11 +44,11 @@ function through (ownTunnel: TunnelKind | undefined) {
       return await provider.call(code, fn, args, context)
     },
     providerOf: () => X,
-    handed: (who, space, route) => { forgets.handed(who, space, true, route) }
+    handed: async (who, space, route) => { if (refusing) throw new Error('the site has no share left'); forgets.handed(who, space, true, route) }
   })
   forgets.attach(X, hearing('own'))
   forgets.attach(X, hearing('nym'), 'nym')
-  return { answerer, forgets, told, asked }
+  return { answerer, forgets, told, asked, sent }
 }
 
 describe('the host a stamp is recorded for', () => {
@@ -65,6 +66,14 @@ describe('the host a stamp is recorded for', () => {
     expect(asked).toEqual(['nym'])
     forgets.retired([SPACE])
     expect(told).toEqual([`nym:${SPACE}`])
+  })
+
+  it('is none when the sender refuses the record: the call is not sent to the host, which is told nothing at a Delete', async () => {
+    const { answerer, forgets, told, sent } = through('nym', true)
+    expect(await answerer.answer(mount('nym'), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(sent).toEqual([])
+    forgets.retired([SPACE])
+    expect(told).toEqual([])
   })
 
   it('is the own host for a load on no tunnel', async () => {

@@ -39,9 +39,9 @@ export interface ProtocolAnswererDeps {
   /**
    * Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it, and of the route of the host that answers the mount: its
    * instance on a tunnel, or none for its own host. The provider says which host it asked (`InternalCallOptions.hostAsked`), which is not always the route of the load (a host that leaves by the tunnel the
-   * load is on answers it itself), and only that host is told the space is retired.
+   * load is on answers it itself), and only that host is told the space is retired. The provider waits for it before it sends the call, and a throw or a rejection refuses the call.
    */
-  readonly handed?: (provider: string, space: string, route?: TunnelKind) => void
+  readonly handed?: (provider: string, space: string, route?: TunnelKind) => void | Promise<void>
 }
 
 export interface ProtocolAnswerer {
@@ -124,7 +124,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
         const stamp = asked.partition
-        if (stamp !== '' && handed !== undefined) hostAsked = (route) => { if (route === undefined || isTunnelKind(route)) handed(provider, stamp, route) }
+        if (stamp !== '' && handed !== undefined) hostAsked = async (route) => { if (route === undefined || isTunnelKind(route)) await handed(provider, stamp, route) }
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)

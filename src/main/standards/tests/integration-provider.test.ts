@@ -338,6 +338,48 @@ describe('a code a site defines, with a function that writes', () => {
     expect(order).toEqual(['host nym', 'asked nym', 'sent'])
   })
 
+  describe('the record of a stamp the call hands', () => {
+    const reached: string[] = []
+    const over = (record: { handed?: () => void | Promise<void>, hostAsked?: () => void | Promise<void> }) => createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [MINE],
+      channelFor: async () => ({ call: async () => { reached.push('call'); return 7 } }) as unknown as Awaited<ReturnType<Parameters<typeof createIntegrationProvider>[0]['channelFor']>>,
+      partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {},
+      partitionOf: () => 'stamp', ...(record.handed === undefined ? {} : { handed: record.handed })
+    })
+    const asked = (hostAsked?: () => void | Promise<void>) => ({ ...context, ...(hostAsked === undefined ? {} : { hostAsked }) })
+
+    it('is waited for before the call is sent, whichever of the two ways records it', async () => {
+      reached.length = 0
+      let release: (() => void) | undefined
+      const slow = async (): Promise<void> => { await new Promise<void>((resolve) => { release = resolve }) }
+      const byHanded = over({ handed: slow }).call(MINE, 'getBlockHeight', [], context)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(reached).toEqual([])
+      release?.()
+      await expect(byHanded).resolves.toBe(7)
+      const byHost = over({}).call(MINE, 'getBlockHeight', [], asked(slow))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(reached).toEqual(['call'])
+      release?.()
+      await expect(byHost).resolves.toBe(7)
+      expect(reached).toEqual(['call', 'call'])
+    })
+
+    it('sends nothing when the record is refused, by a throw or a rejection, and says unavailable for a write as for a read', async () => {
+      reached.length = 0
+      const refusals: Array<() => void | Promise<void>> = [() => { throw fail('limit', 'full') }, async () => { throw new Error('refused') }]
+      for (const refuse of refusals) {
+        for (const fn of ['getBlockHeight', 'broadcastTransaction']) {
+          await expect(over({ handed: refuse }).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })
+          await expect(over({}).call(MINE, fn, [], asked(refuse))).rejects.toMatchObject({ code: 'unavailable' })
+        }
+      }
+      expect(reached).toEqual([])
+    })
+  })
+
   it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
     for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
       await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })

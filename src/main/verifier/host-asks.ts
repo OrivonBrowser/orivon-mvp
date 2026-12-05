@@ -113,7 +113,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
     rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
-    handed: (provider, space, route) => { retiredSpaces.hand(provider, space, route) }
+    handed: (provider, space, route) => retiredSpaces.hand(provider, space, route)
   })
   return {
     ethereumNodes,
