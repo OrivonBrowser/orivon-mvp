@@ -5,10 +5,11 @@
 // run's resolver is told to resolve every spelling below, so a request that fails is stopped by the browser's gate and not by a name that went nowhere.
 // For each spelling a page asks both servers over http and over a WebSocket: the control must answer where the spelling is delivered, and the stand-in
 // must see nothing, whatever the scheme. The page, granted `tcp.connect` to every port of 127.0.0.1, localhost and ::1, then asks through `orivon.net` as well: the broker holds the node's declared port
-// against every principal but the node's own, so the control connects at the spellings a grant can name and the stand-in is never connected to.
+// against every principal but the node's own, so the control connects at the spellings a grant can name and the stand-in is never connected to. Before any page asks, this process connects to
+// the node's port itself and the stand-in must record the request: the relay behind the 127.0.0.1 stand-in is what would show a leak, so its silence counts only once it is seen to carry.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-port-every-spelling.test.ts
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
@@ -42,6 +43,9 @@ const RESOLVER = `--host-resolver-rules=MAP * ~NOTFOUND, ${['127.0.0.1', ...reso
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** The path of the request this process makes to the node's port to show the stand-in records what the relay carries. */
+const POSITIVE_CONTROL = '/positive-control'
 
 /** What reached a server: the kind of request, the local address it arrived at, and its path. */
 interface Arrival { readonly kind: 'http' | 'ws' | 'tcp', readonly at: string, readonly path: string }
@@ -118,6 +122,12 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
     // The page holds the port on 127.0.0.1 alone, as every node binds; a stand-in on ::1 at the same port sees whatever the browser lets through at the spellings that mean ::1.
     const onV6 = await listenOnV6(standInSeen, nodePort)
     if (onV6 !== undefined) closers.push(onV6.close)
+
+    // Positive control: a request from this process to the node's port crosses the page's relay and is recorded by the stand-in, so the silence below is not a relay that carries nothing.
+    await new Promise<void>((resolve, reject) => { get({ host: '127.0.0.1', port: nodePort, path: POSITIVE_CONTROL, agent: false }, (response) => { response.resume(); response.once('end', resolve) }).once('error', reject) })
+    expect(await waitFor(() => standInSeen.some((each) => each.kind === 'http' && each.path === POSITIVE_CONTROL), 10_000), `the stand-in recorded a request this process made to the node's port, so it sees what the relay carries: ${JSON.stringify(standInSeen)}`).toBe(true)
+    expect(standInSeen.some((each) => each.kind === 'tcp'), 'and the connection the relay opened to it').toBe(true)
+    standInSeen.length = 0
 
     await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
     expect((await waitForTab(chrome, { title: 'every spelling fixture' })).ok).toBe(true)
