@@ -1,12 +1,14 @@
-// The IPFS node runs only while the person's node row is on: the row of "Load sites from" that reads IPFS through the node on this computer. The node is an integration of its
-// own, a page the browser starts with itself once any row of it is not Off and which holds its API port from then on, so a person who chose public gateways would otherwise have
-// a node listening and answering the first connection. This keeps the node's rows in step with the person's: every row that is not Off, an Ask row as well as an On one, is switched
-// Off whenever the node row is Off or not in the registry (a packet that arrives late brings its rows in whatever order), and put back when the node row is on, but only the rows
-// this switched Off itself, each to the state it was in, from a record it keeps across starts. A row the person switched Off in Integrations is never turned on here, whatever the
-// node row does, and one the person turns on while the node row is on stays as they set it. Tied to Electron through the registry service it reads.
+// The IPFS node runs only while the person's node row is on and read: the row of "Load sites from" that reads IPFS through the node on this computer, while the package's reader
+// holds ipfs://. The node is an integration of its own, a page the browser starts with itself once any row of it is not Off and which holds its API port from then on, so a person
+// who chose public gateways would otherwise have a node listening and answering the first connection. This keeps the node's rows in step with the person's: every row that is not
+// Off, an Ask row as well as an On one, is switched Off whenever the node row is Off, is not read (its reader is off, idle beside another ipfs:// or revoked) or is not in the
+// registry (a packet that arrives late brings its rows in whatever order), and put back when the node row is on and read, but only the rows this switched Off itself, each to the
+// state it was in, from a record it keeps across starts. A row the person switched Off in Integrations is never turned on here, whatever the node row does, and one the person
+// turns on while the node row is on stays as they set it. Tied to Electron through the registry service it reads.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
+import { claimedRows } from '../../../integrations/claimed-schemes.js'
 import { loadRowEntryId } from '../../../integrations/load-rows.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../../integrations/registry-edit.js'
@@ -16,7 +18,7 @@ import { IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../integration/decla
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 
 /** What the follower reads of the registry and changes in it. */
-export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange'>
+export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf'>
 
 /** The state a switched-off row goes back to: the one it was in, an On row or an Ask row (both let the node's page start). */
 export type HeldState = 'on' | 'ask'
@@ -103,7 +105,9 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, owned:
     if (settling) return
     const entries = registry.entries()
     const row = entries.find((entry) => entry.id === personsRow)
-    const on = row !== undefined && row.state !== 'off'
+    // On while the person's node row is not Off and is read: its reader is the one in use for ipfs://, on and not revoked. A reader switched Off alone, or left idle by another
+    // integration that holds ipfs://, leaves the node row's own state as it was and reads nothing from the node.
+    const on = row !== undefined && row.state !== 'off' && claimedRows(entries, registry.revocationOf).some((claimed) => claimed.row === row.id)
     const nodes = entries.filter(isNodeRow)
     // What the follower switched Off and is still Off. A row the person turned on since is theirs now and leaves the record; one not in the registry (yet) stays in it.
     const stateOf = new Map(nodes.map((node) => [nameOf(node), node.state] as const))

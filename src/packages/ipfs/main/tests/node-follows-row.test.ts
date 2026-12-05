@@ -16,6 +16,8 @@ import { migrateLoadOrder } from '../../../../main/integrations/migrate-load-ord
 import { builtinEnv, seedBuiltins } from '../../../../main/integrations/seed-builtins.js'
 import { IPFS_CARRIES, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, installIpfsPacket } from '../../../../main/integrations/tests/ipfs-packet.test-helpers.js'
 import { grantFor, installed, nodeDeclaration, profile } from '../../../../main/integrations/tests/support.js'
+import type { Integration } from '../../../../contracts/index.js'
+import { IPFS_DECLARATION } from '../../integration/declaration.js'
 import { IPFS_NODE_DECLARATION } from '../../node/declaration.js'
 import { OWNED_OFFS_FILE, fileOwnedOffs, followNodeRow, memoryOwnedOffs } from '../node-follows-row.js'
 import type { NodeRowRegistry } from '../node-follows-row.js'
@@ -144,11 +146,63 @@ describe('the IPFS node runs only while the person\'s node row is on', () => {
     setPersonsRow(service, 'off')
     const listeners: Array<() => void> = []
     const messages: string[] = []
-    const refusing: NodeRowRegistry = { entries: () => service.entries(), change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
+    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
     followNodeRow(refusing, IPFS_PACKET_ORIGIN, memoryOwnedOffs(), (message) => { messages.push(message) })
     for (const listener of listeners) listener()
     expect(messages).toHaveLength(1)
     expect(messages[0]).toContain('not-saved')
+  })
+})
+
+describe('the node runs only while its row is read, not merely while the row is On', () => {
+  /** The package's own `ipfs` reader: the protocol row that reads the node row. */
+  const readerOf = (service: IntegrationsService) => service.entries().find((entry) => entry.type === 'protocol' && entry.key === 'ipfs' && entry.origin === IPFS_PACKET_ORIGIN)!
+  const withNodeRow = (): IntegrationsService => {
+    const service = start()
+    followNodeRow(service, IPFS_PACKET_ORIGIN, memoryOwnedOffs())
+    addNode(service)
+    installIpfsPacket(service)
+    expect(personsRow(service), 'the package declares the node row On').toBe('on')
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+    return service
+  }
+
+  it('switches the node\'s rows Off when the package\'s ipfs row is switched Off alone: the node row stays On but nothing reads it, and puts them back when it is switched on again', () => {
+    const service = withNodeRow()
+    expect(service.change((rows) => setState(rows, readerOf(service), 'off')).ok).toBe(true)
+    expect(personsRow(service), 'the person\'s node row is as it was').toBe('on')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(hostOf(service), 'no host runs for a row nothing reads').toBeNull()
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+    expect(hostOf(service)).toMatchObject({ background: true })
+  })
+
+  it('switches them Off while another integration holds ipfs:// and leaves the package\'s ipfs row idle, and puts them back when the package takes it again', () => {
+    const service = withNodeRow()
+    const theirs: Integration = { ...IPFS_DECLARATION, id: 'theirs', name: 'Theirs', schemes: ['ipfs'], loadRows: [] }
+    expect(service.install(installed(theirs, 'ipfs', 'https://other.example')).ok).toBe(true)
+    expect(nodeStates(service), 'an added protocol starts idle beside the one in use').toEqual(['on', 'on'])
+    const other = service.entries().find((entry) => entry.type === 'protocol' && entry.key === 'ipfs' && entry.origin === 'https://other.example')!
+    expect(service.change((rows) => setState(rows, other, 'on')).ok).toBe(true)
+    expect(readerOf(service).state).toBe('idle')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(hostOf(service)).toBeNull()
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+  })
+
+  it('keeps the rows Off across a restart while nothing reads the node row', () => {
+    const dir = profile()
+    const first = start(dir)
+    followNodeRow(first, IPFS_PACKET_ORIGIN, fileOwnedOffs(dir, () => {}), () => {})
+    addNode(first)
+    installIpfsPacket(first)
+    expect(first.change((rows) => setState(rows, readerOf(first), 'off')).ok).toBe(true)
+    const next = start(dir)
+    followNodeRow(next, IPFS_PACKET_ORIGIN, fileOwnedOffs(dir, () => {}), () => {})
+    expect(nodeStates(next)).toEqual(['off', 'off'])
+    expect(hostOf(next)).toBeNull()
   })
 })
 
