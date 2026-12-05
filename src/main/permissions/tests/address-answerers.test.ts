@@ -252,6 +252,17 @@ describe('readsThroughNodeFor, through the integrations that provide the codes a
     expect(reads('R')).toBe(false)
   })
 
+  it('holds a resolver whose provider is itself a node, reached through a code that is no node\'s: what it provides says it is one', () => {
+    const node = reading('P', [], ['NAMES_0_3', NODE_CODE])
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), node))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', [], ['NAMES_0_3', 'ETH_PRICE_0_1'])))('R')).toBe(false)
+  })
+
+  it('holds a node provider reached at the second integration as at the first, and does not hold a resolver for the codes it provides itself', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', [], ['ADDRESS_LIST_0_1', NODE_CODE])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], [NODE_CODE]), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
+  })
+
   it('holds a resolver whose provider is gone: a code nothing provides may have filled its cache through a node while something did', () => {
     expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
     expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'])))('R')).toBe(true)
