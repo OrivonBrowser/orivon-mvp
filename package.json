@@ -74,7 +74,7 @@
     "@noble/ciphers": "1.3.0",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0",
-    "@orivon/shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#a36fe547252ac8a96c99cb88c72a51973cac9a7b",
+    "@orivon/shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#e7b96baa3e7c13c72d5195c137cc94f9a140ffb3",
     "@paulmillr/trusted-setups": "0.3.0",
     "@playwright/test": "^1.62.1",
     "@scure/base": "1.2.6",
