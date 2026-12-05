@@ -1,7 +1,7 @@
 // Removes an installed integration with everything its install put in the browser: its host first, then what its principal holds in the
 // broker (the ledger's grants, its handles, its registration and its code grants) and in the wallet (its connections and its Account
-// grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, what its code kept in the IPFS node, its own files folder and, with the last
-// integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
+// grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, what its code kept in the IPFS node, its own files folder, what the browser still had to tell it
+// of the spaces it retired and, with the last integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -58,6 +58,11 @@ export interface RemoveDeps {
   readonly forgetKept: (principal: Principal) => Promise<void>
   /** Deletes the principal's `orivon.fs` folder, and no other: not the site that offers the integration, not another declaration of it. Rejects when the folder could not be deleted. */
   readonly forgetFiles: (principal: Principal) => Promise<void>
+  /**
+   * Forgets what the browser still has to tell the integration of the spaces it retired (`ForgetSender.released`), once the removal has deleted everything the integration held. A removal that is
+   * refused, or that could not let go of what the integration kept or delete its folder, leaves it owed, so an integration installed again under the principal is told what it may still hold. Absent in a build with no sender.
+   */
+  readonly forgetOwed?: (principal: Principal) => void
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
   /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
@@ -164,6 +169,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     const code = (error as { readonly code?: unknown } | null)?.code
     noteProblem({ area: 'integration', summary: FOLDER_REMAINS_NOTE, code: 'integration-folder-remains', detail: `${principal}: ${typeof code === 'string' ? code : 'the folder could not be deleted'}` })
   }
+  if (!keptFilesRemain && !folderRemains) deps.forgetOwed?.(principal)
   return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}), ...(folderRemains ? { folderRemains: true as const } : {}), ...(wallet === 'owed' ? { walletOwed: true as const } : {}) }
 }
 

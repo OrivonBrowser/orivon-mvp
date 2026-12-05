@@ -10,6 +10,8 @@ import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost }
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import type { CallKey } from './chosen-for-call.js'
 import type { RowCall } from './row-endpoints.js'
+import { handRecorder } from './hand-recorder.js'
+import type { SpaceHanded } from './hand-recorder.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
@@ -40,10 +42,11 @@ export interface ProtocolAnswererDeps extends MountCheckDeps {
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string, key: CallKey, call: RowCall) => CallRow | undefined
   /**
-   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount:
-   * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
+   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, and of the route of the host that answers the mount: its instance on a tunnel, or none for its
+   * own host. The provider says which host it asked (`InternalCallOptions.hostAsked`), which is not always the route of the load (a host that leaves by the tunnel the load is on answers it itself), and only that host
+   * is told the space is retired. The provider waits for it before it sends the call, and a throw or a rejection refuses the call: the sender cannot keep more for the site, so no space goes out that a Delete could not find.
    */
-  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
+  readonly handed?: SpaceHanded
 }
 
 export interface ProtocolAnswerer {
@@ -124,18 +127,16 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       if (provider === undefined) return { ok: false, code: 'denied' }
       const { call: asked, scheme } = message
       let args: readonly unknown[]
+      let hostAsked: InternalCallOptions['hostAsked']
       if (asked.fn === 'canonical') {
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
+        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in. A mount the check refuses never reaches the row.
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
-        const hand = stamp.keeps && space !== ''
-        if (hand) {
-          try { await handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
-        }
+        if (stamp.keeps) hostAsked = handRecorder(handed, provider, space, site)
         args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
@@ -158,7 +159,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         // Only the two calls that name an address serve a row; a read serves the mount a call of one made. A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`):
         // it stays in this process, and the integration's channel carries the document only the server's name and origin.
         const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, key, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }), ...(hostAsked === undefined ? {} : { hostAsked }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.

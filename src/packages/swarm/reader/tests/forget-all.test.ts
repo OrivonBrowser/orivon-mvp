@@ -139,7 +139,7 @@ describe('a reader told by the sender that every stamp is retired', () => {
    * A reader over a node that serves one site. `earlier` makes the reader of a restart of the page: the same node and the same page storage, a new memory, and no space it was asked about, so the stamps the
    * rows of the earlier run are kept under are ones this reader has no knowledge of.
    */
-  function world (earlier?: ReturnType<typeof world>) {
+  function world (earlier?: { readonly name: string, readonly files: Map<string, Uint8Array>, readonly root: ReturnType<typeof buildSite>, readonly swarm: ReturnType<typeof fakeSwarm> }) {
     const files = earlier?.files ?? new Map<string, Uint8Array>()
     const root = earlier?.root ?? buildSite(FILES, files)
     const swarm = earlier?.swarm ?? fakeSwarm(files)

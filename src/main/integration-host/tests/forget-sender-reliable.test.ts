@@ -54,6 +54,28 @@ describe('a retirement sent while a host starts', () => {
     expect(sender.owes(stamp(1))).toBe(false)
   })
 
+  it('is told again, with every stamp still owed, when the host is next told of a later retirement', async () => {
+    const sender = createForgetSender()
+    sender.handed(IPFS, stamp(1))
+    sender.handed(IPFS, stamp(2))
+    const sent: string[][] = []
+    let answer: boolean | Promise<boolean> = false
+    sender.attach(IPFS, (spaces) => { sent.push([...spaces]); return answer })
+    sender.retired([stamp(1)])
+    expect(sent).toEqual([[stamp(1)]])
+    // The page did not receive it (a rejected answer, a handler that threw), so it is owed, and the next retirement carries it again.
+    sender.retired([stamp(2)])
+    expect(sent).toEqual([[stamp(1)], [stamp(1), stamp(2)]])
+    answer = Promise.resolve(true)
+    sender.handed(IPFS, stamp(3))
+    sender.retired([stamp(3)])
+    expect(sent[2]).toEqual([stamp(1), stamp(2), stamp(3)])
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    sender.handed(IPFS, stamp(4))
+    sender.retired([stamp(4)])
+    expect(sent[3]).toEqual([stamp(4)])
+  })
+
   it('stops being owed when the handler registers and receives it', async () => {
     const sender = createForgetSender()
     sender.handed(IPFS, stamp(1))

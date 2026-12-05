@@ -8,6 +8,7 @@ import { fail } from '../../../broker/errors.js'
 import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
 import { CodePartitions, CodeStorageStopped, KeepingFull } from '../code-partitions.js'
 import { createGatherAnswerer } from '../gather-answerer.js'
+import type { HandedTo } from '../retired-spaces.js'
 import type { GatherSourceFacts } from '../gather-answerer.js'
 import { ListeningGate } from '../listening-gate.js'
 import { createVerifierRequests } from '../verifier-requests.js'
@@ -29,10 +30,11 @@ const mount = (over: Partial<Message> = {}): Message => ({
   ...over
 })
 
-function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void, keyOf: (origin: string, route: string) => string = () => HOST_KEY, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
+function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, to: HandedTo) => void, keyOf: (origin: string, route: string) => string = () => HOST_KEY, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
   const args: unknown[][] = []
   const answerer = createGatherAnswerer({
-    call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
+    // The provider says which host it asked and waits for the record before it sends the call, as the integration's provider does: a refused record sends nothing.
+    call: async (_principal, _code, _fn, given, options) => { await options.hostAsked?.(undefined); args.push([...given]); return { mountId: 'm1' } },
     sourceOf: (row) => row === ROW ? SOURCE : undefined,
     ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route), keyOf, ...(inFlight === null ? {} : { inFlight }) }),
     handed
@@ -44,7 +46,7 @@ describe('a gather mount that names a page\'s origin', () => {
   it('hands the source the stamp of the page and its site, never the host\'s key, and tells the sender the same', async () => {
     const told: string[] = []
     // The fake stamp names the route and the origin's length, never the origin: what the source is handed is what `spaceOf` made.
-    const { answerer, args } = answering((origin, route) => ({ space: `stamp-${route}-${String(origin.length)}`, site: 'arw.orivon' }), (provider, space, site) => { told.push(`${provider} ${space} ${String(site)}`) })
+    const { answerer, args } = answering((origin, route) => ({ space: `stamp-${route}-${String(origin.length)}`, site: 'arw.orivon' }), (provider, space, to) => { told.push(`${provider} ${space} ${String(to.site)}`) })
     expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
     expect(args).toEqual([['arw', 'A'.repeat(43), `stamp-direct-${String(PAGE.length)}`]])
     expect(told).toEqual([`${PROVIDER} stamp-direct-${String(PAGE.length)} arw.orivon`])
@@ -110,7 +112,8 @@ describe('a gather mount that names a page\'s origin', () => {
     let failure: Error = new CodeStorageStopped('code storage is stopped')
     const args: unknown[][] = []
     const answerer = createGatherAnswerer({
-      call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
+      // The provider says which host it asked and waits for the record before it sends the call, as the integration's provider does: a refused record sends nothing.
+    call: async (_principal, _code, _fn, given, options) => { await options.hostAsked?.(undefined); args.push([...given]); return { mountId: 'm1' } },
       sourceOf: (row) => row === ROW ? SOURCE : undefined,
       spaceOf: () => { throw failure },
       keyOf: () => HOST_KEY,
@@ -165,7 +168,7 @@ describe('a gather mount that names a page\'s origin', () => {
 
   it('leaves the host\'s key as the space for a partition that names no origin, and still tells the sender of it', async () => {
     const told: string[] = []
-    const { answerer, args } = answering(() => { throw new Error('never asked') }, (provider, space, site) => { told.push(`${provider} ${space} ${String(site)}`) })
+    const { answerer, args } = answering(() => { throw new Error('never asked') }, (provider, space, to) => { told.push(`${provider} ${space} ${String(to.site)}`) })
     const { origin: _origin, ...plain } = mount()
     expect(await answerer.answer(plain, 1)).toMatchObject({ ok: true })
     expect(args).toEqual([['arw', 'A'.repeat(43), HOST_KEY]])

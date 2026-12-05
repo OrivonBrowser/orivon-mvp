@@ -19,6 +19,18 @@ function heard (): { readonly sent: string[][], readonly send: (spaces: readonly
   return { sent, send: (spaces) => { sent.push([...spaces]); return true } }
 }
 
+describe('whether what the browser retired is written down', () => {
+  const failing = { load: () => ({ handed: {}, owed: {} }), save: () => { throw new Error('the disk refused it') } }
+
+  it('is said by `retired`: true when the ledger took the state or there is none, false when it refused it', () => {
+    for (const [ledger, expected] of [[undefined, true], [failing, false], [{ ...failing, save: () => {} }, true]] as const) {
+      const sender = createForgetSender(ledger)
+      sender.handed(IPFS, 'one')
+      expect(sender.retired(['one'])).toBe(expected)
+    }
+  })
+})
+
 describe('what the browser tells an integration of the spaces it retired', () => {
   it('reaches every provider that was handed the space, and only with the spaces it was handed', () => {
     const sender = createForgetSender()
@@ -109,6 +121,28 @@ describe('what the browser tells an integration of the spaces it retired', () =>
       expect(ipfs.sent).toEqual([[ONE]])
       after.retired([ONE])
       expect(ipfs.sent).toHaveLength(1)
+    })
+
+    it('still tells a host of a space the browser retired before the host listened and quit before it did', () => {
+      const path = file()
+      const early = file()
+      const before = createForgetSender(fileLedger(path))
+      before.handed(IPFS, ONE)
+      const quitEarly = createRetiredSpaces()
+      quitEarly.writeAhead(early)
+      quitEarly.tell([ONE])
+      // The browser quits here: nothing listened, and the sender never heard of it.
+      const spaces = createRetiredSpaces()
+      spaces.writeAhead(early)
+      const after = createForgetSender(fileLedger(path))
+      spaces.listen((retired) => { after.retired(retired) })
+      const woken = heard()
+      after.attach(IPFS, woken.send)
+      expect(woken.sent).toEqual([[ONE]])
+      const next = createForgetSender(fileLedger(path))
+      const again = heard()
+      next.attach(IPFS, again.send)
+      expect(again.sent).toEqual([])
     })
 
     it('keeps what a sleeping host missed, until it hears it', () => {

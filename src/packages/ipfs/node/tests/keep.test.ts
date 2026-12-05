@@ -10,11 +10,12 @@ import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { MAX_ADD_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
 import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
-import { PinTurns, createKeeps } from '../keep.js'
+import { LIST_FULL_WORDS, PinTurns, createKeeps } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createNodeReader } from '../node-reader.js'
 import { createForget } from '../forget.js'
 import { createKeptSpaces } from '../kept-spaces.js'
+import { memoryList } from './memory-list.test-helpers.js'
 
 const SPACE = 'a'.repeat(43)
 const OTHER = 'b'.repeat(43)
@@ -25,7 +26,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => void } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean> } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -253,31 +254,50 @@ describe('importing a folder as a CAR', () => {
   })
 })
 
+describe('a space that cannot be listed', () => {
+  const folder = async (): ReturnType<typeof buildDag> => await buildDag({ 'index.html': '<h1>hi</h1>' })
+
+  it('is refused unavailable before the node is asked to add, pin or import, and an unpin is not asked of the list', async () => {
+    const asked: string[] = []
+    const { keeps, node } = await started({ features: 'add,pin,car', kept: async (space) => { asked.push(space); return false } })
+    const cid = node.roots['other']
+    if (cid === undefined) throw new Error('the fake node has no root to pin')
+    expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(failure(await keeps.pin(SPACE, cid, false))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
+    expect(asked).toEqual([SPACE, SPACE, SPACE])
+    expect(node.requests.filter((request) => /^\/orivon\/(add|import|pin\/)/.test(request))).toEqual([])
+    expect(await keeps.pin(SPACE, cid, true)).not.toMatchObject({ reason: LIST_FULL_WORDS })
+    expect(asked).toHaveLength(3)
+  })
+})
+
 describe('a clear of cached data', () => {
-  it('lets go of the pins a space kept that the browser never named, from the spaces the page was asked to keep something in', async () => {
+  it('empties the node\'s store at a clear whatever the browser named, since a space that kept something through the node is on the page\'s list and the store holds it either way', async () => {
     const listed: string[] = []
-    const { keeps, node } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const { keeps, node } = await started({ features: 'add,pin', kept: async (space) => { listed.push(space); return true } })
     const cid = await added(keeps, 'kept before the clear')
     await keeps.pin(SPACE, cid, false)
     const other = await added(keeps, 'kept by another site', OTHER)
     await keeps.pin(OTHER, other, false)
     expect(node.pinsOf(SPACE)).toContain(cid)
     expect(new Set(listed)).toEqual(new Set([SPACE, OTHER]))
-    const box = { stored: [] as string[], pending: [] as string[] }
-    const kept = createKeptSpaces({ read: () => box.stored, write: (next) => { box.stored = [...next] } })
-    for (const space of listed) kept.note(space)
+    const box = { stored: memoryList(), pending: memoryList() }
+    const kept = createKeptSpaces(box.stored)
+    for (const space of listed) await kept.note(space)
     const forgotAll: number[] = []
-    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: { read: () => box.pending, write: (next) => { box.pending = [...next] } } })
+    const emptied: number[] = []
+    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: box.pending, emptyStore: async () => { emptied.push(1) } })
     await forget.hear([], true)
-    expect(node.pinsOf(SPACE)).toEqual([])
-    expect(node.pinsOf(OTHER)).toEqual([])
+    expect(emptied).toHaveLength(1)
     expect(forgotAll).toHaveLength(1)
-    expect(box.pending).toEqual([])
+    expect(box.pending.stored).toEqual([])
+    expect(box.stored.stored).toEqual([])
   })
 
   it('notes the space of an add, a pin and an import, and of an unpin none', async () => {
     const listed: string[] = []
-    const { keeps } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const { keeps } = await started({ features: 'add,pin', kept: async (space) => { listed.push(space); return true } })
     const cid = await added(keeps)
     await keeps.pin(SPACE, cid, false)
     expect(listed).toEqual([SPACE, SPACE])

@@ -22,7 +22,7 @@ const settled = async (hands: ReadonlyArray<void | Promise<void>>): Promise<bool
 describe('a space handed before anyone listens, replayed to a sender that has room for some', () => {
   it('goes ahead only for the ones the sender recorded: every stamp in use is one it holds', async () => {
     const spaces = createRetiredSpaces()
-    const hands = Array.from({ length: 6 }, (_, at) => spaces.hand(PRINCIPAL, `stamp${String(at)}`, 'bzz.orivon'))
+    const hands = Array.from({ length: 6 }, (_, at) => spaces.hand(PRINCIPAL, `stamp${String(at)}`, { site: 'bzz.orivon' }))
     const recorded: string[] = []
     spaces.listenHanded((_principal, space) => {
       if (recorded.length >= 4) throw fail('unavailable', 'the integration holds as much for this site as it may')
@@ -37,7 +37,7 @@ describe('a space handed before anyone listens, replayed to a sender that has ro
 
   it('is noted once, with counts and no site, however many replays refuse', async () => {
     const spaces = createRetiredSpaces()
-    const first = [spaces.hand(PRINCIPAL, 'one', 'bzz.orivon'), spaces.hand(PRINCIPAL, 'two', 'bzz.orivon')]
+    const first = [spaces.hand(PRINCIPAL, 'one', { site: 'bzz.orivon' }), spaces.hand(PRINCIPAL, 'two', { site: 'bzz.orivon' })]
     spaces.listenHanded(() => { throw fail('unavailable', 'full') })
     await settled(first)
     expect(noted).toHaveLength(1)
@@ -73,8 +73,8 @@ describe('a space handed before anyone listens, replayed to a sender that has ro
   it('is recorded at once when a listener is there, as it was before', () => {
     const spaces = createRetiredSpaces()
     const heard: string[] = []
-    spaces.listenHanded((_principal, space, site) => { heard.push(`${space} ${String(site)}`) })
-    expect(spaces.hand(PRINCIPAL, 'now', 'bzz.orivon')).toBeUndefined()
+    spaces.listenHanded((_principal, space, to) => { heard.push(`${space} ${String(to.site)}`) })
+    expect(spaces.hand(PRINCIPAL, 'now', { site: 'bzz.orivon' })).toBeUndefined()
     expect(heard).toEqual(['now bzz.orivon'])
   })
 })
@@ -87,9 +87,9 @@ describe('a mount whose space is handed before anyone listens', () => {
     const spaces = createRetiredSpaces()
     const asked: unknown[][] = []
     const answerer = createProtocolAnswerer({
-      call: async (_principal, _code, _fn, given) => { asked.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      call: async (_principal, _code, _fn, given, options) => { await options?.hostAsked?.(undefined); asked.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
-      handed: (provider, space, site) => spaces.hand(provider, space, site)
+      handed: (provider, space, to) => spaces.hand(provider, space, to)
     })
     return { spaces, asked, answerer }
   }

@@ -1,6 +1,6 @@
 // How an install tests a network node it is adding, a page or a component (a page node, or a data source that runs as a page, is a
-// page), before anything of it is written: the host is started over the bundle the install just pinned, with no network and no
-// grant, and the vectors of each code reach the node through the channel of that host, below the router and its collapse of every
+// page), before anything of it is written: the host is started over the bundle the install just pinned, with no grant, given the network
+// its declaration declares (the broker refuses each socket, as it does a running one's with nothing granted), and the vectors of each code reach the node through the channel of that host, below the router and its collapse of every
 // failure to `unavailable`, so the code the node reports is the code a vector reads. The host is the integration's alone and is
 // ended, with its session cleared, before the install goes on. No Electron.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'

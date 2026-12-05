@@ -73,6 +73,7 @@ import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
+import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import { forgetStats } from './forgotten-stats.js'
 export { configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort as ipfsPublishPort } from './ipfs-node.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
@@ -234,12 +235,11 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
 }
 
 /**
- * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition
- * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for; the host exits
- * with what it held in memory (`forget-node-data.ts`).
+ * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition keys are made with is replaced, so nothing it kept
+ * about the sites visited can be read back or asked for; the host exits with what it held in memory (`forget-node-data.ts`).
  */
 export async function forgetNodeData (): Promise<void> {
-  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
+  await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
@@ -378,6 +378,7 @@ export const verifierSubsystem: Subsystem = {
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
+    retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))
     removeSwarmChunkFiles(verifierStore().directory).catch((error: unknown) => { console.error('[verifier] the Swarm chunk files and the list of followed feeds an earlier version kept could not be deleted:', error) })
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.

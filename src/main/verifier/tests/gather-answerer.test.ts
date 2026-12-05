@@ -49,6 +49,22 @@ describe('answering the verifier host about a source that runs as a page', () =>
     expect(seen[0]).toMatchObject({ principal: 'internal:verifier', code: 'DATA_GATHERING_0_1', fn: 'mount', args: ['arw', 'A'.repeat(43), 'space-a'], provider: PRINCIPAL, onBehalfOf: 'load of bisq.eth' })
   })
 
+  it('records the space a mount hands the source for the host the provider says it asked, before the call is sent, and sends nothing when the record is refused', async () => {
+    const told: string[] = []
+    let refusing = false
+    let reached = 0
+    const answerer = createGatherAnswerer({
+      call: async (_principal, _code, _fn, _args, options) => { await options.hostAsked?.('nym'); reached += 1; return { mountId: 'm1' } },
+      sourceOf: (row) => row === ROW ? SOURCE : undefined,
+      handed: (provider, space, to) => { if (refusing) throw new Error('the site has no share left'); told.push(`${provider} ${space} ${String(to.route)}`) }
+    })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
+    expect(told).toEqual([`${PRINCIPAL} space-a nym`])
+    refusing = true
+    expect(await answerer.answer(mount({ id: 3 }), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(reached).toBe(1)
+  })
+
   it('refuses a row that is not an installed source, and asks nobody', async () => {
     const { answerer, seen } = harness()
     expect(await answerer.answer(mount({ row: 'ipfs-node' }), 1)).toEqual({ ok: false, code: 'denied' })

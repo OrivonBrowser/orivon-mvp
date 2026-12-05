@@ -175,7 +175,7 @@ export interface BehaviourVector {
   readonly fn: string
   readonly args: readonly unknown[]
   readonly expect: VectorExpectation
-  /** Needs the real network; run only when a conformance run asks for live vectors. */
+  /** Needs the real network or a site's space (the calls of an install carry none); run only when a conformance run asks for live vectors. */
   readonly live?: true
 }
 

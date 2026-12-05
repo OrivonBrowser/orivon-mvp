@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appDataRoot } from '../../../broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Principal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
@@ -18,6 +19,7 @@ import { ConnectionsNotRead, createConnections } from '../../wallet/connections.
 import { createTriageStore } from '../../wallet/triage-store.js'
 import { ADD_TO_BROWSER, CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
+import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { forgetPrincipalFiles } from '../principal-files.js'
 import { principalManifest } from '../principal-manifest.js'
 import { forgetWalletOf, walletOwing } from '../principal-wallet.js'
@@ -196,6 +198,54 @@ describe('what a removal forgets on disk', () => {
     expect(await removeIntegration(depsOf(made, { forgetFiles, endHost: async () => { throw new Error('still running') } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'host-running' })
     expect(await removeIntegration(depsOf(made, { forgetFiles }), `${ORIGIN}#nothing`)).toEqual({ ok: false, reason: 'unknown' })
     expect(forgetFiles).not.toHaveBeenCalled()
+  })
+})
+
+describe('what a removal leaves owed to the integration it removes', () => {
+  it('is cleared once the integration\'s data is deleted, and not before', async () => {
+    const { made } = await installedTwo()
+    const events: string[] = []
+    const result = await removeIntegration(depsOf(made, {
+      forgetKept: async () => { events.push('kept') },
+      forgetFiles: async () => { events.push('files') },
+      forgetOwed: (principal) => { events.push(`owed ${principal === SOL ? 'of sol' : 'of another'}`) }
+    }), `${ORIGIN}#sol`)
+    expect(result).toEqual({ ok: true, bundleReleased: false })
+    expect(events).toEqual(['kept', 'files', 'owed of sol'])
+  })
+
+  it('is kept by a removal that is refused, or that could not delete what the integration kept or its folder', async () => {
+    const { made } = await installedTwo()
+    const forgetOwed = vi.fn()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await removeIntegration(depsOf(made, { forgetOwed, endHost: async () => { throw new Error('still running') } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'host-running' })
+    expect(await removeIntegration(depsOf(made, { forgetOwed, broker: { forgetOrigin: async () => { throw new Error('EACCES') } } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'not-saved' })
+    expect(await removeIntegration(depsOf(made, { forgetOwed }), `${ORIGIN}#nothing`)).toEqual({ ok: false, reason: 'unknown' })
+    expect(forgetOwed).not.toHaveBeenCalled()
+    expect(await removeIntegration(depsOf(made, { forgetOwed, forgetFiles: async () => { throw new Error('EBUSY') } }), `${ORIGIN}#sol`)).toMatchObject({ ok: true, folderRemains: true })
+    expect(forgetOwed).not.toHaveBeenCalled()
+    expect(await removeIntegration(depsOf(made, { forgetOwed, forgetKept: async () => { throw new Error('the IPFS node is off') } }), `${ORIGIN}#moon`)).toMatchObject({ ok: true, keptFilesRemain: true })
+    expect(forgetOwed).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('leaves a reinstall told nothing from before, and the integration beside it owed what it was', async () => {
+    const { made, install } = await installedTwo()
+    const sender = createForgetSender()
+    for (const principal of [SOL, MOON] as Principal[]) {
+      sender.attach(principal, () => true)()
+      sender.handed(principal, 'one', { keeping: true })
+    }
+    sender.retired(['one'])
+    expect(sender.owes('one')).toBe(true)
+    expect(await removeIntegration(depsOf(made, { forgetOwed: (principal) => { sender.released(principal) } }), `${ORIGIN}#sol`)).toEqual({ ok: true, bundleReleased: false })
+    expect(await install()).toMatchObject({ outcome: 'installed' })
+    const reinstalled: string[][] = []
+    sender.attach(SOL as Principal, (spaces) => { reinstalled.push([...spaces]); return true })
+    expect(reinstalled).toEqual([])
+    const beside: string[][] = []
+    sender.attach(MOON as Principal, (spaces) => { beside.push([...spaces]); return true })
+    expect(beside).toEqual([['one']])
   })
 })
 

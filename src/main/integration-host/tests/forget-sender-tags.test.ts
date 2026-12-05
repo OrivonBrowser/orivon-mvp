@@ -42,4 +42,38 @@ describe('the tag of a site in the ledger', () => {
     expect(tags[stamp(1)]).toBeDefined()
     expect(tags[stamp(1)]).toBe(tags[stamp(2)])
   })
+
+  it('is kept with its salt for a keep named after the stamps\' salt was replaced, which the clear does not retire, so the site\'s keeps still count together', () => {
+    const { ledger, last } = holding()
+    const sender = createForgetSender(ledger)
+    sender.handed(IPFS, stamp(1), { keeping: true, site: 'page.example' })
+    const salt = last().salt
+    sender.markClear()
+    sender.saltReplaced()
+    sender.handed(IPFS, stamp(2), { keeping: true, site: 'page.example' })
+    const tag = last().sites?.[IPFS]?.[stamp(2)]
+    sender.retiredAll()
+    expect(last().kept?.[IPFS]).toEqual([stamp(2)])
+    expect(last().salt).toBe(salt)
+    expect(last().sites?.[IPFS]?.[stamp(2)]).toBe(tag)
+    sender.handed(IPFS, stamp(3), { keeping: true, site: 'page.example' })
+    expect(last().sites?.[IPFS]?.[stamp(3)]).toBe(tag)
+  })
+
+  it('is replaced only after the mark of the clear is written, so a quit between them still owes every host the clear', () => {
+    const events: string[] = []
+    let state: LedgerState = { handed: {}, owed: {} }
+    const ledger: ForgetLedger = {
+      load: () => ({ handed: {}, owed: {} }),
+      save: (next) => { state = next; events.push(`save ${state.salt === undefined ? 'no-salt' : 'salt'}${state.clearMarked === undefined ? '' : ' marked'}`) },
+      markClear: () => { events.push('mark') }
+    }
+    const sender = createForgetSender(ledger)
+    sender.handed(IPFS, stamp(1), { keeping: true, site: 'page.example' })
+    events.length = 0
+    sender.retiredAll()
+    expect(events[0]).toBe('mark')
+    expect(events.slice(1).every((event) => event.startsWith('save'))).toBe(true)
+    expect(state.clearMarked).toBeUndefined()
+  })
 })

@@ -93,6 +93,8 @@ export interface InstallStandardsInputs {
   readonly forgets?: ForgetNotices
   /** What Delete did to announces and lasting addresses so far, in counts for the report. */
   readonly deletes?: () => Readonly<Record<string, number>>
+  /** Replaces the salt every stamp handed to an integration's host is made with, and sleeps a verifier host that runs so it starts again with the new one, for a start that finds a clear a quit cut short: it finishes the clear before any call is answered. Without it such a start keeps every stamp owed and the mark in place. */
+  readonly replaceSalt?: () => void
   readonly now?: () => number
 }
 
@@ -108,7 +110,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, lightClientOff, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, lightClientOff, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -193,7 +195,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = createHostedProviders(ctx, standards, undefined, hostedPartitionOf(verifier.verifierCodePartition, (line) => { console.warn(line) }), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, HANDED_SPACES_FILE))
+    const hosted = createHostedProviders(ctx, standards, undefined, hostedPartitionOf(verifier.verifierCodePartition, (line) => { console.warn(line) }), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, HANDED_SPACES_FILE), replaceSalt)
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })

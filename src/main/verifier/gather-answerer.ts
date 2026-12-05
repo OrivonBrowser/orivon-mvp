@@ -7,6 +7,8 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
+import { handRecorder } from './hand-recorder.js'
+import type { SpaceHanded } from './hand-recorder.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
@@ -34,10 +36,10 @@ export interface GatherAnswererDeps extends MountCheckDeps {
   /** The source behind a row of the load order, when the row is an installed source of a kind that runs as a page and the person has not turned it off; undefined for any other row. */
   readonly sourceOf: (row: string) => GatherSourceFacts | undefined
   /**
-   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount: the sender cannot keep
-   * more for the site, so no space goes out that a Delete could not find.
+   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one and the route of the host that answers the mount, so that host hears when the browser retires it (`hand-recorder.ts`).
+   * A throw, or a rejection, refuses the mount: the sender cannot keep more for the site, so no space goes out that a Delete could not find.
    */
-  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
+  readonly handed?: SpaceHanded
 }
 
 export interface GatherAnswerer {
@@ -83,13 +85,14 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
       if (message.onBehalfOf.startsWith(FETCH_PARTY_PREFIX) && source.state !== 'on') return { ok: false, code: 'denied' }
       const { call: asked } = message
       let args: readonly unknown[]
+      let hostAsked: InternalCallOptions['hostAsked']
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
-        try { if (stamp.keeps) await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)
@@ -103,7 +106,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'gather', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) })
+        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }

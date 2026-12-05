@@ -97,6 +97,11 @@ export interface CallContext {
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
    */
   readonly row?: CallRow
+  /**
+   * Set by main on the one call of a chain that must know the host which answers it (a mount that hands a stamp), and on no call made inside it: a provider that answers in a host of its own says which
+   * host it asked once that host is started and before the call is sent, as the tunnel of the instance or none for the integration's own host, and waits for the answer: a throw or a rejection means the call is not sent.
+   */
+  readonly hostAsked?: (route: CallTunnel | undefined) => void | Promise<void>
 }
 
 export type NestedCall =

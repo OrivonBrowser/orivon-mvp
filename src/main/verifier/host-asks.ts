@@ -26,6 +26,7 @@ import { createProtocolAnswerer } from './protocol-answerer.js'
 import { answerAddressLookup } from './address-lookup.js'
 import type { RowCall } from './row-endpoints.js'
 import { retiredSpaces } from './retired-spaces.js'
+import type { HandedTo } from './retired-spaces.js'
 import { answerReaderWord, readerWordNow } from './reader-word.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
 
@@ -127,7 +128,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin)),
       ...(inFlight === undefined ? {} : { inFlight })
     }),
-    handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site),
+    handed: (provider: string, space: string, to: HandedTo) => retiredSpaces.hand(provider, space, to),
     log: (line: string) => { console.warn(line) }
   }
   const gathers = createGatherAnswerer({

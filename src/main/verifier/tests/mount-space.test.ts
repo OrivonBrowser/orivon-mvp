@@ -12,6 +12,7 @@ import { ListeningGate } from '../listening-gate.js'
 import { CodePartitions, CodeStorageStopped, KeepingFull, codePartition } from '../code-partitions.js'
 import { createProtocolAnswerer } from '../protocol-answerer.js'
 import { MAX_BUFFERED, createRetiredSpaces } from '../retired-spaces.js'
+import type { HandedTo } from '../retired-spaces.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 import type { Profile } from '../../route/site-partition.js'
 
@@ -100,10 +101,11 @@ const mount = (over: Partial<Message> = {}): Message => {
 }
 
 describe('a mount that names a page\'s origin', () => {
-  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
+  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, to: HandedTo) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
     const args: unknown[][] = []
     const answerer = createProtocolAnswerer({
-      call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      // The provider says which host it asked and waits for the record before it sends the call, as the integration's provider does: a refused record sends nothing.
+      call: async (_principal, _code, _fn, given, options) => { await options.hostAsked?.(undefined); args.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       spaceOf: (origin, route) => spaceOf(origin, route),
       ...(keyOf === null ? {} : { keyOf }),
@@ -178,12 +180,30 @@ describe('a mount that names a page\'s origin', () => {
 
   it('hands the row the stamp of the page and its site, never the host\'s key, and tells the sender the same', async () => {
     const told: string[] = []
-    const { answerer, args } = answering((origin, route) => ({ space: `stamp(${origin},${route})`, site: 'bzz.orivon' }), (provider, space, site) => { told.push(`${provider} ${space} ${String(site)}`) })
+    const { answerer, args } = answering((origin, route) => ({ space: `stamp(${origin},${route})`, site: 'bzz.orivon' }), (provider, space, to) => { told.push(`${provider} ${space} ${String(to.site)}`) })
     expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
     expect(args).toEqual([['fixproto', 'hello', `stamp(${PAGE},direct)`]])
     expect(told).toEqual([`${PRINCIPAL} stamp(${PAGE},direct) bzz.orivon`])
     await answerer.answer(mount({ id: 2, route: 'nym' }), 1)
     expect(args.at(-1)?.[2]).toBe(`stamp(${PAGE},nym)`)
+  })
+
+  it('is recorded for the host the provider says it asked, with the page\'s site: the load\'s tunnel only when the provider asked the instance on it', async () => {
+    const told: string[] = []
+    let asks: 'nym' | undefined
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, _fn, _given, options) => { await options.hostAsked?.(asks); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
+      spaceOf: (origin, route) => ({ space: `stamp(${origin},${route})`, site: 'bzz.orivon' }),
+      keyOf: keyFor,
+      inFlight: () => true,
+      handed: (_provider, space, to) => { told.push(`${space} ${String(to.site)} ${String(to.route)}`) }
+    })
+    asks = 'nym'
+    await answerer.answer(mount({ route: 'nym' }), 1)
+    asks = undefined
+    await answerer.answer(mount({ id: 2, route: 'nym' }), 1)
+    expect(told).toEqual([`stamp(${PAGE},nym) bzz.orivon nym`, `stamp(${PAGE},nym) bzz.orivon undefined`])
   })
 
   it('is answered `unavailable`, and the row is not asked, when the sender refuses the keep', async () => {
@@ -297,11 +317,11 @@ describe('a mount that names a page\'s origin', () => {
 describe('a space handed to the sender before anyone listens', () => {
   it('is kept with its site and given to the first listener, and past what is kept it is refused, never dropped', () => {
     const spaces = createRetiredSpaces()
-    spaces.hand(PRINCIPAL, 'one', 'bzz.orivon')
+    spaces.hand(PRINCIPAL, 'one', { site: 'bzz.orivon' })
     const heard: string[] = []
-    spaces.listenHanded((principal, space, site) => { heard.push(`${principal} ${space} ${String(site)}`) })
+    spaces.listenHanded((principal, space, to) => { heard.push(`${principal} ${space} ${String(to.site)}`) })
     expect(heard).toEqual([`${PRINCIPAL} one bzz.orivon`])
-    spaces.hand(PRINCIPAL, 'two', 'bzz.orivon')
+    spaces.hand(PRINCIPAL, 'two', { site: 'bzz.orivon' })
     expect(heard.at(-1)).toBe(`${PRINCIPAL} two bzz.orivon`)
   })
 

@@ -5,7 +5,7 @@ import { createChannelHub } from '../channel-hub.js'
 import type { ChannelHub } from '../channel-hub.js'
 import { createHostPool } from '../host-pool.js'
 import type { HostPool, HostSpec } from '../host-pool.js'
-import { createOffSwitch, integrationNotOff, integrationRuns } from '../integration-off.js'
+import { createOffSwitch, hostMayOpen, integrationNotOff, integrationRuns } from '../integration-off.js'
 import type { OffSwitch } from '../integration-off.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
@@ -116,6 +116,22 @@ describe('whether the doors of the network and of the secrets serve an integrati
     expect(integrationRuns([], NODE, true)).toBe(false)
     expect(integrationRuns([row(OTHER_NODE, 'on')], NODE, true)).toBe(false)
     expect(integrationNotOff([], NODE, true)).toBe(true)
+  })
+
+  it('opens no socket for a host an install is testing, which holds no row, whatever a grant of its principal left behind by an earlier install allows', () => {
+    const testing = { principal: NODE, kind: 'install-check' } as const
+    expect(hostMayOpen(testing, [], true)).toBe(false)
+    expect(hostMayOpen(testing, [row(OTHER_NODE, 'on')], true)).toBe(false)
+    expect(hostMayOpen(testing, [row(NODE, 'off')], true)).toBe(false)
+  })
+
+  it('opens sockets for a host of an installed integration only while a row lets it run, as the doors do', () => {
+    for (const kind of ['installed', 'on-the-fly'] as const) {
+      expect(hostMayOpen({ principal: NODE, kind }, [row(NODE, 'on')], true), kind).toBe(true)
+      expect(hostMayOpen({ principal: NODE, kind }, [row(NODE, 'off')], true), kind).toBe(false)
+      expect(hostMayOpen({ principal: NODE, kind }, [], true), kind).toBe(false)
+    }
+    expect(hostMayOpen({ principal: NODE, kind: 'installed' }, [row(NODE, 'on', false, 'ai-agent')], false)).toBe(false)
   })
 
   it('counts an AI agent as running only while it is the one in use and the switch for AI agents is on', () => {

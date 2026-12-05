@@ -5,10 +5,17 @@
 export const HOST_EXIT_WAIT_MS = 10_000
 
 export interface ForgetDeps {
+  /** Called first, before anything is deleted or the salt is replaced: writes down that the clear is owed to every integration host, so a quit before `cleared` still finishes it at the next start. */
+  readonly clearing?: () => void
   /** Stops the IPFS node and deletes its store. */
   readonly forgetIpfsNode: () => Promise<void>
   /** Replaces the partition salt. */
   readonly replaceSalt: () => void
+  /**
+   * Told in the same turn as the salt's replacement, when it was replaced and before anything is awaited: every stamp named until now was made with the old salt, and a call named from here on is handed one the clear does not
+   * retire, however long the host takes to exit. Not told when the salt could not be replaced, since every stamp is then still the one a site is named with.
+   */
+  readonly saltReplaced?: () => void
   /** Puts the verifier host to sleep, so its process exits; it holds the old salt from its start, and its next start is given the new one. */
   readonly sleepHost: () => void
   /** Resolves once a process told to leave has exited. */
@@ -19,28 +26,39 @@ export interface ForgetDeps {
 
 /**
  * The salt is replaced, so nothing kept can be asked for again; then the host exits, and with it what it held in memory under the old salt. An exit that does not come in `HOST_EXIT_WAIT_MS`
- * is not waited for any longer. A step that fails does not stop the others; the first failure is thrown at the end.
+ * is not waited for any longer. A step that fails does not stop the others, `cleared` included: the end always arrives, and the first failure is thrown after it.
  */
 export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   let failure: unknown
+  const attempt = (step: () => void): void => {
+    try {
+      step()
+    } catch (error) {
+      failure ??= error
+    }
+  }
+  attempt(() => { deps.clearing?.() })
   try {
     await deps.forgetIpfsNode()
   } catch (error) {
-    failure = error
+    failure ??= error
   }
   try {
     deps.replaceSalt()
+    deps.saltReplaced?.()
   } catch (error) {
     failure ??= error
   }
-  deps.sleepHost()
+  attempt(() => { deps.sleepHost() })
   let timer: ReturnType<typeof setTimeout> | undefined
   const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, HOST_EXIT_WAIT_MS) })
   try {
     await Promise.race([deps.hostGone(), limit])
+  } catch (error) {
+    failure ??= error
   } finally {
     clearTimeout(timer)
   }
-  deps.cleared?.()
+  attempt(() => { deps.cleared?.() })
   if (failure !== undefined) throw failure
 }

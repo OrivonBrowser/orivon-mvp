@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { fileLedger } from '../forget-ledger.js'
-import { createForgetSender } from '../forget-sender.js'
+import { MAX_OWED_CLEARS, createForgetSender } from '../forget-sender.js'
 import type { ForgetLedger } from '../forget-sender.js'
 
 const SWARM = 'integration:orivon.swarm' as Principal
@@ -127,5 +127,37 @@ describe('what is handed to a host, kept between runs', () => {
     sender.handed(SWARM, ONE)
     expect(() => { sender.retired([ONE]) }).not.toThrow()
     expect(swarm.sent).toEqual([[ONE]])
+  })
+})
+
+describe('the hosts owed a clear that a ledger holds', () => {
+  it('are the newest when there are more than it holds, and the cap is sized for the hosts of an integration, its own and one on each tunnel', () => {
+    const path = fresh()
+    const names = Array.from({ length: 5000 }, (_, at) => `integration:h${String(at)}`)
+    writeFileSync(path, `${JSON.stringify({ version: 1, handed: {}, owed: {}, owedAll: names })}\n`)
+    const loaded = fileLedger(path).load().owedAll
+    expect(loaded).toHaveLength(MAX_OWED_CLEARS)
+    expect(MAX_OWED_CLEARS).toBeGreaterThan(1024)
+    expect(loaded?.at(0)).toBe(`integration:h${String(5000 - MAX_OWED_CLEARS)}`)
+    expect(loaded?.at(-1)).toBe('integration:h4999')
+  })
+
+  it('are the hosts a mark names, newest last, until a whole write has been made', () => {
+    const path = fresh()
+    const ledger = fileLedger(path)
+    ledger.markClear?.(['integration:a', 'integration:b via nym'])
+    expect(fileLedger(path).load().clearMarked).toEqual(['integration:a', 'integration:b via nym'])
+    ledger.save({ handed: {}, owed: {} })
+    expect(fileLedger(path).load().clearMarked).toBeUndefined()
+  })
+
+  it('are kept by a whole write that says the clear is not over, with the hosts that write names, and forgotten by the first one that does not', () => {
+    const path = fresh()
+    const ledger = fileLedger(path)
+    ledger.markClear?.(['integration:a'])
+    ledger.save({ handed: {}, owed: {}, clearMarked: ['integration:a', 'integration:b'] })
+    expect(fileLedger(path).load().clearMarked).toEqual(['integration:a', 'integration:b'])
+    ledger.save({ handed: {}, owed: {} })
+    expect(fileLedger(path).load().clearMarked).toBeUndefined()
   })
 })

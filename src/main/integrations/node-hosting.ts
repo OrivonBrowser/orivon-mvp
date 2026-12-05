@@ -41,6 +41,6 @@ export type StartedNode =
   | { readonly ok: false, readonly reason: string }
 
 export interface NodeHosting {
-  /** Starts the host of `start.declaration` with no network and no grant, a component's Worker included, and resolves once its document is up. */
+  /** Starts the host of `start.declaration` with no grant, and resolves once its document is up: a page holds the network its declaration declares, the broker refusing each socket as it does a running one's with nothing granted; a component's Worker holds none. */
   readonly start: (start: NodeStart) => Promise<StartedNode>
 }

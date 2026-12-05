@@ -14,6 +14,7 @@ import { hostedSiteOf, keepsThrough, unowedPartitionOf } from './hosted-partitio
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import { fileLedger } from '../integration-host/forget-ledger.js'
 import { createForgetSender } from '../integration-host/forget-sender.js'
+import type { ForgetSender } from '../integration-host/forget-sender.js'
 import { forgetEvents } from '../verifier/forget-events.js'
 import { retiredSpaces } from '../verifier/retired-spaces.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
@@ -33,6 +34,7 @@ import { decodeFacts } from './builtin-decoders.js'
 import { serveRoute } from './serve-check.js'
 import type { ServeCheckDeps } from './serve-check.js'
 import { firstAnswering, followedCodeOf } from './followed-code.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { IntegrationProviderOptions } from './integration-provider.js'
 import type { CodeProvider } from './standard-router.js'
@@ -45,6 +47,14 @@ export interface HostedProviders {
 }
 
 const hubs = new WeakMap<StandardsService, ChannelHub>()
+
+const senders = new WeakMap<StandardsService, ForgetSender>()
+
+/**
+ * The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more. `owes` is read by tests alone: the browser's own refusal
+ * of a stamp still owed is `unowedPartitionOf`, which asks the sender directly.
+ */
+export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released' | 'owes'> | undefined => senders.get(standards)
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
@@ -106,7 +116,7 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string, replaceSalt?: () => void): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -127,12 +137,18 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
-  // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing.
-  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
-  retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
-  // A page load through a reader keeps what it reads under the space, so a space it hands is one the reader may hold data under.
-  retiredSpaces.listenHanded((principal, space, site) => { forgets.handed(principal as Principal, space, { keeping: true, ...(site === undefined ? {} : { site }) }) })
-  // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
+  // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing. A clear a quit cut short is finished
+  // here, before any call is answered: `replaceSalt` replaces the salt every stamp is made with.
+  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile, (line) => { log(line) }), (line) => { log(line) }, replaceSalt)
+  // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
+  // it hands is one the reader may hold data under, for the site it names and on the host that answers.
+  retiredSpaces.listenHanded((principal, space, to) => { forgets.handed(principal as Principal, space, { keeping: true, ...(to.site === undefined ? {} : { site: to.site }), ...(to.route === undefined ? {} : { route: to.route }) }) })
+  retiredSpaces.listen((spaces) => forgets.retired(spaces))
+  // Clearing cached data replaces the salt every stamp is made with: every space handed before it did is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
+  // The clear is marked when it begins, before the salt is replaced: a quit between that and the end still owes every host the clear at the next start.
+  forgetEvents.onClearing(() => { forgets.markClear() })
+  // The stamps the clear retires are the ones named before its salt was replaced, told in the turn it was and not after the wait for the verifier host to exit, so a call named in that wait keeps its stamp.
+  forgetEvents.onSaltReplaced(() => { forgets.saltReplaced() })
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
     forgets,
@@ -166,6 +182,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     log
   })
   hubs.set(standards, hub)
+  senders.set(standards, forgets)
   ctx.integrationHost?.onFork(hub.attach)
   // What a component's host document is to provide: the functions of the groups the browser does not answer itself.
   ctx.integrationHost?.functionsFrom((code) => {
@@ -195,7 +212,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }) }) } }),
+        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }), ...(route === undefined ? {} : { route }) }) } }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

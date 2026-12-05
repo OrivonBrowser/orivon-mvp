@@ -6,6 +6,7 @@ import { handleControlRequest } from '../../../broker/transport/ipc.js'
 import { APP, envelope, fakePortPair, fakeTcpServer, fakeTcpSocket, fakeTransport, fakeUdpSocket, frameFor, stubBroker, tick } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { BrokerCall } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../../channels.js'
+import { hostMayOpen } from '../integration-off.js'
 import { createHostNet } from '../net-bridge.js'
 
 const PRINCIPAL = 'integration:https://site.example#node'
@@ -124,6 +125,21 @@ describe('a host that asks for a socket', () => {
     })
 
     expect(await net.handle(event, request('net.connect', CONNECT))).toMatchObject({ ok: false, code: 'limit' })
+    expect(calls).toEqual([])
+  })
+})
+
+describe('a host an install is testing, for a principal the broker still holds grants for', () => {
+  it('is refused every call that opens a socket or asks the network a question, and the broker is asked none of them', async () => {
+    const calls: BrokerCall[] = []
+    const socket = fakeTcpSocket()
+    const event = frameFor('https://site.example')
+    // The grants an earlier install left behind answer every one of these: only the host's own refusal stands between the page and the network.
+    const broker = stubBroker(calls, { connect: async () => socket.socket, connectSecure: async () => socket.socket as never, lookup: async () => [{ address: '93.184.216.34', family: 'IPv4' }] })
+    const net = createHostNet({ principal: PRINCIPAL, runs: () => hostMayOpen({ principal: PRINCIPAL, kind: 'install-check' }, [], true), mainFrame: () => event.senderFrame, net: broker.net, createPortPair: () => fakePortPair().pair })
+    for (const [method, payload] of [['net.connect', CONNECT], ['net.connectSecure', CONNECT], ['net.lookup', { hostname: 'esplora.example' }], ['net.listen', { scope: 'local', port: 30000 }], ['net.listenSecure', { scope: 'local', port: 30000 }], ['net.udpBind', { scope: 'local', port: 30000 }]] as const) {
+      expect(await net.handle(event, request(method, payload, method)), method).toMatchObject({ ok: false, code: 'denied' })
+    }
     expect(calls).toEqual([])
   })
 })

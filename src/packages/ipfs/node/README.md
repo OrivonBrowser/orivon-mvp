@@ -15,6 +15,10 @@ that writes in pages cannot go through a file stream. The glue and the core modu
 component is stopped and its sockets closed, and the next connection starts it again. A component that ends by itself is not started again for five seconds. A port another program holds leaves the node
 off with its reason as the integration's condition.
 
+**At a clear of cached data.** The browser tells the page every space is retired (`onForget` with `cleared`). The page stops the node, deletes its block and pin store and what SQLite keeps beside it ([`clear-store.ts`](clear-store.ts)), leaves the keys file, and only then does the browser stop owing the clear; a node that was running starts again on the empty store. A Delete of one site is the page's list of spaces ([`forget.ts`](forget.ts), [`kept-spaces.ts`](kept-spaces.ts)): the pins of the spaces it names are let go of.
+
+**What the page answers for is on the disk.** The list of spaces it keeps in and the list of retired spaces still to be let go of are in the page's IndexedDB, written with a strict commit ([`durable-list.ts`](durable-list.ts)): a keep is asked of the node, and the browser is told a retirement was received, only once the list is committed, because the page's `localStorage` commits after `setItem` returns and a quit between the two would lose the list. A list that cannot be read is neither written over nor taken for an empty one: keeps are refused and a retirement is not acknowledged until it can be.
+
 **What it must never import.** `main/` of this package, another package, or `electron`. It takes core's node library ([`../../../protocols/local-node/`](../../../protocols/local-node/)) and the node's
 arguments ([`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/)); core takes nothing of this folder.
 

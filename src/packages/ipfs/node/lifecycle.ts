@@ -36,6 +36,11 @@ export interface NodeLifecycle {
   readonly hold: () => Promise<boolean>
   /** Whether the component runs now. */
   readonly running: () => boolean
+  /**
+   * Stops the component, runs `work` while nothing starts it (a connection that arrives waits), and lets it start again, as it does for any connection, once `work` ends or fails: a node that was running is
+   * run again at once, one that was not waits for its next connection. The port stays held, and a failure of `work` is passed on.
+   */
+  readonly whileStopped: (work: () => Promise<void>) => Promise<void>
   /** Ends the component and gives the port back. */
   readonly close: () => Promise<void>
 }
@@ -53,6 +58,8 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   let active = 0
   let idle: ReturnType<typeof setTimeout> | undefined
   let blockedUntil = 0
+  /** Settles when the work a stop was made for ends; no start begins before it. */
+  let holdOff: Promise<void> | undefined
   /** Counts the stops: a listener the node was given before a stop hands out nothing after it. */
   let generation = 0
   const opened = new Set<Handle>()
@@ -165,6 +172,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   function ensureStarted (): Promise<void> {
     if (run !== undefined) return Promise.resolve()
     starting ??= (async () => {
+      while (holdOff !== undefined) await holdOff
       const wait = blockedUntil - now()
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
       if (ended) return
@@ -201,6 +209,25 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       return true
     },
     running: () => run !== undefined,
+    whileStopped: async (work) => {
+      // A start under way finishes first; the line after the loop runs before any other can begin.
+      while (starting !== undefined) await starting
+      const before = holdOff
+      let resume: () => void = () => {}
+      const mine = new Promise<void>((resolve) => { resume = resolve })
+      holdOff = mine
+      let wasRunning = false
+      try {
+        await before
+        wasRunning = run !== undefined
+        await stopNode()
+        await work()
+      } finally {
+        if (holdOff === mine) holdOff = undefined
+        resume()
+        if (wasRunning && !ended) void ensureStarted()
+      }
+    },
     close: async () => {
       ended = true
       await stopNode()

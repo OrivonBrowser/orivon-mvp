@@ -15,7 +15,7 @@ import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { failedSaying } from './failure-words.js'
-import { reportedWords, wasUnsent } from '../integration-host/channel-words.js'
+import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
@@ -50,15 +50,28 @@ export interface IntegrationProviderOptions {
   /** The top-level site whose space `parties` serve, which the sender counts the keeps of the integration for (`../integration-host/forget-sender.ts`). */
   readonly siteOf?: (parties: ServedParties) => string | undefined
   /**
-   * Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. Asked once the host is up and before the call
-   * reaches it, and a throw refuses the call `unavailable`: a keep the site has no share left for sends nothing, and the router walks on.
+   * Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other, with whether the call may leave data
+   * under it, the top-level site it is for when it names one, and the route of the host asked. It is awaited once the host is started and before the call is sent, and a throw or a rejection refuses the call
+   * `unavailable`: a keep the site has no share left for sends nothing, and the router walks on.
    */
-  readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }) => void
+  readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => void | Promise<void>
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
 
 const unavailable = (message: string): Error => fail('unavailable', message)
+
+/**
+ * Waits for the record of the stamp this call hands, and refuses the call when the record is refused (a throw or a rejection): nothing has been sent, so the router walks on, a write included, since
+ * `unavailable` leaves no doubt that the integration was not asked.
+ */
+async function recorded (record: () => void | Promise<void>): Promise<void> {
+  try {
+    await record()
+  } catch {
+    throw unsent(unavailable('the integration cannot hold more for the site this call serves'))
+  }
+}
 
 /** The stamp of the space `parties` serve, or `unavailable` when the browser cannot name one: nothing has left yet, so the walk goes on even for a write, and the host is not started for it. */
 function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, call: { readonly code: string, readonly writes: boolean }): string | undefined {
@@ -69,15 +82,11 @@ function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, c
   }
 }
 
-/** Tells the sender `partition` is handed to `principal`, with the site it is for; `unavailable` when the sender refuses the keep. */
-function handedSpace (options: IntegrationProviderOptions, principal: Principal, parties: ServedParties, partition: string, call: { readonly code: string, readonly writes: boolean }): void {
+/** Tells the sender `partition` is handed to `principal`'s host on `route`, with the site it is for; a throw or a rejection is a refusal of the keep (`recorded`). */
+function handedSpace (options: IntegrationProviderOptions, principal: Principal, parties: ServedParties, partition: string, call: { readonly code: string, readonly writes: boolean }, route: TunnelKind | undefined): void | Promise<void> {
   if (options.handed === undefined) return
   const site = options.siteOf?.(parties)
-  try {
-    options.handed(principal, partition, { ...call, ...(site === undefined ? {} : { site }) })
-  } catch {
-    throw unavailable('the integration cannot hold more for the site this call serves')
-  }
+  return options.handed(principal, partition, { ...call, ...(site === undefined ? {} : { site }) }, route)
 }
 
 /** Whether the function sends something out: its group is a write section, whoever defined the code, or the official table says so. */
@@ -184,8 +193,15 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             refused = error
             throw error
           }
-          handedSpace(options, principal, parties, partition, space)
         }
+        // The host that answers is known: a stamp this call hands is recorded for it, and for no other host, before the integration can see it. Both records start in this turn, so the stamp named above is recorded
+        // before anything yields, and a refusal of either has sent nothing.
+        await recorded(async () => {
+          await Promise.all([
+            (async () => { await context.hostAsked?.(route) })(),
+            (async () => { if (partition !== undefined) await handedSpace(options, principal, parties, partition, space, route) })()
+          ])
+        })
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)

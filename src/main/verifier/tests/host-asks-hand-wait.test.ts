@@ -1,5 +1,5 @@
 // A mount that is made before the sender has a listener waits for it (`retired-spaces.ts`): the protocol and the gather answerers both await what `host-asks.ts` hands them, so the row is asked only once the sender
-// has recorded the space, and a sender that refuses the keep answers the mount `unavailable` as a refusal and never as an unhandled rejection. `host-asks.test.ts` sets a listener before each case, so none of it sees this.
+// has recorded the space (the provider asks the recorder they give it, which the stub of the router does as a provider does before it asks its host), and a sender that refuses the keep answers the mount `unavailable` as a refusal and never as an unhandled rejection. `host-asks.test.ts` sets a listener before each case, so none of it sees this.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, ToHost } from '../../../protocols/verifier-host/protocol.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
@@ -18,7 +18,7 @@ afterEach(() => { retiredSpaces.listenHanded(undefined) })
 function asking () {
   const asks = createHostAsks({ mountSpace: (origin) => `stamp(${origin})`, partitionSalt: () => SALT, inFlight: () => true })
   const calls: string[] = []
-  asks.standardsFrom(() => ({ router: { callInternal: async (_principal: string, _code: string, fn: string) => { calls.push(fn); return { mountId: 'm1' } } } }) as unknown as StandardsService)
+  asks.standardsFrom(() => ({ router: { callInternal: async (_principal: string, _code: string, fn: string, _args: unknown, options?: { hostAsked?: (route: undefined) => void | Promise<void> }) => { await options?.hostAsked?.(undefined); calls.push(fn); return { mountId: 'm1' } } } }) as unknown as StandardsService)
   asks.protocolRowsFrom((handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? 'integration:https://reader.example#reader' : undefined)
   asks.sourcesFrom((row) => row === ROW ? { provider: 'integration:https://arweave.example#arw-source', record: 'arw', state: 'on' } : undefined)
   asks.hostStarting()

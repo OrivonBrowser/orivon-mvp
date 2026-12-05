@@ -143,7 +143,7 @@ function's deadline when that is shorter), the longest a stream runs (`maxStream
 cannot be answered by a WebAssembly component, whose export returns one value (see Conformance).
 
 **Behaviour.** Prose plus vectors: a function, its arguments, and what it must give (`equals` a value,
-match the result `shape`, or fail with a named `error`). A vector marked `live` needs the real network
+match the result `shape`, or fail with a named `error`). A vector marked `live` needs the real network or a site's space (the calls an install makes carry none)
 and runs only when a conformance run asks for live vectors. For a function that streams, a vector states
 `{ "kind": "stream", "items": [...], "final": <value> }` (at most 64 items, exactly these in this order, then
 this final value), or `shape` (every item and the final value have their declared shapes), or an `error`

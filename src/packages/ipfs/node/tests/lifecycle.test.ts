@@ -196,3 +196,78 @@ describe('when the node runs', () => {
     await lifecycle.close()
   })
 })
+
+describe('stopping the node while its store is worked on', () => {
+  it('stops a running node, starts none while the work runs, and runs the node again afterwards', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, start: async () => { const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    expect(lifecycle.running()).toBe(true)
+    const during: boolean[] = []
+    await lifecycle.whileStopped(async () => {
+      during.push(lifecycle.running())
+      world.arrive(socket())
+      await settle()
+      during.push(lifecycle.running())
+    })
+    expect(during).toEqual([false, false])
+    expect(runs[0]?.stops()).toBe(1)
+    await settle()
+    expect(lifecycle.running()).toBe(true)
+    expect(runs).toHaveLength(2)
+    await lifecycle.close()
+  })
+
+  it('starts nothing for a node that was not running, until a connection comes', async () => {
+    const world = rig()
+    const start = vi.fn(async () => node())
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, start })
+    await lifecycle.hold()
+    await lifecycle.whileStopped(async () => {})
+    await settle()
+    expect(start).not.toHaveBeenCalled()
+    world.arrive(socket())
+    await settle()
+    expect(start).toHaveBeenCalledOnce()
+    await lifecycle.close()
+  })
+
+  it('lets the node start again, and passes the failure on, when the work fails', async () => {
+    const world = rig()
+    const start = vi.fn(async () => node())
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, start })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    await expect(lifecycle.whileStopped(async () => { throw new Error('the store could not be deleted') })).rejects.toThrow('could not be deleted')
+    await settle()
+    expect(lifecycle.running()).toBe(true)
+    expect(start).toHaveBeenCalledTimes(2)
+    await lifecycle.close()
+  })
+
+  it('waits for a start under way, then stops what it started', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    let release: () => void = () => {}
+    const slow = new Promise<void>((resolve) => { release = resolve })
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, start: async () => { await slow; const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    expect(lifecycle.running()).toBe(false)
+    const work = vi.fn(async () => {})
+    const stopped = lifecycle.whileStopped(work)
+    await settle()
+    expect(work).not.toHaveBeenCalled()
+    release()
+    await stopped
+    expect(runs[0]?.stops()).toBe(1)
+    expect(work).toHaveBeenCalledOnce()
+    await lifecycle.close()
+  })
+})
+

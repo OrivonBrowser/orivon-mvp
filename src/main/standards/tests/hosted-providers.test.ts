@@ -1,11 +1,17 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
+import { clearMarkOf, fileLedger } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { forgetEvents } from '../../verifier/forget-events.js'
+import { forgetNodeData } from '../../verifier/forget-node-data.js'
+import { VerifierStore } from '../../verifier/verifier-store.js'
+import { unowedPartitionOf } from '../hosted-partition.js'
+import { retiredSpaces } from '../../verifier/retired-spaces.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 
 /** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
@@ -17,7 +23,7 @@ const withLocal = (declaration: Integration): Integration => ({ ...declaration, 
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
-import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { createHostedProviders, hostedChannelsOf, hostedForgetsOf } from '../hosted-providers.js'
 import type { TunnelKind } from '../../route/route-state.js'
 import { setOwnRequests } from '../../route/own-requests.js'
 import type { OwnRequests } from '../../route/own-requests.js'
@@ -63,7 +69,7 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, local?: boolean, authorized?: true } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, local?: boolean, authorized?: true, spacesFile?: string, replaceSalt?: () => void } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   const node = withNet(nodeDeclaration('mine', [READ]))
@@ -105,7 +111,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
       routeOfPort: () => routeStarted
     }
   } as unknown as SubsystemContext
-  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') })
+  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') }, undefined, options.spacesFile, options.replaceSalt)
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
   return { hosted, standards, doc, observers, started, startedRoutes, lacks, log, levels, row, service }
 }
@@ -146,6 +152,96 @@ describe('the providers of integrations that run in a host of their own', () => 
     const row = service.entries().find((entry) => entry.id === `${ORIGIN}#wasm`)
     expect(row).toBeDefined()
     expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'], where: 'a hidden program of site.example' })
+  })
+})
+
+describe('the sender of what the browser retired', () => {
+  it('is found for the standards the providers were made for, so a removal can tell it the integration is gone', () => {
+    const { standards } = setup()
+    expect(hostedForgetsOf(standards)?.released).toBeTypeOf('function')
+    expect(hostedForgetsOf(createStandardsService({ now: Date.now }))).toBeUndefined()
+  })
+})
+
+describe('a space handed and retired before the sender listens', () => {
+  it('is owed to the integration it was handed to: what was handed is recorded before what was retired is told', () => {
+    const stamp = 'h'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    retiredSpaces.hand(PRINCIPAL, stamp)
+    retiredSpaces.tell([stamp])
+    const { standards } = setup()
+    expect(hostedForgetsOf(standards)?.owes(stamp)).toBe(true)
+  })
+})
+
+describe('a clear of cached data that has begun', () => {
+  it('is marked on the sender\'s ledger when it is announced, before the salt is replaced, and not only when it ends', () => {
+    const spacesFile = join(mkdtempSync(join(tmpdir(), 'orivon-hosted-clear-')), 'handed-spaces.json')
+    setup({ spacesFile })
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
+    forgetEvents.clearing()
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
+  })
+
+  it('is finished by the next start when the browser quit before the salt was replaced: the salt changes before any call is answered, every host is owed the clear, and the site that held a stamp is served', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-hosted-clear-'))
+    const spacesFile = join(folder, 'handed-spaces.json')
+    const store = new VerifierStore(join(folder, 'verifier'))
+    const before = store.partitionSalt()
+    const stamp = 'h'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    setup({ spacesFile })
+    retiredSpaces.hand(PRINCIPAL, stamp)
+    // The clear began, and the browser quit before the salt was replaced.
+    forgetEvents.clearing()
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
+    expect(store.partitionSalt()).toBe(before)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    const { standards } = setup({ spacesFile, replaceSalt: () => { store.rotatePartitionSalt() } })
+    expect(store.partitionSalt()).not.toBe(before)
+    expect(fileLedger(spacesFile).load().owedAll).toEqual([PRINCIPAL])
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
+    // A call of the site that was handed the stamp reaches its host: the stamp is not one an integration is still to be told of.
+    const owes = hostedForgetsOf(standards)?.owes
+    expect(owes?.(stamp)).toBe(false)
+    const served = unowedPartitionOf(() => stamp, owes ?? (() => true), () => {})
+    expect(served({} as never, { code: 'IPFS_0_1', writes: false })).toBe(stamp)
+  })
+})
+
+describe('a clear of cached data whose salt is replaced before the verifier host has exited', () => {
+  it('retires the stamps named before the salt was replaced and not one a call is named in the wait: the site\'s next naming is served', async () => {
+    const before = 'b'.repeat(43)
+    const inTheWait = 'w'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    const { standards } = setup()
+    retiredSpaces.hand(PRINCIPAL, before)
+    let exit!: () => void
+    const exited = new Promise<void>((resolve) => { exit = resolve })
+    let waiting = false
+    // The deps `forgetNodeData` of the verifier subsystem is given.
+    const clear = forgetNodeData({
+      clearing: () => { forgetEvents.clearing() },
+      forgetIpfsNode: async () => {},
+      replaceSalt: () => {},
+      saltReplaced: () => { forgetEvents.saltReplaced() },
+      sleepHost: () => {},
+      hostGone: async () => { waiting = true; await exited },
+      cleared: () => { forgetEvents.cleared() }
+    })
+    await vi.waitFor(() => { expect(waiting).toBe(true) })
+    retiredSpaces.hand(PRINCIPAL, inTheWait)
+    exit()
+    await clear
+    const owes = hostedForgetsOf(standards)?.owes ?? (() => true)
+    expect(owes(before)).toBe(true)
+    expect(owes(inTheWait)).toBe(false)
+    const served = unowedPartitionOf(() => inTheWait, owes, () => {})
+    expect(served({} as never, { code: 'IPFS_0_1', writes: false })).toBe(inTheWait)
   })
 })
 

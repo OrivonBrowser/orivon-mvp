@@ -42,7 +42,7 @@ import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
 import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import { hostedChannelsOf, hostedForgetsOf } from '../standards/hosted-providers.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
@@ -149,6 +149,8 @@ export const integrationInstallSubsystem: Subsystem = {
       forgetWallet: (principal: Principal, oweIfDown: boolean) => forgetWalletOf(principal, undefined, oweIfDown && !ctx.privateSession ? walletOwing(ctx.app.getPath('userData')) : undefined),
       // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
+      // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
+      forgetOwed: (principal: Principal) => { hostedForgetsOf(standards)?.released(principal) },
       // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]

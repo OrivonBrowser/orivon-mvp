@@ -1,6 +1,6 @@
 // The functions the node's page provides for `IPFS_0_1` and `IPFS_0_2`'s read and store groups, over the reads (`read.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
-// installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), and every
-// keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
+// installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), the list of pins is empty
+// (nothing is kept for no site, which is how the browser's own test of the node at install calls it), and every other keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
 // never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
@@ -79,7 +79,10 @@ export function createProvided (deps: ProvidedDeps): Provided {
       return reply.ok ? true : fails(reply, true)
     },
     pins: async (context: IntegrationCallContext) => {
-      const reply = await deps.keeps.pins(spaceOf(context), context.signal)
+      // A call that names no space is one the browser made, as its test of the node at install: nothing is kept for it, so nothing is listed.
+      const named = space(context)
+      if (named === undefined) return []
+      const reply = await deps.keeps.pins(named, context.signal)
       return reply.ok ? reply.pins.map((pin) => pin.cid) : fails(reply, true)
     }
   }
