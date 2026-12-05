@@ -166,7 +166,8 @@ The groups were built after this draft. These are the places the build showed th
 - The wallet draws its own sheet for the transaction. The decoder reads the name and the new value from the transaction's own
   bytes, as the call the resolver's declaration lists (`contracts`: the code at the address is compared with its hash at install
   and at every sheet), and reads the value held now with the read that declaration names. It does the same for whoever asks: the
-  record page asks as a site does, and the wallet answers it as it answers a site. A confirmation chip is cut at 60 characters, so the warning for an address
+  record page asks as a site does, and the wallet answers it as it answers a site, except that the word about the name's other records (`otherRecords`) is taken only from a call the answering
+  integration made itself, so the page's word is dropped and the sheet draws the cautious words as the browser's own. A confirmation chip is cut at 60 characters, so the warning for an address
   this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
   that say a name's inherited records stop applying.
 - After the send the answer asks the person's nodes for the receipt every few seconds, for the time the call has and at most a
