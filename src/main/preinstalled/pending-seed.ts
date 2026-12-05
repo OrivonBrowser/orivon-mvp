@@ -11,7 +11,8 @@ import type { PacketsRegistry } from './pending.js'
 
 /** The registry as the pre-install reads it: it cannot show a packet's row when a file is blocked, when a row it keeps unread or past the cap may be the packet's, and when there is no registry at all. */
 export const registryOf = (integrations: SubsystemContext['integrations']): PacketsRegistry => ({
-  blocked: (origin) => integrations === undefined || integrations.blockedFiles().length > 0 || integrations.holdsUnreadable(origin)
+  blocked: (origin) => integrations === undefined || integrations.blockedFiles().length > 0 || integrations.holdsUnreadable(origin),
+  holds: (origin, namespace) => integrations?.entries().some((entry) => entry.type === 'name-resolution' && !entry.builtIn && entry.origin === origin && entry.key.toLowerCase() === namespace) === true
 })
 
 /** Tells `PENDING_RESOLVERS` which listed resolvers the record does not say were added, with each one's state, before any pass has run. */

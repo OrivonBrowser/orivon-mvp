@@ -11,8 +11,10 @@ import { MAX_ROWS } from '../../integrations/entry-codec.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { RegistryStore } from '../../integrations/registry-store.js'
 import { setAsideList } from '../../integrations/set-aside-list.js'
+import { setPrivateWindows } from '../../../integrations/registry-edit.js'
 import { installed, resolverDeclaration, seeded, widgetRows } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../../verifier/claim-source.js'
+import { nameGroupsOf } from '../../verifier/name-router-feed.js'
 import type { NameRouterSource } from '../../verifier/name-router-feed.js'
 import { nameRouterSubsystem } from '../../verifier/name-router-subsystem.js'
 import { PENDING_RESOLVERS } from '../../verifier/pending-resolvers.js'
@@ -132,5 +134,43 @@ describe('a packet the record says was added, while the registry cannot show its
     added()
     await seedPendingResolvers(ctxOf(restarted), [packet(['.eth'])])
     expect(PENDING_RESOLVERS.list(), 'added again').toEqual([])
+  })
+})
+
+describe('a private window, which reads no record', () => {
+  const names = installed(resolverDeclaration('names', ['.eth']), '.eth', ORIGIN)
+  /** The registry a private session runs when the profile holds the row of `.eth` and `allowed` says whether the person let it into private windows. */
+  const privateOver = (allowed: boolean) => {
+    const rows = seeded(engineRowOf('*'), engineRowOf('.eth'), names)
+    const edit = setPrivateWindows(rows, `${ORIGIN}#names`, allowed)
+    if (!edit.ok) throw new Error(edit.reason)
+    new RegistryStore(userData, { writable: true, log: () => {} }).save([], edit.entries)
+    return createIntegrationsService({ userData, privateSession: true, log: () => {} })
+  }
+
+  it('leaves the namespace to the profile\'s own row when the registry it runs holds the packet\'s row, and no row says "Not added" beside it', async () => {
+    const service = privateOver(true)
+    expect(service.entries().some((entry) => entry.id === `${ORIGIN}#names`), 'the row is in the private registry').toBe(true)
+    await seedPendingResolvers(ctxOf(service, true), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets()).toEqual([])
+    // The router's table over that registry with its engine rows, which the file does not hold: the engine row of `.eth` is as the registry has it.
+    const groups = nameGroupsOf(registry(seeded(engineRowOf('*'), engineRowOf('.eth'), names)), new Set(), () => {}, [], PENDING_RESOLVERS.packets())
+    const eth = groups.find((group) => group.key === '.eth')
+    expect(eth?.rows.map((row) => row.kind).sort(), 'the person\'s group').toEqual(['engine', 'integration'])
+    expect(eth?.rows.some((row) => 'closed' in row), 'the engine row is not forced off').toBe(false)
+  })
+
+  it('keeps a namespace closed when the registry holds no row of the packet: one the profile never added, or one not allowed in private windows', async () => {
+    await seedPendingResolvers(ctxOf(privateOver(true), true), [packet(['.eth', '.og'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state]), 'the profile never added `.og`').toEqual([['.og', 'private']])
+    await seedPendingResolvers(ctxOf(privateOver(false), true), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state]), 'the row is kept out of private windows').toEqual([['.eth', 'private']])
+  })
+
+  it('keeps it closed while a row this build keeps unread may be the packet\'s', async () => {
+    const service = privateOver(true)
+    const withUnread = { ...service, holdsUnreadable: () => true }
+    await seedPendingResolvers(ctxOf(withUnread, true), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'private']])
   })
 })
