@@ -10,7 +10,7 @@ import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
 import type { Dropped, Held } from './floor-database.js'
 import { MAX_RETIRED_SPACES, request } from './kept-chunks.js'
-import { readLegacyFloors, removeLegacySpaces, removeSharedFloors } from './legacy-feed-indexes.js'
+import { readLegacyFloors, removeLegacyFloors, removeLegacySpaces, removeSharedFloors } from './legacy-feed-indexes.js'
 import type { IndexStorage } from './legacy-feed-indexes.js'
 
 export type { IndexStorage } from './legacy-feed-indexes.js'
@@ -60,8 +60,16 @@ export interface PartitionedFeedIndexes {
    * read: a feed is not read from zero. A `record` that cannot be written leaves the floors held in memory raised for the run.
    */
   readonly of: (space: string) => FeedIndexStore
-  /** Drops every index seen in each of `spaces`, from storage and from memory. Nothing here throws. */
-  readonly forget: (spaces: readonly string[]) => void
+  /**
+   * Drops every index seen in each of `spaces`, from storage and from memory, and resolves whether the delete committed: false when the database could not be opened or the delete did not commit,
+   * and the browser then still owes the stamps. A store of a space dropped keeps nothing from then on. Nothing here throws.
+   */
+  readonly forget: (spaces: readonly string[]) => Promise<boolean>
+  /**
+   * Drops every index of every space, the old keys of the page's `localStorage` too, and resolves whether the rows were cleared and the clear committed. Every store made before it keeps nothing
+   * from then on: it answers no floor and writes none, so a mount that outlives the clearing cannot write a row back. A store made after it is a store of a new generation.
+   */
+  readonly forgetAll: () => Promise<boolean>
   /** Resolves once every read and write made so far has finished. */
   readonly settled: () => Promise<void>
 }
@@ -87,6 +95,8 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const bounds = { spaces: options.bounds?.spaces ?? MAX_INDEXED_SPACES, floors: options.bounds?.floors ?? MAX_INDEXED_FLOORS }
   const name = options.name ?? DATABASE
   const retired = new Set<string>()
+  /** Counts the clearings of every space: a store made in an earlier one is dead. */
+  let generation = 0
   /** The floors of the spaces held open, each complete: a space that is not here is read from its row before it answers. Oldest touched first. */
   const open = new Map<string, Map<string, bigint>>()
   let saidBound = false
@@ -172,6 +182,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const floorsOf = async (space: string, found: IDBDatabase): Promise<Map<string, bigint>> => {
     const floors = open.get(space)
     if (floors !== undefined) return floors
+    const born = generation
     let row: ReturnType<typeof rowOf>
     try {
       row = rowOf(await request(found.transaction(SPACES, 'readonly').objectStore(SPACES).get(space)))
@@ -180,19 +191,30 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       throw error
     }
     const read = new Map(row?.feeds)
-    touched(space, read)
+    // Every space was cleared while the row was read: what it held is not held open.
+    if (born === generation) touched(space, read)
     return read
+  }
+
+  /** Runs `step` after every earlier operation and resolves whether it committed; a failure is said once and is no failure of the caller's. */
+  const committed = (step: (found: IDBDatabase) => Promise<unknown>): Promise<boolean> => {
+    return run<boolean>(async (found) => { await step(found); return true })
+      .catch((error: unknown) => {
+        if (error !== UNOPENED) trouble('written')
+        return false
+      })
   }
 
   /** Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. A failure is said once and loses these floors only. */
   const write = (space: string, floors: ReadonlyMap<string, bigint>): void => {
     const snapshot = new Map(floors)
-    run<void>(async (found) => {
-      if (retired.has(space)) return
+    const born = generation
+    void committed(async (found) => {
+      if (retired.has(space) || born !== generation) return
       const done = await transact(found, bounds, async (changes) => { await changes.write(space, snapshot) }, space)
       dropFromOpen(done.dropped)
       announce(done.dropped, done.held)
-    }).catch((error: unknown) => { if (error !== UNOPENED) trouble('written') })
+    })
   }
 
   /** Raises the floor of `feed` in `space` to `index`, when it is higher, and writes the row. */
@@ -207,24 +229,28 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   }
 
   return {
-    of: (space) => ({
-      highest: (owner, topic) => {
-        if (retired.has(space)) return undefined
-        const feed = `${owner}/${topic}`
-        const floors = open.get(space)
-        if (floors !== undefined) return floors.get(feed)
-        return run<bigint | undefined>(async (found) => retired.has(space) ? undefined : (await floorsOf(space, found)).get(feed))
-          .catch(() => { throw new ResolutionError('unavailable', 'the floors of the feeds this site followed cannot be read, and a feed is not read without its floor') })
-      },
-      record: (owner, topic, index) => {
-        if (retired.has(space)) return
-        const feed = `${owner}/${topic}`
-        const floors = open.get(space)
-        if (floors !== undefined) { raise(space, floors, feed, index); return }
-        // The row is raised in the transaction that reads it, so a row that cannot be read loses this raise and nothing else.
-        write(space, new Map([[feed, index]]))
+    of: (space) => {
+      const born = generation
+      const dead = (): boolean => retired.has(space) || born !== generation
+      return {
+        highest: (owner, topic) => {
+          if (dead()) return undefined
+          const feed = `${owner}/${topic}`
+          const floors = open.get(space)
+          if (floors !== undefined) return floors.get(feed)
+          return run<bigint | undefined>(async (found) => dead() ? undefined : (await floorsOf(space, found)).get(feed))
+            .catch(() => { throw new ResolutionError('unavailable', 'the floors of the feeds this site followed cannot be read, and a feed is not read without its floor') })
+        },
+        record: (owner, topic, index) => {
+          if (dead()) return
+          const feed = `${owner}/${topic}`
+          const floors = open.get(space)
+          if (floors !== undefined) { raise(space, floors, feed, index); return }
+          // The row is raised in the transaction that reads it, so a row that cannot be read loses this raise and nothing else.
+          write(space, new Map([[feed, index]]))
+        }
       }
-    }),
+    },
     forget: (spaces) => {
       const gone = [...new Set(spaces)].filter((space) => space !== '')
       for (const space of gone) {
@@ -234,9 +260,15 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
         while (retired.size > MAX_RETIRED_SPACES) retired.delete(retired.keys().next().value as string)
       }
       removeLegacySpaces(legacy, gone)
-      if (gone.length === 0) return
-      run<void>(async (found) => { await transact(found, bounds, async (changes) => { await changes.remove(gone) }) })
-        .catch((error: unknown) => { if (error !== UNOPENED) trouble('written') })
+      if (gone.length === 0) return Promise.resolve(true)
+      return committed(async (found) => { await transact(found, bounds, async (changes) => { await changes.remove(gone) }) })
+    },
+    forgetAll: () => {
+      // At once, so nothing a store of an earlier generation holds can write a row back, and no old key is taken in after the clearing.
+      generation++
+      open.clear()
+      removeLegacyFloors(legacy)
+      return committed(async (found) => { await transact(found, bounds, async (changes) => { changes.clear() }) })
     },
     settled: async () => {
       let seen: Promise<unknown>

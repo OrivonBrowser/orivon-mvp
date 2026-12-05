@@ -330,4 +330,89 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(lines[0]).toMatch(/a row could not be written/)
     expect(await store.highest(OWNER, TOPIC)).toBe(6n)
   })
+
+  it('clears every row and every old key at once, and a store made before the clearing writes nothing after it', async () => {
+    const name = freshName()
+    const page = pageStorage()
+    const indexes = partitionedFeedIndexes(page, { name })
+    const before = indexes.of('space-1')
+    before.record(OWNER, TOPIC, 3n)
+    indexes.of('space-2').record(OWNER, TOPIC, 4n)
+    await indexes.settled()
+    // Old keys the database has not taken in yet are gone as soon as the clearing is asked for, so no later open takes them in.
+    page.setItem('feed-indexes', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '1' }))
+    page.setItem('feed-indexes/space-9', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '2' }))
+    page.setItem('feed-indexes-spaces', JSON.stringify(['space-9']))
+    page.setItem('unrelated', 'kept')
+    const clearing = indexes.forgetAll()
+    expect([...page.items.keys()]).toEqual(['unrelated'])
+    expect(await clearing).toBe(true)
+    expect(await rowsIn(name)).toEqual([])
+    before.record(OWNER, TOPIC, 9n)
+    expect(before.highest(OWNER, TOPIC)).toBeUndefined()
+    await indexes.settled()
+    expect(await rowsIn(name)).toEqual([])
+    // A store made after the clearing belongs to a new generation and keeps what it records; the one before stays dead.
+    const after = indexes.of('space-1')
+    after.record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-1'])
+    expect(before.highest(OWNER, TOPIC)).toBeUndefined()
+    expect(await after.highest(OWNER, TOPIC)).toBe(1n)
+  })
+
+  it('lets a write that was queued before the clearing go, so no row is written back behind it', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    const store = indexes.of('space-1')
+    expect(await store.highest(OWNER, TOPIC)).toBeUndefined()
+    store.record(OWNER, TOPIC, 5n)
+    store.record(OWNER, TOPIC, 6n)
+    expect(await indexes.forgetAll()).toBe(true)
+    await indexes.settled()
+    expect(await rowsIn(name)).toEqual([])
+    expect(await partitionedFeedIndexes(pageStorage(), { name }).of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+  })
+
+  it('resolves false from a forget or a clearing the database did not commit, and the next one that does commit resolves true', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    for (const space of ['space-1', 'space-2']) indexes.of(space).record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    const deleting = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => { throw new Error('the delete failed') })
+    try {
+      expect(await indexes.forget(['space-1'])).toBe(false)
+    } finally {
+      deleting.mockRestore()
+    }
+    expect(await spacesIn(name)).toEqual(['space-1', 'space-2'])
+    expect(lines.filter((line) => line.includes('could not be written'))).toHaveLength(1)
+    expect(await indexes.forget(['space-1'])).toBe(true)
+    expect(await spacesIn(name)).toEqual(['space-2'])
+    const clearing = vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementationOnce(() => { throw new Error('the clear failed') })
+    try {
+      expect(await indexes.forgetAll()).toBe(false)
+    } finally {
+      clearing.mockRestore()
+    }
+    expect(await spacesIn(name)).toEqual(['space-2'])
+    expect(await indexes.forgetAll()).toBe(true)
+    expect(await rowsIn(name)).toEqual([])
+    // Nothing to delete is a delete that committed.
+    expect(await indexes.forget([])).toBe(true)
+  })
+
+  it('resolves false from a forget or a clearing when the database cannot be opened, and still removes the old keys', async () => {
+    const page = pageStorage()
+    page.setItem('feed-indexes/space-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    page.setItem('feed-indexes/space-2', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    page.setItem('feed-indexes-spaces', JSON.stringify(['space-1', 'space-2']))
+    const refusing = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory
+    const indexes = partitionedFeedIndexes(page, { factory: refusing })
+    expect(await indexes.forget(['space-1'])).toBe(false)
+    expect([...page.items.keys()].sort()).toEqual(['feed-indexes-spaces', 'feed-indexes/space-2'])
+    expect(await indexes.forgetAll()).toBe(false)
+    expect([...page.items.keys()]).toEqual([])
+  })
 })

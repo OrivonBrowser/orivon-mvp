@@ -68,11 +68,20 @@ export function readLegacyFloors (storage: IndexStorage): LegacyFloors {
   const spaces = heldSpaces(storage).map((space) => ({ space, feeds: feedsOf(storage, space) })).filter((held) => held.feeds.size > 0)
   return {
     spaces,
-    remove: () => {
-      for (const space of heldSpaces(storage)) attempt(() => { storage.removeItem(`${SPACE_PREFIX}${space}`) })
-      attempt(() => { storage.removeItem(SPACES_KEY) })
-    }
+    remove: () => { removeSpaceKeys(storage) }
   }
+}
+
+/** Removes the key of every space `storage` holds one for, and the list of them. */
+function removeSpaceKeys (storage: IndexStorage): void {
+  for (const space of heldSpaces(storage)) attempt(() => { storage.removeItem(`${SPACE_PREFIX}${space}`) })
+  attempt(() => { storage.removeItem(SPACES_KEY) })
+}
+
+/** Removes every old key, the shared one included: what the browser clears for every space leaves none to be taken in later. */
+export function removeLegacyFloors (storage: IndexStorage): void {
+  removeSpaceKeys(storage)
+  removeSharedFloors(storage)
 }
 
 /** Removes the shared key the first stores wrote: no space owns what it names, so no retirement can reach it. */

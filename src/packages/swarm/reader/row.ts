@@ -105,7 +105,7 @@ export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' 
     forget: (partitions) => {
       if (kept !== undefined) kept.forget(partitions)
       else for (const partition of partitions) cache.forget(partition)
-      options.partitioned?.forget(partitions)
+      void options.partitioned?.forget(partitions)
     }
   }
 }
