@@ -252,6 +252,23 @@ describe('readsThroughNodeFor, through the integrations that provide the codes a
     expect(reads('R')).toBe(false)
   })
 
+  // R uses a code P1 provides, P1 a code P2 provides, and so on: the walk looks at R and three providers, and a provider past them it has reached and not looked at is held.
+  const CHAIN = ['NAMES_0_3', 'ADDRESS_LIST_0_1', 'IPFS_0_1', 'ETH_PRICE_0_1']
+  const chain = (links: number, last: string[]): never[] => [
+    reading('R', [CHAIN[0] as string]),
+    ...Array.from({ length: links }, (_, at) => reading(`P${String(at + 1)}`, at + 1 === links ? last : [CHAIN[at + 1] as string], [CHAIN[at] as string]))
+  ]
+
+  it('holds a chain of providers one deeper than the bound, whether or not the last one reads through a node: the walk did not look at it', () => {
+    expect(readsThroughNodeFor(ctxOf(...chain(4, [NODE_CODE])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(...chain(4, [])))('R')).toBe(true)
+  })
+
+  it('looks at every integration within the bound: a chain that ends there reads through a node only when the last one does', () => {
+    expect(readsThroughNodeFor(ctxOf(...chain(3, [NODE_CODE])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(...chain(3, [])))('R')).toBe(false)
+  })
+
   it('ends on a loop of integrations that call each other, and answers for the ones that read through a node', () => {
     const loop = [reading('A', ['NAMES_0_3'], ['IPFS_0_1']), reading('B', ['IPFS_0_1'], ['NAMES_0_3'])]
     expect(readsThroughNodeFor(ctxOf(...loop))('A')).toBe(false)
