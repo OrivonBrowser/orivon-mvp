@@ -1,0 +1,33 @@
+// A group of a key code is a switch only where an install would still offer it: an integration whose output a tab loads is offered none, as one that declares a network is.
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { plannedUses } from '../planned-uses.js'
+import { groupRowsOf } from '../use-groups.js'
+import { standardsWith, withUses } from './plan-support.js'
+import { nodeDeclaration, resolverDeclaration } from './support.js'
+
+const read = standardsWith()
+const optional = { code: 'ETH_0_1', optional: true }
+const rowsOf = (declaration: Integration): ReadonlyArray<{ readonly id: string, readonly switchable: boolean }> =>
+  groupRowsOf(declaration, plannedUses(declaration, read), [], read.view).get('ETH_0_1') ?? []
+
+describe('the switches of a key code an integration uses', () => {
+  it('are offered to one whose output no tab loads', () => {
+    const rows = rowsOf(withUses(nodeDeclaration('n', ['ETH_NET_0_1']), optional))
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.switchable)).toBe(true)
+  })
+
+  it('are not offered to a protocol, a name resolver or a node that answers the reads of IPFS, which a tab loads', () => {
+    const tabs: Integration[] = [
+      withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, optional),
+      withUses(resolverDeclaration('r', ['fix']), optional),
+      withUses(nodeDeclaration('n', ['IPFS_0_2']), optional)
+    ]
+    for (const declaration of tabs) {
+      const rows = rowsOf(declaration)
+      expect(rows.length, declaration.type).toBeGreaterThan(0)
+      expect(rows.some((row) => row.switchable), declaration.type).toBe(false)
+    }
+  })
+})

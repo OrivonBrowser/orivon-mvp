@@ -30,6 +30,11 @@ address and an `ipfs://` address with a path are held by the registry until the 
 from it at each start; dropping the key first would lose the person's provider at the next start. The migration takes a row served from
 the browser's reserved name (source `own`) as the official provider's address.
 
+**What a tab loads counts as carrying data out.** A tab is a site with the network, so a declaration whose type serves pages to tabs (`TAB_PAGE_TYPES`) or that
+provides a group whose answer a tab loads (`answerReachesTab`: a name's record, the files or blocks of a network node's read group, a scheme's page, a gatherer's content) is refused every code that reaches
+keys, whether or not it declares `net`, `fetch` or `web` (`reachesTab`). It reads the groups a code covers, so a profile that leaves them out does not count, and an
+entry's switch is held to the same, so a group the install would refuse cannot be turned on. It reads the module's own section and `nodeKind`, so a module added later is judged by what it declares and no code is named in core.
+
 ## The install question: what starts off, and what an update lists
 
 Every optional row starts on, except for an item that sets `readsStartOn` (`readsStartOnOf`: every AI agent, in its install question and in its update question, and the built-in agent's first question): there only a group that only reads starts on, and one that writes, spends, changes a name or publishes, or that the browser has no verdict on, starts off. Those questions say which rows start off and where to turn one on later in one fixed line (`READS_START_ON_WORDS`, added by `startsOffNote` when every integration of the question is one of these and a row of it starts off; the built-in agent's first question uses the same constant). An update question lists only what is new, so a group the person allowed before is not asked again and stays as they left it

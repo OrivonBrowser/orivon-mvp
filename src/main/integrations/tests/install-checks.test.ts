@@ -364,7 +364,8 @@ describe('an integration that has the network', () => {
       const declaration = withUses({ ...resolverDeclaration('r', ['fix']), capabilities } as Integration, 'PAY_0_1@bisq.eth')
       expect(refusedFor(declaration), JSON.stringify(capabilities)).toContain('egress-keys')
     }
-    expect(refusedFor(withUses({ ...resolverDeclaration('r', ['fix']), capabilities: { clipboard: {} } } as Integration, 'PAY_0_1@bisq.eth'))).not.toContain('egress-keys')
+    // A node that answers chain reads has no output a tab loads, so only what it declares decides, and a member that reaches no network is not one.
+    expect(refusedFor(withUses({ ...nodeDeclaration('n', ['BTC_NET_0_1']), capabilities: { clipboard: {} } } as Integration, 'PAY_0_1@bisq.eth'))).not.toContain('egress-keys')
   })
 
   it('is held to what a keys holder is held to as well, when it holds keys and declares such a member', () => {
@@ -392,6 +393,48 @@ describe('an integration that has the network', () => {
     const defining = standard('KEYS_0_1@site.example')
     expect(refusedFor(node('KEYS_0_1@site.example'))).toEqual(['unknown-reach'])
     expect(codesOf(node('KEYS_0_1@site.example'), { alongside: [defining] })).toContain('unknown-reach')
+  })
+})
+
+describe('an integration whose output a tab loads', () => {
+  // A tab is a site with the network, so what such an integration puts in a page or a record can leave, whatever its declaration asks for.
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page' && code !== 'unroutable-namespace')
+  const protocol = (...uses: string[]): Integration => withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, ...uses)
+  const KEY_CODES = ['ETH_0_1', 'NOSTR_0_1', 'XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']
+
+  it('refuses a protocol that declares no network every code that reaches keys or payments, in the words of the type', () => {
+    for (const code of KEY_CODES) expect(refusedFor(protocol(code)), code).toEqual(['egress-keys'])
+    expect(checkDeclaration(protocol('ETH_0_1'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A protocol cannot use your keys or payments (ETH_0_1).')
+    expect(refusedFor(protocol('ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
+  })
+
+  it('refuses the same to a name resolver, and to a node that answers reads of IPFS, Swarm or EthFS, whose answers decide what a tab loads', () => {
+    const resolvers = [resolverDeclaration('r', ['fix']), { ...resolverDeclaration('r', ['fix']), codes: ['NAMES_0_3'] } as Integration]
+    for (const resolver of resolvers) for (const code of KEY_CODES) expect(refusedFor(withUses(resolver, code)), code).toEqual(['egress-keys'])
+    for (const provided of ['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1']) {
+      for (const code of ['ETH_0_1', 'NOSTR_0_1']) expect(refusedFor(withUses(nodeDeclaration('n', [provided]), code)), `${provided} ${code}`).toEqual(['egress-keys'])
+    }
+    expect(checkDeclaration(withUses(resolverDeclaration('r', ['fix']), 'NOSTR_0_1'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A name resolution cannot use your keys or payments (NOSTR_0_1).')
+  })
+
+  it('refuses it whichever answering code is among those a node provides', () => {
+    expect(refusedFor(withUses(nodeDeclaration('n', ['BTC_NET_0_1', 'IPFS_0_2']), 'ETH_0_1'))).toEqual(['egress-keys'])
+  })
+
+  it('lets one whose output no tab loads use the wallet\'s codes: a node that answers chain reads and prices, a tunnel', () => {
+    for (const code of KEY_CODES) {
+      expect(refusedFor(withUses(nodeDeclaration('n', ['BTC_NET_0_1', 'ETH_NET_0_1', 'ETH_PRICE_0_1']), code)), code).toEqual([])
+      expect(refusedFor(withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, code)), code).toEqual([])
+    }
+  })
+
+  it('lets one that reads through the codes that reach no key use them, whatever it provides', () => {
+    expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
+    expect(refusedFor(withUses(nodeDeclaration('n', ['IPFS_0_2']), 'ETH_NET_0_1_READONLY'))).toEqual([])
+  })
+
+  it('refuses a code nobody defines yet to one a tab loads, since what it reaches is not known', () => {
+    expect(refusedFor(protocol('UNHEARD_0_1@bisq.eth'))).toEqual(['unknown-reach'])
   })
 })
 
