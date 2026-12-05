@@ -137,7 +137,10 @@ export async function checkWalletCode (declaration: CryptoIntegration | AddressL
   const { name } = declaration
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration)
-  if (!started.ok) return { refusal: nodeNotStarted(name) }
+  if (!started.ok) {
+    console.warn(`[integrations] the host of ${name} did not start to test it: ${started.reason}`)
+    return { refusal: nodeNotStarted(name, started.reason) }
+  }
   let checked: Outcome
   try {
     checked = declaration.type === 'crypto' ? await checkCrypto(declaration, started.invokeFor, deps) : await checkList(declaration, started.invokeFor, deps)

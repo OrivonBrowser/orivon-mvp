@@ -187,6 +187,8 @@ describe('adding a node that runs as a page', () => {
     const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
     expect(refusalCodes(result)).toEqual(['node-not-started'])
     expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe('Orivon could not start Node a to test it, so it is not added.')
+    // The pool's own reason reaches the report, never the question.
+    expect(result.outcome === 'refused' ? result.refusals[0]?.detail : '').toBe('its host did not start: closed')
     expectUntouched(made)
   })
 
