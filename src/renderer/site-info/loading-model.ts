@@ -65,7 +65,7 @@ function recordWordsOf (record: LoadingCandidate['record']): string {
 function candidateRadio (candidate: LoadingCandidate, choice: string | null, installed: InstalledRows | undefined): RadioModel {
   const words = rowWordsOf(candidate.row)
   const brought = installed !== undefined && Object.hasOwn(installed, candidate.row) ? installed[candidate.row] : undefined
-  const label = words !== undefined ? `${words.badge} · ${words.source}` : brought !== undefined ? `${badgeOfType(brought.type)} · ${brought.source ?? brought.name}` : candidate.row
+  const label = words !== undefined ? `${words.badge} · ${words.source}` : brought !== undefined ? `${badgeOfType(brought.type)} · ${brought.name}` : candidate.row
   const checks = CHECK_WORDS[candidate.checks]
   return {
     row: candidate.row,

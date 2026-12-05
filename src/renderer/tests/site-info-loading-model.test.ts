@@ -10,7 +10,8 @@ import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_
 /** The IPFS package's node row, as the registry names it and as the page is told its words: an installed row, worded by the package's declaration. */
 const NODE = `https://ipfs.orivon.eth#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${NODE_ROW}`
 const declaredNode = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows?.find((row) => row.id === NODE_ROW) : undefined
-const PACKAGE_ROWS = { [NODE]: { type: 'ipfs' as const, name: 'IPFS', site: 'ipfs.orivon.eth', ...(declaredNode?.source === undefined ? {} : { source: declaredNode.source }), ...(declaredNode?.note === undefined ? {} : { note: declaredNode.note }), ...(declaredNode?.offer === undefined ? {} : { offer: declaredNode.offer }) } }
+/** The registry names a row of a declaration by the source its declaration words for it (`installedRowsOf`), so the package's two rows read differently. */
+const PACKAGE_ROWS = { [NODE]: { type: 'ipfs' as const, name: declaredNode?.source ?? '', site: 'ipfs.orivon.eth', ...(declaredNode?.source === undefined ? {} : { source: declaredNode.source }), ...(declaredNode?.note === undefined ? {} : { note: declaredNode.note }), ...(declaredNode?.offer === undefined ? {} : { offer: declaredNode.offer }) } }
 
 const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: NODE, name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
 const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
@@ -41,7 +42,7 @@ describe('the Load from page words', () => {
 
   it('labels a row by its type and its source, with the record and what the check proves', () => {
     const [, ipfs, , https, http] = loadFromRadios(loading())
-    expect(ipfs?.label, 'the integration worded its row: the source it gave, not only the integration\'s name').toBe("IPFS · Orivon's IPFS node")
+    expect(ipfs?.label).toBe("IPFS · Orivon's IPFS node")
     expect(ipfs?.detail).toEqual({ record: 'its content.ipfs record', checks: 'verified', tone: 'ok' })
     expect(https?.detail).toMatchObject({ checks: 'not checked', tone: 'warn' })
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })
@@ -50,7 +51,7 @@ describe('the Load from page words', () => {
   it('tells the two rows one integration brings apart, each by the source its declaration worded', () => {
     const gateways = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows?.find((row) => row.id === GATEWAYS_ROW) : undefined
     const GATEWAYS = `https://ipfs.orivon.eth#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${GATEWAYS_ROW}`
-    const installed = { ...PACKAGE_ROWS, [GATEWAYS]: { type: 'ipfs' as const, name: 'IPFS', site: 'ipfs.orivon.eth', source: gateways?.source ?? '', note: gateways?.note ?? '' } }
+    const installed = { ...PACKAGE_ROWS, [GATEWAYS]: { type: 'ipfs' as const, name: gateways?.source ?? '', site: 'ipfs.orivon.eth', source: gateways?.source ?? '', note: gateways?.note ?? '' } }
     const radios = loadFromRadios(loading({ candidates: [{ row: NODE, record: 'ipfs', checks: 'verified', off: false }, { row: GATEWAYS, record: 'ipfs', checks: 'verified', off: true }], installed }))
     expect(radios.map((radio) => radio.label)).toEqual([ORDER_RADIO, "IPFS · Orivon's IPFS node", 'IPFS · Public gateways (off in your order)'])
   })
