@@ -18,7 +18,7 @@ import { IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../integration/decla
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 
 /** What the follower reads of the registry and changes in it. */
-export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf' | 'blockedFiles'>
+export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf' | 'blockedFiles' | 'loadedWholeFor'>
 
 /** The state a switched-off row goes back to: the one it was in, an On row or an Ask row (both let the node's page start). */
 export type HeldState = 'on' | 'ask'
@@ -111,8 +111,9 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, owned:
     const nodes = entries.filter(isNodeRow)
     // What the follower switched Off and is still Off. A row the person turned on since is theirs now and leaves the record, and so does one that is gone from the registry (removed,
     // or dropped by an update): it may come back Off by the person's choice, and a mark of the row it was would turn it on. A row is gone only when the registry was read: while a file of
-    // it cannot be used the registry holds fewer rows than the person has, so a row it lacks is not known to be gone and its mark stands.
-    const readable = registry.blockedFiles().length === 0
+    // it cannot be used, or a row of this site's that this build keeps as the file has it (from a newer build, or past the cap) is left out, the registry holds fewer rows than the
+    // person has, so a row it lacks is not known to be gone and its mark stands.
+    const readable = registry.blockedFiles().length === 0 && registry.loadedWholeFor(origin)
     const stateOf = new Map(nodes.map((node) => [nameOf(node), node.state] as const))
     const standing = record.filter((mark) => stateOf.has(mark.name) ? stateOf.get(mark.name) === 'off' : !readable)
     const markOf = (node: IntegrationEntry): OwnedOff | undefined => standing.find((mark) => mark.name === nameOf(node))
