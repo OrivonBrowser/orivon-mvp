@@ -252,7 +252,9 @@ describe('sourceLevelOf for the row of a node main no longer holds', () => {
 
   it('names no row a registry can hold: a built-in id starts `builtin:`, an installed id is a web origin or a file key and a declaration id without a colon', () => {
     const rows = (input: Parameters<typeof add>[1]) => { const edit = add([], input); return edit.ok ? 'added' : edit.reason }
-    expect(rows({ builtIn: true, id: GONE, type: 'name-resolution', key: '.eth', name: 'A node' })).toBe('invalid-entry')
+    const builtIn = (id: string): Parameters<typeof add>[1] => ({ builtIn: true, id, type: 'name-resolution', key: '.eth', name: 'A node', installedAt: 2 })
+    expect(rows(builtIn('builtin:a-node'))).toBe('added')
+    expect(rows(builtIn(GONE))).toBe('invalid-entry')
     expect(rows({ ...installed(resolverDeclaration('node:n0123456789ab', ['.eth']), '.eth') })).toBe('invalid-principal')
     expect(rows({ ...installed(resolverDeclaration('names', ['.eth']), '.eth', 'node://n0123456789ab') })).toBe('invalid-principal')
     expect(rows({ ...installed(resolverDeclaration('names', ['.eth']), '.eth') })).toBe('added')
