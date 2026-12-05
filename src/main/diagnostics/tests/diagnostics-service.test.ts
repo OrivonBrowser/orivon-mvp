@@ -219,6 +219,44 @@ describe('the end of an integration host that no crash record names', () => {
     expect(service.crashes()).toMatchObject([{ process: 'tab' }])
   })
 
+  it('never attaches to the run\'s end a dump written late about a host that ended with no record: the next start deletes it by the end noted on disk', () => {
+    const first = new DiagnosticsService(env())
+    first.begin()
+    clock += 60_000
+    first.noteHostEnd()
+    // Written after the last sweep, so only the next start can find it; the run ends here with no orderly quit.
+    dump('late-host.dmp', clock + 3_000)
+    clock += 120_000
+    const second = new DiagnosticsService(env())
+    second.begin()
+    const exit = second.lastRunCrash()
+    expect(exit).toMatchObject({ kind: 'unclean-exit' })
+    expect(second.dumpOf(exit as never)).toBeUndefined()
+    expect(present('late-host.dmp')).toBe(false)
+  })
+
+  it('still attaches a dump written about another moment to the run\'s end, when a host ended earlier in that run', () => {
+    const first = new DiagnosticsService(env())
+    first.begin()
+    clock += 60_000
+    first.noteHostEnd()
+    clock += 600_000
+    dump('own.dmp', clock)
+    clock += 60_000
+    const second = new DiagnosticsService(env())
+    second.begin()
+    expect(second.dumpOf(second.lastRunCrash() as never)?.path.endsWith('own.dmp')).toBe(true)
+  })
+
+  it('leaves no host end on disk after an orderly quit, and none to write once the run has quit', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    service.noteHostEnd()
+    service.end()
+    service.noteHostEnd()
+    expect(existsSync(join(root, 'diagnostics', 'running.json'))).toBe(false)
+  })
+
   it('writes no record of its own, and leaves a dump written long before or after alone', () => {
     const service = new DiagnosticsService(env())
     service.begin()
