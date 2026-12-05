@@ -18,7 +18,7 @@ it holds on its own account. A component that does not export it is told every s
 one its host document was handed since it started, 64 at a time, through `forgetting`, as a Delete tells them. It cannot be
 told a stamp the browser lost or trimmed, and a host that sleeps through a Clear with more stamps than the browser keeps
 owed for one host is told the clear alone. The browser shows no note of it on the row of an integration that works, and writes one line of
-counts to its log for the report each time a Delete or a Clear could not be told in full. An export of `forgetting` or `clearing` that was not
+counts to its log for the report for the Deletes or the Clear it was told together, however many messages that took, when they could not be told in full. An export of `forgetting` or `clearing` that was not
 transpiled as asynchronous is read as missing at load, with one log line: the component still loads and serves its calls.
 
 The browser never wipes a component's own files at Clear.
@@ -56,6 +56,9 @@ exporting it. The component is the only party that knows which of its data is pe
   registers `onForget` and settles the browser's ack on the call's return). A failure acknowledges nothing, so the stamps stay owed. The
   stop of the background instance for an erasure is told to its supervisor as no ending of the component's own, so no strike counts against the host, and no
   instance starts while an erasure runs or waits.
+- A call that carries a stamp and waits in main (behind the window of calls the integration is handed at once, or for a host that is
+  starting) is ended `unavailable` when the stamp is retired before the call is posted, by the channel in main, for a page host and a
+  component alike: the integration is never told a retired stamp again, so a call posted after it would write what nothing erases.
 - The package stays `orivon:integration@0.1.0`: a component's imports and exports are matched by their versioned name, so a
   new interface in the same version is read by name where it exists and never reached where it does not, while a new
   package version would stop every built component matching.
