@@ -177,6 +177,15 @@ describe('a page\'s link to a scheme its site serves for the pages it opens', ()
     expect(ended).toEqual([ORIGIN])
   })
 
+  it('claims the scheme as one that reaches a node when the offer says so, and as no such claim when it does not', async () => {
+    const reaching = rig({ offers: [offer({ protocol: { schemes: ['fixproto'], reachesNode: true } })] })
+    expect(await reaching.flow.offer('fixproto', 'fixproto://hello', { tab: reaching.tab, origin: ORIGIN })).toBe(true)
+    expect(reaching.scopes.claims()[0]).toMatchObject({ scheme: 'fixproto', reachesNode: true })
+    const plain = rig()
+    expect(await plain.flow.offer('fixproto', 'fixproto://hello', { tab: plain.tab, origin: ORIGIN })).toBe(true)
+    expect(plain.scopes.claims()[0]).not.toHaveProperty('reachesNode')
+  })
+
   it('does not ask again for a choice kept for exactly the declaration the site makes now', async () => {
     const { flow, asked, scopes, tab } = rig({ kept: true })
     expect(await flow.offer('fixproto', 'fixproto://hello', { tab, origin: ORIGIN })).toBe(true)

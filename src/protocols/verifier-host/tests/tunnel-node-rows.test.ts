@@ -80,7 +80,7 @@ async function started (reaches: boolean, overrides: Partial<HostConfig> = {}) {
   const gw = fakeGateways(dag.blocks)
   const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, ipfsOrder())
   const marked = reaches
-    ? { protocolRows: reader.config.protocolRows?.map((row) => ({ ...row, reachesNode: true as const })), protocolSchemes: reader.config.protocolSchemes?.map((claim) => ({ ...claim, reachesNode: true as const })) }
+    ? { protocolRows: (reader.config.protocolRows ?? []).map((row) => ({ ...row, reachesNode: true as const })), protocolSchemes: (reader.config.protocolSchemes ?? []).map((claim) => ({ ...claim, reachesNode: true as const })) }
     : {}
   const host = await startHost(config({ ...reader.config, ...marked, protocolPartitionSalt: SALT, tunnelSitesReadIntegrations: ALL_TUNNELS, ...overrides }), { ...spied, post: reader.post((_message: FromHost) => {}) })
   reader.attach(host)

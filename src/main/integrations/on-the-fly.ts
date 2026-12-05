@@ -15,6 +15,7 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import type { PageTracker } from '../children/page-tracker.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
 import type { CodeProvider } from '../standards/standard-router.js'
+import { reachesNode } from './declared-sockets.js'
 import { checkDeclaration } from './install-plan.js'
 import type { DeclarationContext } from './install-plan.js'
 import type { Refusal } from './install-refusals.js'
@@ -31,7 +32,7 @@ export interface OnTheFlyOffer {
   readonly keys?: readonly string[]
   readonly level: ScoreLevel | null | undefined
   /** What a protocol declaration says of the addresses it serves: the schemes, and the words and names rule of each. */
-  readonly protocol?: Pick<ProtocolIntegration, 'schemes' | 'followsNames' | 'loadingScreen'>
+  readonly protocol?: Pick<ProtocolIntegration, 'schemes' | 'followsNames' | 'loadingScreen'> & { readonly reachesNode?: true }
 }
 
 export interface OnTheFlyDeps {
@@ -383,7 +384,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
           name: declaration.name,
           codes: providesOf(declaration),
           ...(declaration.type === 'name-resolution' ? { keys: declaration.namespaces } : {}),
-          ...(declaration.type === 'protocol' ? { protocol: { schemes: declaration.schemes, ...(declaration.followsNames === undefined ? {} : { followsNames: declaration.followsNames }), ...(declaration.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }) } } : {}),
+          ...(declaration.type === 'protocol' ? { protocol: { schemes: declaration.schemes, ...(declaration.followsNames === undefined ? {} : { followsNames: declaration.followsNames }), ...(declaration.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }), ...(reachesNode(declaration) ? { reachesNode: true as const } : {}) } } : {}),
           level
         })
       }

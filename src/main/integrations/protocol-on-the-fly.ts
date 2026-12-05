@@ -9,7 +9,6 @@ import { PROTOCOL_CODE } from '../../integrations/dependency-graph.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import { ADD_TO_BROWSER_FRAGMENT } from '../../protocols/verifier-host/protocol.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
-import { reachesNode } from './declared-sockets.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { OnTheFly, OnTheFlyOffer } from './on-the-fly.js'
 
@@ -186,7 +185,7 @@ export function createProtocolOffer<T extends { readonly id: number }> (deps: Pr
         scheme,
         followsNames: protocol.followsNames === true,
         ...(protocol.loadingScreen === undefined ? {} : { loadingScreen: protocol.loadingScreen }),
-        ...(reachesNode(protocol) ? { reachesNode: true as const } : {}),
+        ...(protocol.reachesNode === true ? { reachesNode: true as const } : {}),
         site: formatOriginForDisplay(from.origin)
       }, from.tab.id)
       if (scope === undefined) return true

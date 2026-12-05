@@ -84,7 +84,7 @@ async function started (answer: 'value' | 'none', overrides: Partial<HostConfig>
     row[fn] = (async (...args: unknown[]) => { named.push(String(args[2])); return await original(...args) }) as never
   }
   const marked = reaches
-    ? { protocolRows: reader.config.protocolRows?.map((each) => ({ ...each, reachesNode: true as const })), protocolSchemes: reader.config.protocolSchemes?.map((claim) => ({ ...claim, reachesNode: true as const })) }
+    ? { protocolRows: (reader.config.protocolRows ?? []).map((each) => ({ ...each, reachesNode: true as const })), protocolSchemes: (reader.config.protocolSchemes ?? []).map((claim) => ({ ...claim, reachesNode: true as const })) }
     : {}
   const host = await startHost({ port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...reader.config, ...marked, protocolPartitionSalt: SALT, tunnelSitesReadIntegrations: ALL_TUNNELS, ...overrides }, { ...deps(answer, looked), post: reader.post(() => {}) })
   reader.attach(host)

@@ -156,6 +156,18 @@ describe('what a site offers to run on the fly', () => {
     expect(offer?.keys).toBeUndefined()
   })
 
+  it('says of a protocol that reaches a program on this computer so, from its declaration alone, and says nothing of one that reaches public hosts', async () => {
+    const reaching = (capabilities: Integration['capabilities']): Integration => ({ ...PROTO, id: 'reaching', capabilities }) as Integration
+    const r = rig()
+    r.site.integrations = [reaching({ net: { tcp: { connect: ['localhost:24451'] } } }), { ...reaching({ net: { tcp: { listen: { local: ['24451'] } } } }), id: 'listening' } as Integration, { ...reaching({ net: { https: { connect: ['gateway.example:443'] } } }), id: 'public' } as Integration]
+    const offers = await r.otf.offersFor(ORIGIN, 'PROTOCOL_0_1')
+    const marked = (id: string) => offers.find((each) => each.declarationId === id)?.protocol
+    expect(marked('reaching')).toMatchObject({ reachesNode: true })
+    expect(marked('listening')).toMatchObject({ reachesNode: true })
+    expect(marked('public')).toBeDefined()
+    expect(marked('public')).not.toHaveProperty('reachesNode')
+  })
+
   it('says whether a choice is kept for exactly the declaration the site makes now', async () => {
     const r = rig()
     const [offer] = await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
