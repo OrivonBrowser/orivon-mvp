@@ -10,7 +10,7 @@ import type { RiskLevel } from '../consent/risk-scale.js'
 import { offered } from './code-grant-plan.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
-import { judgeUses } from './left-off-uses.js'
+import { judgeUses, leftOffWords } from './left-off-uses.js'
 import { installReachRefusals } from './reach-checks.js'
 
 /** One group of a code the integration uses. */
@@ -31,11 +31,14 @@ export interface UseGroupRow {
 
 /**
  * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. An installed integration is judged as its install is: the uses a reach
- * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A built-in row came in through
- * no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
+ * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A declaration the rules refuse whole
+ * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them. A built-in
+ * row came in through no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
  */
 export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean): ReadonlyMap<string, readonly UseGroupRow[]> {
-  const leftOff = builtIn ? new Map<string, string>() : new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.map((left) => [left.code, left.words]))
+  const judged = builtIn ? undefined : judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered))
+  const refused = judged === undefined ? [] : judged.refusals.length > 0 ? planned.map((use) => ({ code: use.code, words: leftOffWords(declaration.type, use.code) })) : judged.leftOff
+  const leftOff = new Map<string, string>(refused.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // A use alone that an install would refuse cannot be turned on either.
     const words = leftOff.get(use.code)

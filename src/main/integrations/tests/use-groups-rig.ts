@@ -85,15 +85,18 @@ export interface RigOptions {
   /** Wraps the real broker's `use`, to make a door fail. */
   readonly wrap?: (use: BrokerUseMethods) => BrokerUseMethods
   readonly userData?: string
+  /** The declaration the row is installed with; absent, `ASSISTANT`. */
+  readonly declaration?: Integration
   readonly revocationOf?: DetailFacts['revocationOf']
 }
 
 /** The assistant installed with `groups` of `TOKENS` held (a budget on `spend`, and part of it used), the whole of `CHAIN`, and nothing of `KEYS`. */
 export function assistantRig (groups: readonly string[] = ['spend'], options: RigOptions = {}): Rig {
   const userData = options.userData ?? profile()
+  const declaration = options.declaration ?? ASSISTANT
   const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('chain', 'network-node', CHAIN, { provides: [CHAIN] })])
-  expect(service.install(installed(ASSISTANT, 'ASSIST_0_1')).ok).toBe(true)
+  expect(service.install(installed(declaration, 'ASSIST_0_1')).ok).toBe(true)
   const standardsRegistry = registry()
   const standards: StandardsRead = { view: standardsRegistry.asView() }
   const meter = new MeterLedger({ now: () => 1000 })
@@ -102,7 +105,7 @@ export function assistantRig (groups: readonly string[] = ['spend'], options: Ri
   const use = options.wrap === undefined ? real : options.wrap(real)
   real.grantPrincipal(AGENT, real.plan(ORIGIN, [CHAIN, TOKENS]), { decision: 'remembered', groups: [{ code: CHAIN, groups: ['read', 'broadcast'] }, { code: TOKENS, groups, budgets: { spend: 5000 } }] }, { askedAtInstall: true })
   if (groups.includes('spend')) real.budgets.open(AGENT, TOKENS, 'spend').count(1200)
-  service.grants.put(grantFor(ASSISTANT, ORIGIN, {
+  service.grants.put(grantFor(declaration, ORIGIN, {
     grants: [],
     uses: [{ code: CHAIN, groups: ['read', 'broadcast'] }, ...(groups.length === 0 ? [] : [{ code: TOKENS, groups: [...groups] }])],
     providerOverrides: { [CHAIN]: 'builtin:chain' }
