@@ -133,7 +133,7 @@ export function originOfKeeper (principal: string): string | undefined {
 const SITES = new Map<string, string>()
 
 /** The top-level site a principal's record counts for: the registrable domain of the origin it runs for, or the principal itself when it runs for no origin (an extension). */
-function siteOfKeeper (principal: string): string {
+export function siteOfKeeper (principal: string): string {
   const known = SITES.get(principal)
   if (known !== undefined) return known
   const origin = originOfKeeper(principal)
