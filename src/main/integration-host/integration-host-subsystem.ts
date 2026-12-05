@@ -39,6 +39,7 @@ import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import { createOffSwitch, integrationNotOff, integrationRuns } from './integration-off.js'
+import { endNodeHostsOnMove } from './node-host-moves.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -290,6 +291,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
       lifetime = manager
       const kept = manager
+      // A node's host that answers a call goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
+      endNodeHostsOnMove({ pool: made, onMoved: routes.onNodeHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: (message) => { console.warn(message) } })
       // The tunnels' websites are served by an instance on their route; every instance is put to sleep when a tunnel moves, and starts again at its next call.
       const onRoutes = createRouteInstances({
         pool: made,
