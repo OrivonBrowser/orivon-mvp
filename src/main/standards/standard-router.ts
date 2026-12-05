@@ -189,7 +189,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // A chain that serves the load of a website in a tunnel's profile is asked only of the providers that hold such a call to the tunnel.
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) {
-      if (asked.length > 0 && context.tunnel !== undefined) lackingTunnel(found.moduleCode, context.tunnel)
+      if (asked.length > 0 && isTunnelKind(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
       throw fail('unavailable', wordsFor('unavailable'))
     }
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
