@@ -61,7 +61,7 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
 
   const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => {
     const look = await shipped?.()
-    return builtInNamesOf(entries.filter((entry) => entry.builtIn), [...MARK_IDS, ...shippedMarkWords(look?.names ?? [])], look)
+    return builtInNamesOf(entries.filter((entry) => entry.builtIn), [...MARK_IDS, ...shippedMarkWords(look?.names ?? []), ...look?.words ?? []], look)
   }
   const listed = (origin: string, packageName: string | undefined): boolean => packageName !== undefined && names?.paired(packageName, origin) === true
   const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames, kept: boolean): string | undefined =>

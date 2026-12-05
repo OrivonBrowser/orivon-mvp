@@ -178,7 +178,7 @@ describe('what the packets declare', () => {
     rigs.push(made)
     const listed = await listedFrom(made, ['score'])
     const read = await readListed([listed])
-    expect(read.look).toEqual({ names: ['Example App', 'Site score', 'Site search'], marks: [digestOf(icon), digestOf(banner)] })
+    expect(read.look).toEqual({ names: ['Example App', 'Site score', 'Site search'], marks: [digestOf(icon), digestOf(banner)], words: [] })
     expect(read.declarations.map((declaration) => declaration.id)).toEqual(['score'])
   })
 
@@ -186,7 +186,7 @@ describe('what the packets declare', () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
     expect(await listedDeclarations([changed])).toEqual([])
-    expect((await readListed([changed, { site: listed.site, read: undefined }])).look).toEqual({ names: [], marks: [] })
+    expect((await readListed([changed, { site: listed.site, read: undefined }])).look).toEqual({ names: [], marks: [], words: [] })
     expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
   })

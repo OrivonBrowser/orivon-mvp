@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { MARK_IDS } from '../builtins/marks.js'
-import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, shippedMarkWords, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
+import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, ownMarkWords, shippedMarkWords, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
 import { icoOf, pngOf, svgOf, text, webpOf } from './icon-fixtures.js'
 
 const refusal = (bytes: Uint8Array): string | undefined => {
@@ -353,5 +353,20 @@ describe('shippedMarkWords', () => {
     expect(shippedMarkWords(['Helios'])).toEqual([])
     const stems = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[^.]+$/, '')).sort()
     expect(shippedMarkWords(stems.map((stem) => `${stem.toUpperCase()} service`)).sort()).toEqual(stems)
+  })
+})
+
+describe('ownMarkWords', () => {
+  it('is the stem of an icon or picture file the package ships that the package\'s own name holds as a word', () => {
+    expect(ownMarkWords('Acme', ['acme.png'])).toEqual(['acme'])
+    expect(ownMarkWords('Acme Pay', ['icons/ACME.svg', undefined])).toEqual(['acme'])
+    expect(ownMarkWords('Acm\u0435', ['icons/acme.webp'])).toEqual(['acme'])
+  })
+
+  it('is nothing for a file named for one integration of the package, for nothing, or for another word the name only starts with', () => {
+    expect(ownMarkWords('Default feeds', ['icons/beta.png', 'icons/gamma.svg'])).toEqual([])
+    expect(ownMarkWords('Acme', ['icon.svg', 'picture.png', '', 'icons/'])).toEqual([])
+    expect(ownMarkWords('Acmeville', ['acme.png'])).toEqual([])
+    expect(ownMarkWords('Acme', [])).toEqual([])
   })
 })

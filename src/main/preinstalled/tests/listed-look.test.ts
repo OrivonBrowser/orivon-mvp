@@ -85,11 +85,15 @@ describe('the look of the packages the build lists', () => {
 
 describe('the words an installed integration\'s name may not hold beside an icon of its own', () => {
   /** What the build vetted as a word before its Cryptos and Accounts left core: the services of its own marks, never a bundled mark nothing the build ships names. */
-  const BEFORE = ['bitcoin', 'boltz', 'ens', 'ethereum', 'gnosis', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
+  const BEFORE = ['bitcoin', 'boltz', 'ens', 'ethereum', 'gnosis', 'helios', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
 
   it('are those of the build before its services left core that a bundled mark stands for, and no others: renaming a listed name turns this red, never silently drops a word', () => {
-    const words = new Set([...MARK_IDS, ...shippedMarkWords(look.names)])
+    const words = new Set([...MARK_IDS, ...shippedMarkWords(look.names), ...look.words ?? []])
     expect([...words].sort()).toEqual([...BEFORE].sort())
+  })
+
+  it('hold the service of the mark a package carries when the package is named for it, and no file named for one of a package\'s integrations', () => {
+    expect(look.words).toEqual(['helios'])
   })
 
   it('hold bitcoin, ledger, nostr and ens by the names the listed packages declare', () => {
@@ -110,7 +114,7 @@ describe('an icon against the real look of the build', () => {
   }
 
   it('draws no icon beside the whole of a listed name, or a name that holds the service a bundled mark stands for that the build ships, in lookalike letters or not', async () => {
-    for (const name of ['Lеdger', 'Ledger Connect', 'Ledger', 'Bitcoin Price Feed', 'Bіtcoin', 'Nostr Relay Picker', 'ENS Tools', 'Ethereum Gateway', 'IPFS Pin Manager', 'Swarm Feed', 'THORChain Swaps', 'Boltz Client', 'Uniswap Pools', 'Gnosis Chain Explorer', 'Nym Mixer', 'Orivon Notes', 'Helios']) {
+    for (const name of ['Lеdger', 'Ledger Connect', 'Ledger', 'Helios Connect', 'Hеlios Connect', 'Bitcoin Price Feed', 'Bіtcoin', 'Nostr Relay Picker', 'ENS Tools', 'Ethereum Gateway', 'IPFS Pin Manager', 'Swarm Feed', 'THORChain Swaps', 'Boltz Client', 'Uniswap Pools', 'Gnosis Chain Explorer', 'Nym Mixer', 'Orivon Notes', 'Helios']) {
       expect(await drawn(name), name).toBe(false)
     }
   }, BUILD_TIMEOUT_MS)

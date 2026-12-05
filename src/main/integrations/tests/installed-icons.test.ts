@@ -325,6 +325,13 @@ describe('an icon against the services the bundled marks stand for', () => {
     expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'ledger.png'), entries)).toMatch(/^data:image\/png;base64,/)
   })
 
+  it('draws no icon beside a name that holds the service a package carries its own mark for, as a bundled one is read', async () => {
+    const own = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[], readonly words: readonly string[] }> => ({ names: ['Acme', 'Default feeds', 'Beta'], marks: [], words: ['acme'] })
+    const icons = createInstalledIcons(bundlesOver(files), undefined, own)
+    for (const name of ['Acme Connect', 'Acm\u0435 Connect', 'ACME']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(0)
+    for (const name of ['Beta Connect', 'Acmeville']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
+  })
+
   it('keeps the own icon of an integration of a service the build bundles a mark for but ships none of', async () => {
     const icons = createInstalledIcons(bundlesOver(files), undefined, shipped)
     for (const name of ['OpenAI-compatible provider', 'Ollama models', 'SQLite Viewer', 'Arweave gateway', 'BitTorrent tracker list', 'Claude tools', 'Gemini notes', 'Anthropic proxy', 'xAI Grok', 'OpenRouter models']) {

@@ -11,7 +11,7 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
-import { digestOf } from '../integrations/icon-vetting.js'
+import { digestOf, ownMarkWords } from '../integrations/icon-vetting.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
@@ -84,11 +84,11 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
 export interface ListedReading {
   /** The declarations of the integrations the listings name by id. */
   readonly declarations: readonly Integration[]
-  /** The names and marks of every integration and package the files declare, the ones a listing leaves for the person to add as well. */
+  /** The names, marks and own-mark words of every integration and package the files declare, the ones a listing leaves for the person to add as well. */
   readonly look: ShippedLook
 }
 
-const NOTHING: ListedReading = { declarations: [], look: { names: [], marks: [] } }
+const NOTHING: ListedReading = { declarations: [], look: { names: [], marks: [], words: [] } }
 
 /** What one packet says of itself, or nothing when its files differ from the hash the build embedded, are missing or cannot be read. */
 async function readPacket ({ site, read }: ListedSite): Promise<ListedReading> {
@@ -106,7 +106,7 @@ async function readPacket ({ site, read }: ListedSite): Promise<ListedReading> {
       const bytes = canonical === null ? undefined : listed.get(canonical)
       return bytes === undefined ? [] : [digestOf(bytes)]
     })
-    return { declarations: integrations.filter((declaration) => site.ids.includes(declaration.id)), look: { names: [manifest.name, ...integrations.map((declaration) => declaration.name)], marks } }
+    return { declarations: integrations.filter((declaration) => site.ids.includes(declaration.id)), look: { names: [manifest.name, ...integrations.map((declaration) => declaration.name)], marks, words: ownMarkWords(manifest.name, paths) } }
   } catch {
     return NOTHING
   }
@@ -118,7 +118,7 @@ async function readPacket ({ site, read }: ListedSite): Promise<ListedReading> {
  */
 export async function readListed (packets: readonly ListedSite[]): Promise<ListedReading> {
   const each = await Promise.all(packets.map(readPacket))
-  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks) } }
+  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) } }
 }
 
 /** The declarations of the integrations the packets' listings name by id, read from the checked files. */

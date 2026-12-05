@@ -220,6 +220,8 @@ function namesWithin (name: string): ReadonlySet<string> {
 export interface ShippedLook {
   readonly names: readonly string[]
   readonly marks: readonly string[]
+  /** The services a package's own mark stands for: the stem of an icon or picture file a package ships (`ownMarkWords`) that the package's own name holds. */
+  readonly words?: readonly string[]
 }
 
 /** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either, `marks` the digests of the marks a package ships. */
@@ -238,8 +240,23 @@ const MARK_STEMS: readonly string[] = Object.keys(BUILTIN_MARK_FILES).map((file)
  * not draw its own icon. A bundled mark that no name the build ships holds stands for nothing the build ships, so an integration of that service keeps its own icon.
  */
 export function shippedMarkWords (shippedNames: readonly string[]): string[] {
-  const held = new Set(shippedNames.flatMap((name) => readingsOf(name).flat()).map(asciiLookalikeFold))
-  return MARK_STEMS.filter((stem) => held.has(asciiLookalikeFold(stem)))
+  return heldStems(shippedNames, MARK_STEMS)
+}
+
+/** The ones of `stems` that a name of `names` holds as a word, whichever letters draw it. */
+function heldStems (names: readonly string[], stems: readonly string[]): string[] {
+  const held = new Set(names.flatMap((name) => readingsOf(name).flat()).map(asciiLookalikeFold))
+  return stems.filter((stem) => held.has(asciiLookalikeFold(stem)))
+}
+
+/**
+ * The services a package's own mark stands for: the stem of each icon or picture file the package ships (`acme` of `icons/acme.png`) that the package's own name, the manifest's, holds as a word.
+ * A package named for the service whose mark it carries is read as the marks the build bundles are (`shippedMarkWords`). A file named for one integration the package offers and not for
+ * the package (`beta.png` of a package called "Default feeds") is no word, and neither is a file named for nothing (`icon.png`).
+ */
+export function ownMarkWords (packageName: string, iconPaths: ReadonlyArray<string | undefined>): string[] {
+  const stems = iconPaths.flatMap((path) => path === undefined ? [] : [(path.split('/').pop() ?? '').replace(/\.[^.]+$/, '').toLowerCase()]).filter((stem) => stem !== '')
+  return heldStems([packageName], stems)
 }
 
 const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => asciiLookalikeFold(words.join('')))).filter((key) => key !== '')
