@@ -171,7 +171,7 @@ describe('the report of a name resolver not added', () => {
     const userData = profile()
     prepare(createPreinstallRecord({ userData, log: () => {} }))
     const listed = [await listedResolver(namespaces)]
-    const pending = await resolverPacketsOf(listed, userData).pending()
+    const pending = await resolverPacketsOf(listed, userData, false).pending()
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'id' })
     try {
@@ -229,11 +229,11 @@ describe('the report of a name resolver not added', () => {
     setProblemNoter((problem) => { noted.push(problem); return 'id' })
     try {
       const told = new Set<string>()
-      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
+      noteClosed(await resolverPacketsOf(listed, userData, false).pending(), told)
       record.start(ORIGIN)
       record.finish(ORIGIN, 'refused-no-files', true)
-      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
-      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
+      noteClosed(await resolverPacketsOf(listed, userData, false).pending(), told)
+      noteClosed(await resolverPacketsOf(listed, userData, false).pending(), told)
       expect(noted.map(({ summary }) => summary.match(/\(([^)]*)\)/)?.[1])).toEqual(['it is being added now', 'this build carries none of its files'])
       noteClosed(await resolverPacketsOf(listed, userData, true).pending(), new Set<string>())
       expect(noted, 'a private window adds nothing, so it notes nothing').toHaveLength(2)
