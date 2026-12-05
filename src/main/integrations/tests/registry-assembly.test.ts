@@ -90,7 +90,7 @@ const keptBy = (rows: readonly IntegrationEntry[]): Map<string, BuiltInChoice> =
 
 describe('the places of the record types no built-in source gathers, in the load order', () => {
   it('stand before the rows a server is trusted for on a profile with no order yet, Arweave before Torrent', () => {
-    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'swarm-node', 'gap:arw', 'gap:magnet', 'https', 'http'])
   })
 
   it('are added after the rows of a profile that kept an order without them, which nothing else moves', () => {
@@ -98,7 +98,7 @@ describe('the places of the record types no built-in source gathers, in the load
     const moved = moveInList(before, { id: 'builtin:load-https', key: 'https' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
     const kept = idsOf(moved.entries)
-    expect(kept).toEqual(['https', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(kept).toEqual(['https', 'owner', 'swarm-node', 'http'])
     expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual([...kept, 'gap:arw', 'gap:magnet'])
   })
 
@@ -106,7 +106,7 @@ describe('the places of the record types no built-in source gathers, in the load
     const first = withBuiltIns([], described, new Map(), () => {})
     const moved = moveInList(first, { id: 'builtin:no-source-arw', key: 'arw' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
-    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'swarm-node', 'gap:magnet', 'https', 'http'])
   })
 })
 
