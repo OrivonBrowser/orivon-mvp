@@ -45,8 +45,10 @@ export interface RuleRefusal {
   readonly revoked: readonly string[]
   /** The groups the broker could not take away: the use is not known to be gone, so its rows are off whether or not the integration could do without it. */
   readonly unrevoked: readonly string[]
-  /** The integration cannot do without the use, or a group of it was not taken away, so its rows are off. */
+  /** The integration cannot do without a use, or a group of one was not taken away, and its rows are off: the change was made. */
   readonly turnedOff: boolean
+  /** Why its rows could not be turned off, when it had to be and the change was refused. */
+  readonly turnOffFailed?: string
 }
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
@@ -59,7 +61,8 @@ export interface RuleRecheck {
 }
 
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
-  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`the broker did not take ${refusal.unrevoked.join(', ')}`]), refusal.turnedOff ? 'turned off' : 'kept on']
+  const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
+  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`the broker did not take ${refusal.unrevoked.join(', ')}`]), result]
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
@@ -99,6 +102,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     let uses = record.uses
     let needed = false
     let unremoved = false
+    const taken: Array<Omit<RuleRefusal, 'turnedOff' | 'turnOffFailed'>> = []
     for (const [code, planOf] of refused) {
       const kept = record.uses.find((each) => each.code === code)?.groups ?? []
       const revoked: string[] = []
@@ -113,13 +117,9 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
       // A group the broker still holds is not known to be gone: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
       if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
-      const stops = !planOf.optional || unrevoked.length > 0
-      needed = needed || stops
+      needed = needed || !planOf.optional || unrevoked.length > 0
       unremoved = unremoved || unrevoked.length > 0
-      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked, turnedOff: stops }
-      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : ''}`)
-      note(principal, declaration.type, refusal)
-      found.push(refusal)
+      taken.push({ principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked })
     }
     if (uses !== record.uses) {
       try {
@@ -134,9 +134,19 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       notRegistered.add(principal)
       refuseStarts(principal)
     }
+    const wasOn = needed && integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
+    let result: Pick<RuleRefusal, 'turnedOff' | 'turnOffFailed'> = { turnedOff: false }
     if (needed) {
       const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
-      if (!off.ok) log(`[integrations] ${principal} was not turned off: ${off.reason}`)
+      result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
+    }
+    // The log and the report come after the change and say what came of it. A refusal a pass took before, which has nothing left to take and no row to turn off, is found again and is not told again.
+    for (const each of taken) {
+      const refusal: RuleRefusal = { ...each, ...result }
+      found.push(refusal)
+      if (each.revoked.length === 0 && each.unrevoked.length === 0 && !wasOn) continue
+      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : refusal.turnOffFailed === undefined ? '' : ` It could not be turned off: ${refusal.turnOffFailed}.`}`)
+      note(principal, declaration.type, refusal)
     }
   }
   return { refusals: found, notRegistered }
