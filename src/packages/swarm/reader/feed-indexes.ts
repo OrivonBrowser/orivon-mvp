@@ -195,7 +195,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     open.set(space, floors)
     for (const held of open.keys()) {
       if (open.size <= MAX_OPEN_SPACES) break
-      if (!unwritten.has(held)) open.delete(held)
+      if (held !== space && !unwritten.has(held)) open.delete(held)
     }
   }
 
