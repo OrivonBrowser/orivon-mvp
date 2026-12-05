@@ -57,9 +57,16 @@ describe('a principal\'s code read through a row that does not check the content
 })
 
 describe('a principal\'s code read through a row that reports an identity', () => {
-  it('returns what the row loaded when it reports the identity the address names, or none', async () => {
+  it('returns what the row loaded when it reports the identity the address names', async () => {
     expect((await rig(() => `cid:${CID}`).read(order(OWN_ROW))).root).toEqual({ identity: `cid:${CID}` })
-    expect((await rig(() => undefined).read(order(OWN_ROW))).root).toBeUndefined()
+  })
+
+  it('is refused, as a source that sent what failed its check, when the row reports no identity at all: the page\'s walk and a fetch call such bytes not checked, so they are no code to read', async () => {
+    const { read, mounted } = rig(() => undefined)
+    const refused = await read(order(OWN_ROW)).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(ResolutionError)
+    expect(refused).toMatchObject({ failure: 'unverifiable', sourceFault: true, message: expect.stringContaining('names no identity') })
+    expect(mounted).toEqual([OWN_ROW])
   })
 
   it('is refused, as a source that sent what failed its check, when the row reports the identity of other content than the address names', async () => {

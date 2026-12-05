@@ -26,7 +26,7 @@ export interface CodeRowDeps extends RowMountDeps {
  * `base`, with a principal's read of a scheme whose protocol brought rows made through them. A row whose protocol does not say it checks the content against the address (`checksIdentity`: a row
  * another integration brought, which this reader only fetches from the server that integration declared) is passed over, as the walk of a typed address never calls its page checked: bytes nothing
  * checked are no code to read. The word of a row counts only while main says so (`readerCounts`: how the person's Web3 Score providers rate the reader, the rule a page's `fetch` is held to);
- * a row whose word does not count is passed over, and with none left the read is `unverifiable`. A reader that reports the identity of other content than the address names is a source that sent what
+ * a row whose word does not count is passed over, and with none left the read is `unverifiable`. A reader that reports the identity of other content than the address names, or no identity, is a source that sent what
  * failed its check, as it is for a page. With no row of the claim On nothing is read; a scheme with no such rows is asked as before.
  */
 export function byRows ({ config, claimOf, answerer, readerCounts }: CodeRowDeps, base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter {
@@ -47,6 +47,8 @@ export function byRows ({ config, claimOf, answerer, readerCounts }: CodeRowDeps
       const mounted = await answerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
       const report = checkAddressReport(claim.identity as RecordType, name, mounted.root)
       if (!report.ok) throw new ResolutionError('unverifiable', clipMessage(`its report of what it loaded was refused: ${report.reason}`), true)
+      // The bar of a page's walk and of a fetch's `checked`: a row's word is the check only when it reported the identity the address names.
+      if (!report.fixed) throw new ResolutionError('unverifiable', 'its report of what it loaded names no identity, so nothing says the bytes are the address\'s', true)
       return mounted
     }
   }
