@@ -221,11 +221,7 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
   changed()
 }
 
-/**
- * The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that
- * must not run is stopped and says why), and the host sleeps, so nothing it mounted from Swarm outlives a switch-off and its
- * next start asks the node again.
- */
+/** The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that must not run is stopped and says why), and the host sleeps. */
 export function swarmSettingChanged (): void {
   swarmNode.reconsider()
   idleHost()
@@ -375,7 +371,6 @@ export const verifierSubsystem: Subsystem = {
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
-    // An earlier build kept the chunks of the sites visited in files of this folder; nothing reads them now, so none is left on disk (`swarm-chunk-sweep.ts`).
     removeSwarmChunkFiles(verifierStore().directory).catch((error: unknown) => { console.error('[verifier] the Swarm chunk files an earlier version kept could not be deleted:', error) })
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
