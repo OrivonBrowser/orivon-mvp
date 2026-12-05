@@ -78,21 +78,24 @@ export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
 /**
  * The path of the private session's directory that `path` names, or undefined when it names none. A directory made here sits directly in the temp folder `tmp`, is named as mkdtemp names it, and is, at that very
- * place, a directory on disk: not a link, a file or nothing. A name alone is no proof, as one can be given to any folder, and a text can say one place and be followed to another: a `.` or `..` segment is
- * refused, since the text drops what the system follows (`<dir>/x/..` with a link `x` leaves the directory). The caller uses the path returned from there on, never the text it asked about.
+ * place, a directory on disk: not a link, a file or nothing, and, where the system has owners (not Windows), owned by this user. A name alone is no proof, as one can be given to any folder, and a text can say one
+ * place and be followed to another: a `.` or `..` segment is refused, since the text drops what the system follows (`<dir>/x/..` with a link `x` leaves the directory). What this tells is how the path looks on disk
+ * now and whose it is, not who made it. The caller uses the path returned from there on, never the text it asked about.
  */
 export function privateDirAt (path: string, tmp = tmpdir()): string | undefined {
   if (path.split(/[\\/]+/).some((segment) => segment === '.' || segment === '..')) return undefined
   const target = resolve(path)
   if (dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return undefined
   try {
-    return lstatSync(target).isDirectory() ? target : undefined
+    const stat = lstatSync(target)
+    const uid = process.getuid?.()
+    return stat.isDirectory() && (uid === undefined || stat.uid === uid) ? target : undefined
   } catch {
     return undefined
   }
 }
 
-/** Removes a private directory: only one made here (see `privateDirAt`: named as mkdtemp names it, directly under the temp directory, a directory and no link). */
+/** Removes a private directory: only one `privateDirAt` accepts (named as mkdtemp names it, directly under the temp directory, a directory of this user's and no link). */
 export function removePrivateDir (dir: string, tmp = tmpdir()): boolean {
   const target = privateDirAt(dir, tmp)
   if (target === undefined) return false

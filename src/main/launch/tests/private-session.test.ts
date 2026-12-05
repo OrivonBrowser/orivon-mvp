@@ -56,6 +56,23 @@ describe('a private session\'s directory', () => {
     expect(privateDirAt(join(tmp, 'orivon-private-mnopqr'), tmp), 'nothing there').toBeUndefined()
   })
 
+  it.skipIf(process.platform === 'win32')('is not a directory of this user\'s when another user owns it: not told, not removed, not handed to a cleaner', () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }))
+    const uid = process.getuid?.() ?? 0
+    expect(privateDirAt(dir, tmp), 'owned by this user').toBe(dir)
+    const asOther = vi.spyOn(process, 'getuid').mockReturnValue(uid + 1)
+    try {
+      expect(privateDirAt(dir, tmp), 'owned by another user').toBeUndefined()
+      expect(removePrivateDir(dir, tmp)).toBe(false)
+      expect(removeAfterExit(dir, 1, tmp, 'linux', spawn as never)).toBe(false)
+    } finally {
+      asOther.mockRestore()
+    }
+    expect(spawn).not.toHaveBeenCalled()
+    expect(existsSync(dir)).toBe(true)
+  })
+
   it('is never named by a text the system reads otherwise: a path through a link and back, or ending in the folder itself, is refused', async () => {
     const dir = createPrivateDir(home, home, tmp)
     const elsewhere = join(root, 'elsewhere')
