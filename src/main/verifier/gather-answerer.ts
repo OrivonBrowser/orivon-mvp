@@ -5,7 +5,7 @@
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import { checkMount } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
@@ -52,6 +52,8 @@ export interface GatherAnswerer {
 interface Bound {
   readonly generation: number
   readonly partition: string
+  /** The route the mount was stamped for: a read of it is answered on that route alone. */
+  readonly route: FetchRoute
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -66,7 +68,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }
   const bind = (key: string, value: Bound): boolean => {
     const held = bound.get(key)
     // The same id for a second mount in the same space is the source's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition
+    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition && held.route === value.route
     if (held === undefined && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
     bound.set(key, value)
     return true
@@ -90,7 +92,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
       const controller = new AbortController()
@@ -103,7 +105,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }
         const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
-          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition })) return { ok: false, code: 'invalid' }
+          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

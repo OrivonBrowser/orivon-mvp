@@ -68,9 +68,10 @@ describe('answering the verifier host about the row of an address scheme', () =>
     const { answerer, seen } = harness()
     for (const message of [canonical({ route: 'nym' }), mount({ route: 'nym' }), read({ route: 'nym' })]) await answerer.answer(message, 1)
     expect(seen.map((call) => [call.fn, call.tunnel])).toEqual([['canonical', 'nym'], ['mount', 'nym'], ['read', 'nym']])
-    seen.length = 0
-    for (const message of [canonical(), mount({ id: 4 }), read({ id: 5 })]) await answerer.answer(message, 1)
-    expect(seen.map((call) => call.tunnel)).toEqual([undefined, undefined, undefined])
+    // A mount is read only on the route it was stamped for, so a load that names none is a mount of its own, here under another answerer.
+    const direct = harness()
+    for (const message of [canonical(), mount({ id: 4 }), read({ id: 5 })]) await direct.answerer.answer(message, 1)
+    expect(direct.seen.map((call) => call.tunnel)).toEqual([undefined, undefined, undefined])
   })
 
   it('tells the integration the row a canonical and a mount serve, and a read none, and a scheme\'s own claim no row at all', async () => {
@@ -113,6 +114,26 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(read({ scheme: 'other' }), 1)).toEqual({ ok: false, code: 'denied' })
     expect(await answerer.answer(read({}, 'never-minted'), 1)).toEqual({ ok: false, code: 'denied' })
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
+  })
+
+  it('reads a mount only on the route it was stamped for: one made on a tunnel is never read directly or on another, and a direct one is never read on a tunnel', async () => {
+    const { answerer, seen } = harness()
+    await answerer.answer(mount({ route: 'socks5' }), 1)
+    expect(await answerer.answer(read({ route: 'integration' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
+    const direct = harness()
+    await direct.answerer.answer(mount(), 1)
+    expect(await direct.answerer.answer(read({ route: 'nym' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await direct.answerer.answer(read(), 1)).toMatchObject({ ok: true })
+  })
+
+  it('keeps the first route of an id a row hands to a mount on another route in the same space', async () => {
+    const { answerer } = harness()
+    await answerer.answer(mount({ route: 'nym' }), 1)
+    expect(await answerer.answer(mount({ id: 3, route: 'socks5' }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(read({ route: 'nym' }), 1)).toMatchObject({ ok: true })
   })
 
   it('asks for a scope the integration of that scope alone, with no row at all, and refuses a call carrying a token that is not live or that no row is for', async () => {

@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import { checkMount } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
@@ -62,6 +62,8 @@ interface Bound {
   readonly scheme: string
   /** The scope the mount was made for: a read of it is answered for that scope alone, so a mount a scope made is never read once its token is another's. */
   readonly scope: string | undefined
+  /** The route the mount was stamped for: a read of it is answered on that route alone, so a mount made on one tunnel is never read on another or directly. */
+  readonly route: FetchRoute
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -90,7 +92,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     const held = table.get(id)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
     if (held !== undefined && held.generation === value.generation) {
-      if (held.partition !== value.partition || held.scheme !== value.scheme) return false
+      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(id)
       table.set(id, held.scope !== value.scope ? value : held)
@@ -161,7 +163,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
@@ -185,7 +187,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, partition: message.partition, scheme, scope: message.scope }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

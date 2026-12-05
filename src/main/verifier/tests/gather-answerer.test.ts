@@ -120,6 +120,16 @@ describe('answering the verifier host about a source that runs as a page', () =>
       expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
     })
 
+    it('is read only on the route it was stamped for', async () => {
+      const { answerer, seen } = harness()
+      await answerer.answer(mount({ route: 'socks5' }), 1)
+      expect(await answerer.answer(read({ route: 'integration' }), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
+      expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
+      expect(await answerer.answer(mount({ id: 3, route: 'nym' }), 1)).toEqual({ ok: false, code: 'invalid' })
+    })
+
     it('may be handed again to a mount in the same space', async () => {
       const { answerer } = harness()
       await answerer.answer(mount(), 1)
