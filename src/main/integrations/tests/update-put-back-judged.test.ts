@@ -1,0 +1,72 @@
+// An update that fails puts back only what the rules allow as they stand then: a group of a use the rules refuse now, which the record the update undoes still lists, is not given
+// back live, and the record the undo writes does not list it either, so the entry never shows on a group the ledger lacks.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { buildInstallPlan } from '../install-plan.js'
+import { createInstallRunner } from '../install-runner.js'
+import type { ItemAnswer } from '../install-prompt.js'
+import { applyUpdate } from '../update-apply.js'
+import type { ApplyDeps } from '../update-apply.js'
+import { installedOf, planUpdate } from '../update-plan.js'
+import type { UpdatePlan } from '../update-plan.js'
+import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { MODULES } from './plan-support.js'
+
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+// The plan allows both uses: PAY_0_1@bisq.eth is no code the browser holds, so it reaches no keys beside IPFS_0_1. A standard that defines it makes it one that reaches payments,
+// and the rules refuse a code that can send data out beside it: from then on the declaration as installed is refused its use of IPFS_0_1.
+const before = [{ code: 'PAY_0_1@bisq.eth', why: 'To pay.' }, { code: 'IPFS_0_1', why: 'To keep.' }]
+const file = tradeFile()
+const files = { 'trade.json': file }
+const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
+
+async function setUp () {
+  const made = createRig({ site: { integrations: [standardDeclaration(file, { uses: before })], files } })
+  rigs.push(made)
+  const deps = { ...made.deps, skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) }
+  expect(await createInstallRunner(deps).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+  expect(made.ledger.granted(principal).map((row) => `${row.code}.${row.group}`)).toContain('IPFS_0_1.read')
+  // A standard installed while the person is asked about the update: the declaration the update replaces is refused now, the one it brings is not.
+  expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+  made.serve({ version: '1.0.1', integrations: [standardDeclaration(file, { uses: [{ code: 'IPFS_0_1', why: 'To keep.' }], name: 'Trade, renamed' })], files })
+  const planned = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+  if (!planned.ok) throw new Error(planned.refusal.words)
+  const update = await planUpdate(deps, installedOf(made.integrations.entries(), ORIGIN), planned.plan)
+  const hosts = { sleep: vi.fn(async (_principal: Principal) => {}), end: vi.fn(async (_principal: Principal) => {}) }
+  return { made, update, deps: { ...deps, hosts, relaunch: vi.fn(async () => {}) } }
+}
+
+/** The ledger refuses the write of the update's answer after taking it, once: the undo that follows is the ledger's own again. */
+const failingOnce = (use: ApplyDeps['use']): ApplyDeps['use'] => {
+  let calls = 0
+  return { ...use, grantPrincipal: (...args) => { use.grantPrincipal(...args); calls += 1; if (calls === 1) throw new Error('the disk refused') } }
+}
+
+const yes = (update: UpdatePlan): ReadonlyMap<string, ItemAnswer> => new Map(update.items.map((item) => [item.id, { id: item.id, grants: item.grants.map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: true })), uses: [{ code: 'IPFS_0_1', groups: ['read'] }] }]))
+
+describe('an update that fails and is undone, over a use the rules refuse by then', () => {
+  it('does not give the group back, and the record it puts back does not list it', async () => {
+    const { made, update, deps } = await setUp()
+    expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    expect(made.ledger.granted(principal).filter((row) => row.code === 'IPFS_0_1')).toEqual([])
+    expect(made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'IPFS_0_1')?.groups ?? []).toEqual([])
+    expect(made.integrations.entries().find((entry) => entry.principal === principal)?.name).toBe('Trade')
+  })
+
+  it('still gives back a group of a use the rules allow', async () => {
+    const { made, update, deps } = await setUp()
+    // The standard that made the rules refuse the use is gone again by the time the update is undone.
+    made.registry.uninstall('PAY_0_1@bisq.eth', { official: false, host: 'https://bisq.eth' })
+    const held = made.ledger.granted(principal).filter((row) => row.code === 'IPFS_0_1').map((row) => row.group)
+    const record = made.integrations.grants.get(principal)
+    expect(held).toContain('read')
+    expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    expect(made.ledger.granted(principal).filter((row) => row.code === 'IPFS_0_1').map((row) => row.group)).toEqual(held)
+    expect(made.integrations.grants.get(principal)).toEqual(record)
+  })
+})

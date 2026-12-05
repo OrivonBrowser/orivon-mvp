@@ -24,7 +24,7 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
-import { refusedNow } from './rules-at-write.js'
+import { refusedCodesNow, refusedNow } from './rules-at-write.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
@@ -380,19 +380,23 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     // The standards go back before the code grants: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed.
     putStandardsBack()
     const notPutBack: string[] = []
+    const putBackRecords = new Map<Principal, IntegrationGrant>()
     for (const item of written) {
       const record = before.find((candidate) => candidate.principal === item.principal)
       try {
         deps.use.forgetPrincipal(item.principal)
         if (record !== undefined && record.uses.length > 0) {
-          const back = putBackAnswer(record.uses, limits.get(item.principal), deps.standards)
+          // Judged as the install of the declaration being put back would be now: a use the rules refuse comes back neither live in the ledger nor listed in the record.
+          const back = putBackAnswer(record.uses, limits.get(item.principal), deps.standards, refusedCodesNow(item.installed, deps.standards))
           notPutBack.push(...back.left)
           deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), back.answer, { askedAtInstall: true })
+          putBackRecords.set(item.principal, { ...record, uses: back.uses })
         }
       } catch (restoring) {
         console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
       }
     }
+    keepBefore(before.map((record) => putBackRecords.get(record.principal) ?? record))
     const left = leftOutWords(notPutBack)
     return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }

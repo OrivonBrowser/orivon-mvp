@@ -63,4 +63,11 @@ describe('an update that fails and is undone', () => {
     expect(result).toMatchObject({ ok: false, refusal: { code: 'not-saved', words: expect.stringContaining('LLM_0_1.respond') } })
     expect(made.ledger.granted(principal)).toEqual([])
   })
+
+  it('does not list a group it could not put back in the record it puts back, so the entry never shows it on', async () => {
+    const { made, update, deps } = await setUp()
+    const unreadable: ApplyDeps['use'] = { ...failingOnce(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
+    await applyUpdate({ ...deps, use: unreadable }, update, yes(update), ORIGIN)
+    expect(made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'LLM_0_1')?.groups).toEqual([])
+  })
 })

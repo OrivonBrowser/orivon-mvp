@@ -1,6 +1,7 @@
 // What puts the code grants of an integration back after an update that failed: each group as it stood, with the daily limit its row held. The ledger gives a
 // metered group the default of its holder's kind when it is told no figure, and an integration's default is no limit, so a put-back that carried none would loosen
-// a limit the person chose. A metered group whose figure was not known is left out of the answer, and the refusal says so.
+// a limit the person chose. A metered group whose figure was not known is left out of the answer, and the refusal says so; so is every group of a code the rules refuse now, which the
+// put-back never gives back live. What the answer leaves out the record that is put back does not list either, so that the entry never shows on a group the ledger lacks.
 import { NO_DAILY_LIMIT } from '../../broker/grants/code-grant-storage.js'
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -19,16 +20,22 @@ export function readHeldBudgets (use: Pick<BrokerUseMethods, 'budgets'>, princip
 }
 
 export interface PutBack {
-  /** What the ledger is given: every group the record listed, each metered one with the figure it held. */
+  /** What the ledger is given: every group the record listed that the rules allow, each metered one with the figure it held. */
   readonly answer: CodeGrantAnswer
   /** The metered groups left out because their figure was not known, as `CODE.group`. */
   readonly left: readonly string[]
+  /** The record's uses without the groups the answer leaves out: a code the record held stays, with no group, as the entry reads a code the person switched off. */
+  readonly uses: readonly GrantedUse[]
 }
 
-/** The answer that puts `uses` back, given the figures `held` read before the update changed anything. A no-limit figure is the integration's default and is read, never written. */
-export function putBackAnswer (uses: readonly GrantedUse[], held: readonly BudgetHolding[] | undefined, standards: StandardsRead): PutBack {
+/**
+ * The answer that puts `uses` back, given the figures `held` read before the update changed anything and the codes the rules `refused` now. A no-limit figure is the integration's default
+ * and is read, never written. The standards are the ones the grants were given under, so `meterOf` says what the figures were held for.
+ */
+export function putBackAnswer (uses: readonly GrantedUse[], held: readonly BudgetHolding[] | undefined, standards: StandardsRead, refused: ReadonlySet<string>): PutBack {
   const left: string[] = []
   const groups = uses.map((use) => {
+    if (refused.has(use.code)) return { code: use.code, groups: [] }
     const module = standards.view.lookup(use.code)?.code ?? use.code
     const budgets: Record<string, DailyBudget> = {}
     const kept = use.groups.filter((group) => {
@@ -43,7 +50,7 @@ export function putBackAnswer (uses: readonly GrantedUse[], held: readonly Budge
     })
     return { code: use.code, groups: kept, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }
   })
-  return { answer: { decision: 'remembered', groups }, left }
+  return { answer: { decision: 'remembered', groups }, left, uses: groups.map((use) => ({ code: use.code, groups: use.groups })) }
 }
 
 /** What a refusal adds when groups were left out of the put-back. */
