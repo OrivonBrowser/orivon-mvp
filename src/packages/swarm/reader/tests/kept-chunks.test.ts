@@ -16,6 +16,7 @@ import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } f
 import { memoryFeedIndexes, partitionedFeedIndexes } from '../feed-indexes.js'
 import type { IndexStorage } from '../feed-indexes.js'
 import { KeptChunkMemory, createKeptStore } from '../kept-chunks.js'
+import { pageStorage } from './page-storage.test-helpers.js'
 import { createReader } from '../row.js'
 import type { SwarmReader } from '../row.js'
 
@@ -23,12 +24,6 @@ let made = 0
 const freshName = (): string => `swarm-kept-test-${String(++made)}`
 
 const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'address' } })
-
-/** A page's `localStorage`, which a restart of the reader keeps. */
-function pageStorage (): IndexStorage & { readonly items: Map<string, string> } {
-  const items = new Map<string, string>()
-  return { items, getItem: (key) => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) }, removeItem: (key) => { items.delete(key) } }
-}
 
 /** A node that has none of the chunks and answers nothing else, counting what it is asked. */
 function silentNode () {
@@ -217,7 +212,7 @@ describe('the Swarm reader keeping what it verified', () => {
     await first.kept.settled()
     expect((await rowsIn(name)).chunks.length).toBeGreaterThan(0)
     expect((await rowsIn(name)).updates).toHaveLength(2)
-    expect([...page.items.keys()].sort()).toEqual(['feed-indexes/space-one', 'feed-indexes/space-two'])
+    expect([...page.items.keys()].sort()).toEqual(['feed-indexes-spaces', 'feed-indexes/space-one', 'feed-indexes/space-two'])
 
     // What the browser does when cached data is cleared: the sender retires every space it ever handed this host.
     const sender = createForgetSender()
@@ -253,7 +248,8 @@ describe('the Swarm reader keeping what it verified', () => {
 
     first.reader.forget(['space-one'])
     await first.kept.settled()
-    expect([...page.items.keys()]).toEqual(['feed-indexes/space-two'])
+    expect([...page.items.keys()].sort()).toEqual(['feed-indexes-spaces', 'feed-indexes/space-two'])
+    expect(JSON.parse(page.items.get('feed-indexes-spaces')!)).toEqual(['space-two'])
     expect((await rowsIn(name)).updates).toEqual([['space-two', `${owner}/${TOPIC}`]])
 
     // A read that was still running for the retired space reaches the store after the Delete: it holds nothing and writes nothing.
@@ -265,6 +261,7 @@ describe('the Swarm reader keeping what it verified', () => {
     late.record(owner, TOPIC, 6n)
     partitioned.of('space-three').record(owner, TOPIC, 7n)
     expect(page.items.has('feed-indexes/space-three')).toBe(false)
+    expect(JSON.parse(page.items.get('feed-indexes-spaces')!)).toEqual(['space-two'])
     expect(late.highest(owner, TOPIC)).toBeUndefined()
 
     const restarted = readerOver(silentNode().fetch, name, page)

@@ -72,7 +72,7 @@ was handed and what it is still owed in `integration-spaces.json` of the profile
 write is not delayed: a write a second later was lost when the browser quit within that second, and a Delete in the next run never reached what the integration kept under the stamp. The other way to close that,
 treating on start every space the integration kept that the ledger lacks as retired, needs the integration to list what it kept, a new member of the host contract; writing first costs one small write for each
 stamp handed for the first time, and none for a stamp already known. Clearing cached data replaces the salt every stamp is made with, so it retires every space ever handed (`retiredAll`) and then the file holds none. A private session writes no ledger: its pages and their
-storage go with it. A stamp handed past the bound is not told of, and what its integration kept under it ages out in that integration's own store.
+storage go with it. A stamp handed past the bound is not told of: what its integration kept under it is for that integration to age out, so an integration that keeps data under a stamp bounds it and drops the oldest written first, which the browser cannot check.
 
 ## A host per route
 
