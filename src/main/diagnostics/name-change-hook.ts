@@ -46,6 +46,8 @@ export const NAME_JUDGEMENTS = {
   now: ['proven', 'unproven', 'unread', 'none'],
   /** What the answering integration said, when it made the call, of the name's other records: they are kept, the name has records of its own, or it did not say. Counted for a call that sets a record. */
   records: ['inherited', 'set', 'unknown'],
+  /** For a signed call that sets or clears a record the browser can spell: whether the node was seen answering the new record before the browser stopped looking, or not seen yet (the names were left uncached). */
+  landed: ['seen', 'not-seen-yet'],
   /** Why a call was not read. */
   unread: ['unconfirmed', 'pending', 'some-silent', 'code-changed', 'implementation-changed', 'code-unread', 'value-sent', 'not-canonical', 'name-outside', 'name-unreadable', 'answerer-elsewhere']
 } as const

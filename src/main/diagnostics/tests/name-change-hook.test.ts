@@ -17,8 +17,11 @@ describe('the counts of the name calls a report tells', () => {
     countNameJudgement('now', 'proven')
     countNameJudgement('records', 'inherited')
     countNameJudgement('unread', 'some-silent')
+    countNameJudgement('landed', 'seen')
+    countNameJudgement('landed', 'not-seen-yet')
+    countNameJudgement('landed', 'not-seen-yet')
     expect(nameChangeReading()).toMatchObject({ read: 2, dormant: 1, changed: 0 })
-    expect(nameJudgementReading()).toMatchObject({ now: { proven: 1 }, records: { inherited: 1, set: 0 }, unread: { 'some-silent': 1 } })
+    expect(nameJudgementReading()).toMatchObject({ now: { proven: 1 }, records: { inherited: 1, set: 0 }, landed: { seen: 1, 'not-seen-yet': 2 }, unread: { 'some-silent': 1 } })
   })
 
   it('are read as copies: a reading kept cannot be moved by the counts after it, nor move them', () => {

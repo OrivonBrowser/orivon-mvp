@@ -29,7 +29,7 @@ describe('the sites a run lists', () => {
   it('read a vendored site from its folder of the packet store, and refuse the files when one changed or is missing', async () => {
     const dir = storeDir()
     cpSync(join(process.cwd(), 'resources/preinstalled-sites', vendored.folder), join(dir, store), { recursive: true })
-    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash }], dir).sites
+    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash, namespaces: [] }], dir).sites
     expect(listed?.site).toEqual(vendored)
     const files = await listed?.read?.()
     expect([...(await checkSnapshot(listed!.site, files!)).keys()]).toContain('/.well-known/orivon.json')
@@ -40,7 +40,7 @@ describe('the sites a run lists', () => {
   it('check a package against the hash the build embedded for it, not the one a list holds', async () => {
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     const embedded = `sha256:${'c'.repeat(64)}`
-    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded }], storeDir()).packets
+    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded, namespaces: ['.fix'] }], storeDir()).packets
     expect(listed?.site).toEqual({ address: 'fixture.orivon.eth', folder: 'fixture', ids: ['trade'], bundleHash: embedded, publisher: PUBLISHER })
     await expect(listed?.read?.()).rejects.toThrow(/ENOENT/)
   })

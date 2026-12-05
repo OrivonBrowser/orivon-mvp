@@ -122,6 +122,16 @@ describe('an outcome against the rows of the group of the host', () => {
     expect(outcomeFits('a.sol', ENGINE, rows)).toBe(admitted)
   })
 
+  it('never admits the engine, or an address, for a name under a closed namespace, whatever state its row names: a host that lies cannot send the name to DNS', () => {
+    const closed = (state?: 'on' | 'off'): NameChainEntry => ({ ...engine('.sol', state), closed: 'it is being added now' })
+    for (const state of [undefined, 'on', 'off'] as const) {
+      expect(outcomeFits('a.sol', ENGINE, [closed(state)]), `closed ${String(state)}`).toBe(false)
+      expect(outcomeFits('a.sol', ADDRESS, [closed(state), row('*', 'r2', { code: 'NAMES_0_3' })]), `address, closed ${String(state)}`).toBe(false)
+    }
+    expect(outcomeFits('a.sol', { kind: 'stop', reason: 'unavailable' }, [closed()]), 'the page of the closure is allowed').toBe(true)
+    expect(outcomeFits('a.zed', ENGINE, [closed(), engine('*')]), 'every other name keeps its path').toBe(true)
+  })
+
   it('reads the group of `*` for a domain with no group, and never for one that has its own', () => {
     expect(outcomeFits('a.zed', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(true)
     expect(outcomeFits('a.sol', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(false)

@@ -30,6 +30,7 @@ import { verifierSubsystem } from './verifier/verifier-subsystem.js'
 import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
 import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
 import { foundDomainsSubsystem } from './route/tunnel-domains-subsystem.js'
+import { pendingSeedSubsystem } from './preinstalled/pending-seed.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
@@ -80,6 +81,8 @@ export const subsystems: Subsystem[] = [
   integrationsSubsystem,
   // The domains a proxy or a tunnel integration is found to resolve, kept across runs -> src/main/route/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above nameRouterSubsystem, which feeds the router from it. Reads neither ctx.broker nor ctx.loader.
   foundDomainsSubsystem,
+  // The namespaces of the name resolvers the build lists are closed to the router from its first table, before any packet has been read or added -> src/main/preinstalled/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above nameRouterSubsystem, whose first feed reads what it lists. Reads neither ctx.broker nor ctx.loader.
+  pendingSeedSubsystem,
   // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
   nameRouterSubsystem,
   // The web hosts that serve names, in force while their resolver's row is on and the person accepted them -> src/main/integrations/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every window: a tab restored at start maps its saved addresses by this table. Reads neither ctx.broker nor ctx.loader.

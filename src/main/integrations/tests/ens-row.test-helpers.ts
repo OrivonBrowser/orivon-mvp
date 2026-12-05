@@ -1,5 +1,7 @@
-// A name resolver row of `.eth` shaped as the ENS package's own is, for the tests of machinery that is about rows and not about the package: it is a row any resolver could be, and core ships none.
-// The registry's test rows are seeded, and a seeded row takes a `builtin:` id (`NewBuiltIn`), so this stand-in is seeded as one; the id a packet's row has (`<origin>#<declaration id>`) is `packetRowId`.
+// A name resolver row of `.eth` shaped as a row Orivon ships is, for the tests of machinery that is about built-in rows and not about the ENS package: `name-resolvers`, `name-row-code`,
+// `gateways-in-force` and `publisher-names` read a shipped row's `builtIn` flag, gateways and publisher name, and core ships no `.eth` row of its own. A row is seeded to be a built-in, and a seeded
+// row's id has to be `builtin:<name>` (`BUILT_IN_ID`, checked in `integrations/registry-identity.ts`; `registry-edit.test.ts` pins the refusal of any other), so this stand-in cannot carry the id a
+// packet's row has: `<origin>#<declaration id>`, an installed row's, which `packetRowId` names and `ens-packet-row.test-helpers.ts` gives the row itself. Core branches on neither id.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'

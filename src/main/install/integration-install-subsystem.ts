@@ -25,10 +25,14 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
+import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
-import { pendingNamespacesOf } from '../preinstalled/pending.js'
+import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
+import { registryOf } from '../preinstalled/pending-seed.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
 import type { PreinstallResult } from '../preinstalled/run.js'
+import { createTryAgain } from '../preinstalled/try-again.js'
+import type { ResolverRows } from '../integrations/pending-rows.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
 import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
@@ -177,11 +181,30 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit })
-    // The namespaces of the name resolvers the packages add stay closed to the router until their rows are in the registry, so no name under one is looked up in DNS meanwhile: read now,
-    // told again whenever a pass has ended.
-    const namespacesToAdd = pendingNamespacesOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
-    const markPending = async (): Promise<void> => { PENDING_RESOLVERS.set(await namespacesToAdd().catch(() => [])) }
+    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
+    // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
+    const holds = createHolds()
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
+    // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
+    // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
+    const toldClosed = new Set<string>()
+    const markPending = async (): Promise<void> => {
+      const pending = await resolverPackets.pending().catch(() => [])
+      PENDING_RESOLVERS.set(pending)
+      noteClosed(pending, toldClosed)
+    }
+    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the same pre-install a start does for that one packet, with
+    // every check, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
+    const resolverRows: ResolverRows = {
+      packets: () => PENDING_RESOLVERS.packets(),
+      place: async (namespace, first) => {
+        const placed = await resolverPackets.place(namespace, first)
+        if (placed) await markPending()
+        return placed
+      },
+      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending, holds })
+    }
+    await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
     const marked = markPending()
     markStartup('packetsStart')
     // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends, before the first window when it ends in time.
@@ -192,9 +215,9 @@ export const integrationInstallSubsystem: Subsystem = {
     }).then((results) => { switchOff(results); return results })
     if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
     await marked
-    void packets.then(markPending)
+    void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
     markStartup('packetsAdded')
-    publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
+    publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets), resolverRows })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

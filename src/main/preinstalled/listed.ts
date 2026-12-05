@@ -28,6 +28,8 @@ export interface ListedSite {
   readonly site: PreinstalledSite
   /** Reads the site's files, which the caller checks against `site.bundleHash`. Absent when the build embedded none for the site, which refuses it where it is tried. */
   readonly read: (() => Promise<ReadonlyMap<string, Uint8Array>>) | undefined
+  /** The namespaces the site's name-resolution integrations declare, as the build embedded them. Absent only for a site a test hands in by folder, whose checked files are read for them. */
+  readonly namespaces?: readonly string[]
 }
 
 export interface Listed {
@@ -41,7 +43,7 @@ export interface Listed {
 export function listSites (packets: readonly PacketListing[], sites: readonly PreinstalledSite[], carried: readonly EmbeddedPacket[], storeDir: string): Listed {
   const from = (store: string, site: PreinstalledSite): ListedSite => {
     const found = carried.find((packet) => packet.store === store)
-    return found === undefined ? { site, read: undefined } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)) }
+    return found === undefined ? { site, read: undefined, namespaces: [] } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces }
   }
   return {
     packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher })),
