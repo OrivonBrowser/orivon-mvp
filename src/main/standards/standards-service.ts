@@ -12,21 +12,24 @@ import { liveRegistry, type LiveRegistry } from './live-registry.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
 import type { AskSpentSite } from './router-types.js'
 
-/** A test build's stand-in for a provider, and the id of the provider whose turn in the person's order it takes. */
+/** The provider whose turn a stand-in takes: its id, or a choice among the providers the person's order holds for the code (the last that serves a namespace, say); none chosen leaves it unasked. */
+export type InPlaceOf = string | ((rows: readonly CodeProvider[]) => CodeProvider | undefined)
+
+/** A test build's stand-in for a provider, and the provider whose turn in the person's order it takes. */
 export interface StandIn {
   readonly provider: CodeProvider
-  readonly inPlaceOf: string
+  readonly inPlaceOf: InPlaceOf
 }
 
 /** The providers that answer, and the person's order among them. */
 export interface ProviderBook extends ProviderTable {
   /**
-   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `inPlaceOf` is for a test build's stand-in for a node, and names the provider whose turn it takes: the
+   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `inPlaceOf` is for a test build's stand-in for a node or for names, and names the provider whose turn it takes (`InPlaceOf`): the
    * router asks it at that provider's turn in the person's order (`ProviderTable.walkFor`) and counts it when it checks whether anything answers a code, and it is in no table anyone else reads.
    * Throws on a second provider with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
    * module that has no leading dot (`.eth`), which the router would never match.
    */
-  add (provider: CodeProvider, options?: { readonly core?: boolean, readonly inPlaceOf?: string }): void
+  add (provider: CodeProvider, options?: { readonly core?: boolean, readonly inPlaceOf?: InPlaceOf }): void
   remove (id: string): boolean
   /** Puts the providers named by `ids` first, in that order (a repeated id counts once), for one module code, never a profile; the others follow as they were added. */
   order (code: string, ids: readonly string[]): void
@@ -154,11 +157,15 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
       const mine = standInsFor(code)
       if (mine.length === 0) return rows
       if (rows.length === 0) return mine.map(({ provider }) => provider)
-      const placed = new Set<StandIn>()
+      const before = new Map<CodeProvider, CodeProvider[]>()
+      for (const { provider, inPlaceOf } of mine) {
+        const row = typeof inPlaceOf === 'string' ? rows.find((each) => each.id === inPlaceOf) : inPlaceOf(rows)
+        if (row !== undefined) before.set(row, [...(before.get(row) ?? []), provider])
+      }
       return rows.flatMap((row) => {
-        const here = mine.filter((standIn) => standIn.inPlaceOf === row.id && !placed.has(standIn))
-        for (const standIn of here) placed.add(standIn)
-        return [...here.map(({ provider }) => provider), row]
+        const here = before.get(row) ?? []
+        before.delete(row)
+        return [...here, row]
       })
     }
   }

@@ -78,6 +78,19 @@ describe('the provider a test build stands in for another provider', () => {
     await expect(blockNumber(service)).resolves.toBe(7)
   })
 
+  it('may name its row by a choice among the rows the person\'s order holds, and is unasked when none is chosen', async () => {
+    const asked: string[] = []
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('first', 1, asked))
+    service.providers.add(provider('last', 2, asked))
+    service.providers.add(provider('chosen', 7, asked), { inPlaceOf: (rows) => rows.findLast((row) => row.id === 'last') })
+    service.providers.add(provider('unchosen', 9, asked), { inPlaceOf: () => undefined })
+    expect(service.providers.walkFor(CODE).map((entry) => entry.id)).toEqual(['first', 'chosen', 'last'])
+    await expect(blockNumber(service)).resolves.toBe(1)
+    service.providers.order(CODE, ['last', 'first'])
+    expect(service.providers.walkFor(CODE).map((entry) => entry.id)).toEqual(['chosen', 'last', 'first'])
+  })
+
   it('keeps one id for the whole book, and is removed as any provider is', () => {
     const service = createStandardsService({ now: Date.now })
     service.providers.add(provider('stand-in', 7, []), { inPlaceOf: 'row' })
