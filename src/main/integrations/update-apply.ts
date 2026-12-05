@@ -21,6 +21,7 @@ import type { ItemAnswer } from './install-prompt.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { movesKeptBundle } from './kept-bundle.js'
+import { reportLeftOff } from './left-off-uses.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
@@ -347,6 +348,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     }
     return failed('Orivon could not save the change, so the integrations were not updated.')
   }
+  for (const item of written) if (item.next !== undefined) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
   deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })

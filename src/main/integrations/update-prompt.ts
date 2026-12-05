@@ -42,6 +42,7 @@ export function promptItemsOf (standards: StandardsRead, update: UpdatePlan): re
       type: item.next.declaration.type,
       grants: item.grants,
       uses: item.uses,
+      ...(item.next.leftOff.length === 0 ? {} : { leftOff: item.next.leftOff.map((left) => left.words) }),
       titles: titlesOf(standards, item.uses),
       conformance: undefined,
       ...readsStartOnOf(item.next.declaration.type),

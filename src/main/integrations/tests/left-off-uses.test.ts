@@ -1,0 +1,74 @@
+// An optional use a reach rule refuses is left off the integration; one it cannot do without refuses the whole integration, with what it was refused for before. The rules are the real ones
+// (`reach-checks.ts`), read over the real definitions of the wallet's Ethereum codes.
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { checkDeclaration, judgedUses } from '../install-plan.js'
+import { leftOffWords } from '../left-off-uses.js'
+import { plannedUses } from '../planned-uses.js'
+import { installReachRefusals } from '../reach-checks.js'
+import { standardsWith, withUses } from './plan-support.js'
+import { ORIGIN } from './support.js'
+
+const standards = standardsWith([])
+const KEYS = 'ETH_0_1'
+const SEND = 'ETH_NET_0_1'
+const READ = 'ETH_NET_0_1_READONLY'
+
+const resolver = (...uses: Array<string | { code: string, optional?: boolean }>): Integration =>
+  withUses<Integration>({ type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.demo'], entry: 'names.html' }, ...uses)
+const judged = (declaration: Integration): ReturnType<typeof judgedUses> => judgedUses(declaration, plannedUses(declaration, standards))
+const codes = (uses: ReadonlyArray<{ readonly code: string }>): string[] => uses.map((use) => use.code)
+
+describe('a resolver that declares the signing and the broadcast of Ethereum', () => {
+  it('is refused them by the rules of this build, as one whose uses are required', () => {
+    const declaration = resolver(READ, KEYS, SEND)
+    expect(checkDeclaration(declaration, { origin: ORIGIN, entries: [], standards, revocationFor: () => undefined }).map((refusal) => refusal.code)).toContain('sends-out')
+  })
+
+  it('leaves both off when both are optional, and keeps the read it cannot do without', () => {
+    const result = judged(resolver(READ, { code: KEYS, optional: true }, { code: SEND, optional: true }))
+    expect(result.refusals).toEqual([])
+    expect(codes(result.uses)).toEqual([READ])
+    expect(result.leftOff).toEqual([
+      { code: KEYS, words: 'A rule of this version refuses ETH_0_1 to a name resolution.' },
+      { code: SEND, words: 'A rule of this version refuses ETH_NET_0_1 to a name resolution.' }
+    ])
+  })
+
+  it('leaves off only the optional one of a pair when the other is required, since that is all the refusal is about', () => {
+    expect(judged(resolver(READ, KEYS, { code: SEND, optional: true }))).toMatchObject({ refusals: [], leftOff: [{ code: SEND }] })
+    expect(codes(judged(resolver(READ, KEYS, { code: SEND, optional: true })).uses)).toEqual([READ, KEYS])
+    expect(judged(resolver(READ, { code: KEYS, optional: true }, SEND))).toMatchObject({ refusals: [], leftOff: [{ code: KEYS }] })
+  })
+
+  it('refuses the whole integration, with every refusal it had, when the uses are required', () => {
+    const declaration = resolver(READ, KEYS, SEND)
+    const uses = plannedUses(declaration, standards)
+    const result = judgedUses(declaration, uses)
+    expect(result.leftOff).toEqual([])
+    expect(result.uses).toBe(uses)
+    expect(result.refusals).toEqual(installReachRefusals(declaration, uses))
+    expect(result.refusals.length).toBeGreaterThan(0)
+  })
+
+  it('refuses the whole integration, leaving nothing off, when the refusal is about uses it cannot do without and its optional use is another', () => {
+    const declaration = resolver(READ, KEYS, SEND, { code: 'BTC_NET_0_1_READONLY', optional: true })
+    const uses = plannedUses(declaration, standards)
+    const result = judgedUses(declaration, uses)
+    expect(result.leftOff).toEqual([])
+    expect(result.uses).toBe(uses)
+    expect(result.refusals).toEqual(installReachRefusals(declaration, uses))
+  })
+
+  it('leaves alone an optional use no rule refuses', () => {
+    const declaration = resolver(READ, { code: 'ETH_NET_0_1_READONLY', optional: true })
+    expect(judged(declaration)).toMatchObject({ leftOff: [], refusals: [] })
+  })
+})
+
+describe('the words of a left-off use', () => {
+  it('are the words a start says of a use a rule of that version refuses, with the kind of the integration', () => {
+    expect(leftOffWords('name-resolution', 'ETH_0_1')).toBe('A rule of this version refuses ETH_0_1 to a name resolution.')
+    expect(leftOffWords('account', 'LLM_0_1')).toBe('A rule of this version refuses LLM_0_1 to an account.')
+  })
+})

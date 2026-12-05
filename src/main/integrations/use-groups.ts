@@ -10,6 +10,7 @@ import type { RiskLevel } from '../consent/risk-scale.js'
 import { offered } from './code-grant-plan.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
+import { judgeUses } from './left-off-uses.js'
 import { installReachRefusals } from './reach-checks.js'
 
 /** One group of a code the integration uses. */
@@ -24,17 +25,22 @@ export interface UseGroupRow {
   readonly on: boolean
   /** The row is a switch. Not for a required group, nor for one that is off and whose use an install of this declaration would be refused now. */
   readonly switchable: boolean
+  /** The words of the rule that leaves the use off, when one does: the row is no switch, whatever the use does alone. */
+  readonly leftOff?: string
 }
 
 /** The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. */
 export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[]): ReadonlyMap<string, readonly UseGroupRow[]> {
+  // An install leaves off the optional uses the reach rules refuse (together with the uses beside them): they are no switch, so the person cannot give what the install would not.
+  const leftOff = new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
-    // The reach checks judge each use alone, so a use an install would refuse is the only one whose groups cannot be turned on.
-    const reachable = installReachRefusals(declaration, [use]).length === 0
+    // A use alone that an install would refuse cannot be turned on either.
+    const words = leftOff.get(use.code)
+    const reachable = words === undefined && installReachRefusals(declaration, [use]).length === 0
     const held = granted.find((each) => each.code === use.code)?.groups ?? []
     const rows = use.groups.map((group): UseGroupRow => {
       const on = held.includes(group.id)
-      return { id: group.id, words: group.words, risk: riskLevelOf(group.risk), required: !use.optional, on, switchable: use.optional && (on || reachable) }
+      return { id: group.id, words: group.words, risk: riskLevelOf(group.risk), required: !use.optional, on, switchable: use.optional && (on || reachable), ...(words === undefined ? {} : { leftOff: words }) }
     })
     return [use.code, rows]
   }))

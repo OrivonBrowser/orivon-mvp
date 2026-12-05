@@ -27,8 +27,8 @@ function groupControl (entry: EntryDetail, use: DetailUse, group: DetailUseGroup
   if (!group.switchable || !canSwitch) {
     const badge = stateBadge(group.on ? 'On' : 'Off')
     if (!group.on && !group.switchable) {
-      badge.title = 'An integration of this kind cannot be given this.'
-      badge.setAttribute('aria-label', `${group.rowWords} is off and cannot be turned on for this kind of integration`)
+      badge.title = group.leftOff ?? 'An integration of this kind cannot be given this.'
+      badge.setAttribute('aria-label', group.leftOff === undefined ? `${group.rowWords} is off and cannot be turned on for this kind of integration` : `${group.rowWords} is off. ${group.leftOff}`)
     }
     return badge
   }

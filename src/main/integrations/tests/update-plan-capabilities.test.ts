@@ -20,7 +20,7 @@ const crypto = (name = 'Coins'): Integration => ({ type: 'crypto', id: 'search',
 const tcp = (...hosts: string[]) => ({ net: { tcp: { connect: hosts } } })
 
 function itemOf (declaration: Integration): PlanItem {
-  return { id: `${ORIGIN}#${declaration.id}`, principal: integrationPrincipal(ORIGIN, declaration.id) ?? '', declaration, declarationHash: declarationHashOf(declaration), entries: [], grants: grantsOf(declaration, standards), uses: [], files: [], refusals: [], asksNothing: false } as unknown as PlanItem
+  return { id: `${ORIGIN}#${declaration.id}`, principal: integrationPrincipal(ORIGIN, declaration.id) ?? '', declaration, declarationHash: declarationHashOf(declaration), entries: [], grants: grantsOf(declaration, standards), uses: [], leftOff: [], files: [], refusals: [], asksNothing: false } as unknown as PlanItem
 }
 
 /** The plan of moving what was accepted as `installed` to `next`. */

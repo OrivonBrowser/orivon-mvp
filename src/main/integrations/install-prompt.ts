@@ -36,6 +36,8 @@ export interface PromptItem {
   readonly type: IntegrationType
   readonly grants: readonly PlannedGrant[]
   readonly uses: readonly PlannedUse[]
+  /** The optional uses a rule of this version refuses to the integration, in the words the report and its page say them in: it is added without them, and the question says so. Absent: none. */
+  readonly leftOff?: readonly string[]
   /** What each code the integration uses is called ("Ethereum network"), by code; a code that has no title is written as it is. */
   readonly titles: Readonly<Record<string, string>>
   /** The tests that were run on it before this question, or undefined when none was. */
@@ -234,6 +236,9 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
   })
 }
 
+/** The uses a rule refuses to an integration the question asks about, which it is added without: told on the question, since no row of it can be switched on. */
+const leftOffFacts = (list: readonly PromptItem[]): string[] => list.flatMap((item) => (item.leftOff ?? []).map((words) => list.length === 1 ? words : `${item.name}: ${words}`))
+
 /** How many rows the question for these items would have. */
 function rowCount (list: readonly PromptItem[]): number {
   return list.reduce((sum, item) => sum + item.grants.length + item.uses.reduce((count, use) => count + (use.defined ? Math.max(1, use.groups.length) : 1), 0), 0)
@@ -279,6 +284,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const facts = [
     ...(model.source === undefined ? [] : [UNPACKED_SOURCE_FACT]),
     ...warningFacts(model.score.warnings ?? []),
+    ...leftOffFacts(list),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
     ...(connection === undefined ? [] : [connection]),
