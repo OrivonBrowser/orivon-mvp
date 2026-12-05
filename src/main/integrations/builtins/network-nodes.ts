@@ -1,4 +1,4 @@
-// The node Orivon runs for the person that is still core's: the light client of Gnosis Chain. A site can use it
+// The nodes Orivon runs for the person that are still core's: the light client of Gnosis Chain. A site can use them
 // and the person can put a node of their own before or after. A light client also sends a transaction the site signed.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 

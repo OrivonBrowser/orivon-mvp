@@ -100,7 +100,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }), (path) => { tabs.openInternal('report', path) })
+  }, integrationActionsOf(ctx), (path) => { tabs.openInternal('report', path) })
 
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
   // The node it waits for is the first row that is on for the code its reads go through, as the row's own health says how it is doing.

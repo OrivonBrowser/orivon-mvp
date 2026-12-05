@@ -13,10 +13,13 @@ describe('CRYPTO_RULES_0_2', () => {
     expect(OFFICIAL_MODULES.find((module) => module.code === code)).toMatchObject({ browserOnly: true })
   })
 
-  it('takes a request to read, bounded as a request to prepare is, and refuses a field it does not name', () => {
-    expect(registry.checkCall(code, 'read', ['ETH_0_1', request]).ok).toBe(true)
-    expect(registry.checkCall(code, 'read', ['ETH_0_1', { ...request, payload: new Uint8Array(262_145) }]).ok).toBe(false)
-    expect(registry.checkCall(code, 'read', ['ETH_0_1', { ...request, extra: 1 }]).ok).toBe(false)
+  it('takes a request to read with the keys asked for it, bounded as a request to prepare is, and refuses a field it does not name', () => {
+    const keys = [{ scheme: 'ecdsa', path: 'm/84\'/0\'/0\'/0/0', publicKey: new Uint8Array(33) }]
+    expect(registry.checkCall(code, 'read', ['BTC_0_1', request, keys]).ok).toBe(true)
+    expect(registry.checkCall(code, 'read', ['ETH_0_1', request, []]).ok).toBe(true)
+    expect(registry.checkCall(code, 'read', ['ETH_0_1', { ...request, payload: new Uint8Array(262_145) }, []]).ok).toBe(false)
+    expect(registry.checkCall(code, 'read', ['ETH_0_1', { ...request, extra: 1 }, []]).ok).toBe(false)
+    expect(registry.checkCall(code, 'read', ['ETH_0_1', request, [{ ...keys[0], publicKey: new Uint8Array(66) }]]).ok).toBe(false)
     expect(registry.checkCall(code, 'read', ['ETH_0_1']).ok).toBe(false)
   })
 

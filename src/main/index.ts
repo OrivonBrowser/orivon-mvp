@@ -58,8 +58,9 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
-import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
+import { portHolderOf } from './verifier/page-node.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -94,9 +95,8 @@ import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 
-// Do not add `ozone-platform: x11` here: the GPU process crashes under
-// XWayland. A window that never appears is `shell/window-frame.ts`'s
-// `showOnce` (README.md, Design notes).
+// Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
+// A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
 
 // Before any subsystem or hook exists (startup/fetch-stack.ts says why).
 loadFetchStack()
@@ -250,7 +250,7 @@ export function boot (runtime: Runtime): void {
     markStartup('appReady')
     // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
     if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
     report(afterReadyFailures)
@@ -293,18 +293,18 @@ export function boot (runtime: Runtime): void {
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveEthContent: verifierEthContentCid })
     const carryOn = lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) } })) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there
-    const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
+    const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
-    // The wallet's codes, and the gate and sheet `orivon.pay`, a bitcoin: link and `window.webln` pay through.
-    const paymentSheet = installWalletPayments(ctx, shell)
+    // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
+    const paymentLinks = installWalletPayments(ctx, shell)
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
     ctx.integrations?.onChange(installedNodesChanged)
-    // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell, { paymentSheet })
+    // A link of a scheme an app declares can open in that app, and one a row reads as a payment opens the sheet, once the windows that show it exist.
+    installSchemeRouting(ctx, shell, paymentLinks)
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -360,6 +360,7 @@ export function boot (runtime: Runtime): void {
       protocolRowOf: (handle, scheme) => ctx.integrations === undefined ? undefined : protocolRowOf([ctx.integrations], handle, scheme),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
+      portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
       ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),

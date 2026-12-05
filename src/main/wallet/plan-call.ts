@@ -5,11 +5,9 @@
 // stop it; the grant of the `plan` group is held as a series' grant is (`series-grant.ts`), so a grant the person removes, or an integration they remove, stops the steps not yet sent,
 // and the wallet's own list of what is being sent has the person's Stop.
 import { fail } from '../../broker/errors.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
-import { adaptCoreCrypto } from './builtin-adapter.js'
-import { builtinCryptoBy } from './builtins.js'
+import { activeCrypto } from './active-crypto.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { ownerOf } from './series-call.js'
 import { MAX_KEPT_PER_OWNER, seriesWireOver } from './series-store.js'
@@ -36,8 +34,7 @@ async function startPlan (deps: WalletProvidersDeps, context: ProviderContext, p
   const owner = ownerOf(parties)
   // The records of a caller are counted before anything is asked of the person or the Account: one that fills them gets no sheet.
   if (store.kept(owner) >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} plans and series are kept for this caller already`)
-  const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: builtinCryptoBy(CODE), style: 'parts' })
-  const crypto = deps.cryptos?.cryptoFor(CODE, built, context) ?? built
+  const crypto = activeCrypto(deps.cryptos, CODE, context)
   const session = await openSession(deps, crypto, CODE, context, 'key', { forSite: true })
   // One series or plan at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
   if (store.holds(session.text)) throw addressInTheWay()

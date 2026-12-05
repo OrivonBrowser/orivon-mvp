@@ -7,7 +7,7 @@ import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../balances.js'
 import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsRefundIndexes, paymentsSpendableAddresses, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'
 
 const refusedAs = (reason: string): { ok: false, reason: string } => ({ ok: false, reason })
@@ -206,8 +206,7 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
     expect(held).toBe(MAX_ADDRESSES)
     expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [held as number, 3] } } }))).toMatchObject({ ok: true })
     expect(service.ownIndexes('BTC_0_1')).toEqual([3])
-    expect(paymentsRefundIndexes(service, { accountEntryId: MNEMONIC_ACCOUNT_ID })).toEqual([3])
-    expect(paymentsRefundIndexes(service, { accountEntryId: 'https://accounts.example#hardware' })).toEqual([])
+    expect(paymentsRefundIndexes(service)).toEqual([3])
     expect(await paymentsBitcoinAddresses(service)(BTC_ADDRESS_0)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(3), 'p2wpkh')])
   })
 

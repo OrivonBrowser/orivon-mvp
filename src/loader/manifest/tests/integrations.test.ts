@@ -196,9 +196,9 @@ describe('manifest.integrations: what is refused', () => {
     ['an account with no descriptors', [{ type: 'account', id: 'x', name: 'X' }], 'integrations[0].descriptors is required'],
     ['an account key held elsewhere with no transport', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'elsewhere' } }] }], 'key.transport is required'],
     ['a payload size of zero', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], context: { maxPayloadSize: 0 } }] }], 'maxPayloadSize must be an integer'],
-    ['a hid filter with no vendor', [{ ...SAMPLES.account, hid: [{ productId: 1 }] }], 'integrations[0].hid[0].vendorId is required'],
-    ['a hid filter repeated', [{ ...SAMPLES.account, hid: [{ vendorId: 1 }, { vendorId: 1 }] }], 'integrations[0].hid[1] repeats an earlier filter'],
-    ['more hid filters than a device grant allows', [{ ...SAMPLES.account, hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) }], 'integrations[0].hid names more than']
+    ['a hid filter with no vendor', [{ ...SAMPLES.account, capabilities: { devices: { hid: [{ productId: 1 }] } } }], 'integrations[0].capabilities.devices.hid[0].vendorId is required'],
+    ['a hid filter repeated', [{ ...SAMPLES.account, capabilities: { devices: { hid: [{ vendorId: 1 }, { vendorId: 1 }] } } }], 'integrations[0].capabilities.devices.hid[1] repeats an earlier filter'],
+    ['more hid filters than a device grant allows', [{ ...SAMPLES.account, capabilities: { devices: { hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) } } }], 'integrations[0].capabilities.devices.hid names more than']
   ])('refuses %s', (_label, integrations, reason) => {
     expect(rejection(integrations)).toContain(reason)
   })
@@ -392,6 +392,14 @@ describe('manifest.integrations: what is skipped and listed', () => {
     expect(result.ignored[0]).toMatch(/: skipped$/)
   })
 
+  it('reads a link scheme that opens payments only with the page that reads its links, and only the one value', () => {
+    const opens = { ...SAMPLES['link-scheme'], opens: 'payment', entry: 'index.html' }
+    expect(read([opens]).integrations).toEqual([opens])
+    expect(() => read([{ ...SAMPLES['link-scheme'], opens: 'payment' }])).toThrow('integrations[0].entry is required when opens is "payment"')
+    expect(() => read([{ ...opens, opens: 'swap' }])).toThrow('integrations[0].opens must be "payment" when present')
+    expect(read([SAMPLES['link-scheme']]).integrations?.[0]).not.toHaveProperty('opens')
+  })
+
   it('keeps that id on other types, and on a manifest an earlier build pinned', () => {
     expect(read([{ ...SAMPLES.dashboard, id: 'links-home' }]).integrations?.[0]?.id).toBe('links-home')
     const pinned = parseManifest(manifestWith({ integrations: [{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }] }), { pinned: true })
@@ -543,7 +551,7 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
     ['a member of a read this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'address', block: 'latest' } })]],
     ['a shape this build lacks', [withFunction({ shape: 'burn-name' })]],
     ['a part this build lacks', [withFunction({ args: [{ role: 'deadline' }] })]],
-    ['a way to read a name this build lacks', [withFunction({ args: [{ role: 'name', as: 'namehash' }] })]],
+    ['a way to read a name this build lacks', [withFunction({ args: [{ role: 'name', as: 'node' }] })]],
     ['a way to read a value this build lacks', [withFunction({ args: [{ role: 'value', as: 'bytes' }] })]],
     ['a read argument this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['block'], returns: 'address' } })]],
     ['an answer a read cannot be read as', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'uint256' } })]]
@@ -552,6 +560,13 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
     expect(result.integrations).toEqual([SAMPLES.dashboard])
     expect(result.ignored).toHaveLength(1)
     expect(result.ignored[0]).toMatch(/^integrations\[0\]\.contracts\[0\].*: skipped$/)
+  })
+
+  it('reads a name given as its hash', () => {
+    const declared = withFunction({ args: [{ role: 'name', as: 'namehash' }] })
+    const result = read([resolverWith([declared])])
+    expect(result.ignored).toEqual([])
+    expect(result.integrations).toHaveLength(1)
   })
 
   it('drops a declaration it refuses from a manifest an earlier build pinned, rather than the manifest', () => {

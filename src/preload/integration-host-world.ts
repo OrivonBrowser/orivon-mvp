@@ -2,6 +2,7 @@
 // re-evaluated fresh in the main world, so every helper it needs is declared INSIDE its own body: no free variables, no imports.
 // It stands `window.orivonIntegration` there. The functions the page provides are called, and the error code they throw is read,
 // in this world, because the bridge copies an Error without its own properties and an AbortSignal without its prototype.
+import type { OtherRecordsWord } from '../contracts/index.js'
 import type { ProofAsk } from '../integrations/host-protocol.js'
 import type { HostBridge } from './integration-host-surface.js'
 import type { MakeCodeStream } from './surface/main-world-code-stream.js'
@@ -118,7 +119,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return makeCodeStream({ next: async () => await source.next(), cancel: () => { source.cancel() } }, (error) => revive(error))
   }
 
-  const buildHandle = (spec: { code?: unknown, functions?: unknown, streams?: unknown } | null, serving: number | undefined, proof: ProofAsk | undefined): unknown => {
+  const buildHandle = (spec: { code?: unknown, functions?: unknown, streams?: unknown } | null, serving: number | undefined, proof: ProofAsk | undefined, otherRecords: OtherRecordsWord | undefined): unknown => {
     if (spec === null || typeof spec.code !== 'string' || !Array.isArray(spec.functions)) return null
     const code = spec.code
     const streaming = Array.isArray(spec.streams) ? spec.streams as unknown[] : []
@@ -139,7 +140,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       }
       handle[name] = async (...args: unknown[]): Promise<unknown> => {
         try {
-          return await bridge.callCode(code, name, args, serving, proof)
+          return otherRecords === undefined ? await bridge.callCode(code, name, args, serving, proof) : await bridge.callCode(code, name, args, serving, proof, otherRecords)
         } catch (error) {
           throw revive(error)
         }
@@ -154,6 +155,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     const list = asList(single ? [codes] : codes, 'codes')
     let groups: string[] | undefined
     let proof: ProofAsk | undefined
+    let otherRecords: OtherRecordsWord | undefined
     if (options !== undefined) {
       if (typeof options !== 'object' || options === null) throw invalid('options must be an object')
       const wanted = (options as { groups?: unknown }).groups
@@ -162,6 +164,11 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       if (asked !== undefined) {
         if (asked !== 'with' && asked !== 'only') throw invalid('proof must be with or only')
         proof = asked
+      }
+      const said = (options as { otherRecords?: unknown }).otherRecords
+      if (said !== undefined) {
+        if (said !== 'inherited' && said !== 'set' && said !== 'unknown') throw invalid('otherRecords must be inherited, set or unknown')
+        otherRecords = said
       }
     }
     let specs: unknown
@@ -172,7 +179,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     if (!Array.isArray(specs) || specs.length !== list.length) throw revive({ code: 'unavailable', message: 'the browser answered something else than was asked' })
     const handles: unknown[] = []
-    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown, streams?: unknown } | null, serving, proof))
+    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown, streams?: unknown } | null, serving, proof, otherRecords))
     return single ? handles[0] : Object.freeze(handles)
   }
 
@@ -318,5 +325,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  // `testValue` is left the same way, by a page host of a test build only.
+  const testValueKey = Symbol.for('orivon.integration-test-value')
+  const testValue = Reflect.getOwnPropertyDescriptor(target, testValueKey)?.value as ((name?: unknown) => string | undefined) | undefined
+  Reflect.deleteProperty(target, testValueKey)
+
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }),...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

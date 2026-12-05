@@ -18,10 +18,6 @@ export interface IntegrationWidening {
   readonly hosting?: true
   /** The codes it newly uses, or that were optional and are now mandatory. */
   readonly uses?: readonly string[]
-  /** An account now lists a device filter it did not. */
-  readonly hid?: true
-  /** An account now declares the camera, which it did not. */
-  readonly camera?: true
   /** The capability kinds it newly lists, or lists over more than the declaration the person accepted (a pattern that one does not cover, a higher quota, socket count or curve list). */
   readonly capabilities?: readonly CapabilityKind[]
   /** A name resolver now lists web hosts (gateways) the declaration the person accepted did not list. */

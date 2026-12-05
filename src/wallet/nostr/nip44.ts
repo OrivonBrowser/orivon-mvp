@@ -5,7 +5,7 @@ import { expand, extract } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base64 } from '@scure/base'
-import type { CipherRequest } from '../account.js'
+import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS, type CipherRequest } from '../account.js'
 
 /** Why a call failed. The error carries this word and nothing taken from a key or a text. */
 export type Nip44Failure =
@@ -19,10 +19,6 @@ export class Nip44Error extends Error {
   }
 }
 
-/** The longest plaintext, in bytes. A longer one needs the extended length prefix, which is not offered. */
-export const MAX_PLAINTEXT_BYTES = 65_535
-export const MIN_PAYLOAD_CHARS = 132
-export const MAX_PAYLOAD_CHARS = 87_472
 const MIN_DECODED_BYTES = 99
 const MAX_DECODED_BYTES = 65_603
 const VERSION = 2

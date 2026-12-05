@@ -31,6 +31,7 @@ import { clearHostPartition } from './host-session.js'
 import { createRemovalHold, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
+import type { LedgerReading } from '../integrations/ledger-reading.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
@@ -91,6 +92,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
   let lifetime: LifetimeManager | undefined
   let servers: IntegrationTunnels | undefined
   let instances: RouteInstances | undefined
+  let ledgerWatch: (() => void) | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -176,10 +178,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
+              const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,
                 entryUrl: spec.entryUrl,
@@ -189,6 +193,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 egress: spec.egress,
                 tunnel: spec.tunnel,
                 ...(spec.agent === true ? { agent: true } : {}),
+                // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
+                ...(packageName === undefined ? {} : { packageName }),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents
@@ -317,18 +323,28 @@ export function createIntegrationHostSubsystem (): Subsystem {
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
       // An Account that loses its device grant keeps no device open, and one that loses its camera grant keeps no camera open: its panel is
-      // closed and its host leaves (its session keeps what it stored). The camera is read from the record at each question as well.
+      // closed and its host leaves (its session keeps what it stored). Both grants are the ledger's, read at each question as well; the ledger is
+      // the broker's, which is published after this starts, so a read before it is there says nothing is granted.
+      const ledger: LedgerReading = { grantedPatternsSync: (principal, kind) => ctx.broker?.app.grantedPatternsSync(principal, kind) }
       const endHolder = (what: string) => (principal: Principal): void => {
         closePanelsOf(principal)
         made.sleep(principal).catch((error: unknown) => { console.warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
       }
-      const hidRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, principal)), end: endHolder('device') })
-      const cameraRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, principal)), end: endHolder('camera') })
-      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, principal as Principal) })
-      for (const revocation of [hidRevocation, cameraRevocation]) {
-        integrations.onChange(revocation.settle)
-        integrations.grants.onChange(revocation.settle)
+      const revocations = [
+        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, ledger, principal)), end: endHolder('device') }),
+        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, ledger, principal)), end: endHolder('camera') })
+      ]
+      // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
+      const settleGrants = (): void => {
+        if (ledgerWatch === undefined && ctx.broker !== undefined) {
+          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() })
+          for (const revocation of revocations) revocation.settle()
+        }
+        for (const revocation of revocations) revocation.settle()
       }
+      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, ledger, principal as Principal) })
+      integrations.onChange(settleGrants)
+      integrations.grants.onChange(settleGrants)
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
       const offSwitch = createOffSwitch({
         pool: made,
@@ -384,6 +400,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         },
         onFork: (observer) => { observers.push(observer) },
         launch: async () => {
+          settleGrants()
           settleBackground()
           await kept.launch()
         },
@@ -401,6 +418,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
     },
     beforeQuit: async () => {
+      ledgerWatch?.()
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()

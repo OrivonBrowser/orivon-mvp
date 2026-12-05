@@ -176,9 +176,6 @@ export function entriesOf (entries: readonly IntegrationEntry[], type: Integrati
   return entries.filter((entry) => entry.type === type && entry.key === key).sort((a, b) => a.order - b.order)
 }
 
-/** The row of Orivon's own ENS resolver, the one name resolver the browser ships. */
-export const ENS_RESOLVER_ID = 'builtin:ens'
-
 /** What the engine row of a group of name resolvers is called. */
 export const ENGINE_NAME = 'Orivon'
 

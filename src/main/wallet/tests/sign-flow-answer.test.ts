@@ -1,4 +1,5 @@
 // What the wallet does with an Account's answer before the sheet closes: its own check of the payload type, then the Crypto's finish.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { mnemonicToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,8 +13,8 @@ import { ethDigest } from '../../../wallet/sign-payloads/eth.js'
 import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
-import { PHRASE_A } from './keystore-support.js'
+
+import { PHRASE_A } from './phrases.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
@@ -29,9 +30,9 @@ afterEach(() => {
   notes.length = 0
 })
 
-/** Gives the person's Account the row of an installed one, which the wallet may count a lie against. */
+/** Gives the person's Account the row of an installed one, with the principal the wallet counts a lie against. */
 function installed (fixture: WalletFixture): void {
-  const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
   vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: PRINCIPAL } as IntegrationEntry)
 }
 
@@ -63,18 +64,18 @@ describe('an answer the build\'s own Crypto refuses', () => {
     expect(fixture.said.some((line) => line.includes('does not match'))).toBe(true)
   })
 
-  it('counts the lie against an installed Account, once, and never against the built-in one', async () => {
+  it('counts the lie against the Account that answered, once, whichever kind of row it is', async () => {
     const own = await ready()
     lies(own.fixture)
     await codeOf(own.fixture.call('ETH_0_1', 'signMessage', [message], { tab: own.tab }))
-    expect(own.fixture.struck).toEqual([])
+    expect(own.fixture.struck).toEqual([{ entryId: FIXTURE_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
     expect(notes).toHaveLength(1)
 
     const away = await ready()
     installed(away.fixture)
     lies(away.fixture)
     await codeOf(away.fixture.call('ETH_0_1', 'signMessage', [message], { tab: away.tab }))
-    expect(away.fixture.struck).toEqual([{ entryId: MNEMONIC_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
+    expect(away.fixture.struck).toEqual([{ entryId: FIXTURE_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
   })
 
   it('is the same for a Bitcoin message and a Nostr event, each judged by the build\'s own Crypto', async () => {

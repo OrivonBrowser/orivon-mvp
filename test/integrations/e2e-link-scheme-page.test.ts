@@ -46,7 +46,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       // ---- the list of schemes: one line each, with the choice its links have now ----
       const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).sort()
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
-      check('every scheme is listed with its choice in words (bitcoin: opens through the payment sheet)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Open through Orivon')), JSON.stringify(await lines()))
+      check('every scheme is listed with its choice in words (bitcoin: opens through the wallet package\'s links row the build chooses; the others ask each time until an integration is chosen)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Open through Orivon')), JSON.stringify(await lines()))
       check('the first scheme is the one chosen, and it is the one the address names once another is pressed', await page.locator('.ls-line[aria-current="true"] .ls-name').textContent() === 'magnet:')
       check('the PATH strip reads the chosen scheme: what is clicked, the choice and what happens', JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Ask each time', 'asks you where to open it']), JSON.stringify(await pathWords(page)))
 

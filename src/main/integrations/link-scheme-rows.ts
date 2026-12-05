@@ -1,5 +1,5 @@
 // Which app a scheme's links go to, as rows of the registry's 'link-scheme' type. A scheme is an exclusive key: the active
-// row takes the link, and the scheme's first built-in ('Ask each time', or the payment sheet for `bitcoin:`) is active while the person has chosen nobody. Its
+// row takes the link, and the scheme's first built-in ('Ask each time') is active while the person has chosen nobody. Its
 // other built-in, 'Don't open through Orivon', is active while the person has the links go straight to the system's app. An app the person
 // chose that only lists the scheme in its manifest has a row of its own making, a choice row; an integration the person
 // installed that declares the scheme has the row it was installed with. Pure over the entries: nothing here reads a file
@@ -159,7 +159,7 @@ export function forgetHandler (entries: readonly IntegrationEntry[], scheme: str
 
 /**
  * What a scheme's links do, in the three words the person chooses between: the browser asks which program or app opens each link, an
- * integration inside Orivon opens it (an app the person chose, an installed row, or the browser's own payment sheet), or the link goes
+ * integration inside Orivon opens it (an app the person chose, or an installed row, which may read the link as a payment), or the link goes
  * straight to the system's app. It is read from the active row, so there is no second place to keep it: no active row asks.
  */
 export type LinkChoice = 'ask' | 'orivon' | 'system'
@@ -177,7 +177,7 @@ export function linkChoiceOf (entries: readonly IntegrationEntry[], scheme: stri
 const isPlainChoiceRow = (row: IntegrationEntry): boolean => row.builtIn && (row.id === askEachTimeId(row.key) || row.id === systemRowId(row.key))
 
 /**
- * The rows that can open `scheme`'s links inside Orivon: the browser's own built-in (the payment sheet), an integration the person installed,
+ * The rows that can open `scheme`'s links inside Orivon: an integration the person installed (or a packet the build adds),
  * and the app they chose when it is the active row. A row that is switched off or that Orivon turned off is not one, and neither is the row
  * made to remember an app that is no longer the active one. None means the choice 'orivon' is unavailable.
  */

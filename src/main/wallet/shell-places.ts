@@ -7,11 +7,21 @@ import { callerKeyFromSenderFrame } from '../../broker/policy/origin.js'
 import { isScoreLevel } from '../../trust/website-level.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { askQuestion } from '../shell/question/ask-question.js'
+import type { QuestionSpec } from '../shell/question/question-spec.js'
 import type { PlaceDeps, SiteScore } from './asking-place.js'
-import { noticeQuestion } from './bitcoin-link-plan.js'
-import type { LinkNotice } from './bitcoin-link-plan.js'
 import { isOwnSendRoot } from './own-send-origin.js'
 import { showsWalletPage } from './shows-wallet-page.js'
+
+/** What the person is told instead of being asked about a link. */
+export interface LinkNotice {
+  readonly title: string
+  readonly message: string
+}
+
+/** The question that tells the person `notice` about the page `origin`, with one button that closes it. */
+export function noticeQuestion (origin: string, notice: LinkNotice): QuestionSpec {
+  return { kind: 'notice', origin, title: notice.title, message: notice.message, buttons: ['Close'], cancelId: 0 }
+}
 
 /** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
 export const SITE_SCORE_WAIT_MS = 1500

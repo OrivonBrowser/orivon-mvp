@@ -26,6 +26,14 @@
       "btc-bip137",
       "btc-swap-refund"
     ],
+    "formats": [
+      "p2wpkh",
+      "p2tr",
+      "p2wpkh-testnet",
+      "p2tr-testnet",
+      "p2wpkh-regtest",
+      "p2tr-regtest"
+    ],
     "requires": {
       "scheme": "secp256k1-ecdsa",
       "capabilities": [

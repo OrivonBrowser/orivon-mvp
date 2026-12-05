@@ -10,7 +10,7 @@ content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](veri
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) and
 [`ipfs-node/`](ipfs-node/), the Swarm light node and the IPFS node that run in it; and [`nym-tunnel/`](nym-tunnel/), the
-process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
+process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types.
 
 Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
 or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate never hands out, the link schemes with a grammar of their own, the schemes Orivon registers itself and a snapshot of IANA's permanent ones, [`iana-uri-schemes.json`](iana-uri-schemes.json), so a provisional one stays open; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the built-in descriptors' schemes) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the server address check (`servers/`) also read, and `rootZoneHolds`, over the snapshot [`iana-root-zone.json`](iana-root-zone.json); [`found-domains.ts`](found-domains.ts), the record of domains a proxy is found to resolve,
@@ -18,7 +18,7 @@ or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which drops each malformed or
 reserved namespace of an installed name-resolution integration. [`row-says.ts`](row-says.ts), the words of an installed row, named and quoted as its integration's. `address.ts`'s `claimSchemes` takes, at each change of the registry, the schemes `protocol` integrations serve as `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and in the verifier host), and every scheme-reading method reads both as one set; `onClaimsChanged` tells a listener after each claim that changes the set.
 
-**Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
+**Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
 
 **What it depends on.** The top-level files (`route-pace.ts`, the wait every load step derives from its route, among them) depend only on [`resolution/`](resolution/), on
 each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what a source reports it loaded, on

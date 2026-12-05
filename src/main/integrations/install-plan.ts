@@ -146,7 +146,7 @@ function linkSchemeRefusals (declaration: Integration, context: DeclarationConte
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
-  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || declaration.type === 'protocol' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || declaration.type === 'protocol' || (declaration.type === 'link-scheme' && declaration.opens === 'payment') || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
 }
 

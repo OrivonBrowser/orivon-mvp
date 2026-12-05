@@ -44,7 +44,7 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
     return found === undefined ? { site, read: undefined } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, bundleHash: '', publisher: packet.publisher })),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher })),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }

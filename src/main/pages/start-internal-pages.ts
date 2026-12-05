@@ -101,7 +101,7 @@ import { declinedApps } from '../install/declined-apps.js'
 import { LOCAL_FILES_PARTITION } from '../local-files/partition.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
 import { createDeviceRows } from '../devices/hid-rows.js'
-import { forgetDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
+import { forgetDevicesWhenGrantEnds, forgetIntegrationDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
 import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
@@ -457,6 +457,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     services.internalPages.publish('sites.changed', undefined, ['settings'])
   })
   if (ctx.broker !== undefined) forgetDevicesWhenGrantEnds(ctx.broker, services.hidDevices)
+  if (ctx.broker !== undefined && ctx.integrations !== undefined) forgetIntegrationDevicesWhenGrantEnds(ctx.integrations, services.hidIntegrationDevices, ctx.broker)
   if (ctx.broker !== undefined) forgetChoicesWhenGrantEnds(ctx.broker, services.schemeChoices)
   if (ctx.broker !== undefined) forgetRoutesOfGoneApps(ctx.broker, routes)
   // The app a kind of link opens in is part of its card in Apps.

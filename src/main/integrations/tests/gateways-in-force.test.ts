@@ -9,7 +9,7 @@ import { createGatewayTable } from '../../name-gateways/gateway-table.js'
 import { followGateways, gatewaysInForce } from '../gateways-in-force.js'
 import type { GatewaySource } from '../gateways-in-force.js'
 import { GATEWAYS_GRANT_ID } from '../gateway-words.js'
-import { nameResolutionSource } from '../builtins/name-resolution.js'
+import { nameResolutionSource } from './ens-row.test-helpers.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const NEWS: NameGateway = { host: 'news.example', namespace: '.one' }

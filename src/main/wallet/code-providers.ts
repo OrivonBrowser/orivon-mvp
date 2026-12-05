@@ -2,29 +2,30 @@
 // given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
 // ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
 import { fail } from '../../broker/errors.js'
-import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoOperation, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
-import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
-import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
+import { buildCall } from '../../wallet/btc/btc-build-call.js'
+import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-format.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
+import { namedOwnIndexes, namesUnsignedHashType } from '../../wallet/btc/own-inputs.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { refundPayScript } from '../../wallet/btc/swap-refund.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
-import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
+import { createSwapRefundCrypto } from '../../wallet/btc/swap-refund-call.js'
+import { finishNostrCipher, prepareNostrCipher } from '../../wallet/nostr/nostr-cipher.js'
+import { nostrKeyAnswer } from '../../wallet/nostr/nostr-code.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
-import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
+import { activeCrypto } from './active-crypto.js'
 import { adaptCoreCrypto } from './builtin-adapter.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID, builtinCryptoBy } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
-import type { NameChangeBook } from './name-change-book.js'
 import type { NameCalls } from './name-call-context.js'
 import type { NetReads } from './net-reads.js'
 import type { SendBook, SendEntry } from './send-book.js'
@@ -50,10 +51,9 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nonces?: SiteNonces
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
-  /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
+  /** The Crypto the person installed in place of the build's, or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
-  readonly nameChanges?: NameChangeBook
   /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
   readonly sends?: SendBook
   /** What the sheet reads of a call to a contract a name system's integration declared. Left out, such a call reads as any unknown call does. */
@@ -83,30 +83,23 @@ const operationOf = (fn: string, args: readonly unknown[]): CryptoOperation => (
 
 type Prepared = PreparedOperation & { readonly ok: true }
 
-async function prepared (crypto: CoreCrypto, fn: string, args: readonly unknown[], session: Session, deps: Pick<WalletProvidersDeps, 'log'>): Promise<Prepared> {
+/** Refuses a payment before any sheet because an input of the person's names a hash type the wallet never signs. The person is shown nothing for it, so the log and a report say what a page's refused call was. */
+function hashTypeRefused (deps: Pick<WalletProvidersDeps, 'log'>): never {
+  const say = deps.log ?? ((message: string) => { console.warn(message) })
+  say(HASH_TYPE_REFUSED_LINE)
+  noteProblem({ area: 'wallet', summary: 'A payment a site asked you to sign was refused before it was shown to you: an input names a hash type this wallet does not sign.', code: 'hash-type-refused', detail: 'an input to sign names a hash type the wallet does not sign' })
+  return refused('sighash')
+}
+
+async function prepared (crypto: Pick<CoreCrypto, 'prepare'>, fn: string, args: readonly unknown[], session: Session, deps: Pick<WalletProvidersDeps, 'log'>): Promise<Prepared> {
   const result = await crypto.prepare(operationOf(fn, args), session.source)
-  if (!result.ok && result.reason === 'sighash') {
-    // The person is shown nothing for it, so the log and a report say what a page's refused call was.
-    const say = deps.log ?? ((message: string) => { console.warn(message) })
-    say(HASH_TYPE_REFUSED_LINE)
-    noteProblem({ area: 'wallet', summary: 'A payment a site asked you to sign was refused before it was shown to you: an input names a hash type this wallet does not sign.', code: 'hash-type-refused', detail: 'an input to sign names a hash type the wallet does not sign' })
-  }
+  if (!result.ok && result.reason === 'sighash') return hashTypeRefused(deps)
   return result.ok ? result : refused(result.reason)
 }
 
 const unknownFunction = (): never => { throw fail('invalid', 'not a function of this code') }
 
 const ETH_VERBS: Readonly<Record<string, string>> = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
-
-const NAME_CHANGE_VERB = 'change where one of your names points'
-
-/** What the browser holds for the transaction a names call asks to sign; the call is denied when it asks for anything else or the browser holds nothing. */
-function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: string, args: readonly unknown[]): NameChangeContext | undefined {
-  if (fn === 'getAddresses') return undefined
-  const held = fn === 'signTransaction' ? deps.nameChanges?.find(rootOf(parties), args[0]) : undefined
-  if (held === undefined) throw fail('denied', 'this call is not allowed')
-  return held
-}
 
 const HASH_TYPE_REFUSED_LINE = 'wallet: a transaction was refused before any sheet, because an input to sign names a hash type the wallet does not sign'
 
@@ -152,16 +145,12 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
       if (SERIES_FUNCTIONS.has(fn)) return await seriesCall(deps, context, parties, fn, args)
       if (PLAN_FUNCTIONS.has(fn)) return await planCall(deps, context, parties, fn, args)
-      // The names caller asks for the main address and for the signature of the transaction a name change built, and for nothing else:
-      // it is refused before the Account is touched when the browser holds no such change for the site.
-      const change = parties.caller === NAMES_PRINCIPAL ? nameChangeOf(deps, parties, fn, args) : undefined
       const reads = deps.reads.eth(context, parties)
       if (fn === 'chainId') return await reads('chainId', [])
       // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
       const net = fn === 'signTransactions' ? memoized(reads) : reads
-      const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'parts' })
-      const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
-      const verb = change === undefined ? Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined : NAME_CHANGE_VERB
+      const crypto = activeCrypto(deps.cryptos, code, context)
+      const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
       // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
       const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
       const session = await openSession(deps, crypto, code, context, use)
@@ -179,11 +168,10 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const ready = await prepared(crypto, fn, asked, session, deps)
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
-        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
+        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text, ...(parties.names === undefined ? {} : { names: parties.names }), ...(context.otherRecords === undefined ? {} : { otherRecords: context.otherRecords }) }) : undefined
         const answer = await confirmAndSign(deps.flow, {
           session, context, code, verb, request: ready.request, style: 'parts', crypto, finish: finishing(crypto, operationOf(fn, asked), ready, session),
           ...(rows.length === 0 ? {} : { rows }),
-          ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...(nameCall === undefined ? {} : { nameCall }),
           ...(placed === undefined ? {} : { onConfirm: placed.confirmed }),
           ...sendChecks(deps, send)
@@ -209,10 +197,12 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const parties = partiesOfCall(deps, context, code)
+      // The funding transactions the browser's own build proves its coins with are read for this caller alone: the cap on them is per site (`net-reads.ts`). The Crypto reads the ones a
+      // request it prepares needs as its own principal for the site the call serves, which the router meters (`tests/installed-crypto-reads.test.ts`).
       const getTransaction = deps.reads.transaction(context, parties)
-      // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
       const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
-      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context, verb === undefined ? 'address' : 'key')
+      const crypto = activeCrypto(deps.cryptos, code, context)
+      const session = await openSession(deps, crypto, code, context, verb === undefined ? 'address' : 'key')
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
       if (fn === 'swapRefundKey') {
@@ -223,16 +213,29 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         return key ?? refused('failed')
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
-      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
-      const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
+      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service) : []
       if (fn === 'buildTransaction') {
-        const built = await crypto.build(args as readonly PlainValue[], session.source)
+        const built = await buildCall(args as readonly PlainValue[], session.source, { publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
         return built.ok ? built.result : refused(built.reason)
       }
       if (verb === undefined) return unknownFunction()
-      const ready = await prepared(crypto, fn, args, session, deps)
-      const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
+      if (fn === 'signSwapRefund') {
+        // A refund is asked at the key of the swap's own chain, which a Crypto's request may not name, so the browser prepares, reads and finishes it itself.
+        const refunder = createSwapRefundCrypto({ publicKey: session.readKey })
+        const ready = await prepared(refunder, fn, args, session, deps)
+        const btc = await btcContextOf(session, refundPayScript(ready.request.payload) ?? undefined, ready.request.ownIndexes)
+        mustBeWanted(context)
+        const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
+        return await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', finish: finishing(refunder, operationOf(fn, args), ready, session), btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
+      }
+      const made = await prepared(crypto, fn, args, session, deps)
+      // The receive indexes a payment spends beside its own are the wallet's to name, never the Crypto's: the ones of the browser's own payments that an input of the request is held by.
+      const named = fn === 'signTransaction' ? namedOwnIndexes(made.request.payload, made.request.path, refunds) : []
+      const ready: Prepared = named.length === 0 ? made : { ...made, request: { ...made.request, ownIndexes: named } }
+      const btc = await btcContextOf(session, undefined, ready.request.ownIndexes)
       mustBeWanted(context)
+      // The signer and the judging of an answer would refuse such an input after the sheet; the person is not shown a sheet that can only fail, whichever Crypto built the request.
+      if (fn === 'signTransaction' && namesUnsignedHashType(ready.request.payload, btc.owns ?? (() => false))) return hashTypeRefused(deps)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
       return await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', crypto, finish: finishing(crypto, operationOf(fn, args), ready, session), btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
     }
@@ -244,12 +247,11 @@ const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt'
 
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
-  const builtin = adaptCoreCrypto(createNostrCrypto(), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
   return {
     ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const crypto = deps.cryptos?.cryptoFor(code, builtin, context) ?? builtin
+      const crypto = activeCrypto(deps.cryptos, code, context)
       const session = await openSession(deps, crypto, code, context, NOSTR_KEY_USES.has(fn) ? 'key' : 'address')
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {

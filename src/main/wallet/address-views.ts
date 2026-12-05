@@ -5,9 +5,9 @@ import { choiceFor, groupOf, indexOf, MAIN_GROUP_ID } from '../../wallet/address
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { AccountSummary } from '../../wallet/account.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
-import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
+import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { compatibleAccounts, listsFor, siteAddressFor } from '../../wallet/triage.js'
 import type { SiteAddress, TriageSources } from '../../wallet/triage.js'
 import type { TriageStore } from './triage-store.js'
@@ -18,13 +18,11 @@ export interface AddressDeps {
   readonly triage: Pick<TriageStore, 'state'>
 }
 
-const unreachable = async (): Promise<never> => { throw new Error('no network is read to spell an address') }
-
 /** The Crypto that spells an address of `code`. It is asked for nothing but `addressFromKey`, so it is handed no way to read a chain. */
-function spellerFor (code: string): CoreCrypto | undefined {
-  if (code === 'ETH_0_1') return createEthCrypto({ net: unreachable })
-  if (code === 'BTC_0_1') return createBtcCrypto({ publicKey: async () => null, getTransaction: async () => null })
-  if (code === 'NOSTR_0_1') return createNostrCrypto()
+function spellerFor (code: string): Pick<CoreCrypto, 'addressFromKey'> | undefined {
+  if (code === 'ETH_0_1') return ETH_SPELLING
+  if (code === 'BTC_0_1') return BTC_SPELLING
+  if (code === 'NOSTR_0_1') return NOSTR_SPELLING
   return undefined
 }
 

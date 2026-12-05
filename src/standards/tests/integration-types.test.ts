@@ -8,7 +8,7 @@ const SHA = 'a'.repeat(64)
 
 // One declaration of every type; `satisfies` fails to compile when a type has none or a member is wrong.
 const SAMPLES = {
-  account: { type: 'account', id: 'ledger', name: 'Ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { maxPayloadSize: 4096 } }], hid: [{ vendorId: 0x2c97 }] },
+  account: { type: 'account', id: 'ledger', name: 'Ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { maxPayloadSize: 4096 } }], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } },
   crypto: { type: 'crypto', id: 'monero', name: 'Monero', codes: ['XMR_0_1'] },
   'address-list': { type: 'address-list', id: 'vanity', name: 'Vanity', codes: ['BTC_0_1'] },
   payment: { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] },

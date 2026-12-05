@@ -1,32 +1,36 @@
 // More than one Account can answer for a code: the question names them, draws each with where it is kept and the address it would
 // give, and what is kept when it is answered is the Account the person was shown.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { addressText, shortAddress } from '../address-views.js'
 import { createConnections } from '../connections.js'
 import { createIntegrationAccount } from '../integration-account.js'
-import { MNEMONIC_DESCRIPTORS } from '../mnemonic-account.js'
+import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declaration.js'
 import { applyChoices } from '../site-choice.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { btcTestCryptoOffer } from './btc-package-support.js'
+import { ethTestCryptoOffer } from './eth-package-support.js'
+import { TEST_LISTS } from './wallet-lists.js'
 
 const ORIGIN = 'https://acct.example'
 const ENTRY = `${ORIGIN}#acct`
 const KEY = Uint8Array.from({ length: 32 }, (_unused, at) => at + 1)
 const ROWS = [{ code: 'ETH_0_1', group: 'addresses' }, { code: 'ETH_0_1', group: 'sign' }]
 const ASKED = { unlock: false, autoConnectOn: true }
-const declaration: AccountIntegration = { type: 'account', id: 'acct', name: 'Savings', descriptors: MNEMONIC_DESCRIPTORS }
+const declaration: AccountIntegration = { type: 'account', id: 'acct', name: 'Savings', descriptors: ACCOUNT_DESCRIPTORS }
 
 /** The fixture's wallet with a second, installed Account beside the built-in one. */
 async function twoAccounts (label = 'Savings', order = 50) {
   const fixture = await walletFixture()
-  const builtIn = fixture.integrations.entries().find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const builtIn = fixture.integrations.entries().find((entry) => entry.id === FIXTURE_ACCOUNT_ID) as IntegrationEntry
   const row = { ...builtIn, id: ENTRY, principal: `integration:${ENTRY}`, builtIn: false, origin: ORIGIN, name: 'Savings', scope: 'browser', order, declaration, installedAt: 1 } as IntegrationEntry
   const account = createIntegrationAccount({
     entry: () => row,
@@ -39,10 +43,11 @@ async function twoAccounts (label = 'Savings', order = 50) {
   })
   const service = createWalletService({
     entries: () => [...fixture.integrations.entries(), row],
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }, { entryId: ENTRY, provider: account }],
+    accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: fixture.account }, { entryId: ENTRY, provider: account }],
     triage: fixture.triage,
     kindOf: () => undefined,
-    events: createWalletEvents()
+    events: createWalletEvents(),
+    installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
   const connect = createWalletConnect({ service, triage: fixture.triage, connections })
@@ -102,7 +107,7 @@ describe('what is kept when the Account was picked', () => {
     const { connect, triage } = await twoAccounts()
     const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
     await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: offer.accounts?.offers[0]?.id ?? '' })
-    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toMatchObject({ accountEntryId: MNEMONIC_ACCOUNT_ID })
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toMatchObject({ accountEntryId: FIXTURE_ACCOUNT_ID })
   })
 
   it('gives the site the address of the Account that was picked', async () => {
@@ -137,7 +142,7 @@ describe('what is kept when the Account was picked', () => {
     const first = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
     await first?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: first.accounts?.offers[1]?.id ?? '' })
     const given = await service.siteAddress(OTHER_SITE, 'ETH_0_1')
-    expect(given.ok && given.address.accountEntryId).toBe(MNEMONIC_ACCOUNT_ID)
+    expect(given.ok && given.address.accountEntryId).toBe(FIXTURE_ACCOUNT_ID)
   })
 
   it('drops the list the site holds when the Account picked cannot derive it, and keeps it when it can', async () => {

@@ -6,8 +6,9 @@ import { SigHash } from '@scure/btc-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnsweredKey, CryptoOperation, CryptoProvider, FinishResult, PlainValue, PreparedOperation } from '../../../wallet/crypto.js'
 import { signSimple } from '../../../wallet/btc/bip322.js'
-import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
-import { createBtcCrypto } from '../../../wallet/btc/btc-crypto.js'
+import { swapRefundPath } from '../../../wallet/btc/btc-format.js'
+import { createBtcCrypto } from '../../../packages/wallet/btc/crypto.js'
+import { createSwapRefundCrypto } from '../../../wallet/btc/swap-refund-call.js'
 import { ECDSA_SCHEME } from '../../../wallet/btc/btc-paths.js'
 import { checkPsbtAnswer } from '../../../wallet/btc/psbt-answer.js'
 import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
@@ -18,7 +19,6 @@ import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
 import { signBtcPayload } from '../../../wallet/sign-payloads/btc.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { finishing, finishingAsGiven, pinKeysFor } from '../answer-finish.js'
 import { answered } from '../sign-flow.js'
 import type { Session } from '../wallet-session.js'
@@ -30,11 +30,12 @@ const key = { publicKey: publicKeyAt(BIP84(0)), text: ownAddress(BIP84(0), 'p2wp
 const from = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
 const op = (name: string, ...args: PlainValue[]): CryptoOperation => ({ name, args })
 
-/** The build's own Bitcoin Crypto, which only makes the request here: an installed one would make the same. */
-const built = createBtcCrypto({ publicKey: readKey, getTransaction: async () => null })
+/** The package's Bitcoin Crypto, which only makes the request here: an installed one would make the same. A refund is the wallet's own request, made by the wallet's refund call. */
+const built = createBtcCrypto({ getTransaction: async () => null })
+const refunds = createSwapRefundCrypto({ publicKey: readKey })
 
 async function prepared (operation: CryptoOperation): Promise<PreparedOperation> {
-  const result = await built.prepare(operation, from)
+  const result = await (operation.name === 'signSwapRefund' ? refunds : built).prepare(operation, from)
   if (!result.ok) throw new Error(`prepare refused: ${result.reason}`)
   return result
 }
@@ -155,8 +156,7 @@ describe('a Bitcoin request the wallet cannot judge', () => {
     const said: string[] = []
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    const result = answered({ say: (line) => said.push(line), strike, entryOf }, session, { ok: false, fault: 'request', reason: 'missing-prevout' })
+    const result = answered({ say: (line) => said.push(line), strike }, session, { ok: false, fault: 'request', reason: 'missing-prevout' })
     expect(result).toEqual({ ok: false, reason: 'failed' })
     expect(strike).not.toHaveBeenCalled()
     expect(notes).toHaveLength(1)
@@ -169,8 +169,7 @@ describe('a Bitcoin request the wallet cannot judge', () => {
   it('is the Account\'s strike only when the answer was judged: the same call with the answer\'s fault strikes an installed Account once, and names the reason for the log', () => {
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    expect(answered({ say: () => {}, strike, entryOf }, session, { ok: false, fault: 'account', reason: 'altered' })).toEqual({ ok: false, reason: 'bad-signature', why: 'altered' })
+    expect(answered({ say: () => {}, strike }, session, { ok: false, fault: 'account', reason: 'altered' })).toEqual({ ok: false, reason: 'bad-signature', why: 'altered' })
     expect(strike).toHaveBeenCalledTimes(1)
   })
 })
@@ -245,8 +244,7 @@ describe('a payload type the wallet has no check for', () => {
     const said: string[] = []
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    const result = answered({ say: (line) => said.push(line), strike, entryOf }, session, { ok: false, fault: 'unchecked' })
+    const result = answered({ say: (line) => said.push(line), strike }, session, { ok: false, fault: 'unchecked' })
     expect(result).toEqual({ ok: false, reason: 'failed' })
     expect(strike).not.toHaveBeenCalled()
     expect(notes).toHaveLength(1)

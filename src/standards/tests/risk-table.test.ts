@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, browserCallsRow, capabilityRisk, codeGroupRisk, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -213,6 +213,11 @@ describe('integrationGrantRow', () => {
     expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
   })
 
+  it('names the schemes whose links a payment link reader sees, at the payment integration\'s risk', () => {
+    expect(paymentLinksRow(['bitcoin'])).toEqual({ risk: integrationGrantRow('payment').risk, words: 'Reads bitcoin: links on any page and asks you to pay what they say' })
+    expect(paymentLinksRow(['bitcoin', 'lightning', 'ethereum']).words).toBe('Reads bitcoin:, lightning: and ethereum: links on any page and asks you to pay what they say')
+    expect(paymentLinksRow([]).words).toBe('Reads links on any page and asks you to pay what they say')
+  })
   it('names every scheme a protocol integration serves, at the protocol type\'s risk, and never counts them', () => {
     expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends' })
     expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends')
@@ -309,32 +314,6 @@ describe('nameResolutionRow of a resolver that says which account a name is paid
   it('writes plain ASCII, as every row of the prompt does', () => {
     expect(nameResolutionRow(['NAMES_0_1', 'NAMES_PAY_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
     expect(nameResolutionRow(['NAMES_0_3', 'NAMES_PAY_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
-  })
-})
-
-describe('hidAccessRow', () => {
-  it('is a broad grant whatever the filters say, and names the vendors a person can look up', () => {
-    expect(hidAccessRow([{ vendorId: 0x2c97 }])).toEqual({ risk: BROAD_RISK, words: 'Use USB devices that match: Ledger (vendor 2c97)' })
-    expect(hidAccessRow([{ vendorId: 0x2c97, productId: 0x4011 }, { vendorId: 0x2c97 }]).words).toBe('Use USB devices that match: Ledger (vendor 2c97)')
-    expect(hidAccessRow([{ vendorId: 0x1209 }, { vendorId: 0x2c97 }]).words).toBe('Use USB devices that match: vendor 1209, Ledger (vendor 2c97)')
-  })
-
-  it('says how many more vendors there are than it names, and does not name an empty list', () => {
-    const many = Array.from({ length: 9 }, (_, index) => ({ vendorId: 0x1200 + index }))
-    expect(hidAccessRow(many).words).toMatch(/ and \d+ more$/)
-    expect(hidAccessRow([]).words).toBe('Use USB devices')
-  })
-})
-
-describe('cameraAccessRow', () => {
-  it('has the risk an app\'s camera row has, and words that say where the camera may be used', () => {
-    expect(CAMERA_GRANT_ID).toBe('camera')
-    expect(cameraAccessRow()).toEqual({ risk: capabilityRisk('media.camera', []), words: 'Use the camera in its panel' })
-    expect(isBroadRisk(cameraAccessRow().risk)).toBe(false)
-  })
-
-  it('writes plain ASCII, as every row of the prompt does', () => {
-    expect(cameraAccessRow().words).toMatch(/^[\x20-\x7e]+$/)
   })
 })
 

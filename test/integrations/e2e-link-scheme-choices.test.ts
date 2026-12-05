@@ -95,7 +95,7 @@ it('[app:scheme-link-system-choice-skips-the-question] a scheme set to Don\'t op
       const siteView = await visit(app, chrome, `${site.origin}/`)
       const siteTab = (await tabIds(chrome))[0]
       const settings = await openIntegrations(app, chrome, '/type/link-scheme')
-      check('every scheme starts by asking each time, but bitcoin: which the payment sheet opens', (await Promise.all(['magnet', 'nostr', 'mailto', 'bitcoin'].map(async (scheme) => (await choiceOf(settings, scheme))?.current))).join('|') === 'ask|ask|ask|orivon')
+      check('every scheme starts by asking each time until an integration is chosen to open it, but bitcoin:, which the build opens through the wallet package\'s links row', (await Promise.all(['magnet', 'nostr', 'mailto', 'bitcoin'].map(async (scheme) => (await choiceOf(settings, scheme))?.current))).join('|') === 'ask|ask|ask|orivon')
       check('the choice is set', (await send(settings, { type: 'setLinkChoice', scheme: 'magnet', choice: 'system' })).ok && (await choiceOf(settings, 'magnet'))?.current === 'system')
       check('mailto: has the three choices too', (await send(settings, { type: 'setLinkChoice', scheme: 'mailto', choice: 'system' })).ok && (await choiceOf(settings, 'mailto'))?.current === 'system')
 

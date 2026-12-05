@@ -44,8 +44,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     openIntegrations: (): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'openIntegrations' } satisfies NetworksCommand)
     },
-    /** The Review, Remove or Import a recovery phrase button on a card: main finds the integration by its id and acts. */
-    integrationAction: (id: string, action: 'review' | 'remove' | 'import-phrase'): void => {
+    /** The Review or Remove button on a card: main finds the integration by its id and acts. */
+    integrationAction: (id: string, action: 'review' | 'remove'): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'integrationAction', id, action } satisfies NetworksCommand)
     },
     /** Tells main how tall the rendered content is, so the popup sizes to it. Fire-and-forget: a popup that failed to resize is cosmetic, and must never break rendering the cards. */

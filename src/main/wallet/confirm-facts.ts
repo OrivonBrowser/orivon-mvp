@@ -14,6 +14,7 @@ const HEADLINE_CHARS = 160
 const ROW_CHARS = 200
 const MAX_ROWS = 12
 const MAX_CHIPS = 4
+const CUT = '...'
 
 /** The decoder gave nothing: the person is told so, and the request is rated for it by the caller. */
 export const UNREADABLE_FACTS: ConfirmFacts = {
@@ -91,12 +92,21 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: fitChips([...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]) }
 }
 
-/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all. */
+/** Whether a chip's `text` says what the browser's `ours` says: the same words, or those words cut short with `...` by a facts line too long for the Crypto to write whole. */
+const sameWords = (text: string, ours: string): boolean => text === ours || (text.length > CUT.length && text.endsWith(CUT) && ours.startsWith(text.slice(0, -CUT.length)))
+
+/**
+ * `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all.
+ * A caution that a chip the browser wrote already says is not drawn twice, and a chip (a Crypto's, or a decoder's cut short) that says the same words gives way to the browser's, which stands whatever the Crypto wrote or left out.
+ */
 export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
-  if (cautions.length === 0) return facts
-  const own = cautions.map((text): ConfirmChip => ({ kind: 'caution', text }))
-  const browser = facts.chips.filter((chip) => chip.quoted !== true)
-  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...facts.chips.filter((chip) => chip.quoted === true)]
+  const said = new Set(facts.chips.filter((chip) => chip.quoted !== true).map((chip) => chip.text))
+  const added = [...new Set(cautions)].filter((text) => !said.has(text))
+  if (added.length === 0) return facts
+  const own = added.map((text): ConfirmChip => ({ kind: 'caution', text }))
+  const kept = facts.chips.filter((chip) => !added.some((text) => sameWords(chip.text, text)))
+  const browser = kept.filter((chip) => chip.quoted !== true)
+  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...kept.filter((chip) => chip.quoted === true)]
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 
@@ -113,10 +123,12 @@ export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): C
   return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
 }
 
-/** The first row the decoder wrote for the spender with what the provider that judged that address calls it, and who said so: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. */
-export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null): ConfirmFacts {
+/** What the provider that judged the spender calls it, and who said so, after the spender's address: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. It joins the row the decoder wrote for the spender; where a Crypto's words hold the spender (its rows are its own and never amended), it is a row of the shell's, written over the address the browser read from the request's bytes. */
+export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null, spender?: string): ConfirmFacts {
+  if (named === null) return facts
   const at = facts.rows.findIndex((row) => row.label === 'Spender' && row.payload !== true)
   const row = facts.rows[at]
-  if (named === null || row === undefined) return facts
-  return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: `${row.value}, ${named.name} per ${named.by}` } : each) }
+  const value = (address: string): string => `${address}, ${named.name} per ${named.by}`
+  if (row !== undefined) return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: value(row.value) } : each) }
+  return spender === undefined ? facts : withRows(facts, [{ label: 'Spender', value: value(spender) }])
 }

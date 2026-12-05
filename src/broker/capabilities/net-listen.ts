@@ -81,6 +81,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
+    // A port an installed integration's declaration lists, and one Orivon listens on, is held against every other principal, as it is against `connect`: nobody else binds a port its page is to
+    // take, so whatever the person's uploads and pins are sent to there is that page. A bare 'denied', as every refusal here.
+    if (deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the bind was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -104,6 +107,11 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // wrong for a listener that is actually bound and holding a port.
         await listened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
+      }
+      // Port 0 asks the system for one, so the port is known only now: a port held for another principal is not kept.
+      if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {
+        await listened.destroy('failed')
+        throw fail('denied', 'the bind was not authorised')
       }
 
       // Forgotten from the resource's own teardown, which every close path

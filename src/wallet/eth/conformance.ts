@@ -7,7 +7,7 @@ import type { ConformanceInvoke } from '../../standards/conformance.js'
 import type { CryptoOperation, CoreCrypto, CryptoRefusal, PlainValue } from '../crypto.js'
 import { ETH_SCHEME, isEthPayloadType } from '../sign-payloads/eth.js'
 import { signEthPayload } from '../sign-payloads/eth-sign.js'
-import type { EthNetCall } from './eth-crypto.js'
+import type { EthNetCall } from './eth-code.js'
 
 /** The path of the one address the vectors sign with. */
 export const CONFORMANCE_PATH = 'm/44\'/60\'/0\'/0/0'

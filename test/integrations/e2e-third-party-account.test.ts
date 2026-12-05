@@ -2,12 +2,14 @@
 // draws and is refused when it asks for more than its own transport; the question of a wallet code names every Account that could
 // answer, the default first, and keeps the one the person picks for that site only; a signature is asked for on the sheet with the
 // Account's own panel drawn in it and is checked against the key the browser was given before the page sees it; a lie about the
-// signature ends the call and the page learns nothing; and an Account and a node of one origin share no storage, worker, cache or channel.
+// signature ends the call and the page learns nothing; an Account and a node of one origin share no storage, worker, cache or channel; and removing an Account that keeps no keys here
+// asks for the plain second press, with nothing said of recovery phrases (the wallet package's Account, which keeps them here, says so: e2e-wallet-package-account.test.ts).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
@@ -16,7 +18,7 @@ import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
+import { GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, KEYS_SITE, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { seam } from './channel-support.js'
 
@@ -115,7 +117,7 @@ it('asks a site which Account answers when two could, the default first and pres
   const kept = await connectAs(first)
   expect(kept.said.options.map((option) => option.message)).toEqual(['Main account (default)', 'Fixture Keys'])
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
-  expect(kept.said.options[0]?.detail).toMatch(/^this computer/)
+  expect(kept.said.options[0]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
   expect(kept.said.options[1]?.detail).toMatch(/^keys\.eth/)
   expect(kept.said.note).toContain('The address comes from the account picked above')
   expect(kept.said.lines.join(' ')).not.toContain('(Main account)')
@@ -142,6 +144,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
+  expect(shown.readBy, 'the wallet package\'s Nostr Crypto read the event, whichever Account signs it, and is named as an installed one').toContain('Read by Orivon Nostr (as it names itself)')
   // The panel is a page of its own and loads after the sheet is drawn.
   expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000)).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)
@@ -191,5 +194,17 @@ it('keeps an Account and a network node of one origin apart: no storage, databas
   expect(found.workers === null || (Array.isArray(found.workers) && found.workers.length === 0) || String(found.workers).startsWith('unavailable')).toBe(true)
   await delay(600)
   expect((await accountState(app, PAIR_ACCOUNT)).heardOn).toBeUndefined()
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('asks for the plain second press when an Account that keeps no keys here is removed, and says nothing of recovery phrases', async () => {
+  const page = await openIntegrations(app, chrome, '/type/account')
+  const row = page.locator('.irow', { has: page.locator('.row-origin', { hasText: KEYS_SITE }) })
+  expect(await row.count()).toBe(1)
+  await pressRowMenu(row)
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+  const confirm = page.getByRole('button', { name: 'Confirm removing Fixture Keys', exact: true })
+  expect(await confirm.textContent()).toBe('Press again to remove')
+  expect(await page.locator('.btn.armed').allTextContents()).toEqual(['Press again to remove'])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

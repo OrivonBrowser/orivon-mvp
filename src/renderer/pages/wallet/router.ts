@@ -1,12 +1,11 @@
 // Which place an address names: `orivon://wallet/` and `/accounts` the accounts, `/accounts/<id>` one account selected,
-// `/import` the place to import a recovery phrase, `/send` the place to send from, `/addresses`, `/connections` and `/activity` the views of the addresses sites
+// `/send` the place to send from, `/addresses`, `/connections` and `/activity` the views of the addresses sites
 // are given. An address that names none shows the accounts, so a link to a place a later view adds works before that view exists. A place only shows: nothing in the query or the hash is read, so an
 // address can never fill a form in or start a flow. Pure.
 
 export type Place =
   | { readonly view: 'accounts' }
   | { readonly view: 'account', readonly id: string }
-  | { readonly view: 'import' }
   | { readonly view: 'send' }
   | { readonly view: 'addresses' }
   | { readonly view: 'connections' }
@@ -24,7 +23,6 @@ export function pathFor (place: Place): string {
   switch (place.view) {
     case 'accounts': return '/accounts'
     case 'account': return `/accounts/${encodeURIComponent(place.id)}`
-    case 'import': return '/import'
     case 'send': return '/send'
     case 'addresses': return '/addresses'
     case 'connections': return '/connections'
@@ -45,8 +43,7 @@ function idFrom (segment: string | undefined): string | null {
 export function placeFor (pathname: string, search = '', hash = ''): Resolved {
   const [first, second] = pathname.split('/').filter((part) => part !== '')
   let place: Place = { view: 'accounts' }
-  if (first === 'import') place = { view: 'import' }
-  else if (first === 'send' || first === 'addresses' || first === 'connections' || first === 'activity') place = { view: first }
+  if (first === 'send' || first === 'addresses' || first === 'connections' || first === 'activity') place = { view: first }
   else if (first === 'accounts') {
     const id = idFrom(second)
     if (id !== null) place = { view: 'account', id }

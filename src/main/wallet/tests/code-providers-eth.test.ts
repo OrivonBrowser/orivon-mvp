@@ -1,7 +1,8 @@
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { recoverMessageAddress, recoverTypedDataAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { runConformance } from '../../../standards/conformance.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -55,11 +56,12 @@ describe('a personal message', () => {
       code: 'ETH_0_1',
       risk: 'medium',
       operationScore: 'not rated',
-      body: { kind: 'shell' }
+      // The Ethereum Crypto is the wallet package's: its words are an integration's, drawn quoted.
+      body: { kind: 'integration' }
     })
     expect(sheet?.spec.facts.rows.map((row) => row.label)).toContain('Message')
     const [line] = fixture.log.recent()
-    expect(line).toMatchObject({ principal: SITE, accountEntryId: 'builtin:orivon-mnemonic', accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
+    expect(line).toMatchObject({ principal: SITE, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
     expect(JSON.stringify(line)).not.toContain('hello from the shop')
   })
 
@@ -158,9 +160,9 @@ describe('the series functions of ETH_0_1', () => {
     expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
   })
 
-  it('is a site\'s to ask and nobody else\'s: the EthFS node, the payments and the names caller are denied every function of it', async () => {
+  it('is a site\'s to ask and nobody else\'s: the EthFS node, the payments are denied every function of it', async () => {
     const fixture = await walletFixture()
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL, NAMES_PRINCIPAL]) {
+    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendSeries', [{ chainId: 1, steps: [] }]], ['seriesStatus', ['0']], ['seriesCancel', ['0']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }

@@ -341,6 +341,22 @@ export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryR
 }
 
 /**
+ * Makes a row the active one of its exclusive key, the build's choice for a key nobody has chosen for yet: when no row of the key is active, or the active row is the key's first built-in (what
+ * `backToBuiltIn` hands the key back to). A key whose active row is anything else, an app or an installed integration the person put there or the system's app, stays as it is and the
+ * edit changes nothing.
+ */
+export function takeKeyUnlessChosen (entries: readonly IntegrationEntry[], ref: EntryRef): RegistryEdit {
+  const row = findEntry(entries, ref)
+  if (row === undefined) return refuse('unknown-entry')
+  if (groupOf(row.type, row.key) !== 'exclusive') return refuse('not-switchable')
+  const members = entriesOf(entries, row.type, row.key)
+  const active = members.find((member) => member.state === 'on')
+  if (active !== undefined && active.id !== row.id && active.id !== members.find((member) => member.builtIn)?.id) return done(entries)
+  const replaced = replaceActive(entries, ref)
+  return replaced.ok ? done(replaced.entries) : replaced
+}
+
+/**
  * Hands a key back to what the browser ships. An exclusive group's first built-in becomes the active row, and where
  * the key has none nothing is active, which a link scheme reads as 'Ask each time'. An ordered group's built-ins go
  * back on, above every installed row, except the engine row of a group of name resolvers, which keeps its place and its switch. An additive group has nothing to go back to.

@@ -5,8 +5,8 @@
 // The signed bytes go to the record that sends them (`series-store.ts`); a call that ends before that, or fails, lets every place go.
 import { fail } from '../../broker/errors.js'
 import type { CoreCrypto, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
-import { MAX_GAS } from '../../wallet/eth/eth-crypto.js'
-import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import { MAX_GAS } from '../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import { gasLimitOfBlock, gasWithMargin } from '../../wallet/eth/gas-margin.js'
 import { checkWords, groupedGas, readSeriesTotals } from '../../wallet/eth/series-reading.js'
 import { payloadMatches, signedMatches } from '../../wallet/eth/series-verify.js'

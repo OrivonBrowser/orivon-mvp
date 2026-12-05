@@ -60,7 +60,7 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
         entries: entries.filter((entry) => bucketOf(entry.id) === bucket).map((entry) => ({ id: entry.id, name: 'Fixture site', evaluated: '2026-10-05', trustlessity: { level: entry.level }, ...(entry.names === undefined ? {} : { names: entry.names }) }))
       }))
     }
-    for (const [path, body] of shippedSourceFiles(4)) files.set(path, body)
+    for (const [path, body] of await shippedSourceFiles(4)) files.set(path, body)
     const provider = await listen((req, res) => {
       const body = files.get(req.url ?? '')
       if (body === undefined) res.writeHead(404).end()

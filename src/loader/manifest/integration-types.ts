@@ -103,6 +103,15 @@ function protocolScheme (scheme: string, at: string): void {
   if (!SCHEME.test(scheme)) reject(`${at} must be a lower-case letter, then lower-case letters and digits, at most 31 characters in all, got ${describeValue(scheme)}`)
 }
 
+/** What a link scheme's links are opened for besides an app: only a payment, which needs the page that reads them. */
+function linkOpens (raw: Fields, path: string): 'payment' | undefined {
+  const opens = present(raw, 'opens')
+  if (opens === undefined) return undefined
+  if (opens !== 'payment') reject(`${path}.opens must be "payment" when present, got ${describeValue(opens)}`)
+  if (present(raw, 'entry') === undefined) reject(`${path}.entry is required when opens is "payment": it is the page that reads the links`)
+  return 'payment'
+}
+
 function followsNames (raw: Fields, path: string): true | undefined {
   const value = present(raw, 'followsNames')
   if (value === undefined) return undefined
@@ -189,7 +198,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   catalogue: (raw, path) => ({ feed: address(raw, path, 'feed') }),
   dashboard: () => ({}),
   search: (raw, path) => compact({ url: searchUrl(raw, path), suggest: httpsUrl(raw, path, 'suggest'), keyword: searchKeyword(raw, path), mode: searchMode(raw, path) }),
-  'link-scheme': (raw, path) => ({ schemes: stringList(raw, path, 'schemes', (scheme, at) => { validateSchemeName(scheme, at) }, true) }),
+  'link-scheme': (raw, path) => compact({ schemes: stringList(raw, path, 'schemes', (scheme, at) => { validateSchemeName(scheme, at) }, true), opens: linkOpens(raw, path) }),
   // The page the person asks the agent through: every agent has one, so a manifest without it is refused rather than installed unopenable.
   'ai-agent': (raw, path) => {
     if (present(raw, 'panel') === undefined) reject(`${path}.panel is required: an AI agent the person cannot open has nothing to be asked through`)

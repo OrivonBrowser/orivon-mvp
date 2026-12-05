@@ -142,10 +142,10 @@ describe('the forks in src/main', () => {
     const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
     // One fork call serves every kind of local node: each kind is a subsystem of its own.
     const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
-    expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/verifier-subsystem.ts', 'wallet/signer-launch.ts'])
+    expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/verifier-subsystem.ts'])
     // A host whose own code prints nothing asks for the quiet allowance, so the ring keeps its room for the hosts that talk.
     const quiet = own.filter((path) => /linesPerMinute: QUIET_HOST_LINES_PER_MINUTE/.test(read(path)))
-    expect([...quiet].sort()).toEqual(['standards/decoder-host/decoder-host-launch.ts', 'wallet/signer-launch.ts'])
+    expect([...quiet].sort()).toEqual(['standards/decoder-host/decoder-host-launch.ts'])
     const talking = own.length - quiet.length + nodes.length
     // The marker and the count each add a line; the kept entries are taken as one line each (a stack is several).
     const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES

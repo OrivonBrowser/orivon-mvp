@@ -10,13 +10,11 @@ import type { TriageSources } from '../../wallet/triage.js'
 import { ago } from '../verifier/status-view.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BalanceChain, BalanceSnapshot, ChainBalance, WalletBalances, WalletNetwork } from './balances.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
+import { ACCOUNTS_ADDRESS } from './wallet-notice.js'
 import { accountName } from './address-views.js'
 import { createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
-import { NO_KEYRING_WORDS } from './wallet-health.js'
-import type { AccountHealth } from './wallet-health.js'
 import { NETWORK_LABELS, PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
 import type { AccountView, ActivityView, BalanceView, PopoverChain, PopoverView, RowView, WalletTarget } from './wallet-popover-view.js'
 
@@ -34,7 +32,6 @@ export interface SummaryDeps {
   readonly isPrivate: boolean
   /** Whether any Account has its switch Allow in private windows on, which a private window can only report. */
   readonly allowedInPrivate: () => boolean
-  readonly health: () => AccountHealth
   readonly sources: () => Promise<TriageSources>
   readonly accountOf: (entryId: string) => AccountProvider | undefined
   readonly triage: () => TriageState
@@ -151,8 +148,8 @@ const holdsCoins = (snapshot: BalanceSnapshot): boolean => [snapshot.ethereum, s
 export interface WalletSummary {
   /** `reads` false builds from what is known and starts no read: a push after a balance landed. */
   build: (selection: Selection, reads?: boolean) => Promise<Built>
-  /** Where a button leads: the wallet page, the page of the shown account for its backup, or the import view. */
-  addressOf: (to: WalletTarget, shown: Shown | undefined) => string
+  /** Where a button leads: the wallet page, the Accounts list where an Account is set up and backed up, or the Send view. */
+  addressOf: (to: WalletTarget) => string
 }
 
 export function createWalletSummary (deps: SummaryDeps): WalletSummary {
@@ -170,9 +167,6 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     const accounts = [...offers.values()]
     const chosen = accounts.find((account) => refOf(account.ref) === selection.account) ?? accounts[0]
     if (chosen === undefined) {
-      const health = deps.health()
-      if (health.status === 'starting') return { view: { state: 'setting-up' } }
-      if (health.status === 'needs-setup') return { view: { state: 'needs-setup', keyring: health.reason === NO_KEYRING_WORDS, reason: health.reason } }
       return { view: { state: 'no-account' } }
     }
 
@@ -224,11 +218,10 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
 
   return {
     build,
-    addressOf (to, current) {
-      if (to === 'import') return 'orivon://wallet/import'
+    // Recovery phrases are made, imported and backed up in each Account's own page, opened from its row in the Accounts list.
+    addressOf (to) {
       if (to === 'send') return 'orivon://wallet/send'
-      if (to === 'backup' && current !== undefined && current.account.entryId === MNEMONIC_ACCOUNT_ID) return `orivon://wallet/accounts/${encodeURIComponent(current.account.accountId)}`
-      return to === 'backup' ? 'orivon://wallet/accounts' : 'orivon://wallet'
+      return to === 'accounts' ? ACCOUNTS_ADDRESS : 'orivon://wallet'
     }
   }
 }

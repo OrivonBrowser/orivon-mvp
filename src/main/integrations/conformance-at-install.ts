@@ -76,6 +76,8 @@ export interface ConformanceDeps {
   readonly answeredGroups?: ((integration: Integration, code: string, groups: readonly string[]) => Promise<readonly string[]>) | undefined
   /** The contracts the integrations already installed, and the ones installed before this in the same run, declare: a resolver may not declare one of them again. */
   readonly claims?: readonly ClaimedContract[] | undefined
+  /** The Address lists of `code` the wallet offers already (the installed ones that are on): a new list may not give an address one of them gives to another site. Absent, none. */
+  readonly offeredLists?: ((code: string) => readonly { readonly label: string, readonly pathTemplate: string }[]) | undefined
 }
 
 export type StandardCheck =

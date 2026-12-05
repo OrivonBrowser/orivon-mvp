@@ -4,7 +4,8 @@ import type { QuestionSpec } from '../../src/main/shell/question/question-spec.j
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import { ACCOUNT_DETAIL } from '../../src/main/integrations/install-plan.js'
-import { hidAccessRow, integrationGrantRow } from '../../src/standards/risk-table.js'
+import { BROAD_RISK, integrationGrantRow } from '../../src/standards/risk-table.js'
+import { HID_DETAIL, hidWords } from '../../src/main/integrations/capability-words.js'
 
 /** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
 export function installQuestion (): QuestionSpec {
@@ -36,14 +37,13 @@ export function installQuestion (): QuestionSpec {
 /** The question an install of a hardware wallet's Account draws: its own grant and, in the broad grants' red, the row for the USB devices it asks for. */
 export function hidInstallQuestion (): QuestionSpec {
   const own = integrationGrantRow('account')
-  const devices = hidAccessRow([{ vendorId: 0x2c97 }])
   const item: PromptItem = {
     id: 'https://ledger.example#ledger',
     name: 'Ledger Account',
     type: 'account',
     grants: [
       { id: 'account', risk: own.risk, words: own.words, optional: false },
-      { id: 'hid', risk: devices.risk, words: devices.words, optional: true }
+      { id: 'capability:devices.hid', risk: BROAD_RISK, words: hidWords(['vendor=2c97']), optional: false, own: true, capability: 'devices.hid', detail: HID_DETAIL }
     ],
     uses: [],
     titles: {},

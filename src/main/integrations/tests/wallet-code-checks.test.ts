@@ -3,9 +3,9 @@ import type { AddressListIntegration, CryptoIntegration } from '../../../contrac
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { createEthCrypto } from '../../../packages/wallet/eth/crypto.js'
 import { conformanceNet } from '../../../wallet/eth/conformance.js'
-import { createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
+import { createNostrCrypto } from '../../../packages/wallet/nostr/crypto.js'
 import { rulesHost } from '../../wallet/tests/crypto-host.js'
 import type { Tweak } from '../../wallet/tests/crypto-host.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
@@ -15,6 +15,7 @@ import { checkWalletCode, walletCodeRefusals } from '../wallet-code-checks.js'
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
 const nostr: CryptoIntegration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
 const ethereum: CryptoIntegration = { type: 'crypto', id: 'test-eth', name: 'Test Ethereum', codes: ['ETH_0_1'] }
+const bitcoin: CryptoIntegration = { type: 'crypto', id: 'test-btc', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
 const list: AddressListIntegration = { type: 'address-list', id: 'my-list', name: 'My accounts', codes: ['ETH_0_1'] }
 
 interface Hosts { ended: number, started: number }
@@ -40,7 +41,7 @@ describe('the coins an installed Crypto and Address list may list', () => {
   it.each([
     [nostr, 0],
     [ethereum, 0],
-    [{ type: 'crypto', id: 'btc', name: 'Btc', codes: ['BTC_0_1'] }, 1],
+    [bitcoin, 0],
     [{ type: 'crypto', id: 'xmr', name: 'Xmr', codes: ['NOSTR_0_1', 'XMR_0_1'] }, 1],
     [list, 0],
     [{ type: 'address-list', id: 'btc-list', name: 'Btc list', codes: ['BTC_0_1', 'NOSTR_0_1'] }, 0],
@@ -51,11 +52,12 @@ describe('the coins an installed Crypto and Address list may list', () => {
   })
 
   it('says which coins it can run an installed Crypto for', () => {
-    expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for XMR_0_1.' })
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and BTC_0_1 and NOSTR_0_1, not for XMR_0_1.' })
   })
 
-  it('refuses a coin that has a coin file and no test of an installed Crypto yet, as a coin it cannot run, never as a Crypto that failed its tests', () => {
-    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for BTC_0_1.' })
+  it('runs an installed Crypto for a coin it has a test for, Bitcoin among them, and for no coin it has none for', () => {
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1'] })).toEqual([])
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1', 'XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin' })
   })
 })
 
@@ -127,8 +129,15 @@ describe('the tests of an installed Address list', () => {
     ['a path outside the keys of the coin', { kind: 'derivation', pathTemplate: 'm/84\'/0\'/0\'/0/{i}' }, 'is outside the keys of the coin'],
     ['a path that gives another site\'s address', { kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }, 'would give an address that Ledger Live path gives to another site']
   ])('refuses %s', async (_name, answer, why) => {
-    const checked = await checkWalletCode(list, depsOf(described(answer)))
+    const checked = await checkWalletCode(list, { ...depsOf(described(answer)), offeredLists: () => [{ label: 'Ledger Live path', pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }] })
     expect(checked).toMatchObject({ refusal: { code: 'list-unusable', words: `My accounts gave a path for ETH_0_1 that ${why}, so it is not added.` } })
+  })
+
+  it('holds a list to the lists the wallet offers already and to nothing when it offers none', async () => {
+    const answer = described({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' })
+    expect(await checkWalletCode(list, depsOf(answer))).toMatchObject({ lists: { ETH_0_1: expect.any(String) } })
+    expect(await checkWalletCode(list, { ...depsOf(answer), offeredLists: (code) => code === 'BTC_0_1' ? [] : [{ label: 'Ledger Live path', pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }] })).toMatchObject({ refusal: { code: 'list-unusable' } })
+    expect(await checkWalletCode(list, { ...depsOf(answer), offeredLists: () => [] })).toMatchObject({ lists: { ETH_0_1: expect.any(String) } })
   })
 
   it('refuses a list that only shows addresses, since nothing of this version of Orivon shows them', async () => {

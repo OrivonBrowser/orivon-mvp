@@ -34,6 +34,8 @@ export interface PreinstallDeps {
   readonly withExtensions?: boolean
   /** The runner that adds `site` from `files`; `notices` collects what the runner says in a notice. */
   readonly runnerFor: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>, notices: string[]) => InstallRunner
+  /** Called once the rows of `site` are added, to set how each starts (`PreinstalledSite.starts`); not called for a site the profile already held. */
+  readonly settle?: (site: PreinstalledSite, origin: string) => void
   readonly log?: (message: string) => void
   /** Told when the browser quits: the try under way is put back as it stood and no site is begun after it, so a quit is never one of the starts the browser cut short. Absent, a try the process leaves is cut short. */
   readonly quit?: QuitNotice
@@ -110,7 +112,14 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
   try {
     const result = await deps.runnerFor(site, origin, loaded.files, notices).install({ hintedUrl: `${origin}/`, ids: idsToAdd(deps, site, loaded.files) })
     for (const words of notices) noteRefused(origin, 'notice', words)
-    if (result.outcome === 'installed') return 'installed'
+    if (result.outcome === 'installed') {
+      try {
+        deps.settle?.(site, origin)
+      } catch (error) {
+        deps.log?.(`[preinstalled] how the rows of ${origin} start was not set: ${String(error)}`)
+      }
+      return 'installed'
+    }
     if (result.outcome === 'cancelled') {
       noteRefused(origin, 'cancelled', 'the install was stopped before it finished.', 'passing')
       return 'cancelled'

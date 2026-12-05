@@ -3,7 +3,7 @@
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
@@ -99,9 +99,6 @@ export function mustBeWanted (context: ProviderContext): void {
   if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
 }
 
-/** The code a name change is signed through, and the only one the names caller may use. */
-const NAME_CHANGE_CODE = 'ETH_0_1'
-
 /**
  * Whom a call of `code` serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. A call made for
  * the wallet page's own send is answered on the codes that send signs through and on no other: Nostr and every code a send does not use are denied it here,
@@ -112,8 +109,7 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
   // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
   // site's behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
-  // The names caller is the same kind of internal caller, for Ethereum alone: a name change signs one transaction, and no other code is its to use.
-  const actsForSite = parties.internal === true && (WALLET_SERVED_INTERNALS.includes(parties.caller) || (parties.caller === NAMES_PRINCIPAL && code === NAME_CHANGE_CODE))
+  const actsForSite = parties.internal === true && WALLET_SERVED_INTERNALS.includes(parties.caller)
   if (!actsForSite && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
   if (isOwnSend(parties) && !OWN_SEND_CODES.has(code)) throw fail('denied', 'this call is not allowed')
   return parties

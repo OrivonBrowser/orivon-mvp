@@ -4,6 +4,7 @@
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
 import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createInstalledIcons } from '../integrations/installed-icons.js'
@@ -49,6 +50,15 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
+    settle: (site, origin) => {
+      for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
+        if (start.off !== true && start.active !== true) continue
+        const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
+        for (const row of rows) {
+          base.integrations.change((entries) => start.off === true ? setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }) : takeKeyUnlessChosen(entries, { id: row.id, key: row.key }))
+        }
+      }
+    },
     runnerFor: (site, origin, files, notices) => {
       const fetch = filesFetch(origin, files)
       const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: FILES_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })

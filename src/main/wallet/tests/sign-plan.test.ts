@@ -89,7 +89,8 @@ describe('a series signing through the wallet', () => {
     const count = (fn: string): number => fixture.netCalls.filter((call) => call.fn === fn).length
     expect(count('getTransactionCount')).toBe(1)
     expect(count('gasPrice')).toBeLessThanOrEqual(1)
-    expect(count('chainId')).toBeLessThanOrEqual(1)
+    // The wallet reads the chain id once to place the transactions and the Crypto once to prepare: two for the whole series, never one each.
+    expect(count('chainId')).toBeLessThanOrEqual(2)
   })
 
   it('signs nothing when the person rejects, and nothing when the sheet closes', async () => {

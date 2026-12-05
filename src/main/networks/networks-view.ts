@@ -6,7 +6,6 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 
@@ -52,8 +51,6 @@ export interface IntegrationCard {
   readonly tone: 'bad' | 'busy'
   /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
   readonly needsOk?: true
-  /** Set on the built-in Account while it needs setup: the card then also offers Import a recovery phrase, which opens the wallet page's import view. */
-  readonly importPhrase?: true
   /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
   readonly canReport?: true
   /** The id of the bundled mark of a built-in row (`builtins/marks.ts`); an installed integration has none. */
@@ -300,7 +297,6 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
       state,
       tone: health.status === 'failing' ? 'bad' : 'busy',
       ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
-      ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {}),
       ...(fact.icon === undefined ? {} : { icon: fact.icon })
     }]
   })

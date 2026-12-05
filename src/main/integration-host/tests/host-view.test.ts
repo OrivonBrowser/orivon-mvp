@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PACKAGE_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
 import { createBusy } from '../../web3site-data/site-busy.js'
 import { isIntegrationHost, markIntegrationHost, openedHostOf, openHostView } from '../host-view.js'
 
@@ -90,6 +90,27 @@ describe('the view of a sealed host', () => {
     contents.ipcHandlers.get(INTEGRATION_HOST_READY_CHANNEL)?.({ senderFrame: contents.frame })
     await opening
     expect(settled).toBe(true)
+  })
+
+  describe('the package of the integration', () => {
+    async function launchedWith (extra: Record<string, unknown>): Promise<string[]> {
+      electron.loadUrl.mockImplementation(async (url: string, contents: FakeContents) => {
+        contents.url = url
+        contents.ipcHandlers.get(INTEGRATION_HOST_READY_CHANNEL)?.({ senderFrame: contents.frame })
+      })
+      await openHostView({ ...spec, preload: '/p.js', ...extra })
+      return lastContents().options.webPreferences['additionalArguments'] as string[]
+    }
+    const component = { glue: `${ORIGIN}/c.p2/c.js`, base: `${ORIGIN}/c.p2/`, egress: true, background: false, codes: {} }
+
+    it('goes to the preload of a page host by name, so a test build can hand it the value of that package and no other', async () => {
+      expect(await launchedWith({ packageName: 'orivon.wallet' })).toContain(`${INTEGRATION_HOST_PACKAGE_ARGUMENT}orivon.wallet`)
+    })
+
+    it('is never named when the record holds none, or for a component\'s document', async () => {
+      expect((await launchedWith({})).some((argument) => argument.startsWith(INTEGRATION_HOST_PACKAGE_ARGUMENT))).toBe(false)
+      expect((await launchedWith({ packageName: 'orivon.wallet', component })).some((argument) => argument.startsWith(INTEGRATION_HOST_PACKAGE_ARGUMENT))).toBe(false)
+    })
   })
 
   it('takes a ready message that came before the load finished', async () => {

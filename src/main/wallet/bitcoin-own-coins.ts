@@ -5,13 +5,12 @@
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
 import { buildableCoins } from '../../wallet/btc/btc-build.js'
-import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
-import { BTC_CODE } from '../../wallet/btc/btc-address-lists.js'
+import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
+import { BTC_CODE } from '../../wallet/btc/btc-format.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import { inPool } from './balances.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import type { Session } from './wallet-session.js'
 import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 
@@ -64,7 +63,7 @@ export async function confirmedCoinsOf (addresses: readonly string[], net: (fn: 
   return buildableCoins([...coins, ...settled.flat()])
 }
 
-const speller = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => { throw new Error('this Crypto only spells addresses here') } })
+const speller = BTC_SPELLING
 
 /** The Account, address and spelling of the address the payments are given for Bitcoin. */
 type PaymentsAddress = Pick<Session, 'address' | 'account' | 'text'>
@@ -83,11 +82,11 @@ async function paymentsAddress (service: Pick<WalletService, 'siteAddress' | 'ac
 
 /**
  * The indexes, beside the one the payments are given, whose receive addresses a payment may spend from: the ones the wallet took for the person's own
- * receiving, less any a site holds of its own. Only the built-in Account has them, because only its signer proves an index from the seed; the coins
- * at those addresses under another Account are shown in the wallet's total and are not spent by a payment.
+ * receiving, less any a site holds of its own. Any Account is asked to sign at them: the one that holds the keys derives them from its seed, and the answer is
+ * checked against the keys the wallet pinned like every other answer, so an Account that does not know the indexes signs none of those inputs and leaves the transaction unfinished.
  */
-export function paymentsRefundIndexes (service: Pick<WalletService, 'ownIndexes'>, address: Pick<SiteAddress, 'accountEntryId'>): readonly number[] {
-  return address.accountEntryId === MNEMONIC_ACCOUNT_ID ? service.ownIndexes(BTC_CODE) : []
+export function paymentsRefundIndexes (service: Pick<WalletService, 'ownIndexes'>): readonly number[] {
+  return service.ownIndexes(BTC_CODE)
 }
 
 /** The receive address at each of `indexes` in the account of the session's own path, spelled as the Crypto spells it; an index the Account will not derive is left out. */
@@ -159,7 +158,7 @@ export function paymentsSpendableAddresses (service: Pick<WalletService, 'siteAd
     const held = await paymentsAddress(service)
     const pair = held === null ? null : await ownAddresses(held, speller).catch(() => null)
     if (held === null || pair === null) return null
-    const refunds = await refundAddresses(held, speller, paymentsRefundIndexes(service, held.address))
+    const refunds = await refundAddresses(held, speller, paymentsRefundIndexes(service))
     return [...new Set([...pair, ...refunds])]
   }
 }

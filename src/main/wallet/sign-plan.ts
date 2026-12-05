@@ -10,7 +10,7 @@ import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
-import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import type { FactRow } from '../../wallet/eth/eth-facts.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import type { PlanReading } from '../../wallet/eth/plan-reading.js'
@@ -101,7 +101,7 @@ export async function prepareSeries (job: PrepareJob, placed: PlacedTransaction[
 }
 
 export interface SignJob {
-  readonly deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
+  readonly deps: Pick<SignFlowDeps, 'say' | 'strike'>
   readonly session: Session
   readonly context: ProviderContext
   readonly crypto: CoreCrypto

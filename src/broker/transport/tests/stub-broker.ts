@@ -95,6 +95,9 @@ export function stubBroker (
     /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
     tlsListenersSync: Broker['app']['tlsListenersSync']
     integrationListenPortsSync: Broker['app']['integrationListenPortsSync']
+    listenPortsSync: Broker['app']['listenPortsSync']
+    listenedPortsSync: Broker['app']['listenedPortsSync']
+    onListenersChanged: Broker['app']['onListenersChanged']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
@@ -168,6 +171,9 @@ export function stubBroker (
       grantedPatternsSync: () => undefined,
       tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
       integrationListenPortsSync: () => overrides.integrationListenPortsSync?.() ?? new Set(),
+      listenPortsSync: (principal) => overrides.listenPortsSync?.(principal) ?? new Set(),
+      listenedPortsSync: () => overrides.listenedPortsSync?.() ?? new Set(),
+      onListenersChanged: (listener) => overrides.onListenersChanged?.(listener) ?? (() => {}),
       socketAllowanceSync: (origin) => {
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })
         return overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets

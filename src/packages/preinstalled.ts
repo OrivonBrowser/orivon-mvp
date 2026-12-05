@@ -8,6 +8,7 @@
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
+import { ENS_PACKET } from './ens/main/index.js'
 import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
 import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from './helios/main/index.js'
@@ -18,17 +19,20 @@ import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
 import { SWARM_PACKET } from './swarm/listing.js'
 import { THORCHAIN_PACKET } from './thorchain/main/index.js'
+import { WALLET_PACKET } from './wallet/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
 
 export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
   HELIOS_PACKET,
   BOLTZ_PACKET,
+  WALLET_PACKET,
   IPFS_PACKET,
   SWARM_PACKET,
   ETHFS_PACKET,
   WEB3_PACKET,
   THORCHAIN_PACKET,
+  ENS_PACKET,
   OG_PACKET,
   SEARCH_PACKET,
   EXTENSIONS_PACKET,

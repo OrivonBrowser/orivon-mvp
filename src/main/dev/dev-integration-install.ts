@@ -8,6 +8,7 @@
 import { app, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
+import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { modeOf, setMode } from '../agent-floor/seat.js'
 import { createPageTracker } from '../children/page-tracker.js'
 import { watchPages } from '../children/watch-pages.js'
@@ -16,6 +17,7 @@ import type { HostPoolReading } from '../integration-host/host-pool.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
 import { move } from '../../integrations/registry-edit.js'
+import { capabilityOfGrantId } from '../integrations/capability-grant-id.js'
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
@@ -76,7 +78,7 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   componentWorkers: (principal: Principal) => Promise<number>
   /** Switches off the grant of the integration's type, as taking its network back does; the integration stays installed. */
   takeBackNetwork: (principal: Principal) => Promise<void>
-  /** Switches the grant row `id` of the integration on or off, as its switch on the detail page does; the integration stays installed. */
+  /** Switches the grant row `id` of the integration on or off, as its switch on the detail page does, or takes a capability kind (`capability:<kind>`) from the grant ledger and gives it back; the integration stays installed. */
   setGrant: (principal: Principal, id: string, on: boolean) => Promise<void>
   /** Puts the AI agent `principal` in `mode` as the person's own choice does, and reports the mode it is in now. */
   setAgentMode: (principal: Principal, mode: string) => { readonly ok: boolean, readonly reason?: string, readonly mode: string }
@@ -172,6 +174,15 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === record.type ? { ...item, on: false } : item) })
     },
     setGrant: async (principal, id, on) => {
+      const kind = capabilityOfGrantId(id)
+      if (kind !== undefined) {
+        // A kind is the ledger's: taken back it is revoked there, and given back it is granted over what the declaration lists.
+        const patterns = patternSetFromCapabilities(install.integrations.entries().find((entry) => entry.principal === principal)?.declaration?.capabilities ?? {})[kind]
+        if (patterns === undefined) throw new Error(`no ${kind} is declared for ${principal}`)
+        if (on) await install.broker.grant(principal, kind, patterns)
+        else await install.broker.revokePersisted(principal, kind)
+        return
+      }
       const record = install.integrations.grants.get(principal)
       if (record === undefined || !record.grants.some((item) => item.id === id)) throw new Error(`no grant ${id} is held for ${principal}`)
       install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === id ? { ...item, on } : item) })

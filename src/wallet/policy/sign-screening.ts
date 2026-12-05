@@ -36,6 +36,8 @@ export interface Screening {
   readonly risk: ScreeningRisk
   /** Lines the sheet shows as warnings beside the decoder's own. */
   readonly warnings: readonly string[]
+  /** The warnings of the browser's own reading of a request (the decoder's lines), which the sheet draws as the browser's cautions whatever the Crypto that read the request says or leaves out. */
+  readonly readingWarnings?: readonly string[]
   /** The contract the request calls or the verifying contract of its typed data. */
   readonly contract?: OperationSubject
   /** The address that gains power over the person's assets through the request (a spender, an operator). */
@@ -119,7 +121,12 @@ function screenEth (input: ScreeningInput): Screening {
   const contract = lends || pinnedTokenPower ? undefined : subjectOf(reading, reading.contract)
   // A contract call that names an address (the vault of a THORChain deposit) gives that address the deposit, so it is rated as a spender is.
   const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
-  const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }), ...(reading.unclaimed === undefined ? {} : { call: reading.unclaimed }) }
+  const named = {
+    ...(contract === undefined ? {} : { contract }),
+    ...(power === undefined ? {} : { power }),
+    ...(reading.unclaimed === undefined ? {} : { call: reading.unclaimed }),
+    readingWarnings: reading.warnings
+  }
   if (reading.kind === 'sign-in') {
     const signIn = signInOf(body ?? new Uint8Array())
     const forSite = signIn !== null && signInIsForOrigin(signIn, input.origin)

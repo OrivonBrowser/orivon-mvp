@@ -5,7 +5,6 @@
 import type { AccountDescriptor, Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
-import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import { decideUpdate } from '../broker/policy/update.js'
@@ -171,18 +170,6 @@ function withFacts<R extends LoadResult> (result: R, facts: IntegrationsChanged 
   return facts === undefined || result.outcome === 'rejected' ? result : { ...result, integrationsChanged: facts }
 }
 
-/** An account whose `hid` lists a device filter the old declaration did not. */
-function newDeviceFilter (old: Integration, declaration: Integration): boolean {
-  if (declaration.type !== 'account' || declaration.hid === undefined) return false
-  const was = new Set((old.type === 'account' ? old.hid ?? [] : []).map((filter) => hidFilterToPattern(filter)))
-  return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
-}
-
-/** An account that declares the camera where the old declaration did not. */
-function newCamera (old: Integration, declaration: Integration): boolean {
-  return declaration.type === 'account' && declaration.camera === true && !(old.type === 'account' && old.camera === true)
-}
-
 /** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
 const EVERY = 'every'
 
@@ -246,7 +233,7 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
- * declaration did not cover, a web host a name resolver newly lists as a gateway, a device filter, the camera, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * declaration did not cover, a web host a name resolver newly lists as a gateway, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -274,8 +261,6 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(next.background === true && installed.background !== true && { background: true as const }),
     ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
-    ...(newDeviceFilter(installed, next) && { hid: true as const }),
-    ...(newCamera(installed, next) && { camera: true as const }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),
     ...(provides.length > 0 && { provides }),

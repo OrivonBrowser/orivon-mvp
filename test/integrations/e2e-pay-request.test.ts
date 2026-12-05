@@ -280,7 +280,7 @@ it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet we
   expect((await settled(plain.site, plain.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await confirmGone(app)).toBe(true)
 
-  // A bitcoin: link the person follows on the same page is a payment that page starts, and its sheet wears the same mark: the link needs no right to ask, so no question comes first.
+  // A bitcoin: link the person follows on the same page is a payment that page starts, and its sheet wears the same mark: the link needs no right to ask, and the build opens bitcoin: links in the wallet package's links row, so no question comes first, not even which app opens it.
   await addBitcoinLink(plain.view)
   await plain.view.click('#bitcoin')
   const linkSheet = await waitConfirm(app)

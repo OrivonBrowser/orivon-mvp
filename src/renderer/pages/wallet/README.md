@@ -1,12 +1,10 @@
 # `src/renderer/pages/wallet/`: the `orivon://wallet` page
 
 **What lives here.** The page's renderer side: a sidebar of places and the view the address names. `main.ts` draws the
-heading, the sidebar and the current view, `router.ts` turns an address (`/`, `/accounts`, `/accounts/<id>`, `/import`,
+heading, the sidebar and the current view, `router.ts` turns an address (`/`, `/accounts`, `/accounts/<id>`,
 `/send`, `/addresses`, `/connections`, `/activity`) into a place and back, `state.ts` holds what main last sent and sends a request, and `types.ts` says what a view and a
 sidebar line are. `registry.ts` lists them, one line each: `SIDEBAR` and `WALLET_VIEWS`. `views/` holds the accounts list
-(`accounts.ts`, one `card.ts` for each account and the Saved passwords card), one account selected (`account-detail.ts`),
-the two flows a card starts, create (`create.ts`) and import (`import.ts`), and the panel that shows a recovery phrase
-(`reveal.ts`). The addresses sites are given have three more: the Addresses view (`addresses.ts`, with the address groups in
+(`accounts.ts`, one `card.ts` for the Saved passwords card, and the line that says where the Accounts that keep a recovery phrase are set up) and one account selected (`account-detail.ts`). The addresses sites are given have three more: the Addresses view (`addresses.ts`, with the address groups in
 `groups.ts`), the Connections view (`connections.ts`) and the Activity view (`activity.ts`, the address a confirmation with no
 tab is asked over); `loaded.ts` keeps what a view fetched until main announces a change, and `copy-text.ts` puts an address on the
 clipboard. The Send view is `send.ts` (the form, its lookups and the reading of how a send goes), `send-result.ts` (the card that shows what a lookup found) and `send-words.ts` (every sentence of the
@@ -42,8 +40,7 @@ double press, copies the file first and answers with the copy's name, and the pa
 listed above the card for as long as they stand. A change that could not be written is a card of its own with no button. A refusal is said in words and nothing is drawn as done.
 
 **An address only shows.** Nothing in the query or the hash of an address is read, so a link can neither fill a form in
-nor start a flow: a recovery phrase is shown after the person pressed twice on a question main asks, and a new phrase is
-made by main. The same holds for `/send`: `/send?to=alice.eth` opens an empty form at `/send`.
+nor start a flow. The same holds for `/send`: `/send?to=alice.eth` opens an empty form at `/send`.
 
 **The Send view names a lookup, never an account.** The page asks main to look the recipient up (`send.lookup`), draws what main answers, and starts the send with the id of
 that answer, the asset and the amount (`send.begin`); the account the payment pays, the rows of both sheets and the second reading of a name before signing are main's. The
@@ -52,6 +49,4 @@ is a sentence for each code main gives, and a typed address's sentences are the 
 notice and main refuses every `send.*` request there. The form is one set of nodes kept across redraws, so a redraw never moves the caret or loses what is typed; a view left
 drops it, with its pending timers.
 
-**The page holds a phrase only while it is on screen.** The words a reveal returns live in `views/reveal.ts` and nowhere
-else, and go when the person presses Hide, when the time main named runs out, when the view is left, and when the page is
-unloaded.
+**The page holds no recovery phrase.** An Account that keeps one is an integration: it is made, imported, shown and backed up in its own page, which the Accounts view points to.

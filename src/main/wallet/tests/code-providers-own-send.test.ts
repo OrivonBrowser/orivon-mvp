@@ -1,7 +1,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { hex } from '@scure/base'
 import { describe, expect, it, vi } from 'vitest'
-import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
@@ -145,7 +145,6 @@ describe('an own send the book does not hold', () => {
     const tab = fixture.newTab(4)
     expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: PAYER, tab }))).toBe('denied')
     expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: PAYER, tab }))).not.toBe('resolved')
-    expect(await codeOf(fixture.router.callInternal(NAMES_PRINCIPAL, 'ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: PAYER, background: true }))).toBe('denied')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })

@@ -1,3 +1,4 @@
+import { CAMERA_DETAIL, HID_DETAIL } from '../capability-words.js'
 import { describe, expect, it } from 'vitest'
 import { providerNameShown, QUALIFIER } from '../../../trust/provider-name.js'
 import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
@@ -157,24 +158,23 @@ describe('the row for the USB devices of an Account', () => {
     type: 'account',
     grants: [
       { id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false },
-      { id: 'hid', risk: 8, words: 'Use USB devices that match: Ledger (vendor 2c97)', optional: true }
+      { id: 'capability:devices.hid', risk: 8, words: 'Use USB devices that match: Ledger (vendor 2c97)', optional: false, own: true, capability: 'devices.hid', detail: HID_DETAIL }
     ],
     uses: [],
     titles: {},
     conformance: undefined
   }
 
-  it('is its own sentence with the USB icon, a switch that starts on, and what a device is asked', () => {
+  it('is its own sentence with the USB icon, required, and what a device is asked', () => {
     const { question } = describeInstall(model([ledger]))
     const row = question.choices?.[1]
-    expect(row).toMatchObject({ icon: 'devices.hid', message: 'Use USB devices that match: Ledger (vendor 2c97)', on: true })
+    expect(row).toMatchObject({ icon: 'devices.hid', message: 'Use USB devices that match: Ledger (vendor 2c97)', fixed: true, tag: 'Required' })
     expect(row?.detail).toContain('You pick the device when the Account asks')
   })
 
-  it('is kept in the answer as a grant that is off when the person leaves its switch off, and the Account is still added', () => {
-    const content = describeInstall(model([ledger]))
-    const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))
-    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'hid', on: false }] }] })
+  it('is in the answer as a grant that is on, the row the ledger is written from', () => {
+    const answer = readInstallAnswer(describeInstall(model([ledger])), pressed(ADD_TO_BROWSER, []))
+    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'capability:devices.hid', on: true }] }] })
   })
 })
 
@@ -185,23 +185,23 @@ describe('the row for the camera of an Account', () => {
     type: 'account',
     grants: [
       { id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false },
-      { id: 'camera', risk: 5, words: 'Use the camera in its panel', optional: true }
+      { id: 'capability:media.camera', risk: 5, words: 'Use the camera in its panel', optional: false, own: true, capability: 'media.camera', detail: CAMERA_DETAIL }
     ],
     uses: [],
     titles: {},
     conformance: undefined
   }
 
-  it('is its own sentence with the camera icon, a switch that starts on, and where the camera can be used', () => {
+  it('is its own sentence with the camera icon, required, and where the camera can be used', () => {
     const { question } = describeInstall(model([signer]))
     const row = question.choices?.[1]
-    expect(row).toMatchObject({ icon: 'media.camera', message: 'Use the camera in its panel', on: true })
+    expect(row).toMatchObject({ icon: 'media.camera', message: 'Use the camera in its panel', fixed: true, tag: 'Required' })
     expect(row?.detail).toBe('Only the panel you see in a signing sheet or in the Account\'s setup can use it. This Account reaches no network.')
   })
 
-  it('is kept in the answer as a grant that is off when the person leaves its switch off, and the Account is still added', () => {
+  it('is in the answer as a grant that is on, the row the ledger is written from', () => {
     const answer = readInstallAnswer(describeInstall(model([signer])), pressed(ADD_TO_BROWSER, []))
-    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'camera', on: false }] }] })
+    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'capability:media.camera', on: true }] }] })
   })
 })
 

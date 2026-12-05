@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'

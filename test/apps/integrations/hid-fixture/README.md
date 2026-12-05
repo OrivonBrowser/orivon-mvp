@@ -1,7 +1,7 @@
 # `test/apps/integrations/hid-fixture/`: an Account that asks for USB devices and has a panel
 
 **What lives here.** `files/` is the bundle of a site that offers one Account, `Fixture USB Key`, whose declaration lists the devices it
-asks for (`hid: [{ vendorId: 0x1209 }]`, the generic test vendor) and names a panel page. The hidden host (`host.js`) exposes what the Account
+asks for (`capabilities.devices.hid: [{ vendorId: 0x1209 }]`, the generic test vendor) and names a panel page. The hidden host (`host.js`) exposes what the Account
 would do with `navigator.hid` as functions a spec calls from main: `hostDevices` (what `getDevices()` lists), `hostOpen`, `hostSend` (a report to
 the open device), `hostClose`, `hostRequest` (a `requestDevice()` with no gesture and no panel) and `hostState` (the `connect` and `disconnect` events it
 heard). The panel (`panel.html`, `panel.js`) has one button that calls `requestDevice()`, and keeps what it settled to in `window.__r.req`.

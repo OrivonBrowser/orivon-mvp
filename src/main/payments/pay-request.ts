@@ -28,7 +28,6 @@ import { isSecurePageOrigin } from '../../broker/policy/origin.js'
 import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
 import type { PaymentReceipt, PaymentStatus } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
-import { PRIVATE_WORDS } from '../wallet/bitcoin-link-plan.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import type { OwnSendFacts } from '../wallet/send-door.js'
 import { readOffer } from './pay-offer.js'
@@ -37,6 +36,8 @@ import { createPayRecords, isTerminal, PAY_STATUS_POLL_MS } from './pay-records.
 import type { PayRecord } from './pay-records.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetResult } from './pay-sheet.js'
 
+/** What the person is told when a payment is asked in a private window, where nothing is paid. */
+export const PRIVATE_WORDS = 'Payments are not available in a private window.'
 export const NO_SHEET_WORDS = 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.'
 /** What the person is told when a sheet they were deciding on goes because they switched the payments standard off. */
 export const PAYMENTS_OFF_WORDS = 'Payments were turned off in Settings > Integrations > Standards, so this payment was stopped and nothing was sent.'

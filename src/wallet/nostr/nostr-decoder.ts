@@ -1,10 +1,10 @@
 // What a person reads before a Nostr signature or a private message is allowed: one line of facts decoded from the
 // payload bytes alone, and the tone the confirmation is drawn in.
+import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from '../account.js'
 import { clipDrawn, LINE_BREAKS, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { screenEvent } from './kind-screening.js'
 import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
-import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from './nip44.js'
 import { npubOf } from './npub.js'
 
 export type NostrTone = 'low' | 'medium' | 'high'

@@ -61,36 +61,6 @@ describe('a private session held to a tunnel', () => {
   })
 })
 
-describe('the keystore a private session signs from', () => {
-  const KEYSTORE = '/home/person/.config/orivon/wallet/keystore.json'
-  const parse = (...flags: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/opt/Orivon/orivon', ...flags], HOME)
-
-  it('is named by the opener as an absolute path of a keystore.json, and read back whole', () => {
-    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null, keystore: KEYSTORE } })
-    const flags = flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym', keystore: KEYSTORE })
-    expect(parseLaunch(['x', ...flags], HOME)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym', keystore: KEYSTORE } })
-    expect(flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf' }).some((flag) => flag.startsWith('--orivon-private-keystore'))).toBe(false)
-  })
-
-  it('is refused for a path that is not absolute, not a keystore.json, named twice or named with no value', () => {
-    for (const flag of ['--orivon-private-keystore=keystore.json', '--orivon-private-keystore=/home/p/wallet/other.json', '--orivon-private-keystore=', '--orivon-private-keystore=wallet/keystore.json', '--orivon-private-keystore']) {
-      expect(parse('--orivon-private', flag).ok, flag).toBe(false)
-    }
-    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`, `--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
-  })
-
-  it('is only for a private session, and not asked for by a link after the end of the switches', () => {
-    expect(parse(`--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
-    expect(parse('--orivon-profile=a1b2c3d4e5f6', `--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
-    expect(parse('--orivon-private', '--', `--orivon-private-keystore=${KEYSTORE}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
-  })
-
-  it('is found in a private launch, and nowhere else', () => {
-    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`)).toMatchObject({ ok: true, launch: { kind: 'private', keystore: KEYSTORE } })
-    expect(parse('--orivon-private')).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
-  })
-})
-
 describe('the identity a private session opens its integrations\' sealed bytes with', () => {
   const IDENTITY = '/home/person/.config/orivon/identity/seed.json'
   const parse = (...flags: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/opt/Orivon/orivon', ...flags], HOME)

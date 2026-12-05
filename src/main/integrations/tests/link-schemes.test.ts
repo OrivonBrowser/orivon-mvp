@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
-import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, PAYMENT_SHEET_ID, PAYMENT_SHEET_NAME, ROUTED_SCHEMES, askEachTimeId, askEachTimeRow, linkSchemesSource, systemRow } from '../builtins/link-schemes.js'
+import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, ROUTED_SCHEMES, askEachTimeId, askEachTimeRow, linkSchemesSource, systemRow } from '../builtins/link-schemes.js'
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -24,14 +24,14 @@ describe('the rows of asking each time', () => {
     const asking = linkSchemesSource(env()).filter((row) => row.id === askEachTimeId(row.key))
     expect(asking.map((row) => row.key)).toEqual(ROUTED_SCHEMES)
     expect(asking.every((row) => row.type === 'link-scheme' && row.name === ASK_EACH_TIME)).toBe(true)
-    // Each scheme also has the row of sending its links to the system, and bitcoin: the payment sheet.
-    expect(describeBuiltins(env()).filter((row) => row.type === 'link-scheme')).toHaveLength(ROUTED_SCHEMES.length * 2 + 1)
+    // Each scheme also has the row of sending its links to the system.
+    expect(describeBuiltins(env()).filter((row) => row.type === 'link-scheme')).toHaveLength(ROUTED_SCHEMES.length * 2)
   })
 
   it('gives each scheme an id of its own, spelling a plus or a dot as a hyphen', () => {
     expect(askEachTimeId('magnet')).toBe('builtin:ask-magnet')
     expect(askEachTimeId('web+app.x')).toBe('builtin:ask-web-app-x')
-    expect(new Set(linkSchemesSource(env()).map((row) => row.id)).size).toBe(ROUTED_SCHEMES.length * 2 + 1)
+    expect(new Set(linkSchemesSource(env()).map((row) => row.id)).size).toBe(ROUTED_SCHEMES.length * 2)
   })
 
   it('gives a scheme named like an Object member one Ask each time row and seeds without throwing', () => {
@@ -79,30 +79,20 @@ describe('the rows of asking each time', () => {
   })
 })
 
-describe('the payment sheet row of bitcoin: links', () => {
-  it('is the first row of the scheme and the active one at the first start, with asking each time one click away', () => {
+describe('the rows of bitcoin: links', () => {
+  it('are the two built-ins every scheme has, with Ask each time active at the first start: a payment sheet is a row an installed integration adds', () => {
     const service = open(profile())
     start(service)
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
-    expect(linkSchemesSource(env()).filter((row) => row.key === 'bitcoin').map((row) => row.id)).toEqual([PAYMENT_SHEET_ID, askEachTimeId('bitcoin'), systemRow('bitcoin').id])
+    expect(rows(service, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
+    expect(linkSchemesSource(env()).filter((row) => row.key === 'bitcoin').map((row) => row.id)).toEqual([askEachTimeId('bitcoin'), systemRow('bitcoin').id])
   })
 
-  it('is idle while an app the person chose holds the scheme, and is the row the way back leads to', () => {
+  it('give way to an app the person chose, and the way back leads to asking each time', () => {
     const service = open(profile())
     start(service)
     expect(service.change((entries) => chooseHandler(entries, { scheme: 'bitcoin', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:idle`, `${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`, 'torrent.example:on'])
+    expect(rows(service, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`, 'torrent.example:on'])
     expect(service.change((entries) => forgetHandler(entries, 'bitcoin')).ok).toBe(true)
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
-  })
-
-  it('leaves a profile whose registry already holds Ask each time as the active row where it was', () => {
-    const dir = profile()
-    const earlier = open(dir)
-    earlier.seedBuiltIns([askEachTimeRow('bitcoin'), askEachTimeRow('magnet')])
-    expect(earlier.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
-    const later = open(dir)
-    start(later)
-    expect(rows(later, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${PAYMENT_SHEET_NAME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
+    expect(rows(service, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
   })
 })

@@ -33,6 +33,7 @@ export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
   ETH_PRICE_0_1: 'Money',
   FACILITATOR_0_1: 'Money',
   PAY_0_1: 'Money',
+  LINK_PAYMENT_0_1: 'Money',
   ACCOUNT_0_1: 'Accounts',
   ADDRESS_LIST_0_1: 'Accounts',
   CRYPTO_ACCESS_0_1: 'Accounts',

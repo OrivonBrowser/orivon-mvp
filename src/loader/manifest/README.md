@@ -35,8 +35,7 @@ member its type does not have, or a record type, hosting, tunnel kind or key-hol
 whose `id` or `name` is past `INTEGRATION_LIMITS`, and, for the whole field, more entries than `INTEGRATION_LIMITS`
 allows. Declaring grants nothing and the pinned manifest is parsed again at every start, so refusing such an entry would
 lock out a site another Orivon version installed; a skipped entry is never loaded, so it cannot load in part. The same
-holds for a widget with a member this build lacks. The `hid` filters of an `account` go through `devices.ts`, the same check as
-`capabilities.devices`. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
+holds for a widget with a member this build lacks. The `capabilities` of an `account` go through the site's own reader; the type refuses a network member, the microphone and the screen. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
 `assets` is not checked here, because membership is the fetch step's job.
 
 **The `contracts` of a name resolver are read for their form only.** `name-call-contracts.ts` reads exactly the members

@@ -5,7 +5,7 @@ import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, parseAbi, 
 import type { Hex } from 'viem'
 import { CID } from 'multiformats/cid'
 import type { ElectronApplication, Page } from 'playwright'
-import { createEnsResolver, UNIVERSAL_RESOLVER } from '../../src/protocols/ens/resolver.js'
+import { createEnsResolver, UNIVERSAL_RESOLVER } from '../../src/packages/ens/integration/resolver.js'
 import type { Eip1193Provider } from '../../src/protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry } from '../../src/protocols/resolution/eth-net-selection.js'
 import { waitFor } from '../support/smoke-helpers.mjs'

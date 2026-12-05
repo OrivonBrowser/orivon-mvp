@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createConformanceAccount, CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE } from '../../../wallet/nostr/conformance.js'
-import { NOSTR_REQUIRES, NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_REQUIRES, NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
 import { addressChecker } from '../crypto-address-check.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 import type { WalletService } from '../wallet-service.js'
 
-const builtin = createNostrCrypto()
+const builtin = NOSTR_SPELLING
 const account = createConformanceAccount()
 const row = { id: 'https://crypto.example#nostr', key: 'NOSTR_0_1', name: 'Test Nostr', type: 'crypto', builtIn: false } as IntegrationEntry
 const SITE = 'https://bisq.eth'

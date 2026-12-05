@@ -1,6 +1,5 @@
-// The Electron side of the wallet domain: the clipboard, the question drawn on the tab the page is in, and the services
+// The Electron side of the wallet domain: the question drawn on the tab the page is in, and the services
 // the wallet subsystem started. Also what tells the wallet page that something under it changed.
-import { app, clipboard } from 'electron'
 import { fail } from '../../broker/errors.js'
 import { makeDefault } from '../../integrations/registry-edit.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -11,16 +10,13 @@ import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/pas
 import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { askQuestion } from '../shell/question/ask-question.js'
-import { forgetServed, sitesServedBy } from './account-connections.js'
 import { accountKeyPinsOf } from './account-key-pins.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
-import { sendAnswererOf } from './send-answerer.js'
 import { seatedSendBook } from './send-book-seat.js'
 import { ownSends } from './send-door.js'
 import { fromLineOf } from './send-from.js'
 import { createSendLookups } from './send-lookups.js'
 import { createSendStats } from './send-stats.js'
-import { phraseClipboard, walletDomain } from './wallet-domain.js'
+import { walletDomain } from './wallet-domain.js'
 import type { SendHost } from './wallet-send-domain.js'
 import { seatedWalletService } from './wallet-service-seat.js'
 import { walletServices } from './wallet-subsystem.js'
@@ -58,7 +54,6 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
       if (standards === undefined) throw fail('unavailable', 'the standards have not started')
       return await standards.router.callInternal(...call)
     },
-    answererOf: sendAnswererOf(() => ctx.standards),
     now: Date.now,
     counts: stats
   })
@@ -80,26 +75,11 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
 
 export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages' | 'settings'>): InternalDomain {
   const wallet = started()
-  const secrets = phraseClipboard({
-    write: async (text) => { await clipboard.writeText(text) },
-    read: async () => await clipboard.readText(),
-    clear: () => { clipboard.clear() }
-  })
-  // The timer never runs in a process that is gone: a phrase copied just before quitting is cleared here.
-  app.once('before-quit', () => { void secrets.flush().catch((error: unknown) => { console.error('[wallet] clearing the clipboard on quit failed:', error) }) })
   const holds = (id: string): boolean => ctx.integrations?.entries().some((entry) => entry.id === id) === true
   return walletDomain({
-    keystore: wallet.keystore,
     privateSession: ctx.privateSession,
-    allowedInPrivate: () => holds(MNEMONIC_ACCOUNT_ID),
     vault: () => holds(VAULT_ENTRY_ID) ? { id: VAULT_ACCOUNT_ID, name: VAULT_ACCOUNT_NAME } : undefined,
-    clipboard: secrets,
     ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }),
-    serving: async (accountId) => {
-      const service = seatedWalletService()
-      if (service === undefined) return []
-      return sitesServedBy(await service.sources(), wallet.triage.state(), { entryId: MNEMONIC_ACCOUNT_ID, accountId }, (code) => ctx.broker?.use.holders(code) ?? [])
-    },
     sites: {
       service: seatedWalletService,
       triage: wallet.triage,
@@ -130,9 +110,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
         }
         return moved
       }
-    },
-    lockSigner: () => { wallet.signer.lockNow() },
-    forget: (served) => { forgetServed({ triage: wallet.triage, revoke: (principal, code) => { ctx.broker?.use.revoke(principal, code) } }, served) }
+    }
   })
 }
 
@@ -140,7 +118,6 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
 export function watchWallet (services: Pick<ShellServices, 'internalPages'>, ctx: SubsystemContext): void {
   const changed = (): void => { services.internalPages.publish('wallet.changed', undefined, ['wallet']) }
   const wallet = started()
-  wallet.keystore.onChange(changed)
   // A choice of list or group and a switched-off site change what the connections view shows, from this page or from the site info.
   wallet.triage.onChange(changed)
   wallet.connections.onChange(changed)

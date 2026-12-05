@@ -7,7 +7,6 @@ import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
-import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
 import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
@@ -348,14 +347,13 @@ describe('an installed app on a tunnel', () => {
   const routedEnv = (routed: (origin: string) => boolean): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === appCtx ? { caller: APP } : undefined, routedApp: routed })
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
-  it('has no Ethereum, name, IPFS or Swarm call answered from this computer\'s address, because the host carries no app\'s route', async () => {
+  it('has no Ethereum, IPFS or Swarm call answered from this computer\'s address, because the host carries no app\'s route', async () => {
     const verifier = verifierOf()
     const routed = routedEnv((origin) => origin === APP)
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
       ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
-      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
       ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
       ...(['importBegin', 'importChunk', 'importEnd'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_2', fn, ['folder', 1], appCtx)]),
       ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]
@@ -424,20 +422,19 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates the ENS resolver and Gnosis Chain\'s light client 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
+  it('rates Gnosis Chain\'s light client 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(IPFS_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(SWARM_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(connectionLine(levels.levelOf(ENS_PROVIDER_ID))).toBe('Integration L2 · Orivon')
+    expect(connectionLine(levels.levelOf(GNOSIS_NET_PROVIDER_ID))).toBe('Integration L2 · Orivon')
     expect(connectionLine(levels.levelOf('someone-else'))).toBe('Integration not rated')
   })
 })

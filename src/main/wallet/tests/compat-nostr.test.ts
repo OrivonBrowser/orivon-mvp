@@ -321,7 +321,7 @@ describe('a window with no Account', () => {
     ['nip44.decrypt', { params: [PEER, 'x'] }]
   ]
 
-  it.each(['private', 'needs-keyring', 'no-account'] as const)('shows the %s notice for a request that would ask, asks nothing, and rejects only once the notice is closed', async (reason) => {
+  it.each(['private', 'no-account'] as const)('shows the %s notice for a request that would ask, asks nothing, and rejects only once the notice is closed', async (reason) => {
     for (const [method, rest] of asking) {
       let close: () => void = () => {}
       const { handle, noticed } = handlerOf({

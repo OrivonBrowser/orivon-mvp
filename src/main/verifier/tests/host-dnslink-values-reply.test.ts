@@ -22,7 +22,7 @@ describe('the reply to a read of a domain\'s DNSLink values', () => {
     expect(isHostReplyValue('dnslink-values', { ok: true, values: ['not a value'] })).toBe(false)
     expect(isHostReplyValue('dnslink-values', { ok: true, values: [7] })).toBe(false)
     expect(isHostReplyValue('dnslink-values', { ok: true, key: KEY })).toBe(false)
-    expect(isHostReplyValue('name-owner', { ok: true, values: [] })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', { ok: true, values: [] })).toBe(false)
   })
 })
 
