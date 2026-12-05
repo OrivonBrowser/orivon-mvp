@@ -221,6 +221,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     forget: (partitions, cleared) => {
       const gone = new Set(partitions)
       if (cleared === true) {
+        // The newest sequence seen of each IPNS name is a list of the names read, shared by every site: a Clear drops it, and a retired space does not (it is not any one site's).
+        ipnsSequences.clear?.()
         node.forgetAll()
         gateways.forgetAll()
       } else {
