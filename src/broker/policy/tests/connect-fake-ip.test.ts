@@ -66,8 +66,8 @@ describe('an open connection to such an address, when its grant is replaced', ()
   it('stays covered when the dial was let through by the allowance, and is not covered without it', () => {
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443, true, holdsOwn)).toBe(true)
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443)).toBe(false)
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', '192.168.1.5', 443, true)).toBe(false)
-    expect(connectStillAuthorised(['*:443'], '198.18.0.5', '198.18.0.5', 443, true)).toBe(false)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', '192.168.1.5', 443, true, holdsOwn)).toBe(false)
+    expect(connectStillAuthorised(['*:443'], '198.18.0.5', '198.18.0.5', 443, true, holdsOwn)).toBe(false)
   })
 
   it('is not covered when the caller cannot say which addresses are this computer\'s, as for the dial: the allowance is the caller\'s to earn', () => {
