@@ -7,6 +7,8 @@ import type { Refusal } from '../resolution/providers.js'
 import type { SlotClaim } from '../resolution/slots.js'
 
 const CACHE_BYTES = 64 * 1024 * 1024
+/** The most partitions whose forget `BlockCache.epoch` tells apart one by one; past it the oldest is folded into every other. */
+const MAX_RETIRED = 1024
 
 /** The one fetch a `SharedFetch` runs. `claim` is what its requests wait for a slot as, and may be raised while they wait. */
 export type StartFetch = (signal: AbortSignal, onRefusal: (refusal: Refusal) => void, claim: SlotClaim) => Promise<Uint8Array>
@@ -114,6 +116,19 @@ export class BlockCache implements BlockMemory {
   private readonly blocks = new Map<string, Uint8Array>()
   private readonly inFlight = new Map<string, SharedFetch>()
   private bytes = 0
+  private forgets = 0
+  /** What `epoch` answers for a partition that was not forgotten by name: raised by a forget of every partition, and by letting a partition's forget slip out of `retiredAt`. */
+  private floor = 0
+  /** For each partition forgotten by name, which forget it was: at most `MAX_RETIRED`, the oldest let go of first. */
+  private readonly retiredAt = new Map<string, number>()
+
+  /**
+   * A number that is different once blocks kept for `partition` were dropped (a forget of it, or of every partition): a fetch that began under another number
+   * is for a space that no longer exists, and must not keep what it fetched. It never goes down, so the same number means no forget came between.
+   */
+  epoch (partition: string): number {
+    return Math.max(this.floor, this.retiredAt.get(partition) ?? 0)
+  }
 
   remember (partition: string, key: string, block: Uint8Array): void {
     if (block.length > CACHE_BYTES) return
@@ -141,6 +156,14 @@ export class BlockCache implements BlockMemory {
 
   /** Drops every block kept for `partition`: a site's data was cleared, so nothing it fetched can answer a later request. */
   forget (partition: string): void {
+    this.forgets += 1
+    this.retiredAt.delete(partition)
+    this.retiredAt.set(partition, this.forgets)
+    while (this.retiredAt.size > MAX_RETIRED) {
+      const [oldest, at] = this.retiredAt.entries().next().value as [string, number]
+      this.retiredAt.delete(oldest)
+      this.floor = Math.max(this.floor, at)
+    }
     const prefix = `${partition}\n`
     for (const [id, block] of this.blocks) {
       if (!id.startsWith(prefix)) continue
@@ -151,6 +174,9 @@ export class BlockCache implements BlockMemory {
 
   /** Drops every block kept, whatever its partition: the stamps they were kept under are all retired. */
   forgetAll (): void {
+    this.forgets += 1
+    this.floor = this.forgets
+    this.retiredAt.clear()
     this.blocks.clear()
     this.bytes = 0
   }
