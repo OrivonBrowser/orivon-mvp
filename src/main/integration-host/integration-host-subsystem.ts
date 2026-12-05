@@ -33,7 +33,7 @@ import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
-import { installedHostSpec } from './installed-host-spec.js'
+import { installedHostSpec, sayHostsSplitOnce } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
@@ -245,10 +245,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const testing = new Map<Principal, HostSpec>()
       // An integration being removed has no spec until its row is gone: every start, restart and tunnel server reads its spec through here.
       const removal = createRemovalHold()
+      const saySplit = sayHostsSplitOnce(warn)
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ??
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit) ??
           builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, warn),
         onTheFly: (principal) => onTheFlySpec(principal)
       })

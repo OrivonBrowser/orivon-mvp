@@ -98,12 +98,22 @@ function componentHost (origin: string, declaration: Integration, functionsOf: F
   return component === null ? null : { entryUrl: `${origin}${COMPONENT_DOCUMENT_PATH}`, component, module: { module: declaration.module, hash: declaration.hash, ...(libraries.sources.length === 0 ? {} : { libraries: libraries.sources }) } }
 }
 
+/** What `installedHostSpec` is told of a row and a record that hold different declarations: one line for each principal for the run, however often its spec is read. */
+export function sayHostsSplitOnce (say: (message: string) => void): (principal: Principal) => void {
+  const told = new Set<Principal>()
+  return (principal) => {
+    if (told.has(principal)) return
+    told.add(principal)
+    say(`[integration-host] ${principal} does not start: its row and its record of what was accepted hold different declarations`)
+  }
+}
+
 /**
  * The spec of the host `principal` runs in, or null when it has none: not an installed integration, no row of it lets it run
- * (`runsHost`, which takes the switch for AI agents), it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
- * what the registry held earlier.
+ * (`runsHost`, which takes the switch for AI agents), it runs no page of its own, the record holds no bundle hash, or a row and the record hold different declarations (`mixed` is told which principal,
+ * so a part that reads this often can say it once). Read fresh at each start, never kept, so a host never runs from what the registry held earlier.
  */
-export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean): HostSpec | null {
+export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean, mixed: (principal: Principal) => void = () => {}): HostSpec | null {
   const parsed = parsePrincipal(principal)
   if (parsed?.kind !== 'integration') return null
   const rows = integrations.entries().filter((entry) => !entry.builtIn && entry.principal === principal)
@@ -117,6 +127,12 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
+  // The files the record pins were made for its declaration: a row that holds another one (an update taken back that left the rows or the records as it wrote them) would run that declaration over them.
+  // The same test as `gateways-in-force.ts` makes of a record before it takes the grant on, so no write of the record or start after a stop can run the pair.
+  if (rows.some((row) => row.declarationHash !== grant.declarationHash)) {
+    mixed(principal)
+    return null
+  }
   const egress = hostHasNet(integrations, principal)
   const common = {
     principal,
