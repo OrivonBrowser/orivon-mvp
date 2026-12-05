@@ -98,8 +98,8 @@ const generationShape: KeptShape<Generation> = {
 /**
  * A principal of the lists of who kept, announced or read. `site` is the digest of the top-level site of the page whose load made the record, set when that is not the site of the principal's own origin: the shares are counted
  * from it after a restart. The digest is made with the partition salt, so a reader of the file who lacks the salt cannot test a candidate site against it, and a Clear, which replaces the salt, leaves none that names the same site.
- * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site retires the principals of the list of who read that carry its digest and takes the digest
- * with them; a record of the lists of who kept or announced keeps its digest until its principal is retired or a Clear (*provisional*: a Delete of a site does not reach what a page's frames kept).
+ * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site takes its digest from every record that carries it and retires none of them: a record is the
+ * principal of the origin that made it (a frame's own origin), which only that origin's Delete retires, so a record stays, and counts for its own origin's site, until then or a Clear.
  */
 interface Keeper {
   readonly principal: string
@@ -289,15 +289,12 @@ export class CodePartitions {
 
   /**
    * The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, or that an item this build cannot read
-   * names, and each principal of the list of who read that was recorded for a page of the origin's top-level site (`noteRead`'s `site`), whichever origin it runs for: retiring those gives the room they held back
-   * (*provisional*: a Delete reaches the pairs a page of any origin of the site made).
+   * names. A site framed by a page runs as its own origin's principal, the one its own tab uses, so a Delete of the page that framed it never lists it (its room in the lists is given back by its own Delete).
    */
   principalsOf (origin: string): string[] {
     const { kept, read } = this.loaded()
     const unread = [...this.unread.layouts.kept.kept, ...this.unread.layouts.read.kept].flatMap((each) => each.record === undefined && each.name !== undefined ? [each.name] : [])
-    const share = this.digestOf(siteOfKeeper(origin))
-    const framed = [...this.shares.read].filter(([principal, tag]) => tag === share && read.has(principal)).map(([principal]) => principal)
-    return [origin, ...new Set([...kept, ...read, ...unread].filter((principal) => principal !== origin && originOfKeeper(principal) === origin).concat(framed.filter((principal) => principal !== origin)))]
+    return [origin, ...new Set([...kept, ...read, ...unread].filter((principal) => principal !== origin && originOfKeeper(principal) === origin))]
   }
 
   /**
@@ -341,6 +338,8 @@ export class CodePartitions {
       announced.delete(principal)
       read.delete(principal)
       for (const container of ['kept', 'announced', 'read'] as const) this.shares[container].delete(principal)
+      // The Delete of a site (which retires its own origin's principal) takes the site's digest from the records that carry it. Those records stay, each the principal of the origin that made it, counted for that origin's own site from then on.
+      if (originOfKeeper(principal) === principal) this.dropDigestOf(siteOfKeeper(principal))
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
@@ -391,6 +390,15 @@ export class CodePartitions {
   private digestOf (site: string): string {
     this.salted ??= this.salt()
     return createHash('sha256').update(`orivon-code-share\0${this.salted}\0${site}`).digest('base64url').slice(0, 16)
+  }
+
+  /** Takes the digest of `site` from every record that carries it, in each list: each is counted for the site of its own origin again, and written without a digest. */
+  private dropDigestOf (site: string): void {
+    const digest = this.digestOf(site)
+    for (const container of ['kept', 'announced', 'read'] as const) {
+      const shares = this.shares[container]
+      for (const [principal, tag] of shares) if (tag === digest) shares.delete(principal)
+    }
   }
 
   /** The share a principal's record counts in when its record names none: the digest of the registrable domain of the origin it runs for. */

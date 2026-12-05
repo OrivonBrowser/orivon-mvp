@@ -1,5 +1,5 @@
-// The share a record of the list of who read counts in, as the file holds it: a digest made with the partition salt, which a Delete of the site takes away with the records that carry it, so the sites that filled
-// the list can be deleted to give their room back, and a page of a site that finds the list full is served with nothing kept.
+// The share a record of the list of who read counts in, as the file holds it: a digest made with the partition salt, which a Delete of the site takes from the records that carry it (they stay, each one the principal of the origin
+// that made it, and count for that origin's own site from then on), and a page of a site that finds the list full is served with nothing kept.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -33,28 +33,30 @@ function filled (parts: CodePartitions): string[][] {
 }
 
 describe('the sites that filled the list of who read', () => {
-  it('give their room back when one of them is deleted: a seventeenth site\'s pair is recorded', () => {
+  it('are deleted without their frames: a frame\'s principal is its own origin\'s, so no Delete of the page that framed it reaches it, and the room it holds stays held', () => {
     const parts = unwritten(new CodePartitions(fresh(), () => SALT))
     const frames = filled(parts)
     expect(SITES * MAX_READ_PER_SITE).toBe(MAX_KEEPING_TOTAL)
     expect(() => { parts.noteRead('https://more.bzz.orivon', 'site16.example') }).toThrow(KeepingFull)
-    // Delete of the first site: the principals it is listed with are retired, the pairs of its pages among them.
+    // Delete of the first site: the principals that run for its origin, and none of the frames its pages had.
     const listed = parts.principalsOf('https://site0.example')
-    expect(listed).toHaveLength(1 + MAX_READ_PER_SITE)
-    expect(frames[0]?.every((frame) => listed.includes(frame))).toBe(true)
+    expect(listed).toEqual(['https://site0.example'])
     for (const principal of listed) parts.retire(principal)
+    expect(frames.every((own) => own.every((frame) => parts.hasRead(frame)))).toBe(true)
+    // The list is as full as it was: the next site's pair is refused here, and the mount check serves its load with nothing kept (below).
+    expect(() => { parts.noteRead('https://more.bzz.orivon', 'site16.example') }).toThrow(KeepingFull)
+    expect(parts.hasRead('https://more.bzz.orivon')).toBe(false)
+    // A frame's own Delete gives its room back.
+    for (const principal of parts.principalsOf('https://h0-0.bzz.orivon')) parts.retire(principal)
     expect(() => { parts.noteRead('https://more.bzz.orivon', 'site16.example') }).not.toThrow()
-    expect(parts.hasRead('https://more.bzz.orivon')).toBe(true)
-    // The other sites' pairs are theirs: the Delete found none of them.
-    expect(frames[1]?.every((frame) => parts.hasRead(frame))).toBe(true)
   }, 60_000)
 
-  it('are listed for the site\'s Delete by the site of the page, and never by the origin a frame runs for', () => {
+  it('are listed for the site\'s Delete by the origin they run for, never by the site of the page that framed them', () => {
     const parts = unwritten(new CodePartitions(fresh(), () => SALT))
     parts.noteRead('https://frame-a.bzz.orivon', 'page.example')
     parts.noteRead('https://frame-b.bzz.orivon', 'other.example')
     parts.noteRead('integration:https://page.example#feed')
-    expect(parts.principalsOf('https://page.example')).toEqual(['https://page.example', 'integration:https://page.example#feed', 'https://frame-a.bzz.orivon'])
+    expect(parts.principalsOf('https://page.example')).toEqual(['https://page.example', 'integration:https://page.example#feed'])
     expect(parts.principalsOf('https://frame-a.bzz.orivon')).toEqual(['https://frame-a.bzz.orivon'])
     expect(parts.principalsOf('https://unrelated.example')).toEqual(['https://unrelated.example'])
   })
@@ -86,21 +88,28 @@ describe('the digest a record carries', () => {
     expect(typeof before === 'object' && typeof after === 'object' && before.site !== after.site).toBe(true)
   })
 
-  it('is not in the file once the site is deleted: the pairs of its pages are retired with it', () => {
+  it('is not in the file once the site is deleted: the records that carried it stay, as the principals of the origins that made them, and the other site\'s digest stays on its own', () => {
     const dir = fresh()
     const parts = new CodePartitions(dir, () => SALT)
     for (const frame of framesOf('d', 3)) parts.noteRead(frame, 'page.example')
     parts.noteRead('https://frame.bzz.orivon', 'other.example')
-    const digests = new Set(stored(dir).flatMap((record) => typeof record === 'object' ? [record.site] : []))
-    expect(digests.size).toBe(2)
+    const before = stored(dir)
+    expect(new Set(before.flatMap((record) => typeof record === 'object' ? [record.site] : [])).size).toBe(2)
+    const other = before.find((record) => typeof record === 'object' && record.principal === 'https://frame.bzz.orivon')
     for (const principal of parts.principalsOf('https://page.example')) parts.retire(principal)
-    const left = stored(dir)
-    expect(left).toHaveLength(1)
-    expect(typeof left[0] === 'object' && left[0].principal === 'https://frame.bzz.orivon').toBe(true)
-    // What the file holds after a restart is the same: the other site's digest, and none of the deleted one's.
+    expect(stored(dir)).toEqual([...framesOf('d', 3), other])
+    // What the file holds after a restart is the same: every frame is still recorded, none under the deleted site's digest.
     const again = new CodePartitions(dir, () => SALT)
-    expect(again.hasRead('https://frame.bzz.orivon')).toBe(true)
-    expect(framesOf('d', 3).some((frame) => again.hasRead(frame))).toBe(false)
+    expect([...framesOf('d', 3), 'https://frame.bzz.orivon'].every((frame) => again.hasRead(frame))).toBe(true)
+  })
+
+  it('stays when a principal of another origin of the site is retired alone: only the retirement of a site\'s own origin takes the digest of the site', () => {
+    const dir = fresh()
+    const parts = new CodePartitions(dir, () => SALT)
+    parts.noteRead('https://frame.bzz.orivon', 'page.example')
+    const [before] = stored(dir)
+    parts.retire('integration:https://page.example#feed')
+    expect(stored(dir)).toEqual([before])
   })
 })
 
