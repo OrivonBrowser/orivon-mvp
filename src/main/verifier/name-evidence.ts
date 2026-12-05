@@ -18,6 +18,7 @@ import type { ContentEvidence } from '../../trust/website-level.js'
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { checkReport } from '../../standards/record-identity.js'
 import type { ReportCheck } from '../../standards/record-identity.js'
+import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { ago } from './status-view.js'
 
@@ -69,6 +70,9 @@ export interface ResolverRow {
 
 /** What the page's trust calls a row the verifier named and main no longer holds. */
 export const FORGOTTEN_RESOLVER = 'a name resolver this browser no longer holds'
+
+/** What the page's trust calls the row of a mount main could not tie to a reply (`UNREPLIED_ROW`). */
+export const UNCHECKED_RESOLVER = 'a name resolver this browser cannot check'
 
 /** The row a handle stands for, as the registry holds it now; undefined for a handle no row of the list has. */
 export type ResolverRowOf = (handle: string) => ResolverRow | undefined
@@ -417,7 +421,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
     loadedFrom: loaded,
     ...(provedBy === undefined ? {} : { provedBy }),
     ...(namesNoReader(provenance.pointers) ? { readersUnnamed: true as const } : {}),
-    ...(provenance.nameRow === undefined ? {} : { resolvedBy: rowOf(provenance.nameRow) ?? { row: provenance.nameRow, name: FORGOTTEN_RESOLVER } }),
+    ...(provenance.nameRow === undefined ? {} : { resolvedBy: provenance.nameRow === UNREPLIED_ROW ? { row: UNREPLIED_ROW, name: UNCHECKED_RESOLVER } : rowOf(provenance.nameRow) ?? { row: provenance.nameRow, name: FORGOTTEN_RESOLVER } }),
     plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],
     ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),

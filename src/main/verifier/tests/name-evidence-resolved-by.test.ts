@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { FORGOTTEN_RESOLVER, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
+import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
+import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
 
 // The row of the person's name resolvers that chose a page's record is named in the evidence, so the page can be held to what that resolver is rated at.
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -33,6 +34,10 @@ describe('the name resolver row the evidence of a mount names', () => {
   it('is a row nobody can name when the handle is none of the rows main holds, so the page is not let through as if no resolver chose it', () => {
     expect(liveNameEvidence(provenance({ nameRow: 'r9' }), NOW, {}, false, {}, rowOf).resolvedBy).toEqual({ row: 'r9', name: FORGOTTEN_RESOLVER })
     expect(liveNameEvidence(provenance({ nameRow: 'r1' }), NOW).resolvedBy).toEqual({ row: 'r1', name: FORGOTTEN_RESOLVER })
+  })
+
+  it('is the row nobody can check when the mount names the row main holds for a mount it could not tie to a reply, and no row of the list takes that name from it', () => {
+    expect(liveNameEvidence(provenance({ nameRow: UNREPLIED_ROW }), NOW, {}, false, {}, () => ROW).resolvedBy).toEqual({ row: UNREPLIED_ROW, name: UNCHECKED_RESOLVER })
   })
 
   it('is carried by the evidence chosen from a live mount, and by none of the pin\'s', () => {

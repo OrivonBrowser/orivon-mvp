@@ -7,15 +7,16 @@
 // past the bound, while main still holds some reply for that name, since an eviction drops a whole name and a name main holds was not forgotten. A `provedBy` that
 // names a provider main gave no reply for, on the name it was asked about, is held as the provider nobody can name (`UNNAMED_READER`), which is rated as no provider is. A host that names the
 // real row and readers of its resolver loses nothing while main keeps its name; past `MAX_REPLIED_NAMES` names the oldest is forgotten, and a mount that names a row for a name main holds no
-// reply for may then be for a forgotten name, so it is held as proved by a provider nobody rated instead of refused. That page is held at the level of an unrated provider, which may be above the
-// rating of the row's reader. The bound is a residual a host can reach on its own: it chooses the names its calls are made on behalf of, so after it has had 1,025 of them noted, a name it
-// asked about earlier and main then forgot is held lower, not refused, whichever row it names. The bound trades that for a page that still loads after a long run.
+// reply for may then be for a forgotten name, so it is held instead of refused: its providers as `UNNAMED_READER`, and its row replaced by `UNREPLIED_ROW`, which shows the page at Level 1 at
+// most. The row it named is checked for its form only, so a host that made it up, or named the best-rated row there is, would otherwise lift the page above the row that answered. The bound is
+// a residual a host can reach on its own: it chooses the names its calls are made on behalf of, so after it has had 1,025 of them noted, a name it asked about earlier and main then forgot
+// is held at Level 1, not refused, whichever row it names, and so is any name main never noted. The bound trades that for a page that still loads, lower, after a long run.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
-import { UNNAMED_READER } from '../../protocols/verifier-host/protocol.js'
+import { UNNAMED_READER, UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
-/** The most names whose replies are kept: a name past it is read as one main replied nothing for, which holds its page as proved by a provider nobody rated. */
+/** The most names whose replies are kept: a name past it is read as one main replied nothing for, which holds its page as proved by a provider nobody rated, and at Level 1 at most when a row is named. */
 export const MAX_REPLIED_NAMES = 1024
 
 /** What main replied to the calls to name resolvers, since the host was started. */
@@ -73,7 +74,7 @@ export function createRepliedReaders (): RepliedReaders {
  * a page's rating is borrowed from, and an honest host names the row whose reply it read. Refused whole, never held, since a page held to no row would be rated as an unrated provider is,
  * which is above a row rated lower. A mount that names no row is refused whether or not main has forgotten names, since the host can make main forget them. A named row main gave no reply
  * for is refused while main holds every reply, and past the bound while main still holds the name (an eviction drops a whole name); for a name main holds nothing for, past the bound, it
- * may be a forgotten one and the mount is held lower instead. A record no integration gave names no row.
+ * may be a forgotten one and the mount is held at Level 1 instead. A record no integration gave names no row.
  */
 export function creditsUnaskedRow (request: HostRequest, value: unknown, claims: RepliedClaims): boolean {
   if ((request.kind !== 'mount' && request.kind !== 'provenance') || typeof value !== 'object' || value === null) return false
@@ -113,16 +114,19 @@ const sameList = (one: readonly string[], other: readonly string[]): boolean => 
 
 /**
  * The mount with the `provedBy` of each record a name resolver gave held to what main replied with; the same object when none changes. A record of a mount that names no row, or a row main gave
- * no reply for on this name, is held to the provider nobody can name whether or not it names a provider: the row is what a page's rating is borrowed from.
+ * no reply for on this name, is held to the provider nobody can name whether or not it names a provider, and past the bound the mount's row becomes `UNREPLIED_ROW`: the row is what a page's
+ * rating is borrowed from, and a row main has no reply for lends none.
  */
 function mountHeld (mount: SiteProvenance, name: string, claims: RepliedClaims, said: UnrepliedSaid): SiteProvenance {
   const replied = mount.nameRow === undefined ? undefined : claims.of(name, mount.nameRow)
   const bounded = claims.bounded()
   let changed = false
+  let unreplied = false
   const pointers = mount.pointers.map((step) => {
     if (step.step !== 'contenthash' || step.provenance.via !== 'integration') return step
     const given = step.provenance.provedBy
     if (replied === undefined) {
+      unreplied = bounded
       if (given !== undefined && sameList(given, [UNNAMED_READER])) return step
       said({ kind: 'row', bounded: bounded && mount.nameRow !== undefined })
       changed = true
@@ -134,7 +138,9 @@ function mountHeld (mount: SiteProvenance, name: string, claims: RepliedClaims, 
     changed = true
     return { ...step, provenance: { ...step.provenance, provedBy } }
   })
-  return changed ? { ...mount, pointers } : mount
+  // Past the bound the row it names, if any, is one main has no reply for, and may be made up: no rating of it applies, and the page is shown at Level 1 at most.
+  const named = unreplied && mount.nameRow !== UNREPLIED_ROW ? { ...mount, nameRow: UNREPLIED_ROW } : mount
+  return changed ? { ...named, pointers } : named
 }
 
 /**

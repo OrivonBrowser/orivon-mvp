@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
-import { UNNAMED_READER } from '../../../protocols/verifier-host/protocol.js'
+import { UNNAMED_READER, UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import type { HostConfig, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { HostSupervisor } from '../host-supervisor.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders } from '../reader-claims.js'
@@ -130,6 +130,25 @@ describe('the row a mount says chose its records', () => {
     const forgotten = createRepliedReaders()
     for (let at = 0; at <= MAX_REPLIED_NAMES; at++) forgotten.note(`n${String(at)}.eth`, 'r1', [REAL])
     expect(provedByOf(await mountOf(harness(forgotten), mount([REAL], 'r2')))).toEqual([UNNAMED_READER])
+  })
+
+  it('holds a mount that names a row for a name main forgot at Level 1: the row it names is replaced by the one nobody can check, whether the host made it up or named a real one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, 'r1', [REAL])
+    const setup = harness(readers)
+    for (const row of ['r1', 'rmadeup00000']) {
+      const held = await mountOf(setup, mount([REAL], row))
+      expect(held.nameRow).toBe(UNREPLIED_ROW)
+      expect(provedByOf(held)).toEqual([UNNAMED_READER])
+    }
+  })
+
+  it('keeps the row of a mount main replied for, even past the bound', async () => {
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, 'r1', [REAL])
+    readers.note(HOST, 'r1', [REAL])
+    expect((await mountOf(harness(readers), mount([REAL], 'r1'))).nameRow).toBe('r1')
   })
 
   it('says, once the bound of names main keeps was reached, that it was and that main cannot tell a host that lied from a name it forgot, and never that the host did not lie', async () => {

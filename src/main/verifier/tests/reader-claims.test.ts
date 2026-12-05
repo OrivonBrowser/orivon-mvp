@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
-import { UNNAMED_READER } from '../../../protocols/verifier-host/protocol.js'
+import { UNNAMED_READER, UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import type { HostRequest, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders, creditsUnaskedRow, handleForm, heldToReplied, nameAskedOf } from '../reader-claims.js'
 import type { RepliedClaims, Unreplied } from '../reader-claims.js'
@@ -187,6 +187,28 @@ describe('the row a record says chose it', () => {
     expect(told).toEqual([{ kind: 'handle', handle: REAL, bounded: false }])
     const own = heldToReplied(mountRequest, { ...mount([REAL]), nameRow: 'rowA' }, claims(), said().say)
     expect(providedBy(own)).toEqual([REAL])
+  })
+
+  it('names the row nobody can check on a mount held for its row once main has forgotten names, so the page is held at Level 1 whichever row the host named', () => {
+    const flooded = (): ReturnType<typeof createRepliedReaders> => {
+      const readers = createRepliedReaders()
+      for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ROW, [REAL])
+      return readers
+    }
+    for (const nameRow of ['rowC', ROW] as const) {
+      const held = heldToReplied(mountRequest, { ...mount([REAL]), nameRow }, flooded(), () => {})
+      expect(held.nameRow).toBe(UNREPLIED_ROW)
+      expect(providedBy(held)).toEqual([UNNAMED_READER])
+    }
+    const { nameRow: _row, ...unnamed } = mount([REAL])
+    expect(heldToReplied(mountRequest, unnamed, flooded(), () => {}).nameRow).toBe(UNREPLIED_ROW)
+  })
+
+  it('keeps the row of a mount held while main has forgotten no name, of one main replied for, and of a record no integration gave', () => {
+    expect(heldToReplied(mountRequest, { ...mount([REAL]), nameRow: 'rowC' }, claims(), () => {}).nameRow).toBe('rowC')
+    expect(heldToReplied(mountRequest, { ...mount([REAL]), nameRow: 'rowA' }, claims(), () => {}).nameRow).toBe('rowA')
+    const chain = { ...mount(undefined, 'chain'), nameRow: 'rowC' }
+    expect(heldToReplied(mountRequest, chain, NONE_BOUNDED, () => {})).toBe(chain)
   })
 
   it('keeps a record of a row that answered with none named, which the evidence reads as one no node proved', () => {
