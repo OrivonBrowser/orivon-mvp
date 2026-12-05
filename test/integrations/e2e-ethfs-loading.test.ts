@@ -6,7 +6,8 @@
 //     from an `eth://` contenthash, a file gzipped as the web uploader writes it included;
 //   - every read of code is pinned to the one block the node reported, and the node is asked for the code of the file and of each chunk;
 //   - a chunk the node changed is refused, never shown, and the name's next record (a site on IPFS) loads, with the site info naming the
-//     EthFS row as the source that sent data that failed its check;
+//     EthFS row as tried first, and the integration that could not load the file (a problem a protocol integration reports is the integration's
+//     word that it could not, never that its source sent data that failed its check);
 //   - an address no file is stored at is "Nothing here".
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-loading.test.ts
@@ -18,7 +19,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { encodeUpload } from '../../src/protocols/ethfs/encoding.js'
 import { formatEthUrl } from '../../src/protocols/ethfs/eth-url.js'
 import { FakeChain } from '../../src/protocols/ethfs/tests/chain.test-helpers.js'
-import { ETHFS_DECLARATION, ETHFS_NAME, ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
+import { ETHFS_ADDRESS, ETHFS_DECLARATION, ETHFS_NAME, ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -47,6 +48,7 @@ const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 /** The files a spec stores, each on a chain that holds them as the FileStore does, and the code the node page answers for the whole chain. */
 function storedChain (): {
   readonly plain: string
+  readonly recorded: string
   readonly gzipped: string
   readonly twin: string
   readonly codes: Record<string, string>
@@ -59,6 +61,9 @@ function storedChain (): {
   const startPlain = before()
   const plain = chain.addText(plainUpload.filename, plainUpload.content, 40)
   const chunksOfPlain = [...chain.codes.keys()].filter((address) => !startPlain.has(address) && address !== plain).length
+  // The file a name's record names has a title of its own, so the tab that still shows the typed address's page is never taken for it.
+  const recordedUpload = encodeUpload(bytes(page('on chain by record')), 'on-chain-record.html')
+  const recorded = chain.addText(recordedUpload.filename, recordedUpload.content, 40)
   const gzUpload = encodeUpload(bytes(page('on chain gzipped')), 'on-chain-gz.html', { gzip: true })
   const gzipped = chain.addText(gzUpload.filename, gzUpload.content, 40)
   const twinUpload = encodeUpload(bytes(page('on chain twin')), 'on-chain-twin.html')
@@ -70,7 +75,7 @@ function storedChain (): {
   const altered = Uint8Array.from(chain.codes.get(chunk)!)
   altered[altered.length - 1] = altered[altered.length - 1]! ^ 0xff
   codes[chunk] = bytesToHex(altered)
-  return { plain, gzipped, twin, codes, chunksOfPlain }
+  return { plain, recorded, gzipped, twin, codes, chunksOfPlain }
 }
 
 interface NodeState { readonly codes: ReadonlyArray<{ address: string, block: string }>, readonly blocks: readonly string[] }
@@ -105,7 +110,7 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       const NODE = integrationPrincipal(NODE_ORIGIN, 'node') ?? ''
       app = await launchPhase(rig, {
         names: {
-          'record.eth': { 'content.ethfs': url(chain.plain) },
+          'record.eth': { 'content.ethfs': url(chain.recorded) },
           'hash.eth': { contenthash: url(chain.gzipped) },
           'twin.eth': { contenthash: url(chain.twin), 'content.ipfs': 'fallback' }
         }
@@ -151,7 +156,8 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
 
       // A name loads it from its `content.ethfs` record, and a file gzipped as the web uploader writes it from an `eth://` contenthash.
       await clickAddressBarRetrying(chrome, 'record.eth')
-      check('a name loads the file its content.ethfs record names', (await waitForTab(chrome, { title: 'on chain' }, LOAD_TIMEOUT_MS)).ok)
+      const recordLoaded = await waitForTab(chrome, { title: 'on chain by record' }, LOAD_TIMEOUT_MS)
+      check(`a name loads the file its content.ethfs record names (${JSON.stringify(recordLoaded)})`, recordLoaded.ok)
       await clickAddressBarRetrying(chrome, 'hash.eth')
       const gz = await waitForTab(chrome, { title: 'on chain gzipped' }, LOAD_TIMEOUT_MS)
       check(`a name loads a gzipped file from its eth:// contenthash (${JSON.stringify(gz)})`, gz.ok)
@@ -160,7 +166,9 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       await clickAddressBarRetrying(chrome, 'twin.eth')
       check('a chunk the node changed is not shown, and the next record of the name loads', (await waitForTab(chrome, { title: 'twin fallback' }, LOAD_TIMEOUT_MS)).ok)
       const fallbackInfo = await siteInfoText(running, chrome)
-      check(`the site info names the EthFS row as tried first, for data that failed its check (${fallbackInfo.slice(0, 1800).replaceAll('\n', ' | ')})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ETHFS_SOURCE} sent data that failed its check`))
+      // A mount problem a protocol integration reports (`PROTOCOL_0_1`) is never a fault of its source (`sourceFault` is false for each kind), so the line says the row could not load it, in the integration's name, for the file the node changed.
+      const triedFirst = fallbackInfo.replaceAll('\n', ' | ')
+      check(`the site info names the EthFS row as tried first, as unable to load the file the node changed (${triedFirst.slice(0, 1800)})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ETHFS_SOURCE} could not load it: ${ETHFS_NAME} from ${ETHFS_ADDRESS} cannot load ${url(chain.twin)}`))
 
       // An address no file is stored at.
       await clickAddressBarRetrying(chrome, url('0x00000000000000000000000000000000000000e1'))
@@ -172,6 +180,7 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       check(`the node was asked for the newest block (${String(state.blocks.length)} times)`, state.blocks.length > 0)
       check(`and for code (${String(state.codes.length)} reads), every read at the one block it reported (${head})`, state.codes.length > 0 && state.codes.every((each) => each.block === head))
       check('including the file and each chunk of the page', new Set(state.codes.map((each) => each.address)).size >= chain.chunksOfPlain + 1)
+      check('and the file whose chunk it changed', state.codes.some((each) => each.address === chain.twin))
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
