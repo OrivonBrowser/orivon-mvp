@@ -110,8 +110,8 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
   const ended = (details: { readonly id: number }): void => { loadsInFlight.end(requestOf(details.id)) }
   webRequestOwnerFor(target).onCompleted(verifiedHostFilter(), targetsVerifiedHost, ended)
   webRequestOwnerFor(target).onErrorOccurred(verifiedHostFilter(), targetsVerifiedHost, ended)
-  // A redirect ends the load it was noted for: one off the integration path never reports a completion the filters above match (they read the final address), and one onto another page of it is a request for that page,
-  // which the next stamp below notes again under its own partition, so a mount for the page the request left is denied and one for the page it reached is not.
+  // A redirect ends the load it was noted for: one off the integration path never reports a completion the filters above match (they read the final address), and one onto another page of it is a request the next stamp below notes again under the partition
+  // that stamp names: the page's own for a main-frame request, so a mount for the page the request left is denied, and the top page's for a frame's or a subresource's.
   webRequestOwnerFor(target).onBeforeRedirect(verifiedHostFilter(), targetsVerifiedHost, ended)
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     const host = new URL(details.url).hostname
