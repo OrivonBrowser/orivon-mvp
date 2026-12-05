@@ -15,6 +15,7 @@ import type { Keeps, Send } from '../keep.js'
 import { createNodeReader } from '../node-reader.js'
 import { createForget } from '../forget.js'
 import { createKeptSpaces } from '../kept-spaces.js'
+import { memoryList } from './memory-list.test-helpers.js'
 
 const SPACE = 'a'.repeat(43)
 const OTHER = 'b'.repeat(43)
@@ -25,7 +26,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => boolean } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean> } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -237,7 +238,7 @@ describe('a space that cannot be listed', () => {
 
   it('is refused unavailable before the node is asked to add, pin or import, and an unpin is not asked of the list', async () => {
     const asked: string[] = []
-    const { keeps, node } = await started({ features: 'add,pin,car', kept: (space) => { asked.push(space); return false } })
+    const { keeps, node } = await started({ features: 'add,pin,car', kept: async (space) => { asked.push(space); return false } })
     const cid = node.roots['other']
     expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS })
     expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
@@ -252,28 +253,28 @@ describe('a space that cannot be listed', () => {
 describe('a clear of cached data', () => {
   it('lets go of the pins a space kept that the browser never named, from the spaces the page was asked to keep something in', async () => {
     const listed: string[] = []
-    const { keeps, node } = await started({ features: 'add,pin', kept: (space) => { listed.push(space); return true } })
+    const { keeps, node } = await started({ features: 'add,pin', kept: async (space) => { listed.push(space); return true } })
     const cid = await added(keeps, 'kept before the clear')
     await keeps.pin(SPACE, cid, false)
     const other = await added(keeps, 'kept by another site', OTHER)
     await keeps.pin(OTHER, other, false)
     expect(node.pinsOf(SPACE)).toContain(cid)
     expect(new Set(listed)).toEqual(new Set([SPACE, OTHER]))
-    const box = { stored: [] as string[], pending: [] as string[] }
-    const kept = createKeptSpaces({ read: () => box.stored, write: (next) => { box.stored = [...next] } })
-    for (const space of listed) kept.note(space)
+    const box = { stored: memoryList(), pending: memoryList() }
+    const kept = createKeptSpaces(box.stored)
+    for (const space of listed) await kept.note(space)
     const forgotAll: number[] = []
-    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: { read: () => box.pending, write: (next) => { box.pending = [...next] } } })
+    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: box.pending })
     await forget.hear([], true)
     expect(node.pinsOf(SPACE)).toEqual([])
     expect(node.pinsOf(OTHER)).toEqual([])
     expect(forgotAll).toHaveLength(1)
-    expect(box.pending).toEqual([])
+    expect(box.pending.stored).toEqual([])
   })
 
   it('notes the space of an add, a pin and an import, and of an unpin none', async () => {
     const listed: string[] = []
-    const { keeps } = await started({ features: 'add,pin', kept: (space) => { listed.push(space); return true } })
+    const { keeps } = await started({ features: 'add,pin', kept: async (space) => { listed.push(space); return true } })
     const cid = await added(keeps)
     await keeps.pin(SPACE, cid, false)
     expect(listed).toEqual([SPACE, SPACE])

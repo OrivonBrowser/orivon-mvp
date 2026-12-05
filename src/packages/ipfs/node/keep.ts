@@ -53,7 +53,7 @@ export interface KeepDeps {
    * Told the space of each add, pin and import before it is sent, so the page can let go of what the node keeps there when the browser retires every space at once. False when the space could not be listed:
    * the call is then refused `unavailable` and the node is not asked to keep anything.
    */
-  readonly kept?: (space: string) => boolean
+  readonly kept?: (space: string) => Promise<boolean>
 }
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
@@ -62,7 +62,7 @@ export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => 
 export const LIST_FULL_WORDS = 'the node page cannot keep another site\'s space in its list: the list is full or cannot be written, so nothing is kept for this site now'
 
 /** The refusal of a keep whose space could not be listed, or undefined once it is. Asked before the node is. */
-const unlisted = (deps: KeepDeps, space: string): CodeReply<never> | undefined => deps.kept?.(space) === false ? fail('unavailable', LIST_FULL_WORDS) : undefined
+const unlisted = async (deps: KeepDeps, space: string): Promise<CodeReply<never> | undefined> => await deps.kept?.(space) === false ? fail('unavailable', LIST_FULL_WORDS) : undefined
 
 function sameBytes (a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
@@ -164,7 +164,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
       const ready = await prepare(deps, space, 'add', cancelled)
       if (isFailure(ready)) return ready
-      const full = unlisted(deps, space)
+      const full = await unlisted(deps, space)
       if (full !== undefined) return full
       try {
         const response = await deps.send(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
@@ -189,7 +189,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (!named.ok) return fail('refused', named.reason)
       const ready = await prepare(deps, space, 'car', cancelled)
       if (isFailure(ready)) return ready
-      const full = unlisted(deps, space)
+      const full = await unlisted(deps, space)
       if (full !== undefined) return full
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
@@ -220,7 +220,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (cid === undefined) return fail('refused', 'the CID is not a base32 CIDv1')
       const ready = await prepare(deps, space, 'pin', cancelled, deadlineMs)
       if (isFailure(ready)) return ready
-      const full = unpin ? undefined : unlisted(deps, space)
+      const full = unpin ? undefined : await unlisted(deps, space)
       if (full !== undefined) return full
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
