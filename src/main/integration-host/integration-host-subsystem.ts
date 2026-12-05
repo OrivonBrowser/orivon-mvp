@@ -251,6 +251,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       manager = createLifetimeManager({
         pool: made,
         specOf: lifetimeSpecOf,
+        whyNone: (principal) => removal.holds(principal) ? removal.whyHeld(principal) ?? 'its removal is under way' : undefined,
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
@@ -328,7 +329,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         start: kept.start,
         startUnderTest: async (spec) => {
           testing.set(spec.principal, spec)
-          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
+          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null, () => testing.has(spec.principal) ? undefined : 'the spec of the test was taken back before its turn came')
         },
         // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
         // With a kind, only a host of that kind goes, and the record of an installed integration of the same principal stays.

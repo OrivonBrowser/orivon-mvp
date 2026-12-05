@@ -66,6 +66,8 @@ export interface LifetimeDeps {
   readonly live?: (principal: Principal) => boolean
   /** The host the registry says an installed integration has now; null when it has none. */
   readonly specOf: (principal: Principal) => HostSpec | null
+  /** Why `specOf` reads none for an integration, when it is known (a start refused for the run, a removal under way): the log line of a refused start says it. */
+  readonly whyNone?: (principal: Principal) => string | undefined
   /** Every installed integration that runs in a host of its own. */
   readonly installed: () => readonly Principal[]
   /** Whether the host carries something that putting it to sleep would cut (the connections of a tunnel): it counts as used. */
@@ -267,7 +269,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         const spec = deps.specOf(principal)
         if (spec !== null) life.background = spec.background
         return spec
-      })
+      }, () => deps.whyNone?.(principal))
     } catch (error) {
       step(principal, 'exit')
       throw error

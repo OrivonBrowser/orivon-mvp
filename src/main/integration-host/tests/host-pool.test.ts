@@ -621,3 +621,70 @@ describe('the log line of a host that is gone', () => {
     expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 1`])
   })
 })
+
+describe('the log line of a refused start', () => {
+  const refusals = (logs: readonly string[], id: string): string[] => logs.filter((line) => line.startsWith(`[integration-host] ${principalOf(id)}: its host was not started`))
+
+  it('names the principal, the reason and the cause of a spec that read as none, and the check that gave no answer', async () => {
+    const { pool, logs } = setup()
+    expect(await pool.acquire(principalOf('gone'), () => null)).toEqual({ ok: false, reason: 'unknown' })
+    expect(refusals(logs, 'gone')).toEqual([`[integration-host] ${principalOf('gone')}: its host was not started (unknown): the check that reads the spec it starts from (an installed row, a site's own copy or an install's test) gave none when its turn came`])
+  })
+
+  it('says why the spec read as none when the caller knows, and still logs one line when saying why throws', async () => {
+    const { pool, logs } = setup()
+    await pool.acquire(principalOf('held'), () => null, () => 'a rule of this version refused a use it held')
+    expect(refusals(logs, 'held')).toHaveLength(1)
+    expect(refusals(logs, 'held')[0]).toMatch(/gave none when its turn came: a rule of this version refused a use it held$/)
+    await pool.acquire(principalOf('broken'), () => null, () => { throw new Error('unreadable') })
+    expect(refusals(logs, 'broken')).toHaveLength(1)
+    expect(refusals(logs, 'broken')[0]).toMatch(/gave none when its turn came$/)
+  })
+
+  it('names the later check when the spec read as none only after the host that was leaving had gone', async () => {
+    const { pool, forks, memory, logs } = setup({ exitWaitMs: 20 })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    memory.reading = LOW
+    await pool.checkMemory()
+    let present = true
+    const wanted = pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    present = false
+    forks.hosts[0]!.gone(0)
+    expect(await wanted).toEqual({ ok: false, reason: 'unknown' })
+    expect(refusals(logs, 'a')).toHaveLength(1)
+    expect(refusals(logs, 'a')[0]).toContain('(unknown)')
+    expect(refusals(logs, 'a')[0]).toMatch(/gave none after the host that was leaving had gone$/)
+  })
+
+  it('says each of the other refusals with its own cause: a private window, a host being ended, a host that is starting again, the pool shut', async () => {
+    const priv = setup({ privateSession: true })
+    expect(await acquire(priv.pool, 'denied', { allowedInPrivate: false })).toEqual({ ok: false, reason: 'private-window' })
+    expect(refusals(priv.logs, 'denied')).toEqual([`[integration-host] ${principalOf('denied')}: its host was not started (private-window): this is a private window and its row is not allowed there`])
+
+    const ending = setup({ exitWaitMs: 20 })
+    await acquire(ending.pool, 'a')
+    ending.forks.hosts[0]!.destroyOnClose = false
+    await expect(ending.pool.end(principalOf('a'))).rejects.toThrow('did not exit')
+    expect(await acquire(ending.pool, 'a')).toEqual({ ok: false, reason: 'ending' })
+    expect(refusals(ending.logs, 'a')).toEqual([`[integration-host] ${principalOf('a')}: its host was not started (ending): its host is being ended`])
+
+    const restarting = setup()
+    await acquire(restarting.pool, 'a')
+    restarting.forks.hosts[0]?.gone(139)
+    expect(await acquire(restarting.pool, 'a')).toEqual({ ok: false, reason: 'restarting' })
+    expect(refusals(restarting.logs, 'a')).toEqual([`[integration-host] ${principalOf('a')}: its host was not started (restarting): its host process is gone and the supervisor is starting it again`])
+
+    const closed = setup()
+    await closed.pool.shutdown()
+    expect(await acquire(closed.pool, 'c')).toEqual({ ok: false, reason: 'closed' })
+    expect(refusals(closed.logs, 'c')).toEqual([`[integration-host] ${principalOf('c')}: its host was not started (closed): the pool of hosts is shut: the browser is quitting`])
+  })
+
+  it('writes nothing for a start that succeeds', async () => {
+    const { pool, logs } = setup()
+    expect((await acquire(pool, 'a')).ok).toBe(true)
+    expect(refusals(logs, 'a')).toEqual([])
+  })
+})

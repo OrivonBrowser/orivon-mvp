@@ -195,6 +195,16 @@ describe('the channel of a host', () => {
   })
 })
 
+describe('a host the hub is asked to start before the pool of hosts is published', () => {
+  it('is refused with a line in the log that says the pool is not published, never silently', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const log: string[] = []
+    const hosted = createHostedProviders({ integrations: service } as unknown as SubsystemContext, createStandardsService({ now: Date.now }), (message) => { log.push(message) })
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(log).toEqual([`[integration-host] ${PRINCIPAL}: its host was not started (unknown): the pool of hosts is not published yet`])
+  })
+})
+
 describe('the channel of a node an install is testing', () => {
   const TESTED = integrationPrincipal(ORIGIN, 'tested') ?? ''
 
