@@ -121,19 +121,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[HELIOS_ID, 'It sent addresses away.']])
-    expect(of(HELIOS_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.revoked = new Map([[GNOSIS_LIGHT_CLIENT_ID, 'It sent addresses away.']])
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
     w.light = { state: 'failed', summary: 'it stopped' }
-    expect(of(HELIOS_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[HELIOS_ID, 'No.']])
-    expect(of(HELIOS_ID).status).toBe('off')
+    w.revoked = new Map([[GNOSIS_LIGHT_CLIENT_ID, 'No.']])
+    expect(of(GNOSIS_LIGHT_CLIENT_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -175,8 +175,8 @@ describe('the health of a node row', () => {
   it('is off when the row is off, and is not the one in use when the row is idle', () => {
     const w = world()
     const of = healthOver(w)
-    w.entries = (setState(w.entries, { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(HELIOS_ID)).toEqual({ status: 'off' })
+    w.entries = (setState(w.entries, { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off' })
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })
@@ -186,15 +186,15 @@ describe('a row turned off while failing', () => {
     const w = world()
     let clock = 1000
     const of = healthOver(w, () => clock)
-    const ref = { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }
+    const ref = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
     w.light = { state: 'failed', summary: 'it stopped' }
-    expect(of(HELIOS_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
-    expect(of(HELIOS_ID)).toEqual({ status: 'off' })
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
-    expect(of(HELIOS_ID)).toMatchObject({ status: 'failing', since: 10000 })
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
@@ -575,8 +575,8 @@ describe('the health of an installed integration with a host', () => {
 
   it('never asks the host about a built-in row', () => {
     const w = withNode()
-    w.hosted.set(SWARM_NODE_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
-    expect(healthOver(w)(SWARM_NODE_ID)).toEqual({ status: 'working' })
+    w.hosted.set(GNOSIS_LIGHT_CLIENT_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -675,6 +675,6 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
       settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
     })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === HELIOS_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(health.healthOf(w.entries.find((entry) => entry.id === GNOSIS_LIGHT_CLIENT_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })
