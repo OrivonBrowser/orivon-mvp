@@ -301,6 +301,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   res.once('close', () => { left.abort(new Error('the client went away')) })
   let file: GatheredFile
   let root: string | undefined
+  /** The row the person's order asks about after the one that served this site, for the content it served: offered when the page cannot be read. */
+  let askAfter: string | undefined
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
   /** A file the page asked for after its document: counted on the load of that document. */
@@ -326,6 +328,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       ? await sites.latest(host, partition, route, isNavigation(req), choice)
       : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : undefined))
     const { site, crossCheck } = found
+    askAfter = found.askAfter
     // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
     if (isDocumentLoad(req)) loading = found.progress
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
@@ -450,7 +453,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, route !== 'direct'), integration?.claim?.by, registry.installedRows())
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows())
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

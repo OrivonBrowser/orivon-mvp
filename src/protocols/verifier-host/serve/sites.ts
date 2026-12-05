@@ -79,6 +79,8 @@ export interface SiteRecord {
   readonly candidates: WalkedSite['candidates']
   /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
   readonly recordTypes: readonly RecordType[]
+  /** The row the person's order asks about after the row that served this site, for the content it served (`WalkedSite.askAfter`). */
+  readonly askAfter?: string
   /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
   readonly crossCheck?: CrossCheck
   /** The steps of the load that made this mount, still open when the mount ends: the server lists the document's own step in it and ends it. Absent where nothing is recorded (see `PageLoadSteps.recorded`) and for a record a re-prove made. */
@@ -498,7 +500,7 @@ export class Sites {
         throw error
       })
       stage = 'loading its content'
-      const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
+      const { site, candidates, askAfter } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: stopped,
         deadlineAt,
@@ -515,7 +517,7 @@ export class Sites {
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
-      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
+      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(askAfter !== undefined && { askAfter }), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
     }, toPage)))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

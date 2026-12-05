@@ -69,7 +69,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     scheme: found.scheme,
     handle: rowHandleFor(source, entries, found),
     name: found.reader.name,
-    ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string })
+    ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }),
+    ...(found.words === undefined ? {} : { words: found.words })
   }))
 }
 

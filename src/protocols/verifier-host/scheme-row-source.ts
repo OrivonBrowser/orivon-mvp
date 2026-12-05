@@ -1,6 +1,7 @@
 // A row of the load order that an integration brought with its protocol declaration, as main hands it to the host: which row it is, the record type it loads,
 // and the handle of the integration that reads it. Main may be mistaken about what is safe, so the host checks every field before it builds a gatherer.
 
+import { INTEGRATION_LIMITS, LOAD_ROW_LIMITS } from '../../contracts/index.js'
 import { isRowHandle } from '../scheme-claims.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
 import { RECORD_TYPES } from '../resolution/records.js'
@@ -18,6 +19,24 @@ export interface SchemeRowSource {
   readonly name: string
   /** The site that offered the integration, as a person reads it; absent for one the browser carries. */
   readonly site?: string
+  /** The words the declaration gave the row, when it worded it: the source beside the badge, what loading through it proves or costs, the button that loads a site through it once, and the line under such a page. */
+  readonly words?: SchemeRowWords
+}
+
+export interface SchemeRowWords {
+  readonly source: string
+  readonly note: string
+  readonly offer?: string
+  readonly yes?: string
+}
+
+/** The words of a row, when every one is within the bounds a manifest keeps them to; a row with a word past a bound is read under the generic words. */
+const wordsOf = (candidate: unknown): SchemeRowWords | undefined => {
+  if (typeof candidate !== 'object' || candidate === null) return undefined
+  const { source, note, offer, yes } = candidate as Record<string, unknown>
+  const text = (value: unknown, limit: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= limit
+  if (!text(source, INTEGRATION_LIMITS.nameLength) || !text(note, LOAD_ROW_LIMITS.noteLength) || (offer !== undefined && !text(offer, LOAD_ROW_LIMITS.offerLength)) || (yes !== undefined && !text(yes, LOAD_ROW_LIMITS.noteLength))) return undefined
+  return { source, note, ...(offer === undefined ? {} : { offer }), ...(yes === undefined ? {} : { yes }) }
 }
 
 const WORD = /^[a-z][a-z0-9-]{0,31}$/
@@ -27,11 +46,12 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   const kept: SchemeRowSource[] = []
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
-    const { row, record, scheme, handle, name, site } = candidate as Record<string, unknown>
+    const { row, record, scheme, handle, name, site, words } = candidate as Record<string, unknown>
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
-    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}) })
+    const worded = wordsOf(words)
+    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(worded === undefined ? {} : { words: worded }) })
   }
   return kept
 }
