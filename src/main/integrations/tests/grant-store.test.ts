@@ -182,6 +182,15 @@ describe('the publisher and the stop a record carries', () => {
     expect(new GrantStore(userData, { writable: true, log: quiet }).get(grant.principal)).toEqual(grant)
   })
 
+  it('keeps the stop of an update that could not be put back as it keeps the others', () => {
+    const userData = profile()
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const grant = grantFor(monero, undefined, { stopped: { reason: 'update-undone', at: 7 } })
+    store.put(grant)
+    expect(new GrantStore(userData, { writable: true, log: quiet }).get(grant.principal)).toEqual(grant)
+    expect(store.stopped().has(grant.principal)).toBe(true)
+  })
+
   it('reads a publisher and a stop stored when an account\'s publisher was kind `ens` as kind `owner`', () => {
     const grant = grantFor(monero, undefined, { publisher: { kind: 'owner', owner, key: 'k1' }, stopped: { reason: 'new-publisher', at: 5, seen: { kind: 'owner', owner: `0x${'b'.repeat(40)}` } } })
     const stored = JSON.parse(JSON.stringify(grant)) as { publisher: { kind: string }, stopped: { seen: { kind: string } } }

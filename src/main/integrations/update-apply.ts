@@ -389,7 +389,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       if (!back.ok) {
         rowsStayed = back.reason
         console.warn(`[integrations] the rows of ${origin} were not put back, so they still show the update that was undone: ${back.reason}`)
-        noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier rows of an integration back, so the list may show the version that was not installed.', code: 'update-rows-not-put-back', detail: `reason ${back.reason}` })
+        noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier rows of an integration back, so the list may show the version that was not installed, and the integration is stopped.', code: 'update-rows-not-put-back', detail: `reason ${back.reason}` })
       }
     }
     // The standards go back before the code grants: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed.
@@ -413,9 +413,15 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
       }
     }
-    keepBefore(before.map((record) => putBackRecords.get(record.principal) ?? record))
+    // Rows that kept the update's declaration over records that went back would start a host from the new declaration over the old files: the records of the integrations the rows moved wait for the person instead, and no host starts.
+    const moved = new Set(items.flatMap((item) => item.next === undefined || item.kind === 'same' ? [] : [item.principal]))
+    const stoppedAt = deps.now()
+    keepBefore(before.map((record) => {
+      const back = putBackRecords.get(record.principal) ?? record
+      return rowsStayed === undefined || !moved.has(record.principal) ? back : { ...back, stopped: { reason: 'update-undone' as const, at: stoppedAt } }
+    }))
     if (refusedLeft.size > 0) console.warn(refusedLeftWords(refusedLeft))
-    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed.'}`
+    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed, and these integrations stay off until you accept them.'}`
     return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }
   // No record names the files that were replaced now.

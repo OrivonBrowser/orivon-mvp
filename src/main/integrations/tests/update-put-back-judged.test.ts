@@ -52,6 +52,8 @@ const failingOnce = (use: ApplyDeps['use']): ApplyDeps['use'] => {
   return { ...use, grantPrincipal: (...args) => { use.grantPrincipal(...args); calls += 1; if (calls === 1) throw new Error('the disk refused') } }
 }
 
+const row = (made: Rig): { readonly state: string } | undefined => made.integrations.entries().find((entry) => entry.principal === principal)
+
 const yes = (update: UpdatePlan): ReadonlyMap<string, ItemAnswer> => new Map(update.items.map((item) => [item.id, { id: item.id, grants: item.grants.map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: true })), uses: [{ code: 'IPFS_0_1', groups: ['read'] }] }]))
 
 describe('an update that fails and is undone, over a use the rules refuse by then', () => {
@@ -118,6 +120,26 @@ describe('an update that fails and whose rows cannot be put back', () => {
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'update-rows-not-put-back' })
     expect(made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'IPFS_0_1')?.groups ?? []).toEqual([])
     expect(made.integrations.grants.get(principal)).toMatchObject({ declarationHash: record?.declarationHash })
+  })
+
+  it('stops the integration whose rows stayed, so no host starts from the update\'s declaration over the earlier files, and leaves the others as they were', async () => {
+    const { made, update, deps } = await setUp()
+    expect(row(made)?.state).not.toBe('off')
+    const real = made.integrations.change.bind(made.integrations)
+    let changes = 0
+    made.integrations.change = (edit) => { changes += 1; return changes === 1 ? real(edit) : { ok: false, reason: 'not-saved' } }
+    expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    expect(made.integrations.grants.get(principal)?.stopped).toMatchObject({ reason: 'update-undone' })
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    // The row the update wrote stays, and reads as off: nothing starts a host from it.
+    expect(row(made)?.state).toBe('off')
+  })
+
+  it('does not stop the integration when the rows were put back', async () => {
+    const { made, update, deps } = await setUp()
+    expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    expect(made.integrations.grants.get(principal)?.stopped).toBeUndefined()
+    expect(row(made)?.state).not.toBe('off')
   })
 
   it('says nothing of the rows when they were put back', async () => {

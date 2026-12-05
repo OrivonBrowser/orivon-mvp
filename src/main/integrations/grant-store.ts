@@ -97,7 +97,7 @@ function pinsOf (value: unknown): Record<StandardCode, string> | undefined {
   return pins
 }
 
-const STOP_REASONS: readonly StopReason[] = ['new-publisher', 'not-recorded']
+const STOP_REASONS: readonly StopReason[] = ['new-publisher', 'not-recorded', 'update-undone']
 
 function stopOf (value: unknown): PublisherStop | undefined {
   if (!isRecord(value) || !(STOP_REASONS as readonly unknown[]).includes(value.reason) || !isMoment(value.at)) return undefined
