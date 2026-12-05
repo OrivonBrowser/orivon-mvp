@@ -38,7 +38,9 @@ export interface RuleRefusal {
   readonly held: readonly string[]
   /** The groups taken away from the broker's ledger. */
   readonly revoked: readonly string[]
-  /** The integration cannot do without the use, so its rows are off. */
+  /** The groups the broker could not take away: the use is not known to be gone, so its rows are off whether or not the integration could do without it. */
+  readonly unrevoked: readonly string[]
+  /** The integration cannot do without the use, or a group of it was not taken away, so its rows are off. */
   readonly turnedOff: boolean
 }
 
@@ -52,7 +54,7 @@ export interface RuleRecheck {
 }
 
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
-  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, refusal.turnedOff ? 'turned off' : 'kept on']
+  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`the broker did not take ${refusal.unrevoked.join(', ')}`]), refusal.turnedOff ? 'turned off' : 'kept on']
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
@@ -90,19 +92,25 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     }
     let uses = record.uses
     let needed = false
+    let unremoved = false
     for (const [code, planOf] of refused) {
       const kept = record.uses.find((each) => each.code === code)?.groups ?? []
       const revoked: string[] = []
+      const unrevoked: string[] = []
       for (const group of groupsOf(planOf, kept)) {
         try {
           if (use.revokePrincipal(principal, code, group)) revoked.push(group)
         } catch (error) {
-          log(`[integrations] the group ${group} of ${code} was not taken from ${principal}: ${String(error)}`)
+          unrevoked.push(group)
+          log(`[integrations] the group ${group} of ${code} was not taken from ${principal}, so its rows are turned off: ${String(error)}`)
         }
       }
-      if (kept.length > 0) uses = withUseGroups(uses, planOf, [])
-      needed = needed || !planOf.optional
-      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, turnedOff: !planOf.optional }
+      // A group the broker still holds is not known to be gone: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
+      if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
+      const stops = !planOf.optional || unrevoked.length > 0
+      needed = needed || stops
+      unremoved = unremoved || unrevoked.length > 0
+      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked, turnedOff: stops }
       log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : ''}`)
       note(principal, declaration.type, refusal)
       found.push(refusal)
@@ -116,7 +124,14 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     }
     if (needed) {
       const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
-      if (!off.ok) log(`[integrations] ${principal} was not turned off: ${off.reason}`)
+      if (!off.ok) {
+        log(`[integrations] ${principal} was not turned off: ${off.reason}`)
+        // A group the broker still holds and a row that stays on leave only the host to stop.
+        if (unremoved) {
+          notRegistered.add(principal)
+          refuseStarts(principal)
+        }
+      }
     }
   }
   return { refusals: found, notRegistered }

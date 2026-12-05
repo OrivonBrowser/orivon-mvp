@@ -21,12 +21,14 @@ interface Rig {
   readonly logged: string[]
   readonly noted: NewProblem[]
   readonly run: (privateSession?: boolean) => readonly RuleRefusal[]
+  /** The start with a registry that refuses every change, and the principals it refused starts of. */
+  readonly runUnchangeable: () => readonly string[]
 }
 
 const noters: Array<() => void> = []
 afterEach(() => { for (const reset of noters.splice(0)) reset() })
 
-function rig (declaration: Integration, uses: readonly GrantedUse[]): Rig {
+function rig (declaration: Integration, uses: readonly GrantedUse[], revoking: 'takes' | 'throws' = 'takes'): Rig {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   expect(service.install(installed(declaration, 'ETH_PRICE_0_1')).ok).toBe(true)
   service.grants.put(grantFor(declaration, ORIGIN, { uses }))
@@ -35,10 +37,15 @@ function rig (declaration: Integration, uses: readonly GrantedUse[]): Rig {
   const noted: NewProblem[] = []
   setProblemNoter((problem) => { noted.push(problem); return undefined })
   noters.push(() => { setProblemNoter(() => undefined) })
-  const use = { revokePrincipal: (principal: string, code: string, group: string): boolean => { revoked.push(`${principal} ${code} ${group}`); return true } }
+  const use = { revokePrincipal: (principal: string, code: string, group: string): boolean => { if (revoking === 'throws') throw new Error('the ledger refused'); revoked.push(`${principal} ${code} ${group}`); return true } }
   const run = (privateSession = false): readonly RuleRefusal[] =>
     recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, refuseStarts: () => {}, log: (message) => logged.push(message) }).refusals
-  return { service, revoked, logged, noted, run }
+  const runUnchangeable = (): readonly string[] => {
+    const refused: string[] = []
+    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: () => ({ ok: false, reason: 'unsupported' } as never), privateSession: false }, standards, use: use as never, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
+    return refused
+  }
+  return { service, revoked, logged, noted, run, runUnchangeable }
 }
 
 const priceNode = (...uses: ReadonlyArray<string | { code: string, optional?: boolean }>): Integration => withUses(nodeDeclaration('price', ['ETH_PRICE_0_1']), ...uses)
@@ -77,6 +84,25 @@ describe('an installed integration held to the rules of this version at start', 
     expect(made.run()[0]?.turnedOff).toBe(false)
     expect(made.revoked).toHaveLength(ADDRESS_GROUPS.length)
     expect(rowOf(made.service)?.state).toBe('on')
+  })
+
+  it('turns the row off when the broker cannot take a group away, optional use or not, keeps the record listing it, and says so in the log and the report', () => {
+    const made = rig(priceNode({ code: 'ETH_0_1', optional: true }), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
+    const found = made.run()
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'ETH_0_1', revoked: [], turnedOff: true })
+    expect(found[0]?.unrevoked).toEqual(expect.arrayContaining(ADDRESS_GROUPS))
+    expect(rowOf(made.service)?.state).toBe('off')
+    expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    expect(made.logged.join('\n')).toContain('was not taken from')
+    expect(made.noted[0]?.detail).toContain('the broker did not take')
+    expect(made.noted[0]?.detail).toContain('turned off')
+  })
+
+  it('refuses the starts of an integration whose row cannot be turned off while the broker still holds a group of it', () => {
+    const held = rig(priceNode({ code: 'ETH_0_1', optional: true }), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
+    expect(held.runUnchangeable()).toEqual([PRINCIPAL])
+    expect(rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]).runUnchangeable()).toEqual([])
   })
 
   it('keeps what the rules still allow: the plan group, and the reads', () => {
