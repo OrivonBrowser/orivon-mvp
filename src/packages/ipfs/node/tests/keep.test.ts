@@ -240,6 +240,7 @@ describe('a space that cannot be listed', () => {
     const asked: string[] = []
     const { keeps, node } = await started({ features: 'add,pin,car', kept: async (space) => { asked.push(space); return false } })
     const cid = node.roots['other']
+    if (cid === undefined) throw new Error('the fake node has no root to pin')
     expect(failure(await keeps.add(SPACE, bytes('what the page keeps')))).toEqual({ ok: false, failure: 'unavailable', reason: LIST_FULL_WORDS })
     expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
     expect(failure(await keeps.pin(SPACE, cid, false))).toMatchObject({ failure: 'unavailable', reason: LIST_FULL_WORDS })
