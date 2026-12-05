@@ -48,7 +48,7 @@ import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
 import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import { hostedProvidersOf } from '../standards/hosted-providers.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
@@ -119,7 +119,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
       chain: { provenRead: createRoutedProvenRead(standards.router) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
-      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
       connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
       ask: askCaller,

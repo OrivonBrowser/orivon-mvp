@@ -15,7 +15,7 @@ const withListen = (declaration: Integration): Integration => ({ ...declaration,
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
-import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { createHostedProviders, hostedChannelsOf, hostedProvidersOf } from '../hosted-providers.js'
 import type { TunnelKind } from '../../route/route-state.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
@@ -153,6 +153,17 @@ describe('the channel of a host', () => {
     expect(started).toEqual([PRINCIPAL])
     expect(channel.provided()).toEqual([READ])
     expect(hostedChannelsOf(standards)).toBe(hosted.hub)
+  })
+
+  it('makes the providers of a standards service once, so the hub an early ask makes is the one the later wiring takes', () => {
+    const standards = createStandardsService({ now: Date.now })
+    let forks = 0
+    const ctx = { integrations: { entries: () => [] }, integrationHost: { onFork: () => { forks += 1 }, functionsFrom: () => {} } } as unknown as SubsystemContext
+    expect(hostedChannelsOf(standards)).toBeUndefined()
+    const first = hostedProvidersOf(ctx, standards)
+    expect(hostedChannelsOf(standards)).toBe(first.hub)
+    expect(hostedProvidersOf(ctx, standards)).toBe(first)
+    expect(forks).toBe(1)
   })
 
   it('tells the integration\'s lifetime what its document lacks of a group it gave in part, and takes the note back once a document provides the code whole', () => {

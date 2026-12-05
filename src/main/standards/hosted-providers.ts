@@ -38,9 +38,22 @@ export interface HostedProviders {
 }
 
 const hubs = new WeakMap<StandardsService, ChannelHub>()
+const made = new WeakMap<StandardsService, HostedProviders>()
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
+
+/**
+ * The providers of `standards`, made on the first ask and the same ones after: the install of the packages a build carries tests each node in a host, through this hub, before
+ * the rest of the start has wired the standards, and the wiring then takes the hub that test used, so one host is never reached through two hubs.
+ */
+export function hostedProvidersOf (ctx: SubsystemContext, standards: StandardsService): HostedProviders {
+  const held = made.get(standards)
+  if (held !== undefined) return held
+  const created = createHostedProviders(ctx, standards)
+  made.set(standards, created)
+  return created
+}
 
 /** For each module code a declaration provides, the groups of functions the codes it names cover: a profile covers fewer than its module. */
 export function groupsProvided (provided: readonly string[], view: Pick<StandardRegistryView, 'groupsFor'>): Readonly<Record<string, readonly string[]>> {

@@ -72,12 +72,14 @@ a node refuse: any string is an address to it, and any range of logs is one it w
 refusal of each, so the install turns it away. `bad-eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a
 network node.
 
-## `ipfs-port/`: an IPFS node that declares a port and holds none
+## `ipfs-port/`: an IPFS node whose page holds its declared port and relays it to a stand-in
 
-`ipfs-port/` is the bundle of a site whose page does nothing but carry the probes of `btc/probe.js`. Its `network-node` integration lists one loopback port in
-`tcp.listen.local` (`ipfsPortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`) and never listens on it: a spec starts a stand-in server there, so the
-gate that keeps pages from a node's port, Settings' line for the node and the verifier host's read of it are tried against a node that is installed and holds
-nothing. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet.
+`ipfs-port/` is the bundle of a site whose page, `node.js`, takes the loopback port its `network-node` integration lists in `tcp.listen.local` through
+`orivonIntegration.net.listen` (`ipfsPortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`), as a node page does, so the browser calls the node ready. Given a `standIn` port,
+the declaration also lists that one loopback port in `tcp.connect` and the page relays each connection it accepts there: a spec starts a stand-in server on another port, so the gate that keeps
+pages from a node's port, Settings' line for the node and the verifier host's read of it are tried against a node that is installed and ready, and anything that got through its port reaches
+the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The page provides `IPFS_0_1` as a node that holds nothing, so the install's tests of the code pass. `window.probeHeld()` says whether the page holds the port
+and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet.
 
 **What it depends on.** Nothing at runtime beyond the pages' own files; `btc/` is pointed at `test/support/esplora-fixture.ts`, the
 explorer it reads, and `ipfs-port/` reads `btc/probe.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
