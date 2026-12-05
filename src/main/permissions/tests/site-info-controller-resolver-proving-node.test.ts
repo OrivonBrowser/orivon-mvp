@@ -44,9 +44,13 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>): S
   return typeof level === 'number' ? { level, by: 'Attila' } : level
 }
 
-async function trustOf (provedBy: readonly string[] | undefined, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, reads?: boolean, replied?: readonly string[]) {
-  // The verifier host's word of the nodes is held to the handles main replied with, as the supervisor holds it, before the evidence is made.
-  const said = replied === undefined ? mount(provedBy) : heldToReplied({ kind: 'mount', host: 'site.eth', partition: 'p' } as never, mount(provedBy), () => new Set(replied), () => {})
+/** The row of the person's order main replied to for `site.eth`, which the mount of an honest host names; `null` in `trustOf` is a host that leaves it out. */
+const ANSWERED_ROW = 'r1'
+
+async function trustOf (provedBy: readonly string[] | undefined, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, reads?: boolean, replied?: readonly string[], nameRow: string | null = ANSWERED_ROW) {
+  // The verifier host's word of the row and the nodes is held to what main replied with, as the supervisor holds it, before the evidence is made.
+  const { nameRow: _row, ...unnamed } = mount(provedBy)
+  const said = replied === undefined ? mount(provedBy) : heldToReplied({ kind: 'mount', host: 'site.eth', partition: 'p' } as never, nameRow === null ? unnamed : { ...unnamed, nameRow }, { of: (_name, row) => row === undefined || row === ANSWERED_ROW ? new Set(replied) : undefined, bounded: () => false }, () => {})
   const name = liveNameEvidence(said, NOW, {}, false, {}, () => ENS, (handle) => NODES.get(handle))
   const sources: SiteTrustSources = {
     isOriginServedFromCacheSync: () => false,
@@ -120,5 +124,13 @@ describe('the trust of a page whose resolver the host says read through a node',
   it('keeps the level of the node the host names when main replied with it', async () => {
     expect(await trustOf([OTHER.handle], levels, true, [OTHER.handle])).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Other node', rated: true } })
     expect(await trustOf([ADDED.handle], levels, true, [ADDED.handle])).toMatchObject({ displayedLevel: 3, cappedBySource: false })
+  })
+
+  it('is held as unrated when the host leaves out the row that chose the record, though it names the node main replied with and the resolver is rated well', async () => {
+    expect(await trustOf([ADDED.handle], levels, true, [ADDED.handle], null)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
+  })
+
+  it('is held as unrated when the host names a row main gave no reply for on this name, and does not borrow that row\'s rating', async () => {
+    expect(await trustOf([ADDED.handle], levels, true, [ADDED.handle], 'r2')).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
   })
 })
