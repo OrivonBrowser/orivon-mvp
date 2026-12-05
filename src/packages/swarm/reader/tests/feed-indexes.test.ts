@@ -402,10 +402,13 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
       deleting.onerror = () => { reject(new Error('the delete failed')) }
       deleting.onblocked = () => { reject(new Error('the delete was held up by a connection that stayed open')) }
     })
-    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
-    indexes.of('space-1').record(OWNER, TOPIC, 2n)
+    // The database is made again and answers: no row of it is left, and a row is written to it.
+    expect(await indexes.of('space-2').highest(OWNER, TOPIC)).toBeUndefined()
+    indexes.of('space-2').record(OWNER, TOPIC, 2n)
     await indexes.settled()
-    expect(await spacesIn(name)).toEqual(['space-1'])
+    expect(await spacesIn(name)).toEqual(['space-2'])
+    // The floor this page raised for the other space is held in memory, so deleting its row does not lower it.
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBe(7n)
   })
 
   it('answers unavailable when a row cannot be read, caches no empty floors for it, and reads the row at the next read', async () => {
@@ -469,6 +472,30 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(await store.highest(OWNER, TOPIC)).toBe(5n)
     expect(lines.filter((line) => line.includes('could not be written'))).toHaveLength(1)
     // Written once the database takes it, and then held like any other space.
+    store.record(OWNER, TOPIC, 6n)
+    await indexes.settled()
+    expect((await rowsIn(name)).find((row) => row.space === 'space-1')!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '6' })
+  })
+
+  it('keeps a floor whose write failed in memory when the space was let go of from memory before it was raised, and answers it, never the older row', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    const store = indexes.of('space-1')
+    store.record(OWNER, TOPIC, 3n)
+    await indexes.settled()
+    // Spaces enough to let go of the one held open longest: the space of the store is no longer held.
+    for (let n = 0; n < 300; n++) await indexes.of(`other-${String(n)}`).highest(OWNER, TOPIC)
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      store.record(OWNER, TOPIC, 5n)
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    expect(lines.filter((line) => line.includes('could not be written'))).toHaveLength(1)
+    // The older row holds 3: a feed read at it would accept an update below the one this page has seen.
+    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
     store.record(OWNER, TOPIC, 6n)
     await indexes.settled()
     expect((await rowsIn(name)).find((row) => row.space === 'space-1')!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '6' })

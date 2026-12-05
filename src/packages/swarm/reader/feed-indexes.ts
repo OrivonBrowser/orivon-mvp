@@ -325,8 +325,11 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
           const feed = `${owner}/${topic}`
           const floors = open.get(space)
           if (floors !== undefined) { raise(space, floors, feed, index); return }
-          // The row is raised in the transaction that reads it, so a row that cannot be read loses this raise and nothing else.
-          write(space, new Map([[feed, index]]))
+          // The space was let go of from memory since it was read: its row is read and the floor raised in one step, so a write that fails leaves the floor in memory, as a held space's does. A row that cannot be read loses this raise and nothing else.
+          void run(async (found) => {
+            if (dead()) return
+            raise(space, open.get(space) ?? await floorsOf(space, found), feed, index)
+          }).catch(() => undefined)
         }
       }
     },
