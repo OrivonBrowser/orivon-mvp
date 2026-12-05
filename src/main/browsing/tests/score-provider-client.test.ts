@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { bucketOf, createScoreProviderClient, providerBase, SETTLED_KEPT } from '../score-provider-client.js'
 import { MAX_ROWS } from '../../integrations/entry-codec.js'
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../../protocols/route-pace.js'
@@ -55,8 +57,15 @@ describe('providerBase', () => {
     expect(providerBase('https://scores.example/score?x=1#top', noDev)).toBe('https://scores.example/score')
     expect(providerBase('scores.eth/score', noDev)).toBe('https://scores.eth/score')
     expect(providerBase('scores.eth', (host) => host === 'scores.eth')).toBe('http://scores.eth')
-    expect(providerBase('ipfs://bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q/score', noDev))
-      .toBe('https://ipfs.orivon/bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q/score')
+    const ipfs = 'ipfs://bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q/score'
+    // A scheme is the address bar's only while a row claims it.
+    expect(providerBase(ipfs, noDev)).toBeUndefined()
+    const release = claimPackageSchemes(IPFS_DECLARATION)
+    try {
+      expect(providerBase(ipfs, noDev)).toBe('https://ipfs.orivon/bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q/score')
+    } finally {
+      release()
+    }
   })
 
   it('refuses text the address bar would search for, or a scheme it would never load', () => {

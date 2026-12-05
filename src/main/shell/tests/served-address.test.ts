@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { holdNavigation, refuseHeldNavigation } from '../navigation-hold.js'
 import { loadServedAddresses } from '../served-address.js'
 
@@ -25,6 +27,11 @@ function tab (internal = false, gateway?: Parameters<typeof loadServedAddresses>
 }
 
 describe('loadServedAddresses', () => {
+  // The package that serves ipfs: has its rows in the registry, as in a running browser.
+  let release: (() => void) | undefined
+  beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION) })
+  afterEach(() => { release?.() })
+
   it('loads an ipfs: link at the URL its protocol serves it at', () => {
     const { wc, go } = tab()
     expect(go('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/').prevented).toBe(true)
@@ -49,6 +56,11 @@ describe('loadServedAddresses', () => {
 })
 
 describe('loadServedAddresses with a gateway', () => {
+  // The package that serves ipfs: has its rows in the registry, as in a running browser.
+  let release: (() => void) | undefined
+  beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION) })
+  afterEach(() => { release?.() })
+
   const target = (url: string): string | undefined => (url.startsWith('https://site.eth.limo/') ? url.replace('site.eth.limo', 'site.eth') : undefined)
 
   it('hands a gateway link to open as the .eth address, instead of loading the gateway', () => {

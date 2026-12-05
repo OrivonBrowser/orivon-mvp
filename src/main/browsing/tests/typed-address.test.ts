@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 
 // What the two tests ask is the tab's own answer, so the fakes stand where the browser's records would: one developer name, and the names under `.alt` outside DNS.
 vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: (host: string) => host === 'dev.eth' }))
@@ -13,6 +15,11 @@ const search = (query: string): string => `https://search.example/?q=${encodeURI
 const gateway = (url: string): string | undefined => (url.startsWith('https://site.eth.limo/') ? url.replace('site.eth.limo', 'site.eth') : undefined)
 
 describe('typedAddress', () => {
+  // The package that serves ipfs:// has its rows in the registry, as in a running browser.
+  let release: (() => void) | undefined
+  beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION) })
+  afterEach(() => { release?.() })
+
   it.each([
     ['vitalik.eth', 'https://vitalik.eth/'],
     ['https://vitalik.eth/x', 'https://vitalik.eth/x'],
