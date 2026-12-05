@@ -8,6 +8,7 @@ import { resolverDeclaration } from '../../integrations/tests/support.js'
 import { noteGivenUp, resolverPacketsOf } from '../pending.js'
 import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, PREINSTALLED_FILE, createPreinstallRecord } from '../record.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { listedFrom } from './site-fixture.js'
 
 const ORIGIN = 'https://app.example.com'
@@ -143,7 +144,7 @@ describe('a packet that declares a namespace and that was given up', () => {
 
 describe('the report of a packet given up', () => {
   it('names the namespaces and the outcome once for each, and never a name a person looked up', async () => {
-    const noted: Array<{ code: string, summary: string, detail?: string }> = []
+    const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'id' })
     try {
       const told = new Set<string>()
