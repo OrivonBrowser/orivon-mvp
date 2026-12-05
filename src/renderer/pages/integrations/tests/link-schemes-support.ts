@@ -11,6 +11,10 @@ import type { Snapshot } from '../types.js'
 export const TORRENT: Integration = { type: 'link-scheme', id: 'torrent', name: 'Torrent', schemes: ['magnet'] }
 export const SEEDBOX: Integration = { type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }
 export const SEEDBOX_ROW = 'https://seedbox.example#seedbox'
+/** An installed integration that opens `bitcoin:` links: the browser has no row of its own that does, so a test that reads one adds it (`also`). */
+export const PAYMENTS: Integration = { type: 'link-scheme', id: 'payments', name: 'Payment sheet', schemes: ['bitcoin'] }
+export const PAYMENTS_ROW = 'https://payments.example#payments'
+export const PAYMENTS_INSTALL = installed(PAYMENTS, 'bitcoin', 'https://payments.example')
 
 type Entries = ReturnType<typeof seeded>
 
@@ -25,8 +29,8 @@ export const choose = (scheme: string, choice: LinkChoiceId, id?: string): Chang
 }
 
 /** What main sends for the browser's own rows and the two installed integrations, then each change in turn. `installedRows` leaves the installed ones out when false. */
-export function snapshotOf (changes: readonly Change[] = [], installedRows = true): Snapshot {
-  let entries = seeded(...linkSchemesSource({ modules: [] }), ...(installedRows ? [installed(TORRENT, 'magnet'), installed(SEEDBOX, 'magnet', 'https://seedbox.example')] : []))
+export function snapshotOf (changes: readonly Change[] = [], installedRows = true, also: readonly ReturnType<typeof installed>[] = []): Snapshot {
+  let entries = seeded(...linkSchemesSource({ modules: [] }), ...(installedRows ? [installed(TORRENT, 'magnet'), installed(SEEDBOX, 'magnet', 'https://seedbox.example')] : []), ...also)
   for (const change of changes) entries = change(entries)
   return pageList(entries, []) as unknown as Snapshot
 }
