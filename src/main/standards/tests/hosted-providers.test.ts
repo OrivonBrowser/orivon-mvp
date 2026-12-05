@@ -15,7 +15,9 @@ const withListen = (declaration: Integration): Integration => ({ ...declaration,
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
-import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { createHostedProviders, hostedChannelsOf, ownRouteOnly } from '../hosted-providers.js'
+import { createIntegrationProvider } from '../integration-provider.js'
+import type { IntegrationChannel } from '../../integration-host/channel.js'
 import type { TunnelKind } from '../../route/route-state.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
@@ -627,6 +629,40 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await askedRow(uses, PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
     expect(await askedRow(scheme, PROTOCOL, 'nym'), 'one that calls no code and declares no socket sends nothing out').toEqual({ route: undefined, reached: true })
     expect(await askedRow(withNet(scheme), PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
+  })
+
+  /** A site's own resolver (`onTheFly`) asked the name `shop.sol` by a call of a page: whether its host was asked, on which route, and what the router heard. */
+  async function askedSiteOwn (hostLeavesBy: TunnelKind | undefined, routes: Routes, who: { readonly sender?: number }) {
+    const made = setup({ routes })
+    const principal = integrationPrincipal(SHOP, 'own') ?? ''
+    const ctx = { routes: { hub: { isApp: () => false, isRouted: () => false, profileFor: (origin: string) => routes.profiles?.[origin], hostKindBySetting: () => hostLeavesBy } } } as unknown as SubsystemContext
+    const reached: Array<TunnelKind | undefined> = []
+    const channel = { call: async () => ({ ownerDefault: null, records: [{ type: 'https', value: SHOP }], provenance: { by: 'x', proven: false } }) } as unknown as IntegrationChannel
+    const provider = createIntegrationProvider({
+      principal, name: 'OWN', where: 'a hidden page of shop.example', codes: ['NAMES_0_1'], keys: ['.sol'],
+      channelFor: async (_principal, route) => { reached.push(route); return channel },
+      partiesOf: (context) => made.standards.router.partiesOf(context), registry: made.standards.view, strike: () => {},
+      serves: ownRouteOnly(ctx, principal, (line) => { made.log.push(line) })
+    })
+    made.standards.providers.add(provider)
+    const outcome = await made.standards.router.callInternal('internal:verifier', 'NAMES_0_1', 'resolve', ['shop.sol'], { onBehalfOf: SHOP, ...(who.sender === undefined ? {} : { sender: who.sender }) }).then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
+    return { reached, outcome, log: made.log.join('\n') }
+  }
+
+  it('is refused by a site\'s own resolver, before its host is asked, for a call in a tab the person tunnelled when its host leaves by another route, so the walk goes on to a provider that has an instance: nothing it opens leaves directly', async () => {
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    try {
+      const refused = await askedSiteOwn(undefined, {}, { sender: 7 })
+      expect(refused.outcome).toBe('unavailable')
+      expect(refused.reached, 'its host is not started for a call it may not answer').toEqual([])
+      expect(refused.log).toContain('it runs for its site alone, so it has no instance on that tunnel')
+      expect(await askedSiteOwn('socks5', {}, { sender: 7 }), 'a host on another tunnel is no better').toMatchObject({ outcome: 'unavailable', reached: [] })
+      expect(await askedSiteOwn('nym', {}, { sender: 7 }), 'its host leaves by the tab\'s tunnel: it answers').toMatchObject({ outcome: 'answered', reached: [undefined] })
+      expect(await askedSiteOwn(undefined, {}, { sender: 8 }), 'a tab with no choice').toMatchObject({ outcome: 'answered', reached: [undefined] })
+      expect(await askedSiteOwn(undefined, {}, {}), 'a call no tab made').toMatchObject({ outcome: 'answered', reached: [undefined] })
+    } finally {
+      setTabTunnelSource(undefined)
+    }
   })
 
   it('keeps a node with servers of its own to the tunnel of the walk it is asked for: its own host answers a walk in the tunnel it leaves by, an instance on that tunnel answers one in any other, and its own host serves a walk that is in no tunnel', async () => {

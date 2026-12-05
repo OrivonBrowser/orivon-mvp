@@ -2,6 +2,7 @@
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
 import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
@@ -29,7 +30,7 @@ import type { ServeCheckDeps } from './serve-check.js'
 import { firstAnswering, followedCodeOf } from './followed-code.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { IntegrationProviderOptions } from './integration-provider.js'
-import type { CodeProvider } from './standard-router.js'
+import type { CodeProvider, ServedParties } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
 
 export interface HostedProviders {
@@ -68,6 +69,34 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
 }
 
 /**
+ * The tunnel whose instance must answer a call that serves `parties`, or undefined for the host whose own requests leave by `ownTunnel`. A tab with a tunnel choice sends the website through it, whatever entry the
+ * website has of its own, so the check follows the tab the call serves. Throws `unavailable` when no host can (`serveRoute`).
+ */
+function routeOfCall (ctx: Pick<SubsystemContext, 'routes'>, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): TunnelKind | undefined {
+  const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
+  return serveRoute({ ...servedByRoutes(ctx), ownTunnel, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+}
+
+/**
+ * What a site's own integration (`onTheFly`) is held to: it runs for its site alone, on the route its site leaves by, and has no instance on another. A call that serves a website on a tunnel that route is not
+ * (the website's own, or a tab's choice) is refused `unavailable` before the host is asked, so the router's walk goes on to a provider that has an instance, and nothing it opens leaves from this computer.
+ */
+export function ownRouteOnly (ctx: Pick<SubsystemContext, 'routes'>, principal: Principal, say: (line: string) => void): NonNullable<IntegrationProviderOptions['serves']> {
+  return (parties) => {
+    let route: TunnelKind | undefined
+    try {
+      route = routeOfCall(ctx, () => ctx.routes?.hub.hostKindBySetting(principal), parties)
+    } catch (error) {
+      say(`[integration-host] ${principal} was not asked for a call it cannot serve: the call serves an app routed through a tunnel, or websites on two tunnels`)
+      throw error
+    }
+    if (route === undefined) return undefined
+    say(`[integration-host] ${principal} was not asked for a call in the ${route} tunnel: it runs for its site alone, so it has no instance on that tunnel`)
+    throw fail('unavailable', 'it runs for its site alone, so it has no instance on that tunnel')
+  }
+}
+
+/**
  * Which host of a hosted integration answers a call, and whom it may answer. Its own host's requests leave by its own route (`RouteHub.hostKindBySetting`: the person's setting, never a proxy that comes and goes), so a website on
  * a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when its own route is another, and a routed
  * app is not served at all. An integration that
@@ -85,21 +114,16 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
   if (!opens && !(onCallRoute && usesOf(declaration).length > 0)) return {}
   // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
   // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
-  const base: ServeCheckDeps = {
-    ...servedByRoutes(ctx),
-    // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
-    ownTunnel: () => entry.principal === undefined || onCallRoute ? undefined : ctx.routes?.hub.hostKindBySetting(entry.principal)
-  }
+  // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
+  const ownTunnel = (): TunnelKind | undefined => entry.principal === undefined || onCallRoute ? undefined : ctx.routes?.hub.hostKindBySetting(entry.principal)
   const who = entry.principal ?? entry.id
-  // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
   const oneRoute = declaresListener(declaration)
   return {
     serves: (parties) => {
-      const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
       let route: TunnelKind | undefined
       try {
-        route = serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+        route = routeOfCall(ctx, ownTunnel, parties)
       } catch (error) {
         say(`[integration-host] ${who} was not asked for a call it cannot serve: the call serves an app routed through a tunnel, or websites on two tunnels`)
         throw error
@@ -108,7 +132,7 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
         say(`[integration-host] ${who} was not asked for a call in the ${route} tunnel: it declares a port to listen on, so it has one route and no instance on that tunnel`)
         throw fail('unavailable', 'it declares a port to listen on, so it has one route')
       }
-      if (route !== undefined) say(`[integration-host] ${who} answers a call in the ${route} tunnel from its instance on that tunnel: ${onCallRoute ? 'its own host answers no call in a tunnel' : `its own host leaves ${base.ownTunnel() === undefined ? 'directly' : `by the ${String(base.ownTunnel())} tunnel`}`}`)
+      if (route !== undefined) say(`[integration-host] ${who} answers a call in the ${route} tunnel from its instance on that tunnel: ${onCallRoute ? 'its own host answers no call in a tunnel' : `its own host leaves ${ownTunnel() === undefined ? 'directly' : `by the ${String(ownTunnel())} tunnel`}`}`)
       return route
     }
   }

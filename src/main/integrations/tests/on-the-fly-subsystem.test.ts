@@ -7,7 +7,8 @@ import { pageTracker } from '../../children/children-subsystem.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { accountSpecificGrantsStep, deleteSiteData, onTheFlyStep } from '../../web3site-data/delete-site-data.js'
-import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } from '../../registry.js'
+import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishRoutes, publishStandards } from '../../registry.js'
+import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import type { AccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -49,7 +50,7 @@ interface Started {
   readonly accounts: AccountSpecificGrants
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = []): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object } = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
   writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map(choice) } }))
@@ -64,7 +65,8 @@ async function started (records: readonly string[], chosen: readonly string[], w
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App)
   publishIntegrations(ctx, integrations)
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
-  publishStandards(ctx, {} as never)
+  publishStandards(ctx, (seats.standards ?? {}) as never)
+  if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
   publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts }
@@ -267,5 +269,25 @@ describe('a Delete and Clear data over a grants.json with a record that names no
     expect(forgotten).toEqual([OTHER])
     expect(accounts.all().map((grant) => grant.principal)).toEqual([PRICE])
     expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([PRICE])
+  })
+})
+
+describe('a site\'s own integration, asked by a page in a tab the person tunnelled', () => {
+  const NONE = (): boolean => false
+  const routes = { hub: { isApp: () => false, isRouted: () => false, profileFor: () => undefined, hostKindBySetting: () => undefined } }
+  const standards = { view: { groupsFor: () => [] }, router: { partiesOf: () => ({ caller: ORIGIN, sender: 7 }) } }
+
+  it('is refused before its host is started, since it has no instance on the tunnel: its requests would leave from this computer', async () => {
+    const { ctx } = await started([], ['price'], [], [], { standards, routes })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    pageTracker.recordPageOpened(ORIGIN)
+    try {
+      const [provider] = ctx.onTheFly?.providersFor('BTC_PRICE_0_1', ORIGIN, NONE) ?? []
+      expect(provider?.id).toBe(PRICE)
+      await expect(provider?.call('BTC_PRICE_0_1', 'price', [], {} as never)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('it runs for its site alone, so it has no instance on that tunnel') as unknown })
+    } finally {
+      pageTracker.recordPageClosed(ORIGIN)
+      setTabTunnelSource(undefined)
+    }
   })
 })
