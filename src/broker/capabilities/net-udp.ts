@@ -15,7 +15,7 @@ import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, bindRefusal, requestedScope } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -127,7 +127,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
     // A port held for another principal is not bound here, so a socket cannot take the place of the listener it was declared for. Port 0 asks for any free one.
-    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the socket was not authorised')
+    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw bindRefusal()
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket

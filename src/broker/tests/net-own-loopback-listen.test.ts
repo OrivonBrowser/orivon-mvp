@@ -65,14 +65,14 @@ describe('a port an integration declares is listened on by that integration alon
   })
 })
 
+/** A listener that lands on the declared port whenever the ranges it is asked to bind within include it, as a random pick eventually does. */
+function landing (destroy = vi.fn()) {
+  return vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>) => okListenedServer({ localPort: ranges.some((range) => range.lo <= DECLARED && DECLARED <= range.hi) ? DECLARED : ranges[0]!.lo, destroy }))
+}
+
 // Port 0 is any port in the granted ranges, picked at random, so a call that names no port can still land on the one an integration declares: the
 // listener is then closed and refused as a named held port is, and the declaring integration is given it.
 describe('a listener that asks for any port is not left on a port an integration declares', () => {
-  /** A listener that lands on the declared port whenever the ranges it is asked to bind within include it, as a random pick eventually does. */
-  function landing (destroy = vi.fn()) {
-    return vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>) => okListenedServer({ localPort: ranges.some((range) => range.lo <= DECLARED && DECLARED <= range.hi) ? DECLARED : ranges[0]!.lo, destroy }))
-  }
-
   it.each([['a site', APP], ['another integration', PEER]])('closes %s\'s listener and refuses it, local or network, plain or secure', async (_who, holder) => {
     for (const scope of ['local', 'network'] as const) {
       const destroy = vi.fn()
@@ -101,5 +101,26 @@ describe('a listener that asks for any port is not left on a port an integration
     const host = broker.netOn({})
     expect((await rejection(host.listen(PEER, { port: 0, scope: 'local' }))).code).toBe('denied')
     expect(destroy).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A refusal because a port is held says what a refusal of a port the grant does not cover says, so a caller that holds a range cannot read from it which ports
+// installed integrations declare.
+describe('a refusal of a held port reads as any other refusal of a bind', () => {
+  const OUTSIDE = 25_000
+
+  it('has the code and the words of a port the grant does not cover, named or landed on, plain or secure', async () => {
+    const broker = await holders({ listen: landing(), listenSecure: vi.fn(async () => okListenedSecureServer({ localPort: DECLARED })) })
+    const plain = await rejection(broker.net.listen(PEER, { port: OUTSIDE, scope: 'local' }))
+    const refusals = [
+      await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' })),
+      await rejection(broker.net.listen(PEER, { port: 0, scope: 'local' })),
+      await rejection(broker.net.listenSecure(PEER, { port: DECLARED, scope: 'local', ...TLS })),
+      await rejection(broker.net.listenSecure(PEER, { port: 0, scope: 'local', ...TLS }))
+    ]
+    for (const refusal of refusals) {
+      expect(refusal.code).toBe(plain.code)
+      expect(refusal.message).toBe(plain.message)
+    }
   })
 })

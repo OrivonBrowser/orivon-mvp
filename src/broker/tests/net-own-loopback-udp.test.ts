@@ -67,4 +67,12 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
     await refusing.net.udpBind(APP, { port: OTHER_PORT, scope: 'local' })
     expect(bind).toHaveBeenCalledTimes(1)
   })
+
+  it('refuses a held port in the words a port the grant does not cover is refused in', async () => {
+    const refusing = await brokerWith({ bind: async () => okUdpSocket(), ownLoopbackPort })
+    const outside = await rejection(refusing.net.udpBind(APP, { port: 19_000, scope: 'local' }))
+    const held = await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))
+    expect(held.code).toBe(outside.code)
+    expect(held.message).toBe(outside.message)
+  })
 })

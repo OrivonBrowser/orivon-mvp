@@ -15,7 +15,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, bindRefusal, requestedScope } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
@@ -83,7 +83,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
     // A port held for another principal is not listened on here, so a listener cannot take the place of the one it was declared for, which main and the
     // declaring integration's own page reach. Port 0 names none, so it is checked again at the port the listener got, below.
-    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the listener was not authorised')
+    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw bindRefusal()
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -113,7 +113,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
       if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {
         await listened.destroy('failed')
-        throw fail('denied', 'the listener was not authorised')
+        throw bindRefusal()
       }
 
       // Forgotten from the resource's own teardown, which every close path

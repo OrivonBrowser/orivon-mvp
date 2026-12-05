@@ -20,6 +20,12 @@ export function requestedScope (scope: unknown, method: string): BindScope {
 }
 
 /**
+ * The refusal of a bind that is not authorised, whatever the reason: a port the grant does not cover, and a port held for another principal as well, so what an app is told never says which
+ * ports an installed integration's declaration holds. A new call site that refuses a bind uses this and no words of its own.
+ */
+export const bindRefusal = (): ReturnType<typeof fail> => fail('denied', 'the bind was not authorised')
+
+/**
  * The live grant that authorises binding `port` at `scope`, and the ranges it
  * allows. Read from the ledger (what the person GRANTED), never the manifest.
  * Every refusal is a bare 'denied': which grant is missing, or which port
@@ -39,6 +45,6 @@ export function bindGrantFor (
   }
   if (held.length === 0) throw fail('denied', `no ${family}.${scope === 'network' ? 'network' : 'local or network'} grant is held by this origin`)
   const chosen = chooseBindGrant(held, port)
-  if (chosen === undefined) throw fail('denied', 'the bind was not authorised')
+  if (chosen === undefined) throw bindRefusal()
   return chosen
 }
