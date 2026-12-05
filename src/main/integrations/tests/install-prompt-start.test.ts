@@ -139,32 +139,3 @@ describe('the line that says which rows start off, and where to turn one on', ()
     expect(said(agent({ readsStartOn: true }), agent({ id: 'builtin:second', name: 'Second', readsStartOn: true }))).toBe(true)
   })
 })
-
-describe('which rows of an item whose listing names the groups it takes start on', () => {
-  it('starts only the named groups of a listed code on, as the question draws it, and the groups of a code not listed as it does without a listing', () => {
-    expect(starts(agent({ takes: { FILES_0_1: ['store'], NAMES_0_1: ['resolve', 'manage'] } }))).toEqual({
-      'MODEL_0_1.respond': 'fixed',
-      'FILES_0_1.read': false,
-      'FILES_0_1.store': true,
-      'FILES_0_1.publish': false,
-      'NAMES_0_1.resolve': true,
-      'NAMES_0_1.manage': true,
-      'PAYING_0_1.pay': true,
-      'PAYING_0_1.share': true,
-      'PAYING_0_1.score': true,
-      'PAYING_0_1.odd': true
-    })
-  })
-
-  it('keeps a required row fixed whatever the listing names, and never starts a group on that its item would start off', () => {
-    expect(starts(agent({ readsStartOn: true, takes: { MODEL_0_1: [], FILES_0_1: ['read', 'store'] } }))).toMatchObject({ 'MODEL_0_1.respond': 'fixed', 'FILES_0_1.read': true, 'FILES_0_1.store': false })
-  })
-
-  it('grants exactly the named groups when the question is answered as it is drawn', () => {
-    const item = agent({ takes: { FILES_0_1: ['store'] } })
-    const content = question(item)
-    const drawn = (content.question.choices ?? []).filter((choice) => choice.on === true || choice.fixed === true).map((choice) => choice.id)
-    const answer = readInstallAnswer(content, { response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: drawn })
-    expect(answer.accepted ? Object.fromEntries(answer.items[0]?.uses.map((granted) => [granted.code, granted.groups]) ?? []) : {}).toMatchObject({ FILES_0_1: ['store'] })
-  })
-})

@@ -1,6 +1,6 @@
 // Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with three things changed.
-// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn, with only the groups the packet's listing takes switched on
-// (`PacketRowStart.takes`); and the publisher recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
+// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; and the publisher
+// recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
 import { originFromUrl } from '../../broker/policy/origin.js'
@@ -82,7 +82,6 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
         bundles,
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         icons: createInstalledIcons(bundles, base.packageNames),
-        takes: (declarationId) => site.starts?.[declarationId]?.takes,
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

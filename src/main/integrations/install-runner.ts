@@ -20,7 +20,7 @@ import { installCarried, isCarried } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
-import { describeInstall, fits, readInstallAnswer, readsStartOnOf, takesOf } from './install-prompt.js'
+import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -85,8 +85,6 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Where the files are from when no site offers them: the question names it in place of the site. Absent for an install from a site. */
   readonly source?: PromptSource
-  /** The groups of each code that the declaration `id` starts with switched on (`PromptItem.takes`); the build's first start gives it from the packet's listing. Absent, no code is narrowed. */
-  readonly takes?: (declarationId: string) => PromptItem['takes']
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
@@ -425,7 +423,6 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
-      ...takesOf(deps.takes?.(item.declaration.id)),
       ...(item.declaration.type === 'network-node' ? { connection: connections.get(item.id) ?? 'not rated' } : {}),
       ...(item.declaration.type === 'name-resolution' ? { namespaces: item.declaration.namespaces } : {}),
       ...(icon === undefined ? {} : { icon })

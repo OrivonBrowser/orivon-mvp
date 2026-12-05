@@ -8,14 +8,15 @@ import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { contenthashAddress } from '../../../protocols/ens/contenthash-encode.js'
 import { ensNameFromHost } from '../integration/name.js'
-import { KEYS_GROUPS, SEND_GROUPS } from './groups.js'
 import { readContenthash, readManagement } from './manager.js'
 import { chainReadOf } from './use-chain-read.js'
 import type { Handle } from '../integration/use-nodes.js'
 
-export { KEYS_GROUPS, SEND_GROUPS }
-
 const MAINNET = 1
+/** The groups of `ETH_0_1` the page asks for: the person's addresses and the one signature of a change. The series, the plan and the batch of the code are never asked. */
+export const KEYS_GROUPS: readonly string[] = ['addresses', 'sign']
+/** The group of `ETH_NET_0_1` the page asks for: sending the signed change. Reading the chain is the other code's, asked without proof of its own. */
+export const SEND_GROUPS: readonly string[] = ['broadcast']
 /** How often it asks for the receipt, and how long before the call's end it stops, so the answer still arrives. */
 const POLL_MS = 3_000
 const FINISH_MARGIN_MS = 4_000

@@ -11,9 +11,9 @@ export const ENS_RECORDS_ENTRY = 'records.html'
 export const ENS_RECORDS_SCRIPT_PATH = '/records.js'
 
 /**
- * The Ethereum read code it judges a change with, and the two that make it: `ETH_0_1` signs the one transaction the person confirms on the sheet (the groups `addresses` and `sign`), and
- * `ETH_NET_0_1` sends the signed bytes (the group `broadcast`). The series and the plan of `ETH_0_1` are not used: a record change is one transaction, signed and then sent as two confirmed steps,
- * so no group that signs and sends in one step is needed. A declaration names codes, not groups, so the packet's first start grants only the groups the page asks for (`groups.ts`, `ENS_RECORDS_TAKES`).
+ * The one use it declares is the Ethereum read code it judges a change with. The page runs as the site of its origin, so the keys code that signs the one transaction the person confirms on
+ * the sheet (`ETH_0_1`) and the nodes code that sends the signed bytes (`ETH_NET_0_1`) are asked of the person as a site's are, at the page's own use and never at the install: the integration's
+ * principal is never a caller, so declaring them would grant it groups nothing reads, and an origin that holds a group serves every page of it. The groups it asks for are in `set-record.ts`.
  */
 export const ENS_RECORDS_DECLARATION: DashboardIntegration = {
   type: 'dashboard',
@@ -23,8 +23,6 @@ export const ENS_RECORDS_DECLARATION: DashboardIntegration = {
   entry: ENS_RECORDS_ENTRY,
   icon: ENS_ICON,
   uses: [
-    { code: 'ETH_NET_0_1_READONLY', why: 'Reads who controls a name, the resolver it uses and the address it points to now, through your Ethereum nodes.' },
-    { code: 'ETH_0_1', optional: true, why: 'Signs the change of where a name points with your Ethereum account, once for each change you confirm.' },
-    { code: 'ETH_NET_0_1', optional: true, why: 'Sends the change of where a name points through your Ethereum nodes.' }
+    { code: 'ETH_NET_0_1_READONLY', why: 'Reads who controls a name, the resolver it uses and the address it points to now, through your Ethereum nodes.' }
   ]
 }
