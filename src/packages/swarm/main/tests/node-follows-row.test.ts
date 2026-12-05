@@ -18,6 +18,7 @@ import { grantFor, installed, nodeDeclaration, profile } from '../../../../main/
 import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import { createRegistryProviders } from '../../../../main/standards/registry-providers.js'
 import type { CodeProvider } from '../../../../main/standards/standard-router.js'
+import type { Integration } from '../../../../contracts/index.js'
 import { SWARM_NODE_DECLARATION, SWARM_NODE_ID, SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../integration/declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { HELD_FILE, fileHeldRows, memoryHeldRows } from '../held-node-rows.js'
@@ -266,10 +267,96 @@ describe('the Swarm node runs only while the person\'s Swarm row is not Off', ()
     setPersonsRow(service, 'off')
     const listeners: Array<() => void> = []
     const messages: string[] = []
-    const refusing: NodeRowRegistry = { entries: () => service.entries(), change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
+    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
     follow(refusing, undefined, (message) => { messages.push(message) })
     for (const listener of listeners) listener()
     expect(messages).toHaveLength(1)
     expect(messages[0]).toContain('not-saved')
+  })
+})
+
+describe('the node runs only while its row is read, not merely while the row is On', () => {
+  /** The package's own `bzz` reader: the protocol row that reads the person's Swarm row. */
+  const readerOf = (service: IntegrationsService) => service.entries().find((entry) => entry.type === 'protocol' && entry.key === SWARM_RECORD && entry.origin === ORIGIN)!
+  const withPacket = (dir = profile(), held: HeldRows = memoryHeldRows()): IntegrationsService => {
+    const service = start(dir)
+    follow(service, held)
+    addPacket(service)
+    expect(personsRow(service), 'the package declares the Swarm row On').toBe('on')
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+    return service
+  }
+  /** Another integration that reads bzz://, installed beside the package's reader and made the one in use. */
+  const takeBzz = (service: IntegrationsService): void => {
+    const theirs: Integration = { ...SWARM_PROTOCOL_DECLARATION, id: 'theirs', name: 'Theirs', loadRows: [] }
+    expect(service.install(installed(theirs, SWARM_RECORD, 'https://other.example')).ok).toBe(true)
+    expect(nodeStates(service), 'an added protocol starts idle beside the one in use').toEqual(['on', 'on'])
+    const other = service.entries().find((entry) => entry.type === 'protocol' && entry.key === SWARM_RECORD && entry.origin === 'https://other.example')!
+    expect(service.change((rows) => setState(rows, other, 'on')).ok).toBe(true)
+  }
+
+  it('switches the node\'s rows Off when the package\'s bzz row is switched Off alone: the Swarm row stays On but nothing reads it, and puts them back when it is switched on again', () => {
+    const service = withPacket()
+    expect(service.change((rows) => setState(rows, readerOf(service), 'off')).ok).toBe(true)
+    expect(personsRow(service), 'the person\'s Swarm row is as it was').toBe('on')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(hostOf(service), 'no host runs for a row nothing reads').toBeNull()
+    expect(answeringFor(service, 'SWARM_0_1'), 'no call of the node\'s code is answered').toEqual([])
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+    expect(hostOf(service)).toMatchObject({ background: true })
+  })
+
+  it('switches them Off while another integration holds bzz:// and leaves the package\'s row idle, and puts them back when the package takes it again', () => {
+    const service = withPacket()
+    takeBzz(service)
+    expect(readerOf(service).state).toBe('idle')
+    expect(personsRow(service), 'the person\'s Swarm row is as it was').toBe('on')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(hostOf(service)).toBeNull()
+    expect(answeringFor(service, 'SWARM_0_2')).toEqual([])
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['on', 'on'])
+    expect(hostOf(service)).toMatchObject({ background: true })
+  })
+
+  it('puts a node row that was on Ask back on Ask when its row is read again', () => {
+    const service = withPacket()
+    const [first] = service.entries().filter(isNodeRow)
+    expect(service.change((rows) => setState(rows, first!, 'ask')).ok).toBe(true)
+    expect(service.change((rows) => setState(rows, readerOf(service), 'off')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service).sort(), 'the row that was on Ask is on Ask, the other is on').toEqual(['ask', 'on'])
+  })
+
+  it('puts a node row Off again when it is switched On while nothing reads its row, and On when the row is read', () => {
+    const service = withPacket()
+    expect(service.change((rows) => setState(rows, readerOf(service), 'off')).ok).toBe(true)
+    for (const node of service.entries().filter(isNodeRow)) expect(service.change((rows) => setState(rows, node, 'on')).ok).toBe(true)
+    expect(nodeStates(service), 'a row switched On beside a row nothing reads is put back Off').toEqual(['off', 'off'])
+    expect(service.change((rows) => setState(rows, readerOf(service), 'on')).ok).toBe(true)
+    expect(nodeStates(service), 'the follower switched them Off, so it switches them On again').toEqual(['on', 'on'])
+  })
+
+  it('keeps the rows Off across a restart while nothing reads the Swarm row', () => {
+    const dir = profile()
+    const first = withPacket(dir, fileHeldRows(dir))
+    expect(first.change((rows) => setState(rows, readerOf(first), 'off')).ok).toBe(true)
+    const next = start(dir)
+    follow(next, fileHeldRows(dir))
+    expect(nodeStates(next)).toEqual(['off', 'off'])
+    expect(hostOf(next)).toBeNull()
+    expect(next.change((rows) => setState(rows, readerOf(next), 'on')).ok).toBe(true)
+    expect(nodeStates(next), 'read again after the restart, they return to the state they had').toEqual(['on', 'on'])
+  })
+
+  it('names an unread row in the log, not a Swarm row that is Off', () => {
+    const service = start()
+    const lines: string[] = []
+    follow(service, undefined, (message) => { lines.push(message) })
+    addPacket(service)
+    expect(service.change((rows) => setState(rows, readerOf(service), 'off')).ok).toBe(true)
+    expect(lines.some((line) => /nothing reads/u.test(line)), 'the reason is in the log for the report').toBe(true)
   })
 })

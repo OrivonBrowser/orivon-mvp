@@ -1,10 +1,12 @@
-// The Swarm node runs only while the person's Swarm row is on: the row of "Load sites from" that reads Swarm through the node on this computer. The node is an integration of its own,
-// a page the browser starts with itself while any row of it lets a host run (a row that is not Off) and which holds its API port from then on, and any site or app granted its code
-// can call it. So a person who switched Swarm off would otherwise have a node listening and answering the first call. This keeps the node's rows in step with the person's row: they are
-// switched Off whenever the Swarm row is Off or is not in the registry (a packet that arrives late brings its rows in whatever order), which puts the page to sleep and leaves no row
-// to answer a call of its code. A row it switched Off is written down (`held-node-rows.ts`) with the state it was in, and when the Swarm row is on again exactly those rows go back to that
-// state: a node row the person switched Off themselves is never switched On by this, whatever the Swarm row does, and neither is one that came with no state to go back to.
+// The Swarm node runs only while the person's Swarm row is on and read: the row of "Load sites from" that reads Swarm through the node on this computer, while the package's reader holds
+// bzz://. The node is an integration of its own, a page the browser starts with itself while any row of it lets a host run (a row that is not Off) and which holds its API port from then on,
+// and any site or app granted its code can call it. So a person who switched Swarm off would otherwise have a node listening and answering the first call. This keeps the node's rows in
+// step with the person's row: they are switched Off whenever the Swarm row is Off, is not read (its reader is off, idle beside another bzz:// or revoked) or is not in the registry (a packet
+// that arrives late brings its rows in whatever order), which puts the page to sleep and leaves no row to answer a call of its code. A row it switched Off is written down
+// (`held-node-rows.ts`) with the state it was in, and when the Swarm row is on and read again exactly those rows go back to that state: a node row the person switched Off themselves is
+// never switched On by this, whatever the Swarm row does, and neither is one that came with no state to go back to.
 // Tied to Electron through the registry service it reads.
+import { claimedRows } from '../../../integrations/claimed-schemes.js'
 import { loadRowEntryId } from '../../../integrations/load-rows.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../../integrations/registry-edit.js'
@@ -14,7 +16,7 @@ import { SWARM_NODE_ID, SWARM_READER_ID, SWARM_RECORD } from '../integration/dec
 import type { HeldRow, HeldRows } from './held-node-rows.js'
 
 /** What the follower reads of the registry and changes in it. */
-export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange'>
+export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf'>
 
 const sameRow = (held: Pick<HeldRow, 'id' | 'key'>, entry: Pick<IntegrationEntry, 'id' | 'key'>): boolean => held.id === entry.id && held.key === entry.key
 
@@ -57,7 +59,9 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, held: 
     if (settling) return
     const entries = registry.entries()
     const row = entries.find((entry) => entry.id === personsRow)
-    const on = row !== undefined && row.state !== 'off'
+    // The person's row is not Off and is read: its reader is the one in use for bzz://, on and not revoked. A reader switched Off alone, or left idle by another integration that holds
+    // bzz://, leaves the row's own state as it was and reads nothing from the node.
+    const on = row !== undefined && row.state !== 'off' && claimedRows(entries, registry.revocationOf).some((claimed) => claimed.row === row.id)
     const nodes = entries.filter(isNodeRow)
     // A mark of a row that is gone, or that is not Off now (the person switched it on), says nothing any more.
     const standing = (marks ?? held.read()).filter((mark) => nodes.some((node) => sameRow(mark, node) && node.state === 'off'))
@@ -80,7 +84,7 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, held: 
       if (result.ok) {
         lastRefusal = undefined
         keep(on ? stays : [...stays, ...toOff.map((node): HeldRow => ({ id: node.id, key: node.key, was: node.state === 'ask' ? 'ask' : 'on' }))])
-        log(on ? '[swarm] the Swarm node is switched on again: the Swarm row is on' : `[swarm] the Swarm node is switched off: the Swarm row is Off ${row === undefined ? '(it is not in the registry)' : 'in Integrations under Loading'}, so nothing starts the node or answers its code`)
+        log(on ? '[swarm] the Swarm node is switched on again: the Swarm row is on and read' : `[swarm] the Swarm node is switched off: ${row === undefined ? 'the Swarm row is not in the registry' : row.state === 'off' ? 'the Swarm row is Off in Integrations under Loading' : 'nothing reads the Swarm row (its reader is off, idle beside another bzz:// or revoked)'}, so nothing starts the node or answers its code`)
       } else {
         refuse(state, result.reason)
         keep(standing)
