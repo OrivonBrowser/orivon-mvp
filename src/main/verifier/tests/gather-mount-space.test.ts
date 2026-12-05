@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
-import { CodePartitions } from '../code-partitions.js'
+import { CodePartitions, CodeStorageStopped, KeepingFull } from '../code-partitions.js'
 import { createGatherAnswerer } from '../gather-answerer.js'
 import type { GatherSourceFacts } from '../gather-answerer.js'
 import { ListeningGate } from '../listening-gate.js'
@@ -81,11 +81,31 @@ describe('a gather mount that names a page\'s origin', () => {
     expect(args).toEqual([])
   })
 
-  it('is answered `unavailable`, and the source is not asked, when the browser cannot name the site\'s space', async () => {
+  it('is served with nothing kept, under a key made for the load alone, when code storage is stopped, and one line says so; any other refusal to name the space is `unavailable`', async () => {
     const told: string[] = []
-    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) })
-    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
-    expect(args).toEqual([])
+    const lines: string[] = []
+    let failure: Error = new CodeStorageStopped('code storage is stopped')
+    const args: unknown[][] = []
+    const answerer = createGatherAnswerer({
+      call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
+      sourceOf: (row) => row === ROW ? SOURCE : undefined,
+      spaceOf: () => { throw failure },
+      keyOf: () => HOST_KEY,
+      log: (line) => { lines.push(line) },
+      handed: (_provider, space) => { told.push(space) }
+    })
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    answerer.forget()
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    expect(args).toHaveLength(2)
+    expect(new Set([args[0]?.[2], args[1]?.[2], HOST_KEY]).size).toBe(3)
+    expect(told).toEqual([])
+    expect(lines).toHaveLength(1)
+    // A list that is full is no stopped store: the load fails as it always did, and no line is added.
+    failure = new KeepingFull('the list is full')
+    answerer.forget()
+    expect(await answerer.answer(mount({ id: 3 }), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(lines).toHaveLength(1)
     expect(told).toEqual([])
   })
 

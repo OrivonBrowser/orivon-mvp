@@ -7,7 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
-import { checkMount } from './mount-check.js'
+import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
 /** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
@@ -27,7 +27,7 @@ export interface GatherSourceFacts {
   readonly state: 'on' | 'ask'
 }
 
-/** `spaceOf` and `keyOf` are the mount check's (`mount-check.ts`); a `spaceOf` that throws answers the mount `unavailable`. */
+/** `spaceOf`, `keyOf` and `log` are the mount check's (`mount-check.ts`); a `spaceOf` that throws because code storage is stopped serves the load under a fresh key made for it alone, handed to no sender. */
 export interface GatherAnswererDeps extends MountCheckDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
@@ -61,7 +61,8 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }: GatherAnswererDeps): GatherAnswerer {
+export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, log, handed }: GatherAnswererDeps): GatherAnswerer {
+  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(log === undefined ? {} : { log }) }, 'a source')
   const open = new Map<number, AbortController>()
   const bound = new Map<string, Bound>()
 
@@ -85,8 +86,8 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
-        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
-        if (!stamp.ok) return { ok: false, code: stamp.code === 'unnamed' ? 'unavailable' : stamp.code }
+        const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
+        if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
         try { if (stamp.keeps) await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
         args = [asked.recordType, asked.value, space]

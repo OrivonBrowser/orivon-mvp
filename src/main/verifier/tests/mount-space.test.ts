@@ -9,7 +9,7 @@ import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { ListeningGate } from '../listening-gate.js'
-import { CodePartitions, codePartition } from '../code-partitions.js'
+import { CodePartitions, CodeStorageStopped, KeepingFull, codePartition } from '../code-partitions.js'
 import { createProtocolAnswerer } from '../protocol-answerer.js'
 import { MAX_BUFFERED, createRetiredSpaces } from '../retired-spaces.js'
 import { createVerifierRequests } from '../verifier-requests.js'
@@ -61,7 +61,7 @@ describe('the space a page load is handed', () => {
   })
 
   it('is refused, naming nothing, when the store cannot name the site\'s partition', () => {
-    const requests = requestsOver(() => { throw new Error('code storage is stopped') })
+    const requests = requestsOver(() => { throw new CodeStorageStopped('code storage is stopped') })
     expect(() => requests.verifierMountSpace(PAGE)).toThrow('stopped')
   })
 
@@ -162,7 +162,7 @@ describe('a mount that names a page\'s origin', () => {
   it('is served with nothing kept, under a key made for the load alone, when the browser cannot name the site\'s space, and one line says so', async () => {
     const told: string[] = []
     const lines: string[] = []
-    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    const { answerer, args } = answering(() => { throw new CodeStorageStopped('code storage is stopped') }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
     expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
     // The row is asked, with a key that is neither the host's nor the same twice, and no sender is told of either.
@@ -176,11 +176,19 @@ describe('a mount that names a page\'s origin', () => {
     expect(lines[0]).toContain('code storage is stopped')
   })
 
+  it('fails the load `unavailable`, and says nothing of a stopped store, when the list of those that read is full', async () => {
+    const lines: string[] = []
+    const { answerer, args } = answering(() => { throw new KeepingFull('the list is full') }, () => {}, keyFor, (line) => { lines.push(line) })
+    for (let at = 1; at <= 3; at++) expect(await answerer.answer(mount({ id: at }), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(args).toEqual([])
+    expect(lines).toEqual([])
+  })
+
   it('says so once more when the space can be named again, with the loads that went without, and hands that load\'s stamp', async () => {
     const told: string[] = []
     const lines: string[] = []
     let stopped = true
-    const { answerer } = answering((origin) => { if (stopped) throw new Error('code storage is stopped'); return { space: `stamp(${origin})`, site: 'bzz.orivon' } }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    const { answerer } = answering((origin) => { if (stopped) throw new CodeStorageStopped('code storage is stopped'); return { space: `stamp(${origin})`, site: 'bzz.orivon' } }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
     await answerer.answer(mount(), 1)
     await answerer.answer(mount({ id: 2 }), 1)
     await answerer.answer(mount({ id: 3 }), 1)

@@ -3,13 +3,12 @@
 // registry, and a mount id belongs to the provider, host generation, scheme and profile space it was minted for (the row chooses the id, and a row
 // that hands one id to two sites must not let one site's read reach the other's mount). Every row is asked this way, whatever it is.
 
-import { randomBytes } from 'node:crypto'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
-import { checkMount } from './mount-check.js'
+import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
@@ -27,7 +26,7 @@ type Message = Extract<FromHost, { type: 'protocol-call' }>
 export type ProtocolAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }
 export type ProtocolReply = Extract<ToHost, { type: 'protocol-reply' }>
 
-/** `spaceOf` and `keyOf` are the mount check's (`mount-check.ts`); a `spaceOf` that throws (code storage is stopped) serves the load under a fresh key made for it alone, handed to no sender, so it keeps nothing. */
+/** `spaceOf` and `keyOf` are the mount check's (`mount-check.ts`); a `spaceOf` that throws because code storage is stopped serves the load under a fresh key made for it alone, handed to no sender. */
 export interface ProtocolAnswererDeps extends MountCheckDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
@@ -43,8 +42,6 @@ export interface ProtocolAnswererDeps extends MountCheckDeps {
    * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
    */
   readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
-  /** Told a line, once each time the browser stops being able to name a page's space and once when it can again, with how many loads went without one, for the report. */
-  readonly log?: (line: string) => void
 }
 
 export interface ProtocolAnswerer {
@@ -72,6 +69,7 @@ const codeOf = (error: unknown): GatherFailure => {
 }
 
 export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyOf, handed, log }: ProtocolAnswererDeps): ProtocolAnswerer {
+  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(log === undefined ? {} : { log }) }, 'an address scheme')
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -111,19 +109,6 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     table.set(id, held)
   }
 
-  /** The page loads served since the browser could last name a space, each under a key made for it alone and handed to no sender. */
-  let unspaced = 0
-  const noteSpaced = (): void => {
-    if (unspaced === 0) return
-    log?.(`[verifier] the browser can name the space of a page load again; ${String(unspaced)} loads of an address scheme went without one and kept nothing`)
-    unspaced = 0
-  }
-  const noteUnspaced = (error: unknown): void => {
-    if (unspaced++ > 0) return
-    const why = error instanceof Error ? error.message.slice(0, 200) : 'the cause is not known'
-    log?.(`[verifier] the browser cannot name the space of a page load (${why}): loads of an address scheme are served with nothing kept for their site until it can, 1 so far`)
-  }
-
   const give = (space: string): void => {
     const left = (counted.get(space) ?? 1) - 1
     if (left > 0) counted.set(space, left)
@@ -140,23 +125,11 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        let space: string
-        let site: string | undefined
-        let hand: boolean
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
-        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
-        if (stamp.ok) {
-          ({ space, site } = stamp)
-          hand = stamp.keeps && space !== ''
-          if (stamp.stamped) noteSpaced()
-        } else if (stamp.code === 'unnamed') {
-          // Code storage is stopped (or the space cannot be named): the load is served under a key made for it alone and handed to no sender, as a load with no profile space is, so it keeps nothing a Delete could not find.
-          noteUnspaced(stamp.error)
-          space = randomBytes(32).toString('base64url')
-          hand = false
-        } else {
-          return { ok: false, code: stamp.code }
-        }
+        const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
+        if (!stamp.ok) return { ok: false, code: stamp.code }
+        const { space, site } = stamp
+        const hand = stamp.keeps && space !== ''
         if (hand) {
           try { await handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
         }
