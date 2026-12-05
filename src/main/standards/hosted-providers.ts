@@ -224,6 +224,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
     answersOnCallRoute: (principal) => rows(principal).some((entry) => ANSWERS_ON_CALL_ROUTE.has(entry.type)),
+    nodeRoute: (principal) => nodeRouteOf(ctx, principal)?.tunnel,
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.

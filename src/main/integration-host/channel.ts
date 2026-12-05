@@ -331,7 +331,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
-    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route)
+    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route ?? deps.nodeRoute?.())
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
     return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args], ...(message.proof === undefined ? {} : { proof: message.proof }), ...(message.otherRecords === undefined ? {} : { otherRecords: message.otherRecords }) } }
   }

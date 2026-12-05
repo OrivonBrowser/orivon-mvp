@@ -7,6 +7,8 @@ import { ORIGIN, OTHER_ORIGIN, installed, nodeDeclaration, profile, resolverDecl
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createGatherAnswerer } from '../../verifier/gather-answerer.js'
+import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
+import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { ownRouteOnly } from '../hosted-providers.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
@@ -359,6 +361,42 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'socks5' } }), 'the callee leaves by another tunnel').toEqual({ route: 'nym', reached: true })
     expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'nym' } }), 'the callee leaves by nym too: its own host answers').toEqual({ route: undefined, reached: true })
     expect(await askedInsideNode({ bySetting: { [ORIGIN]: 'socks5' } }), 'nodes the setting leaves direct serve no tunnel').toEqual({ route: undefined, reached: true })
+  })
+
+  /**
+   * A network node of `OTHER_ORIGIN` that uses `code` makes a call on its own behalf, which the browser's own provider of the code answers through a verifier host that records what it is asked:
+   * each read's origin and tunnel, and how the node was answered. Its host leaves by the route `routes` gives it.
+   */
+  async function askedOfBuiltin (routes: Routes, code: string, fn: string, args: readonly unknown[]): Promise<{ readonly reads: Array<{ readonly origin: unknown, readonly tunnel: unknown }>, readonly answer: unknown }> {
+    const made = setup({ routes, authorized: true })
+    const declaration = { ...withNet(nodeDeclaration('asker', [READ])), uses: [{ code, why: 'reads the chain' }] } as Integration
+    expect(made.service.install(installed(declaration, READ, OTHER_ORIGIN)).ok).toBe(true)
+    const reads: Array<{ readonly origin: unknown, readonly tunnel: unknown }> = []
+    const verifier = {
+      verifierEthRpc: async (...ask: unknown[]) => { reads.push({ origin: ask[0], tunnel: ask[8] }); return { ok: true, result: '0x64', answeredBy: { provider: 'helios', proven: true } } },
+      verifierIpfsGet: async (...ask: unknown[]) => { reads.push({ origin: ask[5], tunnel: undefined }); return { ok: true, bytes: new Uint8Array([1]) } }
+    }
+    const env = { now: Date.now, partiesOf: made.standards.router.partiesOf, routedApp: () => false }
+    made.standards.providers.add(createGnosisNetProvider(verifier as never, env))
+    made.standards.providers.add(createIpfsProvider(verifier as never, env))
+    const host = document()
+    made.observers[0]?.(integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', host.adapter)
+    host.deliver({ type: 'ready', provides: [] })
+    host.deliver({ type: 'call-code', id: 5, code, fn, args })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { reads, answer: host.sent.find((message) => (message as { type?: string }).type === 'answer') }
+  }
+
+  it('reads what a node asks of the browser\'s own provider on its own behalf on the route of the nodes setting, whatever profile its site has: a read is never made directly for a node the setting puts on a tunnel', async () => {
+    const onNym: Routes = { bySetting: { [OTHER_ORIGIN]: 'nym' }, profiles: { [OTHER_ORIGIN]: 'direct' } }
+    const chain = await askedOfBuiltin(onNym, 'GNOSIS_NET_0_1', 'chainId', [])
+    expect(chain.reads, 'the Gnosis Chain read names the tunnel').toEqual([{ origin: OTHER_ORIGIN, tunnel: 'nym' }])
+    expect(chain.answer).toMatchObject({ ok: true })
+    const files = await askedOfBuiltin(onNym, 'IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'])
+    expect(files.reads, 'a provider that cannot hold the call to the tunnel is not asked, so nothing is read from this computer').toEqual([])
+    expect(files.answer).toMatchObject({ ok: false, code: 'unavailable' })
+    const direct = await askedOfBuiltin({ bySetting: {}, profiles: { [OTHER_ORIGIN]: 'direct' } }, 'IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'])
+    expect(direct.reads, 'a node the setting leaves direct is answered as ever').toEqual([{ origin: OTHER_ORIGIN, tunnel: undefined }])
   })
 
   it('answers what a network node asks on its own behalf on the route of the nodes setting, never on its site\'s entry: a node the setting puts on nym reaches a node that leaves elsewhere through its instance on nym', async () => {

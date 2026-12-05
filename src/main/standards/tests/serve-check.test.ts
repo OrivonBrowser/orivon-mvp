@@ -104,6 +104,12 @@ describe('serveRoute, for a call a network node\'s host makes on its own behalf'
     expect(serveRoute(nodes({ [NODE]: 'nym' }, undefined), { ...inside, tunnel: 'socks5' }), 'a call that carries its tunnel is held to that one').toBe('socks5')
   })
 
+  it('does not read the entry of the first node\'s site when its own-behalf call carries the route of the nodes setting, as its host puts it on the call', () => {
+    expect(serveRoute(withNode(undefined, 'nym', { [NODES]: 'socks5' }), { caller: NODE, tunnel: 'nym' }), 'the site\'s entry names another tunnel, which its sockets do not follow').toBe('nym')
+    expect(serveRoute(withNode('nym', 'nym', { [NODES]: 'socks5' }), { caller: NODE, tunnel: 'nym' }), 'a callee on that route answers by its own host').toBeUndefined()
+    expect(serveRoute(withNode(undefined, 'nym', { [NODES]: 'socks5' }), { caller: 'integration:https://second.example#eth', onBehalfOf: NODE, tunnel: 'nym' }), 'at every hop').toBe('nym')
+  })
+
   it('serves no tunnel while the setting leaves the node direct, whatever its site\'s entry says', () => {
     expect(serveRoute(withNode(undefined, undefined), { caller: NODE })).toBeUndefined()
     expect(serveRoute(withNode(undefined, undefined, { [NODES]: 'nym' }), { caller: NODE })).toBeUndefined()

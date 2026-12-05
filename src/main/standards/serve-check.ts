@@ -38,14 +38,15 @@ export function serveRoute (deps: ServeCheckDeps, parties: ServedParties): Tunne
 /**
  * The tunnel a call serves: the one its parties are on (their entries, a tab's choice, a walk's profile), or undefined when none is. Throws as `serveRoute` does. A call a network node's host makes on its own
  * behalf, with no call it serves, serves the node itself: its tunnel is the route of the nodes setting, not an entry of the node's site, so a callee answers it on that route. A call made inside it, at any hop
- * (`onBehalfOf` is the node that asked first), serves that node the same way, so every callee of the chain answers on the route the first node leaves by, unless the call carries a tunnel of its own.
+ * (`onBehalfOf` is the node that asked first), serves that node the same way, so every callee of the chain answers on the route the first node leaves by, unless the call carries a tunnel of its own, which a node's host puts on
+ * its own-behalf call itself (`ChannelDeps.nodeRoute`) so that the providers that read by the call's tunnel see it too. A node at the root of a chain is never looked at by its site's entry, with a tunnel carried or not.
  */
 export function servedTunnel (deps: Omit<ServeCheckDeps, 'ownTunnel'>, parties: ServedParties): TunnelKind | undefined {
   const tunnels = new Set<TunnelKind>()
   if (parties.tunnel !== undefined) tunnels.add(parties.tunnel)
   const root = parties.onBehalfOf ?? parties.caller
-  const node = parties.tunnel === undefined ? deps.nodeRoute?.(root) : undefined
-  if (node?.tunnel !== undefined) tunnels.add(node.tunnel)
+  const node = deps.nodeRoute?.(root)
+  if (parties.tunnel === undefined && node?.tunnel !== undefined) tunnels.add(node.tunnel)
   const look = (origin: string | undefined, byEntry = true): void => {
     if (origin === undefined) return
     if (deps.routedApp(origin)) refuse()
