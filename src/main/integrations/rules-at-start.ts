@@ -25,6 +25,11 @@ export interface RulesAtStart {
   readonly use: Pick<BrokerUseMethods, 'revokePrincipal'>
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered. */
   readonly refuseStarts: (principal: string) => void
+  /**
+   * Given when a standard was installed or removed during the run: the principals the start left unstarted, which stay as they were until a start that holds the definition.
+   * Every other installed integration is judged again; one that provides a code with no definition is left alone, as a start leaves it, and none is newly refused a start.
+   */
+  readonly leftAlone?: ReadonlySet<string>
   readonly log?: (message: string) => void
 }
 
@@ -65,19 +70,20 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * start that holds the definition.
  * Nothing is judged in a private session, which writes neither the record nor the broker's grants.
  */
-export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   if (integrations.privateSession) return { refusals: found, notRegistered }
   const seen = new Set<string>()
   for (const row of integrations.entries()) {
     const { principal, declaration } = row
-    if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal)) continue
+    if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
     seen.add(principal)
     const record = integrations.grants.get(principal)
     if (record === undefined) continue
     const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
     if (undefinedCodes.length > 0) {
+      if (leftAlone !== undefined) continue
       notRegistered.add(principal)
       refuseStarts(principal)
       log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
@@ -135,4 +141,22 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     }
   }
   return { refusals: found, notRegistered }
+}
+
+/**
+ * Holds installed integrations to the rules again after every installation or removal of a standard during the run, once the change has settled: a code a use names that became defined
+ * has its old grant judged, and a provided code that is now callable by others is judged as one that answers them. `notRegistered` is what the start left unstarted.
+ * Returns the removal.
+ */
+export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
+  const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
+  let waiting = false
+  return onChange(() => {
+    if (waiting) return
+    waiting = true
+    later(() => {
+      waiting = false
+      recheckInstalledRules({ ...rules, leftAlone: notRegistered })
+    })
+  })
 }
