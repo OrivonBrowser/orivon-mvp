@@ -28,7 +28,8 @@ that the row is an added copy like any other: it follows the site's name to new 
 list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. Nothing outside this folder but the subsystem file named
-above may import it: the files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install
+above may import it, but for two modules that only read what the build holds: `listed.ts` (the origins it lists, read by `../index.ts`) and `preference-files.ts` (the names of the
+preference files its packets list, read by `../index.ts` and `../shell/shell-services.ts`). The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install
 request, so no page, IPC message or test hook can take them. `tests/no-reach.test.ts` fails when a file of the request path names them.
 
 **Owner stream.** `integrations`.
