@@ -51,7 +51,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `link-scheme-rows.ts` | What a `link-scheme` row means: the app chosen for a scheme, the choice it has (`linkChoiceOf`: ask, Open through Orivon, system) and setting it, the integrations that declare it. One installs as the site's own page (`page` hosting, no entry) beside 'Ask each time'; `install-plan.ts` refuses a scheme a protocol serves as an address (`claimed-scheme`) |
 | `link-choice-commands.ts` | The `setLinkChoice` request |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
-| `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
+| `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`) into the registry's data-gathering rows at each start, and says when the key may leave the file |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
 | `integration-problems.ts` | the failure of an integration as a problem to note (`integrationProblem`: fixed words that name a built-in and only the kind of an installed one, a code, and a detail for the log), and `IntegrationNotes`, the one note a failing row has however many surfaces show it: noted again once a minute, forgotten when the row works, and a report path only for an id it noted. The popup in [`../networks/`](../networks/README.md) and the Health view's `reportProblem` command share `integrationNotes` |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses (the uses of a family are alternatives: a facilitator that pays in either coin needs one coin whole); `serves` says whether a row can answer a use now; `listedHealthOf` is the same without the payments in progress, which is all a site that lists the integrations is told |
@@ -188,7 +188,7 @@ of the type until a source of it is installed (a new profile starts with it befo
 `order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
 the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
 still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are
-written to the rows (a leftover `web3.ipfsSource` reaches it as the order it meant, which the settings store works out), and the key
+written to the rows (a leftover `web3.ipfsSource` is carried after it, `migrate-carried-settings.ts`), and the key
 leaves the file only once the registry has kept the result. A private window never writes it.
 
 **A row from a loopback or plain-http origin lives until the browser quits (T13c).** The registry holds it, the files

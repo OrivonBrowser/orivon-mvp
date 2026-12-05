@@ -332,8 +332,9 @@ export function boot (runtime: Runtime): void {
       // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over; the settings file's order, if it still holds one, is read after and overrides, as it always did.
       const carries = ctx.integrationInstall?.rowCarries ?? []
       ctx.integrations.carryModes(carries)
-      // The order the file held is read first; the switches an earlier build kept in settings (a service the person had turned off) then give their rows Off, which the order must not undo.
-      if (migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries }) !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries })
+      // The order the file held is read first; the settings an earlier build kept (a service the person had turned off, a source they had chosen) then give their rows their modes, which the order must not undo, unless the setting yields to it.
+      const order = migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
+      if (order !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries, orderBrought: order === 'migrated' })
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })

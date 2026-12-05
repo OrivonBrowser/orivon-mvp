@@ -5,5 +5,5 @@ import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 
 export function carriedSettingsOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly string[] {
-  return packets.flatMap((packet) => (packet.carries ?? []).flatMap((carry) => carry.setting === undefined ? [] : [carry.setting]))
+  return [...new Set(packets.flatMap((packet) => (packet.carries ?? []).flatMap((carry) => carry.setting === undefined ? [] : [carry.setting.key])))]
 }

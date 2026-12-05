@@ -52,7 +52,7 @@ function earlierProfile (node: 'on' | 'ask' | 'off', gateways: 'on' | 'ask' | 'o
 
 describe('the rows a packet took over from an earlier build', () => {
   it('names the id the registry gives each row that took over', () => {
-    expect(CARRIES).toEqual([{ from: 'ipfs-node', to: NODE }, { from: 'ipfs-gateways', to: GATEWAYS }])
+    expect(CARRIES).toEqual([{ from: 'ipfs-node', to: NODE, setting: expect.objectContaining({ key: 'web3.ipfsSource' }) }, { from: 'ipfs-gateways', to: GATEWAYS, setting: expect.objectContaining({ key: 'web3.ipfsSource' }) }])
     expect(declaredRowsOf(IPFS_DECLARATION).map((facts) => facts.own)).toEqual(expect.arrayContaining(['node', 'gateways']))
   })
 

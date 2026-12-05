@@ -13,11 +13,20 @@ export interface RowCarry {
   readonly declaration: string
   readonly record: string
   readonly row?: string
-  /**
-   * The boolean setting an earlier build kept the switch of this row's service in, when it had one. While the settings file still holds it as `false` the row starts Off, once,
-   * and the setting leaves the file; held as `true`, it only leaves the file. The setting is no setting of this build: nothing shows or reads it but this carry.
-   */
-  readonly setting?: string
+  /** The setting an earlier build kept this row's service switched by, when it had one (`CarriedSetting`). */
+  readonly setting?: CarriedSetting
+}
+
+/**
+ * What an earlier build's setting meant for a row. While the settings file still holds `key` as `when`, the row is given `mode`, once, and the setting leaves the file; held as
+ * any other value, it only leaves the file. The setting is no setting of this build: nothing shows or reads it but this carry. A row the person has Off is never given a mode that
+ * raises it, and `yieldsToOrder` says the load order the same file held (`web3.loadOrder`) was the later word, so the setting is read as nothing when that order was brought over.
+ */
+export interface CarriedSetting {
+  readonly key: string
+  readonly when: string | boolean
+  readonly mode: 'on' | 'ask' | 'off'
+  readonly yieldsToOrder?: boolean
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */

@@ -8,5 +8,5 @@ export const SWARM_PACKET: PacketListing = {
   ids: [SWARM_NODE_ID, SWARM_READER_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
   // The node's row stood in the load order under this id before the reader declared its own row, and a Settings switch decided whether the node may run: a person who had either Off finds the reader's row Off.
-  carries: [{ from: 'swarm-node', declaration: SWARM_READER_ID, record: SWARM_RECORD, setting: 'web3.swarmNode' }]
+  carries: [{ from: 'swarm-node', declaration: SWARM_READER_ID, record: SWARM_RECORD, setting: { key: 'web3.swarmNode', when: false, mode: 'off' } }]
 }

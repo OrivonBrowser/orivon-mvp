@@ -34,7 +34,7 @@ the order.
 - **The old setting is migrated, once per start while it exists.** A profile whose `settings.json` holds
   `web3.loadOrder` (or the older `web3.ipfsSource`) has its order and modes written to the registry; the key is dropped
   once the registry has kept the result, and nothing is written in a private window. The key is read through the
-  retired-key passthrough, so a file that carries it keeps working, and `web3.ipfsSource` is never written back.
+  retired-key passthrough, so a file that carries it keeps working, and `web3.ipfsSource` is read by the IPFS package's carry of its rows and dropped with them.
 
 ## Context
 

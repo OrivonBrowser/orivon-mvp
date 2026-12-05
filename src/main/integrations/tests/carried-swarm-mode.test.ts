@@ -40,7 +40,7 @@ function earlierProfile (swarm: 'on' | 'ask' | 'off'): string {
 
 describe('the Swarm row a packet took over from an earlier build', () => {
   it('names the id the registry gives the row that took over from the Swarm node row', () => {
-    expect(CARRIES).toEqual([{ from: 'swarm-node', to: SWARM, setting: 'web3.swarmNode' }])
+    expect(CARRIES).toEqual([{ from: 'swarm-node', to: SWARM, setting: { key: 'web3.swarmNode', when: false, mode: 'off' } }])
   })
 
   it('wakes a person who had the Swarm node row Off to the package\'s row Off, and does not carry again', () => {

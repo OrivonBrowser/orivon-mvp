@@ -48,7 +48,7 @@ function started (dir = profile()): IntegrationsService {
 
 describe('the switch of an earlier build, carried into the Swarm package\'s row', () => {
   it('names the retired setting beside the row id', () => {
-    expect(CARRIES).toEqual([{ from: 'swarm-node', to: SWARM, setting: SWITCH }])
+    expect(CARRIES).toEqual([{ from: 'swarm-node', to: SWARM, setting: { key: SWITCH, when: false, mode: 'off' } }])
   })
 
   it('gives a person with the switch off the row Off, once: the setting leaves the file and a later change of the row stands', () => {
