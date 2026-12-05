@@ -9,10 +9,13 @@ import type { ResolveOptions } from '../resolution/providers.js'
 import { ResolutionError, installedResolverTitle } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 
-/** What one row said of a name. `unproven`: nothing was found by the word of a source that proves nothing, so no other row may take the name; `failure` is what it said, when it said something. */
+/**
+ * What one row said of a name. `unproven`: nothing was found by the word of a source that proves nothing, so no other row may take the name; `failure` is what it said, when it said something.
+ * `provedBy` of addresses: the handles main gave the providers the resolver's own reads went through (records carry them in their provenance).
+ */
 export type RowAnswer =
   | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string }
-  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string }
+  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string, readonly provedBy?: readonly string[] }
   | { readonly kind: 'nothing', readonly unproven?: true, readonly failure?: ResolutionError }
 
 /** Asks one row for a name. Throws a `ResolutionError`: `not-found` is a nothing, any other failure ends the chain. */
@@ -29,7 +32,7 @@ export type ChainRow =
 /** Where a chain ended. `stop` carries the error a page is made from. `row`: the handle of the row whose records ended it. */
 export type ChainEnd =
   | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string, readonly row?: string }
-  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string }
+  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string, readonly provedBy?: readonly string[] }
   | { readonly kind: 'engine' }
   | { readonly kind: 'stop', readonly reason: NameStop, readonly error: ResolutionError }
 
@@ -125,7 +128,7 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
     try {
       const answer = await row.ask(name, signal, said, options)
       if (answer.kind === 'records') return { kind: 'records', records: answer.records, answeredBy: answer.answeredBy, ...(row.handle === undefined ? {} : { row: row.handle }) }
-      if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy }
+      if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy, ...(answer.provedBy === undefined ? {} : { provedBy: answer.provedBy }) }
       if (answer.unproven === true) return stopOf(answer.failure ?? new ResolutionError('not-found', `${row.name} found nothing, and does not prove its answers`), 'not-found')
       reason = answer.failure ?? reason
     } catch (error) {
@@ -142,7 +145,7 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
 export function outcomeOf (end: ChainEnd): NameOutcome {
   switch (end.kind) {
     case 'records': return { kind: 'content' }
-    case 'addresses': return { kind: 'address', addresses: end.addresses }
+    case 'addresses': return { kind: 'address', addresses: end.addresses, ...(end.provedBy === undefined ? {} : { provedBy: end.provedBy }) }
     case 'engine': return { kind: 'engine' }
     case 'stop': return { kind: 'stop', reason: end.reason }
   }

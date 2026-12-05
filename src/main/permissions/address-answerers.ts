@@ -2,6 +2,8 @@ import { profileForTab, tabChoiceOfContents, type TabTunnelChoice } from '../rou
 import { kindOfProfile, type Profile } from '../route/site-partition.js'
 import { NAME_ROUTER, type DecisionRoute, type HostAnswer } from '../../protocols/name-router.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { nodeRowsOf } from '../verifier/name-evidence.js'
+import type { NodeRowOf, ResolverRow } from '../verifier/name-evidence.js'
 import type { SubsystemContext } from '../registry.js'
 
 /** The route of a website on no tunnel: the name front carries the sessions that follow the system, and asks the chain on the host's own road (`ask-route.ts`). */
@@ -23,6 +25,8 @@ export interface AddressAnswererDeps {
   readonly choiceOfContents: (webContentsId: number) => TabTunnelChoice | undefined
   /** What the name router answered for the host of the document the tab `webContentsId` shows at `origin`, as it did when the document's main frame was answered (`DocumentLoads.answerShown`). */
   readonly shownAnswer: (webContentsId: number, origin: string) => HostAnswer | undefined
+  /** The registry row of the node a handle on an answer's `provedBy` stands for; absent, every handle is one this browser does not hold. */
+  readonly nodeRowOf?: NodeRowOf
 }
 
 /** How a page that loaded through an address answer is known not to be held to any integration: `address` when the answer was an address and no row can be named for it, `undecided` when no decision stands to say how the page loaded. */
@@ -64,6 +68,17 @@ export function addressAnswerersOf (deps: AddressAnswererDeps): (origin: string,
 }
 
 /**
+ * The rows of the nodes the page's address answer was proven through: the nodes the answering resolver's own reads went through, which hold the page to what they are rated at as the
+ * resolver's row does, and whichever of them the person put above the others. A node this browser no longer holds is named as one nobody rated, never left out.
+ */
+export function addressProvedByOf (deps: AddressAnswererDeps): (origin: string, webContentsId?: number) => readonly ResolverRow[] {
+  return (origin, webContentsId) => {
+    const found = answerOfPage(deps, origin, webContentsId)
+    return found?.answer.provedBy === undefined ? [] : nodeRowsOf(found.answer.provedBy, deps.nodeRowOf ?? (() => undefined)) ?? []
+  }
+}
+
+/**
  * Whether the page on the integration path rests on an answer nothing names, so that it is held to no integration's rating unless it is held as unproven: the address answer
  * that no row is named for, or no decision at all for a name the person's integrations take. A page whose answer is a decision for content or for the engine is neither.
  */
@@ -88,7 +103,7 @@ function routeOf (deps: AddressAnswererDeps, origin: string, choice: TabTunnelCh
 }
 
 /** The deps over the browser's name router, its registry and its routes, each read when used so the order the subsystems start in does not matter. `shownAnswer` is what the tabs' documents noted. */
-function depsFor (ctx: Pick<SubsystemContext, 'integrations' | 'routes'>, shownAnswer: AddressAnswererDeps['shownAnswer']): AddressAnswererDeps {
+function depsFor (ctx: Pick<SubsystemContext, 'integrations' | 'routes'>, shownAnswer: AddressAnswererDeps['shownAnswer'], nodeRowOf?: NodeRowOf): AddressAnswererDeps {
   return {
     answerOf: (host, route) => NAME_ROUTER.answerOf(host, route),
     onIntegrationPath: (host) => NAME_ROUTER.pathOf(host) === 'integration',
@@ -97,13 +112,19 @@ function depsFor (ctx: Pick<SubsystemContext, 'integrations' | 'routes'>, shownA
     profileFor: (origin) => ctx.routes?.hub.profileFor(origin),
     isApp: (origin) => ctx.routes?.hub.isApp(origin) === true,
     choiceOfContents: tabChoiceOfContents,
-    shownAnswer
+    shownAnswer,
+    ...(nodeRowOf === undefined ? {} : { nodeRowOf })
   }
 }
 
 /** `addressAnswerersOf` over the browser's name router, its registry and its routes. */
 export function addressAnswerersFor (ctx: Pick<SubsystemContext, 'integrations' | 'routes'>, shownAnswer: AddressAnswererDeps['shownAnswer'] = () => undefined): ReturnType<typeof addressAnswerersOf> {
   return addressAnswerersOf(depsFor(ctx, shownAnswer))
+}
+
+/** `addressProvedByOf` over the same, and the node rows the verifier host was told of. */
+export function addressProvedByFor (ctx: Pick<SubsystemContext, 'integrations' | 'routes'>, shownAnswer: AddressAnswererDeps['shownAnswer'], nodeRowOf: NodeRowOf): ReturnType<typeof addressProvedByOf> {
+  return addressProvedByOf(depsFor(ctx, shownAnswer, nodeRowOf))
 }
 
 /** `unprovenAnswerOf` over the same. */
