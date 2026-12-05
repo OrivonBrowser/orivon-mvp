@@ -1,5 +1,5 @@
 // What the router says when a call that serves a tunnel finds no provider that holds a call to it (Rule 19): one line for each code and tunnel, naming the two and never a site, a name or a party.
-// A node on a tunnel by the person's setting that uses IPFS, Swarm or a code of the data sources is refused `unavailable` this way, as any call that serves a tunnel none of the code's rows holds. No Electron.
+// A node on a tunnel by the person's setting that uses a code none of whose rows holds a call to that tunnel is refused `unavailable` this way, as is any call that serves such a tunnel. No Electron.
 import { BoundedNotes } from '../diagnostics/problem-hook.js'
 import type { TunnelKind } from '../route/route-state.js'
 
