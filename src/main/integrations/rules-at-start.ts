@@ -10,7 +10,7 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { turnOffWhere } from '../../integrations/revoked-rows.js'
-import { noteProblem } from '../diagnostics/problem-hook.js'
+import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { ruleOfThisVersion, typeWords } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -151,13 +151,20 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
  */
 export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
   const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
+  const log = rules.log ?? ((message: string) => { console.warn(message) })
   let waiting = false
   return onChange(() => {
     if (waiting) return
     waiting = true
     later(() => {
       waiting = false
-      recheckInstalledRules({ ...rules, leftAlone: notRegistered })
+      // Run from a timer: a throw here would end the browser, and the integrations after the one that threw would go unjudged until the next change.
+      try {
+        recheckInstalledRules({ ...rules, leftAlone: notRegistered })
+      } catch (error) {
+        log(`[integrations] the installed integrations were not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+        noteProblem({ area: 'integration', summary: 'The integrations you installed were not checked again after a standard changed.', code: 'rule-recheck-failed', detail: failureDetail(error) ?? 'unknown failure' })
+      }
     })
   })
 }
