@@ -30,6 +30,7 @@ const NOT_DRAWN: Readonly<Record<string, string>> = {
   'no-host': 'Nothing this package adds runs a page of its own here, so its page cannot be drawn.',
   failed: 'The page of this package did not open.',
   stopped: 'The page of this package stopped.',
+  'in-its-own-tab': 'The page of this package is open in a tab of its own.',
   'not-installed': 'This package is not installed.',
   'no-gui': 'This package has no GUI.',
   unavailable: 'The page of this package cannot be drawn right now.'

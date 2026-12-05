@@ -5,7 +5,7 @@
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
-import { chooseDashboard, dashboardPartition } from './dashboard-choice.js'
+import { chooseDashboard, dashboardOfRow, dashboardPartition } from './dashboard-choice.js'
 import type { DashboardChoice, DashboardNotice, DashboardPick, IntegrationDashboard } from './dashboard-choice.js'
 
 export interface DashboardDeps {
@@ -29,6 +29,11 @@ export interface DashboardService {
   tryAgain: () => void
   /** Resolves once the session of the dashboard that is chosen now is ready (or cannot be made, which `pick` then reflects). */
   settled: () => Promise<void>
+  /**
+   * Makes ready the session of a dashboard row that is not the one in use (the page of a package) and says where it is served: the same session as a chosen dashboard's, so the page is attributed to its site.
+   * Undefined when the row cannot be served or its session cannot be made. It chooses nothing: the row's key is not a choice, and no list of integrations goes with it.
+   */
+  pageOf: (entry: IntegrationEntry) => Promise<IntegrationDashboard | undefined>
   /** Called when what `pick()` or `notice()` answer may have changed. Returns the removal. */
   onChange: (listener: () => void) => () => void
   /** Stops following the registry. */
@@ -128,6 +133,19 @@ export function createDashboardService (deps: DashboardDeps): DashboardService {
     settled: async () => {
       refresh()
       await pending
+    },
+    pageOf: async (entry) => {
+      const page = entry.type === 'dashboard' && !entry.builtIn ? dashboardOfRow(entry, entry.principal === undefined ? undefined : deps.integrations.grants.get(entry.principal)?.bundleHash) : undefined
+      if (page === undefined) return undefined
+      if (ready.get(page.partition) === page.bundleHash) return page
+      try {
+        await deps.prepare(page)
+        ready.set(page.partition, page.bundleHash)
+        return page
+      } catch (error) {
+        log(`[dashboard] the session of ${entry.id} could not be made: ${String(error)}`)
+        return undefined
+      }
     },
     onChange: (listener) => {
       listeners.add(listener)
