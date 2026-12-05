@@ -40,6 +40,12 @@ export interface Entry {
   readonly toPage?: AbortController
   /** The steps of the mount `settled` first waited on, for a page load that joins it before it ends. Gone once a re-prove replaced the record. */
   progress?: LoadProgress | undefined
+  /** Ends the mount `settled` first waited on, when the last caller waiting for it has stopped waiting. */
+  readonly stop: AbortController
+  /** The callers waiting on the mount now, those that can stop waiting and those that cannot. */
+  waiters: number
+  /** The mount `settled` first waited on has not ended yet. */
+  pending: boolean
 }
 
 /** Drops every entry of `host` from `entries`, whatever its partition or choice, and says how many there were. */
