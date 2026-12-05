@@ -35,7 +35,7 @@ interface Row {
   readonly bytes: Uint8Array
 }
 
-/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. `forget` and `forgetAll` resolve whether the rows are gone: true when the delete committed or the store never opened (it holds nothing), false when the delete failed. */
+/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. `forget` and `forgetAll` resolve whether the rows are gone: true only when the delete committed, false when it failed or the database did not open (an earlier run's rows may be in it). */
 export interface KeptStore {
   /** Queues `bytes`, a chunk the reader checked, under `address` for `partition`; written within a moment or once enough are queued. */
   readonly put: (partition: string, address: string, bytes: Uint8Array) => void
@@ -260,39 +260,30 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
       const gone = new Set(partitions.filter((partition) => partition !== ''))
       retire(gone)
       for (const [id, row] of queued) if (gone.has(row.partition)) queued.delete(id)
-      let deleted = true
-      await run<void>(undefined, async (database) => {
-        try {
-          const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
-          const done = finished(transaction)
-          for (const partition of gone) {
-            transaction.objectStore(CHUNKS).delete(spaceRange(partition))
-            transaction.objectStore(UPDATES).delete(spaceRange(partition))
-          }
-          await done
-        } catch {
-          deleted = false
+      // A database that did not open, or a delete that did not commit, is not a delete: it answers false and the browser keeps owing the stamps over rows an earlier run left.
+      return await run<boolean>(false, async (database) => {
+        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+        const done = finished(transaction)
+        for (const partition of gone) {
+          transaction.objectStore(CHUNKS).delete(spaceRange(partition))
+          transaction.objectStore(UPDATES).delete(spaceRange(partition))
         }
+        await done
+        return true
       })
-      return deleted
     },
     async forgetAll () {
       retire([...seen])
       queued.clear()
       if (timer !== undefined) { clearTimeout(timer); timer = undefined }
-      let deleted = true
-      await run<void>(undefined, async (database) => {
-        try {
-          const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
-          const done = finished(transaction)
-          transaction.objectStore(CHUNKS).clear()
-          transaction.objectStore(UPDATES).clear()
-          await done
-        } catch {
-          deleted = false
-        }
+      return await run<boolean>(false, async (database) => {
+        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+        const done = finished(transaction)
+        transaction.objectStore(CHUNKS).clear()
+        transaction.objectStore(UPDATES).clear()
+        await done
+        return true
       })
-      return deleted
     },
     async settled () {
       await flush()
