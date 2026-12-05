@@ -5,7 +5,7 @@ import type { CallRow, OtherRecordsWord } from '../../contracts/index.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { CallContext, CallingPage, CallLane } from '../../standards/call-context.js'
+import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
@@ -119,6 +119,8 @@ export interface InternalCallOptions {
   readonly proof?: 'with' | 'only'
   /** The "Load sites from" row the call serves (`ProviderContext.row`). Ignored when a `parent` is given: a call made inside another serves no row of its own. */
   readonly row?: CallRow
+  /** Told the provider that answered each read made inside the chain with proof asked, so what the chain proves is held to what those providers are rated at (`CallContext.readThrough`). Ignored when a `parent` is given. */
+  readonly readThrough?: ReadThrough
   /**
    * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
    * what is left of its deadline and never more than the function's own. A provider context the router did not hand
@@ -165,6 +167,8 @@ export interface ServedParties {
   readonly tunnel?: TunnelKind
   /** The names the chain's calls to an integration were made with, as `CallContext.names` carries them. */
   readonly names?: readonly string[]
+  /** The chain's report of the providers its reads were answered through, for a provider that makes calls inside this one through a channel of its own: its calls carry it as `CallContext.readThrough`. */
+  readonly readThrough?: ReadThrough
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */

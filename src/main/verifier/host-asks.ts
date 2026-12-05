@@ -94,7 +94,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, handleOf: ethereumNodes.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {

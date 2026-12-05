@@ -76,26 +76,30 @@ export type ResolverRowOf = (handle: string) => ResolverRow | undefined
 /** What the page's trust calls an Ethereum node the verifier named and main no longer holds. */
 export const FORGOTTEN_NODE = 'an Ethereum node this browser no longer holds'
 
-/** The registry row of the Ethereum node a handle of the list last sent the verifier host stands for; undefined for a handle that list does not hold. */
-export type NodeRowOf = (handle: string) => string | undefined
+/** The registry row of the Ethereum node a handle of the list last sent the verifier host stands for, with the name the person reads it by; undefined for a handle that list does not hold. */
+export type NodeRowOf = (handle: string) => ResolverRow | undefined
 
 /**
- * The rows of the nodes that answered, once each. The light client that ran inside the verifier host (`HELIOS`) has no row. A handle main does not hold is a row nobody has rated, so a page
+ * The rows of the nodes the handles name, once each. The light client that ran inside the verifier host (`HELIOS`) has no row. A handle main does not hold is a row nobody has rated, so a page
  * whose name it answered is held as low as one a node nobody rated answered, never let through as if no node had.
  */
-function nodeRowsOf (answered: readonly AnsweredBy[], nodeRowOf: NodeRowOf): readonly ResolverRow[] | undefined {
+function nodeRowsOf (handles: readonly string[], nodeRowOf: NodeRowOf): readonly ResolverRow[] | undefined {
   const rows = new Map<string, ResolverRow>()
-  for (const node of answered) {
-    if (node.id === HELIOS.id) continue
-    const row = nodeRowOf(node.id)
-    rows.set(row ?? node.id, { row: row ?? node.id, name: row === undefined ? FORGOTTEN_NODE : node.provider })
+  for (const handle of handles) {
+    if (handle === HELIOS.id) continue
+    const found = nodeRowOf(handle)
+    rows.set(found?.row ?? handle, found ?? { row: handle, name: FORGOTTEN_NODE })
   }
   return rows.size === 0 ? undefined : [...rows.values()]
 }
 
-/** The nodes a live mount's chain steps were read from. */
-const answeredByNodes = (pointers: readonly PointerStep[]): readonly AnsweredBy[] =>
-  pointers.flatMap((step) => step.step === 'contenthash' && step.provenance.via === 'chain' ? [step.provenance.answeredBy] : [])
+/** The nodes a live mount's records were read through: the node that answered each chain step, and the nodes a name resolver's own reads went through. */
+const nodeHandlesOf = (pointers: readonly PointerStep[]): readonly string[] =>
+  pointers.flatMap((step) => {
+    if (step.step !== 'contenthash') return []
+    const { provenance } = step
+    return provenance.via === 'chain' ? [provenance.answeredBy.id] : provenance.via === 'integration' ? provenance.provedBy ?? [] : []
+  })
 
 export interface NameEvidence {
   /** Undefined when nothing says what content this name points to. */
@@ -105,8 +109,8 @@ export interface NameEvidence {
   /** The row of the person's name resolvers that chose the record this page loaded from; absent when no row did (an address, a pin). A row main no longer holds is named `FORGOTTEN_RESOLVER`, never left out. */
   readonly resolvedBy?: ResolverRow
   /**
-   * The rows of the Ethereum nodes whose answers the record was read from (each one a row of the person's node order), which hold the page to what they are rated at as the resolver's row does: a page
-   * is never shown above the level of the node that proved its name. A node main no longer holds is named `FORGOTTEN_NODE`, never left out. Absent when no node answered (an address, a name resolver's record).
+   * The rows of the Ethereum nodes whose answers the record was read from, or that a name resolver's own reads went through (each one a row of the person's node order), which hold the page to what they are rated at
+   * as the resolver's row does: a page is never shown above the level of the node that proved its name. A node main no longer holds is named `FORGOTTEN_NODE`, never left out. Absent when no node answered.
    */
   readonly provedBy?: readonly ResolverRow[]
   /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
@@ -396,7 +400,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
     rows.push({ term: 'Refused', value: `${String(refused.length)} response(s) from ${sources} failed their check and were not used` })
   }
   const nameProven = pointerChainVerdict(provenance.pointers).verified
-  const provedBy = nodeRowsOf(answeredByNodes(provenance.pointers), nodeRowOf)
+  const provedBy = nodeRowsOf(nodeHandlesOf(provenance.pointers), nodeRowOf)
   return {
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
@@ -415,7 +419,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
 export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined): NameEvidence {
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
-  const provedBy = nodeRowsOf(content.answeredBy === undefined ? [] : [content.answeredBy], nodeRowOf)
+  const provedBy = nodeRowsOf(content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
   const unprovenBy = node.proven ? undefined : node.provider
   const name = unprovenBy !== undefined
     ? nodeWords(node, content.block, ' when it was kept offline')

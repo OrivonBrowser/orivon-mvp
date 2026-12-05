@@ -6,6 +6,7 @@
 import { domainToASCII } from 'node:url'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
+import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
@@ -48,12 +49,6 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
 }
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
-
-/** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
-const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, SEPOLIA_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, HOODI_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
-  GNOSIS_NET_0_1: { call: ['data', 'revert'] }
-}
 
 /**
  * The browser's own calls that serve a page the person asked to open (`CallLane`) are counted apart from its other calls to the same provider, up to
@@ -303,6 +298,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           }
           outcomes?.()?.answered(provider.id)
           metered?.value(checked.value)
+          // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
+          context.readThrough?.(provider.id)
           const proved: ProvedAnswer = { value: checked.value, proven: mark.proven, ...(mark.proven && mark.block !== undefined ? { block: mark.block } : {}) }
           return proved
         }
@@ -410,10 +407,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */
   function answered (code: string, moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
-    if (!registry.checkResult(code, fn, value).ok) return undefined
-    const fields = EXACTLY_ONE[moduleCode]?.[fn]
-    const record = value as Record<string, unknown>
-    if (fields !== undefined && fields.filter((field) => record[field] !== null && record[field] !== undefined).length !== 1) return undefined
+    if (!registry.checkResult(code, fn, value).ok || answerRuleBroken(moduleCode, fn, value)) return undefined
     return checkedAnswer(moduleCode, fn, args, value)
   }
 
@@ -445,7 +439,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
       const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }) }
+      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }) }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
@@ -483,7 +477,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.tunnel === undefined ? {} : { tunnel: served.tunnel }), ...(served.names === undefined ? {} : { names: served.names }),
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
-            ...(served.lines === undefined ? {} : { lines: served.lines })
+            ...(served.lines === undefined ? {} : { lines: served.lines }),
+            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough })
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
