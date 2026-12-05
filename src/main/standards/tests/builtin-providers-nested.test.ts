@@ -55,7 +55,7 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
     { name: 'ipfs unpin', run: async () => await ipfs.call('IPFS_0_1', 'unpin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs pins', run: async () => await ipfs.call('IPFS_0_1', 'pins', [], ctx), host: verifier.verifierIpfsPins, origin: at(2) },
     { name: 'swarm get', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmGet, origin: at(5) },
-    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
     { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
   ]
@@ -74,7 +74,7 @@ describe('a read an integration makes inside a call', () => {
     const verifier = verifierOf()
     await createIpfsProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('IPFS_0_1', 'get', [CID], ctx)
     expect(verifier.verifierIpfsGet.mock.calls[0]?.[0]).toBe(RESOLVER)
-    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP }), async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(verifier.verifierRecordFetch.mock.calls[0]?.[0]).toBe(RESOLVER)
   })
 
