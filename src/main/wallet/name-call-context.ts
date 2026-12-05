@@ -62,6 +62,8 @@ export interface NameCallCandidate {
   readonly signer: string
   /** The names the chain that asked carries, which a name given as its hash is matched against. */
   readonly names?: readonly string[]
+  /** The names the call changes, for what the browser keeps of them: the one its arguments spell and the ones the chain that asked carries. */
+  readonly changes: readonly string[]
   /** What the integration that made the call said of the name's other records, kept only when the call is the answering integration's own. */
   readonly otherRecords?: OtherRecordsWord
   /** Asks the node for the code and for what the call changes, once, within the deadline. Never throws. */
@@ -197,6 +199,7 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           siblings,
           signer,
           names,
+          changes: [...new Set([...names, ...(plan.name === undefined ? [] : [plan.name])])],
           ...(said === undefined ? {} : { otherRecords: said }),
           read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
           ...(landing === undefined ? {} : { landed: landing }),

@@ -4,7 +4,7 @@
 // old record, and none after it can. A call whose result the browser cannot spell is dropped on the same back-off with nothing to read. Electron-free.
 import { originOf } from './asking-place.js'
 import { NAME_CALL_SHEET_MS } from './name-call-context.js'
-import type { NameCallCandidate, NameCallLanding } from './name-call-context.js'
+import type { NameCallCandidate, NameCallLanding, NameCallStart } from './name-call-context.js'
 
 /** How long after the signature the names are dropped and the change is read for the first time. Each wait after it doubles. */
 export const NAME_CHANGE_FIRST_MS = 5_000
@@ -83,4 +83,9 @@ export function nameChangeForgetter (forgetting: NameForgetting): (names: readon
 export function landingOf (candidate: NameCallCandidate, root: string): NameLandingRead | undefined {
   const { landed } = candidate
   return landed === undefined ? undefined : async (signal) => await landed({ origin: originOf(root), signal, deadlineMs: NAME_CALL_SHEET_MS })
+}
+
+/** Tells what a signed name call changed to `told` (`SignFlowDeps.nameChanged`): nothing for a call that is no declared call, and nothing is read here that the confirmed signature did not make. */
+export function tellNameChange (told: ((names: readonly string[], landing: NameLandingRead | undefined) => void) | undefined, start: NameCallStart | undefined, root: string): void {
+  if (told !== undefined && start?.kind === 'candidate') told(start.candidate.changes, landingOf(start.candidate, root))
 }

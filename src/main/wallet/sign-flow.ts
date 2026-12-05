@@ -30,7 +30,7 @@ import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, wit
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
 import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
-import { landingOf } from './name-change-forget.js'
+import { tellNameChange } from './name-change-forget.js'
 import type { NameLandingRead } from './name-change-forget.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
@@ -465,7 +465,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     }
   })
   // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
-  if (job.nameCall?.kind === 'candidate') deps.nameChanged?.(job.nameCall.candidate.names ?? [], landingOf(job.nameCall.candidate, session.root))
+  tellNameChange(deps.nameChanged, job.nameCall, session.root)
   return signed
 }
 

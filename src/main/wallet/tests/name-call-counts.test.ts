@@ -59,6 +59,7 @@ describe('what the sign flow tells of a declared name call', () => {
     expect(told).toEqual([])
     const answer = await sign('confirm')
     expect(answer).not.toBeInstanceOf(Error)
-    expect(told).toEqual([[]])
+    // The chain that asked carries no name: the name the call spells is the one told.
+    expect(told).toEqual([['alice.demo']])
   })
 })
