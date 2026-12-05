@@ -11,6 +11,7 @@ import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
+import type { PartitionedFeedIndexes } from './feed-indexes.js'
 import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
 import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
 import type { StartNode } from '../../../protocols/swarm/node-wait.js'
@@ -36,7 +37,10 @@ export interface RowOptions {
   /** How the reader reaches the node: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
   readonly fetch?: Fetch
   /** The newest feed index seen of each feed. */
+  /** The indexes seen by mounts that have no space of their own. */
   readonly feedIndexes: FeedIndexStore
+  /** The indexes seen in each space the browser hands a call, dropped with the space's chunks and feed updates. Unset, every mount uses `feedIndexes`. */
+  readonly partitioned?: PartitionedFeedIndexes
   /** Starts the node when it sleeps and resolves once it can be read from; rejects in plain words when it will not serve. */
   readonly wake?: StartNode
   /** Where the chunks and feed updates the reader verified are kept between runs, for each space the browser hands a call. Unset, they are kept in memory for the life of the page. */
@@ -73,11 +77,11 @@ interface Mounted {
 /** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop what was kept for the spaces the browser retired. */
 export interface SwarmReader {
   readonly gatherer: DataGatherer
-  /** The listener each page gives `onForget`: every chunk and feed update kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
+  /** The listener each page gives `onForget`: every chunk, feed update and feed index kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
   readonly forget: (partitions: readonly string[]) => void
 }
 
-export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'wake' | 'limits' | 'endpoint' | 'kept'>): SwarmReader {
+export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept'>): SwarmReader {
   const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
   const cache = new BlockCache()
   const kept = options.kept === undefined ? undefined : new KeptChunkMemory(options.kept)
@@ -86,13 +90,21 @@ export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' 
     fetch,
     endpoints: [options.endpoint ?? SWARM_ENDPOINT],
     feedIndexes: options.feedIndexes,
+    ...(options.partitioned !== undefined && { feedIndexesFor: options.partitioned.of }),
     memory,
     ...(kept !== undefined && { keptUpdates: kept }),
     sourceName: SWARM_SOURCE_NAME,
     ...(options.wake !== undefined && { beforeMount: options.wake }),
     ...(options.limits !== undefined && { limits: options.limits })
   })
-  return { gatherer, forget: (partitions) => { if (kept !== undefined) kept.forget(partitions); else for (const partition of partitions) cache.forget(partition) } }
+  return {
+    gatherer,
+    forget: (partitions) => {
+      if (kept !== undefined) kept.forget(partitions)
+      else for (const partition of partitions) cache.forget(partition)
+      options.partitioned?.forget(partitions)
+    }
+  }
 }
 
 export function createSwarmRow (options: RowOptions): SwarmRow {

@@ -9,11 +9,12 @@ import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import { MAX_CHUNK_BYTES } from '../../../../protocols/swarm/chunk.js'
 import type { ChunkChecker } from '../../../../protocols/swarm/chunk-check.js'
 import { checkHere } from '../../../../protocols/swarm/chunk-check.js'
-import type { FeedIndexStore } from '../../../../protocols/swarm/feed.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
 import type { NameRecord } from '../../../../protocols/resolution/records.js'
 import { A, TEST_KEY, TOPIC, fakeSwarm, text } from '../../../../protocols/swarm/tests/swarm.test-helpers.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../../test/apps/swarm-gateway/encode.mjs'
+import { memoryFeedIndexes, partitionedFeedIndexes } from '../feed-indexes.js'
+import type { IndexStorage } from '../feed-indexes.js'
 import { KeptChunkMemory, createKeptStore } from '../kept-chunks.js'
 import { createReader } from '../row.js'
 import type { SwarmReader } from '../row.js'
@@ -23,12 +24,10 @@ const freshName = (): string => `swarm-kept-test-${String(++made)}`
 
 const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'address' } })
 
-function memoryFeeds (): FeedIndexStore {
-  const saved = new Map<string, bigint>()
-  return {
-    highest: (owner, topic) => saved.get(`${owner}/${topic}`),
-    record: (owner, topic, index) => { if ((saved.get(`${owner}/${topic}`) ?? -1n) < index) saved.set(`${owner}/${topic}`, index) }
-  }
+/** A page's `localStorage`, which a restart of the reader keeps. */
+function pageStorage (): IndexStorage & { readonly items: Map<string, string> } {
+  const items = new Map<string, string>()
+  return { items, getItem: (key) => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) }, removeItem: (key) => { items.delete(key) } }
 }
 
 /** A node that has none of the chunks and answers nothing else, counting what it is asked. */
@@ -83,9 +82,10 @@ function site () {
 /** A node that answers nothing is given up on within a moment, not at the waits a real one gets. */
 const QUICK = { chunkTimeoutMs: 150, feedGuessTimeoutMs: 20, hedgeDelayMs: 10, feedCheckTimeoutMs: 150 }
 
-const readerOver = (fetch: Fetch, name: string, feeds: FeedIndexStore = memoryFeeds()) => {
+/** A reader made as the page makes it: indexes in the page's storage, one set for each space, and what it verified kept in the database `name`. */
+const readerOver = (fetch: Fetch, name: string, page: IndexStorage = pageStorage()) => {
   const kept = createKeptStore(name)
-  return { kept, reader: createReader({ fetch, feedIndexes: feeds, endpoint: A, kept, limits: QUICK }) }
+  return { kept, reader: createReader({ fetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(page), endpoint: A, kept, limits: QUICK }) }
 }
 
 describe('the Swarm reader keeping what it verified', () => {
@@ -166,20 +166,20 @@ describe('the Swarm reader keeping what it verified', () => {
       store.set(signed.address, signed.chunk)
       updates.push(signed)
     }
-    const feeds = memoryFeeds()
-    const first = readerOver(fakeSwarm(store).fetch, name, feeds)
+    const page = pageStorage()
+    const first = readerOver(fakeSwarm(store).fetch, name, page)
     expect(await readText(first.reader, feedRoot, 'space-one')).toBe('update 1')
     await first.kept.settled()
     expect((await rowsIn(name)).updates).toEqual([['space-one', `${owner}/${TOPIC}`]])
 
     const node = silentNode()
-    const offline = readerOver(node.fetch, name, feeds)
+    const offline = readerOver(node.fetch, name, page)
     expect(await readText(offline.reader, feedRoot, 'space-one')).toBe('update 1')
 
     // A node that only has the first update: the feed was followed to the second, so the page is never the first.
     const olderStore = new Map(store)
     olderStore.delete(updates[1]!.address)
-    const older = readerOver(fakeSwarm(olderStore).fetch, name, feeds)
+    const older = readerOver(fakeSwarm(olderStore).fetch, name, page)
     expect(await readText(older.reader, feedRoot, 'space-one')).toBe('update 1')
     await older.kept.settled()
     expect((await rowsIn(name)).updates).toEqual([['space-one', `${owner}/${TOPIC}`]])
@@ -210,12 +210,14 @@ describe('the Swarm reader keeping what it verified', () => {
     const root = buildSite({ 'index.html': 'feed page' }, store)
     const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 0, wrapped: legacyUpdate(root, 0n) })
     store.set(signed.address, signed.chunk)
-    const first = readerOver(fakeSwarm(store).fetch, name)
+    const page = pageStorage()
+    const first = readerOver(fakeSwarm(store).fetch, name, page)
     expect(await readText(first.reader, feedRoot, 'space-one')).toBe('feed page')
     expect(await readText(first.reader, feedRoot, 'space-two')).toBe('feed page')
     await first.kept.settled()
     expect((await rowsIn(name)).chunks.length).toBeGreaterThan(0)
     expect((await rowsIn(name)).updates).toHaveLength(2)
+    expect([...page.items.keys()].sort()).toEqual(['feed-indexes/space-one', 'feed-indexes/space-two'])
 
     // What the browser does when cached data is cleared: the sender retires every space it ever handed this host.
     const sender = createForgetSender()
@@ -225,13 +227,64 @@ describe('the Swarm reader keeping what it verified', () => {
     sender.retiredAll()
     await first.kept.settled()
     expect(await rowsIn(name)).toEqual({ chunks: [], updates: [] })
+    expect([...page.items.keys()]).toEqual([])
 
     const node = silentNode()
-    const cleared = readerOver(node.fetch, name)
+    const cleared = readerOver(node.fetch, name, page)
     await expect(readText(cleared.reader, feedRoot, 'space-one')).rejects.toMatchObject({ failure: 'unavailable' })
     const fresh = readerOver(silentNode().fetch, freshName())
     const failure = await readText(fresh.reader, feedRoot, 'space-one').catch((error: unknown) => error)
     expect(failure).toMatchObject({ failure: 'unavailable', message: (await readText(cleared.reader, feedRoot, 'space-one').catch((error: unknown) => error) as Error).message })
+  })
+
+  it('drops the indexes of the space a Delete retires and no other, and a late write for it puts none back', async () => {
+    const name = freshName()
+    const owner = ownerOf(TEST_KEY)
+    const store = new Map<string, Uint8Array>()
+    const feedRoot = buildFeedManifest({ owner, topic: TOPIC }, store)
+    const root = buildSite({ 'index.html': 'feed page' }, store)
+    const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 0, wrapped: legacyUpdate(root, 0n) })
+    store.set(signed.address, signed.chunk)
+    const page = pageStorage()
+    const first = readerOver(fakeSwarm(store).fetch, name, page)
+    expect(await readText(first.reader, feedRoot, 'space-one')).toBe('feed page')
+    expect(await readText(first.reader, feedRoot, 'space-two')).toBe('feed page')
+    await first.kept.settled()
+
+    first.reader.forget(['space-one'])
+    await first.kept.settled()
+    expect([...page.items.keys()]).toEqual(['feed-indexes/space-two'])
+    expect((await rowsIn(name)).updates).toEqual([['space-two', `${owner}/${TOPIC}`]])
+
+    // A read that was still running for the retired space reaches the store after the Delete: it holds nothing and writes nothing.
+    const partitioned = partitionedFeedIndexes(page)
+    const late = partitioned.of('space-three')
+    late.record(owner, TOPIC, 5n)
+    expect(page.items.has('feed-indexes/space-three')).toBe(true)
+    partitioned.forget(['space-three'])
+    late.record(owner, TOPIC, 6n)
+    partitioned.of('space-three').record(owner, TOPIC, 7n)
+    expect(page.items.has('feed-indexes/space-three')).toBe(false)
+    expect(late.highest(owner, TOPIC)).toBeUndefined()
+
+    const restarted = readerOver(silentNode().fetch, name, page)
+    expect(await readText(restarted.reader, feedRoot, 'space-two')).toBe('feed page')
+    await expect(readText(restarted.reader, feedRoot, 'space-one')).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('writes no index for a mount that has no space, and drops the one key every space once shared', async () => {
+    const owner = ownerOf(TEST_KEY)
+    const store = new Map<string, Uint8Array>()
+    const feedRoot = buildFeedManifest({ owner, topic: TOPIC }, store)
+    const root = buildSite({ 'index.html': 'feed page' }, store)
+    const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 0, wrapped: legacyUpdate(root, 0n) })
+    store.set(signed.address, signed.chunk)
+    const page = pageStorage()
+    page.setItem('feed-indexes', JSON.stringify({ [`${owner}/${TOPIC}`]: '0' }))
+    const reader = readerOver(fakeSwarm(store).fetch, freshName(), page)
+    expect([...page.items.keys()]).toEqual([])
+    expect(await readText(reader.reader, feedRoot, undefined)).toBe('feed page')
+    expect([...page.items.keys()]).toEqual([])
   })
 
   it('writes nothing queued for a space retired before the write', async () => {
@@ -275,7 +328,7 @@ describe('the Swarm reader keeping what it verified', () => {
     const { root, swarm } = site()
     const factory = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory
     const kept = createKeptStore(freshName(), factory)
-    const reader = createReader({ fetch: swarm.fetch, feedIndexes: memoryFeeds(), endpoint: A, kept, limits: QUICK })
+    const reader = createReader({ fetch: swarm.fetch, feedIndexes: memoryFeedIndexes(), endpoint: A, kept, limits: QUICK })
     expect(await readText(reader, root, 'space-one')).toBe('<h1>home</h1>')
     await kept.settled()
     expect(await kept.get('space-one', root)).toBeUndefined()

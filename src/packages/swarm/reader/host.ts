@@ -3,7 +3,7 @@
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { SWARM_NODE_CODE, SWARM_WAKE_REFERENCE } from '../integration/declaration.js'
-import { storedFeedIndexes } from './feed-indexes.js'
+import { memoryFeedIndexes, partitionedFeedIndexes } from './feed-indexes.js'
 import { createKeptStore } from './kept-chunks.js'
 import { createSwarmRow } from './row.js'
 
@@ -25,6 +25,6 @@ const wake = async (): Promise<void> => {
   }
 }
 
-const row = createSwarmRow({ feedIndexes: storedFeedIndexes(window.localStorage), wake, kept: createKeptStore('swarm-kept') })
+const row = createSwarmRow({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage), wake, kept: createKeptStore('swarm-kept') })
 surface.provide(PROTOCOL_CODE, { canonical: row.canonical, mount: row.mount, read: row.read })
 surface.onForget(row.forget)
