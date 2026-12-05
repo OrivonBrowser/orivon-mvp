@@ -100,13 +100,14 @@ const mount = (over: Partial<Message> = {}): Message => {
 }
 
 describe('a mount that names a page\'s origin', () => {
-  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor) {
+  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void) {
     const args: unknown[][] = []
     const answerer = createProtocolAnswerer({
       call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       spaceOf: (origin, route) => spaceOf(origin, route),
       ...(keyOf === null ? {} : { keyOf }),
+      ...(log === undefined ? {} : { log }),
       handed
     })
     return { answerer, args }
@@ -158,12 +159,37 @@ describe('a mount that names a page\'s origin', () => {
     expect(args).toEqual([])
   })
 
-  it('is answered `unavailable`, and the row is not asked, when the browser cannot name the site\'s space', async () => {
+  it('is served with nothing kept, under a key made for the load alone, when the browser cannot name the site\'s space, and one line says so', async () => {
     const told: string[] = []
-    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) })
-    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
-    expect(args).toEqual([])
+    const lines: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    // The row is asked, with a key that is neither the host's nor the same twice, and no sender is told of either.
+    expect(args).toHaveLength(2)
+    const [first, second] = args.map((given) => given[2])
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(second).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(new Set([first, second, keyFor(PAGE, 'direct')]).size).toBe(3)
     expect(told).toEqual([])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('code storage is stopped')
+  })
+
+  it('says so once more when the space can be named again, with the loads that went without, and hands that load\'s stamp', async () => {
+    const told: string[] = []
+    const lines: string[] = []
+    let stopped = true
+    const { answerer } = answering((origin) => { if (stopped) throw new Error('code storage is stopped'); return { space: `stamp(${origin})`, site: 'bzz.orivon' } }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    await answerer.answer(mount(), 1)
+    await answerer.answer(mount({ id: 2 }), 1)
+    await answerer.answer(mount({ id: 3 }), 1)
+    stopped = false
+    await answerer.answer(mount({ id: 4 }), 1)
+    await answerer.answer(mount({ id: 5 }), 1)
+    expect(told).toEqual([`stamp(${PAGE})`, `stamp(${PAGE})`])
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('3 loads')
   })
 
   it('leaves the host\'s key as the space for a partition that names no origin: a code read\'s, which carries its own generation', async () => {

@@ -124,7 +124,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }),
       keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin))
     }),
-    handed: (provider, space, site) => { retiredSpaces.hand(provider, space, site) }
+    handed: (provider, space, site) => { retiredSpaces.hand(provider, space, site) },
+    log: (line) => { console.warn(line) }
   })
   return {
     ethereumNodes,
