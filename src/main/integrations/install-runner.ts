@@ -270,8 +270,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   const restoreNames = keepPackage(deps, plan)
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
-  // The rules once more over every item, with nothing awaited between this and the row's write: the waits above (the capability kinds are granted through the broker) let a standard
-  // arrive after an item was judged, and a group the rules refuse by now would be live until the next change of a standard or the next start.
+  // The rules once more over every item, nothing awaited before the row's write: a standard that arrived during the waits above may refuse a use that was judged before, and would be live until the next change.
   for (const item of items) {
     const refusals = refusedNow(item.declaration, deps.standards)
     if (refusals.length > 0) return refused(...refusals)
@@ -444,7 +443,6 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
-    // Held until the install is final, taken back included: see `LiveRegistry.hold`.
     const release = deps.registry.hold()
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
