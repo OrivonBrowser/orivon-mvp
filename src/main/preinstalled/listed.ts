@@ -9,7 +9,10 @@ import { join } from 'node:path'
 import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
+import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
+import { digestOf } from '../integrations/icon-vetting.js'
+import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
@@ -77,22 +80,50 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
+/** What the packets the build lists say of themselves, read from their files. */
+export interface ListedReading {
+  /** The declarations of the integrations the listings name by id. */
+  readonly declarations: readonly Integration[]
+  /** The names and marks of every integration and package the files declare, the ones a listing leaves for the person to add as well. */
+  readonly look: ShippedLook
+}
+
+const NOTHING: ListedReading = { declarations: [], look: { names: [], marks: [] } }
+
+/** What one packet says of itself, or nothing when its files differ from the hash the build embedded, are missing or cannot be read. */
+async function readPacket ({ site, read }: ListedSite): Promise<ListedReading> {
+  if (read === undefined) return NOTHING
+  try {
+    const files = await checkSnapshot(site, await read())
+    const origin = originOf(site)
+    const found = await listedFiles(origin, files)
+    if (!found.ok) return NOTHING
+    const { manifest, listed } = found
+    const integrations = manifest.integrations ?? []
+    const paths = [...integrations.map((declaration) => declaration.icon), manifest.package?.picture]
+    const marks = paths.flatMap((path) => {
+      const canonical = path === undefined ? null : entryCanonicalPath(origin, path)
+      const bytes = canonical === null ? undefined : listed.get(canonical)
+      return bytes === undefined ? [] : [digestOf(bytes)]
+    })
+    return { declarations: integrations.filter((declaration) => site.ids.includes(declaration.id)), look: { names: [manifest.name, ...integrations.map((declaration) => declaration.name)], marks } }
+  } catch {
+    return NOTHING
+  }
+}
+
 /**
- * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
- * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
+ * What the packets declare of the integrations their listings name by id, and how they look (every name and mark they ship), read from their files after the files are checked
+ * against the hash the build embedded. A packet whose files are missing or differ says nothing here: the run refuses it where it is tried. Never rejects.
  */
+export async function readListed (packets: readonly ListedSite[]): Promise<ListedReading> {
+  const each = await Promise.all(packets.map(readPacket))
+  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks) } }
+}
+
+/** The declarations of the integrations the packets' listings name by id, read from the checked files. */
 export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
-  const declared = await Promise.all(packets.map(async ({ site, read }): Promise<readonly Integration[]> => {
-    if (read === undefined) return []
-    try {
-      const files = await checkSnapshot(site, await read())
-      const found = await listedFiles(originOf(site), files)
-      return found.ok ? (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) : []
-    } catch {
-      return []
-    }
-  }))
-  return declared.flat()
+  return (await readListed(packets)).declarations
 }
 
 function compiled (): Listed {

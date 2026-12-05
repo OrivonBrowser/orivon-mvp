@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
-import { listSites, listedDeclarations, listedSites, pairedNamesOf } from '../listed.js'
+import { digestOf } from '../../integrations/icon-vetting.js'
+import { pngOf } from '../../integrations/tests/icon-fixtures.js'
+import { listSites, listedDeclarations, listedSites, pairedNamesOf, readListed } from '../listed.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
@@ -169,10 +171,22 @@ describe('what the packets declare', () => {
     expect(await listedDeclarations([listed])).toEqual([scoreDeclaration()])
   })
 
+  it('say how the packets look: every name they declare and the digest of every icon and picture they carry, the integrations no listing names by id included', async () => {
+    const icon = pngOf(20, 20, [9, 99, 199])
+    const banner = pngOf(30, 30, [199, 99, 9])
+    const made = createRig({ site: { integrations: [scoreDeclaration({ icon: 'icon.png' }), searchDeclaration()], files: { 'icon.png': icon, 'banner.png': banner }, manifest: { package: { picture: 'banner.png' } } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['score'])
+    const read = await readListed([listed])
+    expect(read.look).toEqual({ names: ['Example App', 'Site score', 'Site search'], marks: [digestOf(icon), digestOf(banner)] })
+    expect(read.declarations.map((declaration) => declaration.id)).toEqual(['score'])
+  })
+
   it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
     expect(await listedDeclarations([changed])).toEqual([])
+    expect((await readListed([changed, { site: listed.site, read: undefined }])).look).toEqual({ names: [], marks: [] })
     expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
   })

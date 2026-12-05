@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
+import { digestOf } from '../icon-vetting.js'
 import { createInstalledIcons } from '../installed-icons.js'
 import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
 import type { PackageNames } from '../package-names.js'
@@ -238,5 +239,43 @@ describe('the icon of a package the build lists', () => {
   it('still draws no icon that fails vetting as an image, at the paired origin too', async () => {
     const icons = createInstalledIcons(bundlesOver({ 'bad.svg': text(svgOf('<script/>')) }), names({}))
     expect(await icons.fromFetched(fetched, withIcon('a', 'Trade', 'bad.svg'), entries, { origin: LISTED, name: NAME })).toBeUndefined()
+  })
+})
+
+describe('an icon against the packages the build ships', () => {
+  const LISTED = 'https://wallet.orivon.eth'
+  const NAME = 'orivon.wallet'
+  /** A package's own mark, which no core file holds, and the same file one byte longer. */
+  const MARK = pngOf(24, 24, [200, 40, 40])
+  const CHANGED = new Uint8Array([...MARK, 0])
+  const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: ['Bitcoin', 'Ledger', 'Nostr'], marks: [digestOf(MARK)] })
+  const names: Pick<PackageNames, 'of' | 'paired'> = {
+    of: (origin) => origin === LISTED ? { origin, name: NAME, title: 'Wallet' } : undefined,
+    paired: (name, origin) => name === NAME && origin === LISTED
+  }
+  const files = { 'mark.png': MARK, 'changed.png': CHANGED, 'icon.png': GOOD }
+  const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
+  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
+
+  it('draws no mark one byte from a shipped package\'s beside the whole of its name in lookalike letters, and none that is the mark itself', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+    for (const name of ['Ledg\u0435r', 'Bitco\u0456n', 'Bitcoin', 'LEDGER']) expect((await icons.urlsFor(rows(withIcon('a', name, 'changed.png')))).size, name).toBe(0)
+    expect((await icons.urlsFor(rows(withIcon('a', 'Acme feed', 'mark.png')))).size).toBe(0)
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Ledg\u0435r', 'changed.png'), entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme feed', 'mark.png'), entries)).toBeUndefined()
+    expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Ledg\u0435r', path: 'icon.png' }], entries)).size).toBe(0)
+  })
+
+  it('draws the icon of a name that only holds a shipped package\'s, and its own icon beside any other name', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+    for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Acme feed']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Bitcoin Price Feed', 'icon.png'), entries)).toMatch(/^data:image\/png;base64,/)
+    expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Bitcoin Price Feed', path: 'icon.png' }], entries)).size).toBe(1)
+  })
+
+  it('keeps the package the list pairs with its origin: its own name and its own mark are drawn there, and refused from another origin', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+    const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', LISTED), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
+    expect([...urls.keys()]).toEqual([`${LISTED}#a`])
   })
 })

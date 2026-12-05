@@ -212,10 +212,20 @@ function namesWithin (name: string): ReadonlySet<string> {
   return within
 }
 
-/** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either. */
+/**
+ * What the build's own packages look like, read from the files the build carries for them: the names their manifests and declarations carry, and the digest (as `digestOf` takes it)
+ * of each icon and picture they ship. It stands for every package the build lists, whether or not the person still holds a row of it.
+ */
+export interface ShippedLook {
+  readonly names: readonly string[]
+  readonly marks: readonly string[]
+}
+
+/** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either, `marks` the digests of the marks a package ships. */
 export interface BuiltInNames {
   readonly whole: ReadonlySet<string>
   readonly words: ReadonlySet<string>
+  readonly marks: ReadonlySet<string>
 }
 
 const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== '')
@@ -223,10 +233,15 @@ const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) 
 /**
  * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
  * share ("Account", "Names", "Torrent"), so only a name that draws as the whole of it is refused; the services the marks stand for are refused
- * as a word or a run too.
+ * as a word or a run too. The names the build's packages carry (`shipped`) are held as a built-in row's are, to the whole of the name: a package's name is a title
+ * too ("Bitcoin"), so "Bitcoin Price Feed" is no one's lookalike, and "Bitcoin" with a Cyrillic letter in it is. The marks they ship are refused byte for byte, as the build's own are.
  */
-export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): BuiltInNames {
-  return { whole: new Set(keysOf(builtIns.map((row) => row.name))), words: new Set(keysOf(markIds)) }
+export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>, shipped?: ShippedLook): BuiltInNames {
+  return {
+    whole: new Set(keysOf([...builtIns.map((row) => row.name), ...shipped?.names ?? []])),
+    words: new Set(keysOf(markIds)),
+    marks: new Set(shipped?.marks)
+  }
 }
 
 /**
@@ -235,7 +250,7 @@ export function builtInNamesOf (builtIns: readonly { readonly name: string }[], 
  * changed has another digest, so it is the name that has to stand in the way.
  */
 export function takesBuiltInPlace (name: string, digest: string, builtIn: BuiltInNames): boolean {
-  if (BUILTIN_MARK_DIGESTS.has(digest)) return true
+  if (BUILTIN_MARK_DIGESTS.has(digest) || builtIn.marks.has(digest)) return true
   const named = (key: string): boolean => builtIn.words.has(key) || isBuiltinSourceName(key)
   if (keysOf([name]).some((key) => builtIn.whole.has(key) || named(key))) return true
   for (const key of namesWithin(name)) {

@@ -7,7 +7,7 @@ import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { MARK_IDS } from './builtins/marks.js'
 import { type BuiltInNames, builtInNamesOf, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
-import type { IconVerdict } from './icon-vetting.js'
+import type { IconVerdict, ShippedLook } from './icon-vetting.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { PackageNames } from './package-names.js'
 
@@ -36,8 +36,12 @@ export interface InstalledIcons {
   readonly fromFetched: (bundle: FetchedBundle, declaration: Integration, entries: readonly IntegrationEntry[], offered?: { readonly origin: string, readonly name: string }) => Promise<string | undefined>
 }
 
-/** `names` is how the build's list is read: a package it pairs with its origin keeps the icon it carries, and every other icon is vetted against the built-ins' marks and names. */
-export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'>, names?: Pick<PackageNames, 'of' | 'paired'>): InstalledIcons {
+/**
+ * `names` is how the build's list is read: a package it pairs with its origin keeps the icon it carries, and every other icon is vetted against the built-ins' marks and names.
+ * `shipped` is what the packages the build lists look like (their names and marks, read from the files the build carries): those are vetted against too, so a package that left core
+ * is protected as the built-in it was. It never rejects.
+ */
+export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'>, names?: Pick<PackageNames, 'of' | 'paired'>, shipped?: () => Promise<ShippedLook>): InstalledIcons {
   const verdicts = new Map<string, Promise<IconVerdict | undefined>>()
 
   /** Reads and vets once for each file of each pinned tree. A file that could not be read is asked again next time. */
@@ -55,7 +59,7 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
     return verdict
   }
 
-  const namesOf = (entries: readonly IntegrationEntry[]): BuiltInNames => builtInNamesOf(entries.filter((entry) => entry.builtIn), MARK_IDS)
+  const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => builtInNamesOf(entries.filter((entry) => entry.builtIn), MARK_IDS, await shipped?.())
   const listed = (origin: string, packageName: string | undefined): boolean => packageName !== undefined && names?.paired(packageName, origin) === true
   const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames, kept: boolean): string | undefined =>
     verdict?.ok === true && (kept || !takesBuiltInPlace(name, verdict.digest, builtIns)) ? verdict.url : undefined
@@ -67,20 +71,20 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
         if (!builtIn && origin !== undefined && declaration?.icon !== undefined && !wanted.has(id)) wanted.set(id, { origin, path: declaration.icon, name })
       }
       if (wanted.size === 0) return new Map()
-      const builtIns = namesOf(entries)
+      const builtIns = await namesOf(entries)
       const urls = await Promise.all([...wanted].map(async ([id, { origin, path, name }]) => [id, drawn(await pinned(origin, path), name, builtIns, listed(origin, names?.of(origin)?.name))] as const))
       return new Map(urls.flatMap(([id, url]) => url === undefined ? [] : [[id, url] as const]))
     },
     picturesFor: async (pictures, entries) => {
       if (pictures.length === 0) return new Map()
-      const builtIns = namesOf(entries)
+      const builtIns = await namesOf(entries)
       const urls = await Promise.all(pictures.map(async ({ origin, title, path }) => [origin, drawn(await pinned(origin, path, PACKAGE_LIMITS.pictureBytes), title, builtIns, listed(origin, names?.of(origin)?.name))] as const))
       return new Map(urls.flatMap(([origin, url]) => url === undefined ? [] : [[origin, url] as const]))
     },
     fromFetched: async (bundle, declaration, entries, offered) => {
       if (declaration.icon === undefined) return undefined
       const bytes = await bundles.readFetched(bundle, declaration.icon, INTEGRATION_LIMITS.iconBytes).catch(() => undefined)
-      return bytes === undefined ? undefined : drawn(vetIcon(bytes), declaration.name, namesOf(entries), offered !== undefined && listed(offered.origin, offered.name))
+      return bytes === undefined ? undefined : drawn(vetIcon(bytes), declaration.name, await namesOf(entries), offered !== undefined && listed(offered.origin, offered.name))
     }
   }
 }

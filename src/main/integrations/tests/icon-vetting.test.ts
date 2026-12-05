@@ -300,3 +300,28 @@ describe('takesBuiltInPlace', () => {
     expect(takesBuiltInPlace(`${name.slice(0, 40)} E N S`, own, builtIns)).toBe(true)
   })
 })
+
+describe('takesBuiltInPlace against the packages the build ships', () => {
+  const marked = digestOf(pngOf(24, 24, [200, 40, 40]))
+  const own = digestOf(pngOf(16, 16))
+  const shipped = builtInNamesOf([], MARK_IDS, { names: ['Bitcoin', 'Ledger', 'Nostr', 'Wallet account'], marks: [marked] })
+
+  it('refuses the whole name of a shipped package, as it draws, beside any icon', () => {
+    for (const name of ['Bitcoin', 'BITCOIN', ' B i t c o i n ', 'Ledg\u0435r', 'Bitco\u0456n', 'L\u0435dger\u2122', 'Wallet account', 'W\u0430llet Account']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(true)
+  })
+
+  it('never refuses a name that only holds a shipped package\'s, or one that is another word', () => {
+    for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Bitcoins', 'Acme wallet']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(false)
+  })
+
+  it('refuses the mark of a shipped package byte for byte, beside any name, and only that file', () => {
+    expect(takesBuiltInPlace('Acme feed', marked, shipped)).toBe(true)
+    expect(takesBuiltInPlace('Acme feed', digestOf(new Uint8Array([...pngOf(24, 24, [200, 40, 40]), 0])), shipped)).toBe(false)
+  })
+
+  it('reads nothing of a package when none is shipped', () => {
+    const none = builtInNamesOf([], MARK_IDS)
+    expect(takesBuiltInPlace('Ledg\u0435r', own, none)).toBe(false)
+    expect(takesBuiltInPlace('Acme feed', marked, none)).toBe(false)
+  })
+})
