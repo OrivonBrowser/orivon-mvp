@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { NO_DAILY_LIMIT, budgetOfGrant } from '../../../broker/grants/code-grant-storage.js'
+import type { DailyBudget } from '../../../broker/grants/code-grant-storage.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -211,7 +212,7 @@ describe('a standard installed while Orivon runs', () => {
     /** The budget the day's calls are counted against: the figure the row holds, else the default of an integration, which is no limit. */
     const budgetOf = (made: ReturnType<typeof world>['made']): unknown => { const row = made.ledger.get(PRINCIPAL, LIST, 'main'); return row === undefined ? undefined : budgetOfGrant(row) }
 
-    it.each([[100, 100], [NO_DAILY_LIMIT, NO_DAILY_LIMIT]])('a limit of %j the person set comes back as %j, so it does not read as looser', (chosen, expected) => {
+    it.each<[DailyBudget, DailyBudget]>([[100, 100], [NO_DAILY_LIMIT, NO_DAILY_LIMIT]])('a limit of %j the person set comes back as %j, so it does not read as looser', (chosen, expected) => {
       const { made, live, settle } = world()
       expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', chosen)).toBe(true)
       expect(live.install(MODULES.address, BISQ).ok).toBe(true)
