@@ -3,7 +3,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { runsHost } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { HostPool } from './host-pool.js'
+import type { HostPool, HostSpec } from './host-pool.js'
 
 /**
  * Whether the integration is not switched off: it has no row (an on-the-fly integration of its own site), or one of its rows lets it run
@@ -21,6 +21,14 @@ export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'p
  */
 export function integrationRuns (rows: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'state' | 'type'>>, principal: Principal, agentsOn: boolean): boolean {
   return rows.some((row) => row.principal === principal && runsHost(row, agentsOn))
+}
+
+/**
+ * Whether the net bridge of a host opens sockets for the integration it runs for now: its rows say it runs (`integrationRuns`), whatever kind of host it is. A host an install is testing has no row, so it opens
+ * none, and a grant left under its principal by an earlier install whose take-back failed is never reached: the bridge refuses before the broker reads a grant, and before a listen or a datagram bind reads the route.
+ */
+export function hostMayOpen (host: Pick<HostSpec, 'principal' | 'kind'>, rows: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'state' | 'type'>>, agentsOn: boolean): boolean {
+  return integrationRuns(rows, host.principal, agentsOn)
 }
 
 export interface OffSwitchDeps {

@@ -76,8 +76,8 @@ export const addedLibraries = (integrations: Pick<IntegrationsService, 'entries'
 
 /**
  * What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has
- * none. `egress` is whether the host is for a type that reaches the network, which an install's test host never is; `background` is
- * whether the person's Background execution switch is on, which an install's test host never has.
+ * none. `egress` is whether the host is for a type that reaches the network, which an install's test host of a component never is (a page under test is given it when its declaration declares a socket
+ * kind, and its net bridge then refuses every open: `hostMayOpen`); `background` is whether the person's Background execution switch is on, which an install's test host never has.
  */
 function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean, libraries: LibraryLinks['launch']): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}

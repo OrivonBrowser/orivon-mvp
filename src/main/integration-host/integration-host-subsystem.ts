@@ -37,7 +37,7 @@ import { installedHostSpec } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
-import { createOffSwitch, integrationNotOff, integrationRuns } from './integration-off.js'
+import { createOffSwitch, hostMayOpen, integrationNotOff, integrationRuns } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -143,7 +143,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
-      /** Whether each live host was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. */
+      /** Whether each live host but one an install is testing was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. A test host is left out: no row speaks for it, and it ends with its test. */
       const netAtFork = new Map<string, { readonly principal: Principal, readonly egress: boolean }>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
       const backgroundAtFork = new Map<Principal, boolean>()
@@ -207,7 +207,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netOf(spec.route), runs: () => spec.kind === 'install-check' || runsNow(spec.principal), createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netOf(spec.route), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
