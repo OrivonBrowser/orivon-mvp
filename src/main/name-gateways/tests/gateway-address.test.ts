@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { NameGateway } from '../../../contracts/index.js'
-import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { gatewayTarget, isGatewayAddress } from '../gateway-address.js'
 
 const LIMO: NameGateway = { host: 'eth.limo', namespace: '.eth' }
@@ -9,9 +9,9 @@ const FIXTURE: NameGateway = { host: 'names.example', namespace: '.test' }
 const GATEWAYS = [LIMO, LINK, FIXTURE]
 const never = (): boolean => false
 
-// `.eth` is a top-level domain the build serves; `.test` is served by an integration row that is on.
-beforeEach(() => { NAME_ROUTER.setGroups([{ key: '.test', rows: [{ kind: 'integration', id: 'fixture', state: 'on' }] }]) })
-afterEach(() => { NAME_ROUTER.setGroups([]) })
+// `.eth` and `.test` are each served by a name resolver that is on.
+beforeEach(() => { routeDomains('eth', 'test') })
+afterEach(() => { routeNothing() })
 
 describe('gatewayTarget', () => {
   it('maps a gateway address to the name, keeping the path, query and fragment', () => {
@@ -59,7 +59,7 @@ describe('gatewayTarget', () => {
   })
 
   it('leaves an address alone when its name is not one the browser serves in the gateway\'s namespace', () => {
-    NAME_ROUTER.setGroups([])
+    routeDomains('eth')
     expect(gatewayTarget('https://alice.names.example/', GATEWAYS, never)).toBeUndefined()
     expect(gatewayTarget('https://vitalik.eth.limo/', GATEWAYS, never)).toBe('https://vitalik.eth/')
   })

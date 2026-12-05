@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { gatewayEntries, gatewayRedirectFor } from '../gateway-rule.js'
 import { GATEWAY_TABLE } from '../gateway-table.js'
 
 beforeEach(() => {
-  NAME_ROUTER.setGroups([{ key: '.test', rows: [{ kind: 'integration', id: 'fixture', state: 'on' }] }])
+  routeDomains('eth', 'test')
   GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }])
 })
 afterEach(() => {
   provideVerifierAccess({ start: () => {}, ready: async () => {} })
   GATEWAY_TABLE.set([])
-  NAME_ROUTER.setGroups([])
+  routeNothing()
 })
 
 describe('gatewayRedirectFor', () => {

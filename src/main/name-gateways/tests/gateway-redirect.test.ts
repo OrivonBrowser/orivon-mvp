@@ -1,6 +1,6 @@
 import type { App } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { ShellServices } from '../../shell/shell-services.js'
 
 const owner = { onBeforeRequest: vi.fn(), onHeadersReceived: vi.fn() }
@@ -17,6 +17,7 @@ beforeEach(() => {
     listening.push(stop)
     return stop
   })
+  routeDomains('eth')
   GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
   active = 0
   activeHeaders = 0
@@ -50,7 +51,7 @@ afterEach(() => {
   for (const stop of listening.splice(0)) stop()
   vi.mocked(GATEWAY_TABLE.onChange).mockRestore()
   GATEWAY_TABLE.set([])
-  NAME_ROUTER.setGroups([])
+  routeNothing()
 })
 
 function rig (on: boolean) {
@@ -122,7 +123,7 @@ describe('the name-gateway-redirect installer', () => {
 
   it('redirects an address under a gateway an installed resolver declared, once the table holds it', () => {
     provideServing(true)
-    NAME_ROUTER.setGroups([{ key: '.test', rows: [{ kind: 'integration', id: 'fixture', state: 'on' }] }])
+    routeDomains('eth', 'test')
     GATEWAY_TABLE.set([{ host: 'names.example', namespace: '.test' }])
     rig(true)
     expect(lastRun?.({ id: 1, url: 'https://alice.names.example/a?b=1', resourceType: 'mainFrame' }, {})).toEqual({ redirectURL: 'https://alice.test/a?b=1' })

@@ -9,8 +9,8 @@ const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const PEER = '12D3KooWRBy97UB99e3J6hiPesre1MZeuNQvfan4gBziswrRJsNK'
 
-// The gateways in force for these tests: two for `.eth`, the first preferred, and one for a namespace an installed resolver serves.
-beforeEach(() => { GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }]) })
+// `.eth` is a name the browser serves while a name resolver of `.eth` is on the integration path. The gateways in force for these tests: two for `.eth`, the first preferred, and one for a namespace an installed resolver serves.
+beforeEach(() => { routeDomains('eth'); GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }]) })
 afterEach(() => { GATEWAY_TABLE.set([]); routeNothing() })
 
 describe('a name shown with no scheme', () => {

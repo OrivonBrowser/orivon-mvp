@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { handleOpenUrl } from '../open-url.js'
+
+// A link to a `.eth` name is read only while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 function run (url: string): { queue: ReturnType<typeof vi.fn>, prevented: () => boolean } {
   const queue = vi.fn()
