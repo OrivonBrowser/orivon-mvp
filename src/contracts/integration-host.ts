@@ -87,12 +87,14 @@ export interface IntegrationCallContext {
    */
   readonly row?: CallRow
   /**
-   * The opaque stamp of the space the browser keeps for the site a call serves, for an integration that keeps something for each site (a cache, a key, a folder): what it keeps
-   * under the stamp is that site's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
-   * - Present only on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` for it; left out on a call the browser made for
-   *   itself, on a call of an integration's own (`OrivonIntegrationHost.use`) and where the site is kept in no space.
-   * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two sites, and the same for one site until its data is cleared (`OrivonIntegrationHost.onForget`).
-   * - It is the stamp of the site on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
+   * The opaque stamp of the space the browser keeps for a call, for an integration that keeps something for each space (a cache, a key, a folder): what it keeps under the stamp is that
+   * space's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
+   * - Present on a call that serves a site's own request (the site's own space); on a nested call made through `IntegrationCallContext.use` for it (a space of its own for the
+   *   pair of that site and the integration that made the nested call, never the site's own space and never another integration's); and on a call of an integration's own
+   *   (`OrivonIntegrationHost.use`, the integration's own space). Left out on a call the browser made for itself and where no space can be named.
+   * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two spaces, and the same for one space until its data is cleared (`OrivonIntegrationHost.onForget`).
+   * - It is the stamp of the space on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
+   * - A site's Delete retires the site's own space and every space made for a pair that has the site.
    */
   readonly partition?: string
 }

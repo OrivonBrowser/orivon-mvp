@@ -50,8 +50,9 @@ interface types {
 
   /// All a provider is told of a call: an id to attribute nested calls and
   /// progress lines to, how deep the chain is, how long is left and what the
-  /// caller asked of the proof, and the opaque `partition` of the site the call
-  /// serves when it serves one. Never the site itself, whom the chain serves or the code as asked.
+  /// caller asked of the proof, and the opaque `partition` of the space the call is
+  /// kept in: the site's own, the one of a pair of the site and the integration that made a nested call, or
+  /// an integration's own. Never the site itself, whom the chain serves or the code as asked.
   record call-context {
     id: u64,
     depth: u32,
