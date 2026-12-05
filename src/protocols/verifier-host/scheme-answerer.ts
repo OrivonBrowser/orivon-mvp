@@ -88,6 +88,8 @@ interface Load {
   readonly route: FetchRoute
   /** The origin of the page the load is for, when its partition names one: main stamps it with the generation of the site, so a Delete gives the next load another space. */
   readonly origin?: string
+  /** The load has no profile space: its key is new for it alone, so main hands no sender a space for it. */
+  readonly unspaced?: true
 }
 
 /** The share of every load that has no profile space, and the one of the spellings asked for a request no page was stamped on. */
@@ -115,7 +117,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       const turn = turns.run(claim.by.row, load.space, async () => {
         expired.signal.throwIfAborted()
         const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
-        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, ...(load.origin === undefined || call.fn !== 'mount' ? {} : { origin: load.origin }), deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
+        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, ...(load.origin === undefined || call.fn !== 'mount' ? {} : { origin: load.origin }), ...(load.unspaced === true && call.fn === 'mount' ? { unspaced: true as const } : {}), deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
       }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]))
       queued = true
       return await turn
@@ -170,7 +172,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       // A code read's partition already names its generation (`code:<principal>#<generation>`); a page's is its origin, which main stamps.
       const origin = pageOriginOf(partition)
-      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope, route, ...(origin === undefined ? {} : { origin }) }
+      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope, route, ...(origin === undefined ? {} : { origin }), ...(partition === undefined ? { unspaced: true as const } : {}) }
       if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
       const party = loadOf(scheme, name)
       const checking = openStep(progress, { stage: 'name', by: stepNameOf(claim), label: 'Checking the address' })

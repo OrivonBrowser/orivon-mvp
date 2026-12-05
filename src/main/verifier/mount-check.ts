@@ -22,21 +22,24 @@ export interface MountCheckDeps {
 export interface MountCall {
   readonly origin?: string
   readonly route?: FetchRoute
+  /** The load has no profile space, so `partition` is a key made for the load alone: nothing is stamped, and the sender is told of nothing. */
+  readonly unspaced?: boolean
   readonly partition: string
 }
 
 export type MountSpace =
-  /** `space` is what the mount is handed: the stamp when `stamped`, the host's key when the call names no origin or no stamp is made. */
-  | { readonly ok: true, readonly space: string, readonly site?: string, readonly stamped: boolean }
+  /** `space` is what the mount is handed: the stamp when `stamped`, the host's key when the call names no origin or no stamp is made. `keeps` is false when the sender is to be told of nothing (a load with no profile space). */
+  | { readonly ok: true, readonly space: string, readonly site?: string, readonly stamped: boolean, readonly keeps: boolean }
   | { readonly ok: false, readonly code: 'denied' | 'unavailable' }
   /** The origin and key agree, and the browser cannot name the space now (`spaceOf` threw): the caller decides whether to serve the load without one. */
   | { readonly ok: false, readonly code: 'unnamed', readonly error: unknown }
 
 export function checkMount ({ spaceOf, keyOf }: MountCheckDeps, call: MountCall): MountSpace {
-  if (call.origin === undefined || spaceOf === undefined) return { ok: true, space: call.partition, stamped: false }
+  if (call.unspaced === true) return { ok: true, space: call.partition, stamped: false, keeps: false }
+  if (call.origin === undefined || spaceOf === undefined) return { ok: true, space: call.partition, stamped: false, keeps: true }
   const route = call.route ?? 'direct'
   let key: string | undefined
   try { key = keyOf?.(call.origin, route) } catch { return { ok: false, code: 'unavailable' } }
   if (key === undefined || call.partition !== key) return { ok: false, code: 'denied' }
-  try { return { ok: true, ...spaceOf(call.origin, route), stamped: true } } catch (error) { return { ok: false, code: 'unnamed', error } }
+  try { return { ok: true, ...spaceOf(call.origin, route), stamped: true, keeps: true } } catch (error) { return { ok: false, code: 'unnamed', error } }
 }

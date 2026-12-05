@@ -329,7 +329,7 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
   // The origin a stamp is made from is a website's own, and only a mount's call carries it, with the tunnel its profile uses.
-  if (!isGatherPage(call.fn, message['origin'], message['route'])) return false
+  if (!isGatherPage(call.fn, message['origin'], message['route'], message['unspaced'])) return false
   // A mount names the space in its own arguments too, and the two are the one key.
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }

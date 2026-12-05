@@ -92,5 +92,11 @@ describe('the origin a protocol-call names', () => {
     for (const forged of ['https://a.example/path', 'https://a.example#frag', 'a.example', '', 7, null, {}, `https://${'a'.repeat(300)}.example`, 'code:app.example']) expect(isFromHost(call({ call: mount(), origin: forged })), String(forged)).toBe(false)
     expect(isFromHost(call({ call: { fn: 'canonical', name: 'Hello' }, origin: 'https://hash.bzz.orivon' }))).toBe(false)
     expect(isFromHost(call({ call: read(), origin: 'https://hash.bzz.orivon' }))).toBe(false)
+    // A load with no profile space names no origin: `unspaced: true` on a mount alone.
+    expect(isFromHost(call({ call: mount(), unspaced: true }))).toBe(true)
+    expect(isFromHost(call({ call: mount(), unspaced: true, origin: 'https://hash.bzz.orivon' }))).toBe(false)
+    for (const forged of [false, 1, 'true', null, {}]) expect(isFromHost(call({ call: mount(), unspaced: forged })), String(forged)).toBe(false)
+    expect(isFromHost(call({ call: read(), unspaced: true }))).toBe(false)
+    expect(isFromHost(call({ call: { fn: 'canonical', name: 'Hello' }, unspaced: true }))).toBe(false)
   })
 })

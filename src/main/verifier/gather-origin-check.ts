@@ -8,8 +8,10 @@ import { isShortString } from './host-message-guards.js'
 /** The longest origin a call names: the longest a site principal may be (`code-partitions.ts`). */
 const MAX_ORIGIN = 200
 
-/** Whether the optional `origin` and `route` of a `gather-call` whose call is `fn` are what the host may send: a website's own origin and a tunnel the browser has, on a mount alone. */
-export function isGatherPage (fn: unknown, origin: unknown, route: unknown): boolean {
+/** Whether the optional `origin`, `route` and `unspaced` of a `gather-call` whose call is `fn` are what the host may send: a website's own origin and a tunnel the browser has, on a mount alone. */
+export function isGatherPage (fn: unknown, origin: unknown, route: unknown, unspaced?: unknown): boolean {
+  // A load with no profile space names no origin: `true` on a mount, never with an origin.
+  if (unspaced !== undefined && (unspaced !== true || origin !== undefined || fn !== 'mount')) return false
   if (origin === undefined && route === undefined) return true
   if (fn !== 'mount') return false
   if (origin !== undefined && (!isShortString(origin, MAX_ORIGIN) || isolationKeyFromUrl(origin) !== origin)) return false

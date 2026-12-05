@@ -33,4 +33,14 @@ describe('the origin a mount names', () => {
     await answerer.mount('fixproto', 'hello', undefined, undefined, undefined)
     expect(asked.every((ask) => ask.origin === undefined)).toBe(true)
   })
+
+  it('says a load has no profile space on its mount, and a code read\'s or a page\'s mount does not say so', async () => {
+    const { answerer, asked } = harness()
+    await answerer.mount('fixproto', 'hello', undefined, undefined, undefined)
+    await answerer.mount('fixproto', 'hello', 'code:app.example#2', undefined, undefined)
+    await answerer.mount('fixproto', 'hello', 'https://hash.fixproto.orivon', undefined, undefined)
+    const mounts = asked.filter((ask) => ask.call.fn === 'mount')
+    expect(mounts.map((ask) => ask.unspaced)).toEqual([true, undefined, undefined])
+    expect(asked.filter((ask) => ask.call.fn === 'canonical').every((ask) => ask.unspaced === undefined)).toBe(true)
+  })
 })

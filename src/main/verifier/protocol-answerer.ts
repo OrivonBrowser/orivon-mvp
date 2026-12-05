@@ -144,10 +144,10 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         let site: string | undefined
         let hand: boolean
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
-        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition })
+        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (stamp.ok) {
           ({ space, site } = stamp)
-          hand = space !== ''
+          hand = stamp.keeps && space !== ''
           if (stamp.stamped) noteSpaced()
         } else if (stamp.code === 'unnamed') {
           // Code storage is stopped (or the space cannot be named): the load is served under a key made for it alone and handed to no sender, as a load with no profile space is, so it keeps nothing a Delete could not find.

@@ -26,6 +26,8 @@ export interface GatherAsk {
   readonly partition: string
   /** The partition the key was made from, when it is a website's origin, on a `mount`: main stamps it with the generation of the site (`gather-call`'s `origin`). */
   readonly origin?: string
+  /** The load has no profile space, so `partition` is a key made for it alone (`gather-call`'s `unspaced`). On a `mount`. */
+  readonly unspaced?: true
   /** The tunnel the load's profile uses, on a `mount`; absent for the direct route. */
   readonly route?: TunnelRoute
   readonly deadlineMs: number
@@ -76,7 +78,7 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.origin === undefined ? {} : { origin: ask.origin }), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.origin === undefined ? {} : { origin: ask.origin }), ...(ask.unspaced === true ? { unspaced: true as const } : {}), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {

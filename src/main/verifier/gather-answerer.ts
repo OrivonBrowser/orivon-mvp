@@ -85,10 +85,10 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, handed }
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
-        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition })
+        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code === 'unnamed' ? 'unavailable' : stamp.code }
         const { space, site } = stamp
-        try { await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        try { if (stamp.keeps) await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)

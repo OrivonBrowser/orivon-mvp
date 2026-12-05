@@ -192,6 +192,21 @@ describe('a mount that names a page\'s origin', () => {
     expect(lines[1]).toContain('3 loads')
   })
 
+  it('hands no sender a space for a load with no profile space: the row is asked under the host\'s key, which is new for that load alone, and many such loads leave the sender untouched', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('never asked') }, (_provider, space) => { told.push(space) })
+    const { origin: _origin, ...plain } = mount()
+    for (let at = 0; at < 50; at++) {
+      const key = `${String(at).padStart(2, '0')}`.repeat(21).concat('k')
+      expect(await answerer.answer({ ...plain, id: at + 1, partition: key, unspaced: true, call: { fn: 'mount', name: 'hello', partition: key } }, 1)).toMatchObject({ ok: true })
+      // The fake row hands one mount id every time, which another space may not be handed: the next load is a new host's.
+      answerer.forget()
+    }
+    expect(args).toHaveLength(50)
+    expect(args.every((given, at) => given[2] === `${String(at).padStart(2, '0')}`.repeat(21).concat('k'))).toBe(true)
+    expect(told).toEqual([])
+  })
+
   it('leaves the host\'s key as the space for a partition that names no origin: a code read\'s, which carries its own generation', async () => {
     const told: string[] = []
     const { answerer, args } = answering(() => { throw new Error('never asked') }, (_provider, space) => { told.push(space) })

@@ -20,6 +20,13 @@ describe('isFromHost gather-call origin', () => {
     for (const forged of ['direct', 'wireguard', '', 7, null]) expect(isFromHost(ask(mount, { origin: 'https://a.example', route: forged })), String(forged)).toBe(false)
   })
 
+  it('accepts a load with no profile space on a mount that names no origin, and refuses it anywhere else or in any other form', () => {
+    expect(isFromHost(ask(mount, { unspaced: true }))).toBe(true)
+    expect(isFromHost(ask(mount, { unspaced: true, origin: 'https://a.example' }))).toBe(false)
+    for (const forged of [false, 1, 'true', null, {}]) expect(isFromHost(ask(mount, { unspaced: forged })), String(forged)).toBe(false)
+    for (const call of [read, { fn: 'report', mountId: 'm1' }]) expect(isFromHost(ask(call, { unspaced: true }))).toBe(false)
+  })
+
   it('refuses either on a call that is not a mount', () => {
     for (const call of [read, { fn: 'report', mountId: 'm1' }]) {
       expect(isFromHost(ask(call, { origin: 'https://a.example' }))).toBe(false)

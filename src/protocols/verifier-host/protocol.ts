@@ -462,7 +462,7 @@ export type FromHost =
    * `progress: true`: the host shows the source's lines of what it is doing for this call, so main sends them as `call-progress`.
    * `origin` and `route`, on a `mount` alone: the website whose space `partition` stands for and the tunnel its profile uses (left out for the direct route), from which main makes the stamp the source is handed, with the generation a Delete of the website raised.
    */
-  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly origin?: string, readonly route?: TunnelRoute, readonly progress?: true }
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly origin?: string, readonly route?: TunnelRoute, readonly unspaced?: true, readonly progress?: true }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
   | ProtocolCallMessage

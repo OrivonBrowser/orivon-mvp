@@ -58,6 +58,8 @@ export interface ProtocolCallMessage {
    * load of the website is handed another space than the one retired. Left out for a partition that names its own generation (a code read's) and for a call that serves no space.
    */
   readonly origin?: string
+  /** Set on a `mount` of a load that has no profile space: its `partition` is a key made for that load alone and no website's, so main makes no stamp and hands no sender a space for it. Never with `origin`. */
+  readonly unspaced?: true
   readonly progress?: true
 }
 

@@ -48,6 +48,14 @@ describe('the origin a mount of a source names', () => {
   it('is none for a code read\'s partition, which names its generation, and for a load with no profile space', async () => {
     for (const partition of ['code:app.example#2', undefined]) expect((await mountedAs(partition)).every((ask) => ask.origin === undefined && ask.route === undefined), String(partition)).toBe(true)
   })
+
+  it('says a load has no profile space on its mount alone, and a code read\'s or a page\'s mount does not say so', async () => {
+    const mountOf = async (partition: string | undefined): Promise<GatherAsk | undefined> => (await mountedAs(partition)).find((ask) => ask.call.fn === 'mount')
+    expect((await mountOf(undefined))?.unspaced).toBe(true)
+    expect((await mountOf('code:app.example#2'))?.unspaced).toBeUndefined()
+    expect((await mountOf('https://hash.arw.orivon'))?.unspaced).toBeUndefined()
+    expect((await mountedAs(undefined)).filter((ask) => ask.call.fn !== 'mount').every((ask) => ask.unspaced === undefined)).toBe(true)
+  })
 })
 
 describe('the gather-call a mount is posted as', () => {
@@ -63,6 +71,7 @@ describe('the gather-call a mount is posted as', () => {
     expect(posted[0]).toMatchObject({ type: 'gather-call', origin: 'https://hash.arw.orivon', route: 'socks5' })
     expect(posted[1]).not.toHaveProperty('origin')
     expect(posted[1]).not.toHaveProperty('route')
+    expect(posted[1]).not.toHaveProperty('unspaced')
     for (const [at, message] of posted.entries()) if (message.type === 'gather-call') asker.reply({ type: 'gather-reply', id: message.id, ok: true, value: at })
     await Promise.all(calls)
   })
