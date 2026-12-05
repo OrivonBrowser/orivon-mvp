@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
+import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
+import { parseLoadOrder } from '../../../protocols/resolution/load-order.js'
+import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { describeSettings, useChoiceCheck } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string
@@ -58,8 +59,11 @@ describe('SettingsStore', () => {
     await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsSource': 'gateways' } }))
     const store = new SettingsStore(file)
     await store.load()
-    const gateways = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    // The words an earlier build spelled the order in: the rows of the IPFS package take them over (`parseLoadOrder`'s second argument), the node Off and the gateways On.
+    const gateways = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
     expect(store.retiredValue('web3.loadOrder')).toBe(gateways)
+    const [node, gatewaysRow] = rowCarriesOf([IPFS_PACKET])
+    expect(parseLoadOrder(gateways, new Map(rowCarriesOf([IPFS_PACKET]).map((carry) => [carry.from, carry.to])))?.map((row) => `${row.id}:${row.mode}`)).toEqual(['owner:on', `${node?.to ?? ''}:off`, 'swarm-node:on', `${gatewaysRow?.to ?? ''}:on`, 'https:on', 'http:off'])
     expect(store.set('web3.loadOrder', gateways)).toEqual({ ok: false, reason: 'unknown-key' })
     expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
     await store.flush()
