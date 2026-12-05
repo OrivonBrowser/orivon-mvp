@@ -175,7 +175,7 @@ describe('installedHostSpec for an AI agent', () => {
 })
 
 describe('checkedHostSpec', () => {
-  it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with no network and no reach', () => {
+  it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with the network its declaration declares and no reach', () => {
     expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)).toEqual({
       principal,
       origin: ORIGIN,
@@ -183,12 +183,30 @@ describe('checkedHostSpec', () => {
       kind: 'install-check',
       allowedInPrivate: false,
       background: false,
-      egress: false,
+      egress: true,
       tunnel: false,
       provides: {},
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
+  })
+
+  it('gives a page the network under test as the host of the installed one is given it: when its declaration declares a socket kind of any of the five, and not otherwise', () => {
+    const { capabilities: _none, ...bare } = node
+    const asked = (capabilities: NonNullable<Integration['capabilities']> | undefined): boolean | undefined => checkedHostSpec(ORIGIN, capabilities === undefined ? bare : { ...node, capabilities }, BUNDLES, HASH)?.egress
+    expect(asked({ net: { tcp: { connect: ['a.example:443'] } } })).toBe(true)
+    expect(asked({ net: { https: { connect: ['a.example:443'] } } })).toBe(true)
+    expect(asked({ net: { tcp: { listen: { local: ['30000-30010'] } } } })).toBe(true)
+    expect(asked({ net: { udp: { bind: { network: ['30000-30010'] } } } })).toBe(true)
+    expect(asked({ net: { udp: { send: ['a.example:6881'] } } })).toBe(true)
+    expect(asked({ fs: {} })).toBe(false)
+    expect(asked(undefined)).toBe(false)
+  })
+
+  it('agrees with the host an installed integration of the same declaration is started with', () => {
+    const installedHost = specOf(rows())
+    expect(installedHost?.egress).toBe(true)
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)?.egress).toBe(installedHost?.egress)
   })
 
   it('resolves the entry as an installed host does, whatever way it is written, and has none for a node that names no page', () => {

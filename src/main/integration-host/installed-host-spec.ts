@@ -149,8 +149,9 @@ const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.leng
 /**
  * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
- * It has no network and no reach of its own: a component's Worker may name sockets in its glue, and every one it opens is refused. It
- * is not the host a later start of the installed integration makes.
+ * A page is given `net` when its declaration declares a socket kind, as the host of the installed integration is: nothing is granted yet, so the broker
+ * refuses each socket it opens as it refuses a running one's with nothing granted, and a page that holds the network to run starts. It has no reach of its own.
+ * A component's Worker may name sockets in its glue, and every one it opens is refused. It is not the host a later start of the installed integration makes.
  * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
  * can serve or provides a code the browser knows no function of.
  */
@@ -165,15 +166,14 @@ export function checkedHostSpec (origin: string, declaration: PageIntegration, b
     kind: 'install-check' as const,
     allowedInPrivate: false,
     background: false,
-    egress: false,
     tunnel: false
   }
   if (effectiveHosting(declaration) === 'component') {
     const host = componentHost(origin, declaration, functionsOf, false, false, libraries)
-    return host === null ? null : { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
+    return host === null ? null : { ...common, egress: false, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
   }
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)
   if (path === null) return null
-  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
+  return { ...common, egress: declaresSocketKind(declaration), provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
 }
