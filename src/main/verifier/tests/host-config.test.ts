@@ -74,9 +74,8 @@ describe('swarmEndpoints', () => {
 })
 
 describe('buildHostConfig', () => {
-  let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
   let keyScopeSalt: () => string
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [] },
@@ -98,7 +97,6 @@ describe('buildHostConfig', () => {
   })
 
   beforeEach(() => {
-    chunkPlace = undefined
     keyScopeSalt = () => 'key-scope-salt'
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
@@ -193,12 +191,6 @@ describe('buildHostConfig', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
-    expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
-    chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
-    expect((await buildHostConfig(inputs('node'))).swarmChunks).toEqual({ dir: '/profile/verifier', salt: 'salt' })
   })
 
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {

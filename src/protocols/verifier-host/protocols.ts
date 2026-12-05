@@ -17,7 +17,6 @@ import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
 import { resolveDnslink } from '../ipfs/dnslink.js'
-import type { FeedIndexStore } from '../swarm/feed.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
@@ -50,7 +49,6 @@ import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
-import { SwarmChunkDatabase } from './swarm-chunk-database.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -67,13 +65,10 @@ export interface RunningProtocols {
   readonly route: RoutePace
 }
 
-/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
+/** What both routes keep across the host's life: the newest IPNS record seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
 export interface SharedStores {
   readonly ipnsSequences: SequenceStore
-  readonly swarmFeedIndexes: FeedIndexStore
   readonly recordBytes: ByteBudget
-  /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
-  readonly swarmChunks?: SwarmChunkDatabase
   /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
   readonly gather: GatherAsker
 }
@@ -90,23 +85,6 @@ export function sequenceStore (initial: Readonly<Record<string, string>>, post: 
       if (current !== undefined && sequence <= current) return
       highest.set(key, sequence)
       post({ type: 'ipns-sequence', key, sequence: sequence.toString() })
-    }
-  }
-}
-
-export function feedIndexStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): FeedIndexStore {
-  const highest = new Map<string, bigint>()
-  for (const [feed, value] of Object.entries(initial)) {
-    if (/^\d+$/.test(value)) highest.set(feed, BigInt(value))
-  }
-  return {
-    highest: (owner, topic) => highest.get(`${owner}/${topic}`),
-    record: (owner, topic, index) => {
-      const feed = `${owner}/${topic}`
-      const current = highest.get(feed)
-      if (current !== undefined && index <= current) return
-      highest.set(feed, index)
-      post({ type: 'swarm-feed-index', feed, index: index.toString() })
     }
   }
 }
@@ -306,10 +284,8 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
-    swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
     recordBytes: new BufferBudget(),
-    gather: createGatherAsker(deps.post),
-    ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
+    gather: createGatherAsker(deps.post)
   }
   const nodeGatherer = nodeReadBack(config, deps, ipfsNode, controls, stores, route)
   return {

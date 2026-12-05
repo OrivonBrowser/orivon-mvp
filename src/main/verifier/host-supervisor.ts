@@ -16,7 +16,6 @@ export interface SupervisorEvents extends ProcessEvents {
   status: (status: LightClientState) => void
   checkpoint: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
-  swarmFeedIndex: (feed: string, index: string) => void
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
@@ -154,7 +153,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'node-wanted': events.nodeWanted?.(message.node); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
-      case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'load-progress': events.loadProgress?.(message.host, message.partition, message.route, copyOfLoadSteps(message.steps)); break

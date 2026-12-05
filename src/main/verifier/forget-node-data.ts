@@ -1,5 +1,5 @@
 // Forgetting what the nodes and the verifier host kept about the sites visited: the IPFS node's store and the
-// Swarm chunks the host keeps on disk (`protocols/verifier-host/swarm-chunk-database.ts`). A decision file: no
+// Swarm chunk files an earlier build kept in the profile (`protocols/verifier-host/swarm-chunk-files.ts`). A decision file: no
 // Electron, so a test drives it over a real directory.
 
 import { readdir, rm } from 'node:fs/promises'
@@ -10,10 +10,9 @@ import { swarmChunkFilesIn } from '../../protocols/verifier-host/swarm-chunk-fil
 export const HOST_EXIT_WAIT_MS = 10_000
 
 /**
- * Deletes every kept-chunk file in `dir` (each database with its `-wal`, `-shm` and `-journal`) except those of
- * `exceptSalt`'s database, which a host started since the salt was replaced may already hold open. Every file is
- * tried before a failure is thrown, so one locked file does not keep the others; a host that opens its own
- * database deletes the files of every other salt, which is what takes the one that could not go.
+ * Deletes every Swarm chunk file an earlier build kept in `dir` (each database with its `-wal`, `-shm` and `-journal`)
+ * except those of `exceptSalt`'s database. Every file is tried before a failure is thrown, so one locked file does
+ * not keep the others.
  */
 export async function removeSwarmChunkFiles (dir: string, exceptSalt?: string): Promise<void> {
   let names: string[]
@@ -52,11 +51,11 @@ export interface ForgetDeps {
 }
 
 /**
- * The salt is replaced, so nothing kept can be asked for again; then the host exits (it holds its database open),
- * and its files go. An exit that does not come in `HOST_EXIT_WAIT_MS` is not waited for any longer. A step that
- * fails does not stop the others, so a store the IPFS node could not delete does not keep the Swarm chunks; the
- * first failure is thrown at the end. When the salt could not be replaced, the host still exits and every chunk file
- * goes, the file of the salt still in force too: nothing may keep serving what the person asked to forget.
+ * The salt is replaced, so nothing kept can be asked for again; then the host exits, and the chunk files go. An exit
+ * that does not come in `HOST_EXIT_WAIT_MS` is not waited for any longer. A step that fails does not stop the others,
+ * so a store the IPFS node could not delete does not keep the chunk files; the first failure is thrown at the end.
+ * When the salt could not be replaced, the host still exits and every chunk file goes, the file of the salt still in
+ * force too: nothing may keep serving what the person asked to forget.
  */
 export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   let failure: unknown

@@ -699,14 +699,6 @@ describe('creditsUnknownResolver, for a site a host says an installed resolver a
   })
 })
 
-describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
-  it('is a count of the rows deleted', () => {
-    expect(isHostReplyValue('swarm-forget', { removed: 0 })).toBe(true)
-    expect(isHostReplyValue('swarm-forget', { removed: 12 })).toBe(true)
-    for (const bad of [{}, { removed: -1 }, { removed: 1.5 }, { removed: '3' }, null, 3, { ok: true }]) expect(isHostReplyValue('swarm-forget', bad), JSON.stringify(bad)).toBe(false)
-  })
-})
-
 describe('isFromHost gnosis-status', () => {
   it.each([
     [{ state: 'off' }],

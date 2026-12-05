@@ -23,7 +23,7 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import { ETH_TEST_NETWORKS, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
 import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
@@ -384,9 +384,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'ipfs-stat': return await ipfsStat(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
-      case 'swarm-forget':
-        if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
-        return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)

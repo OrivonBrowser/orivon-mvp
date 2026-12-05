@@ -22,9 +22,7 @@ map and the redirect rule, and from [`../../broker/policy/`](../../broker/policy
 classifier, all reused rather than copied; from [`../../integrations/reserved.ts`](../../integrations/reserved.ts) the test of a reserved
 namespace; `@a16z/helios`.
 
-**What it also depends on, for the chunk store.** `node:sqlite`, `node:fs`, `node:path` and `node:crypto`: [`swarm-chunk-database.ts`](swarm-chunk-database.ts)
-is the one file here that writes the profile, and only its own `swarm-chunks-*` files. For the threads that hash those chunks,
-`node:worker_threads` and `node:os`: [`chunk-check-pool.ts`](chunk-check-pool.ts) and [`chunk-check-worker.ts`](chunk-check-worker.ts).
+**What it also depends on, for the threads that hash chunks.** `node:worker_threads` and `node:os`: [`chunk-check-pool.ts`](chunk-check-pool.ts) and [`chunk-check-worker.ts`](chunk-check-worker.ts). Nothing here writes the profile.
 
 **What it prints.** Main pipes the host's output into its own log, so a bug report holds it: at most 60 lines a minute, a line it
 prints again and again once with a count ([`../../main/diagnostics/README.md`](../../main/diagnostics/README.md)). `ORIVON_VERIFIER_LOG=1`
@@ -32,8 +30,8 @@ writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: four leaf files here
-(`chain-params.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, because each holds a rule main and the host must apply alike.
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: three leaf files here
+(`chain-params.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main: the first two hold a rule main and the host must apply alike, and the third names the chunk files an earlier build kept, which only main deletes.
 
 **Gnosis Chain is read by a light client that runs only while something reads it.** [`gnosis-source.ts`](gnosis-source.ts) answers a read of the chain (`eth-rpc` with `network: 'gnosis'`): the first read starts the client from `HostConfig.gnosis` and waits for its sync within the read's own deadline, a read in flight keeps it, and after `GNOSIS_IDLE_MS` without one it is stopped and main is told it is off (`gnosis-status`; the config, the state and these bounds are in [`light-client-protocol.ts`](light-client-protocol.ts)). It asks main for the checkpoint it starts from each time (`checkpoint-wanted`, network `gnosis`), and a host given no client, or one switched off, answers every read `unavailable` with why. A website in a tunnel's profile is answered that Gnosis Chain is read outside a tunnel.
 
@@ -69,7 +67,7 @@ shared session to get the same answer, [`serve/shell-relay.ts`](serve/shell-rela
 the other way) and writes what comes back. The hosts it does this for are `HostConfig.shell.origins` and then each `shell-serves` message; the request of the shell's own that must reach this server's mounts carries the secret in `HostConfig.shell.ownReadToken`
 (`x-orivon-own-read`). Nothing of such a request reaches a mount, the light client or a gateway, so it is answered with all of them gone. The design is in [`serve/README.md`](serve/README.md) and [`../../main/verifier/README.md`](../../main/verifier/README.md).
 
-**A website in a tunnel's profile is served from a set of protocols of that tunnel** ([`tunnel-protocols.ts`](tunnel-protocols.ts), routed by the listener its connection arrived on, one loopback port for each tunnel (`HostConfig.routePorts`) beside the own road's (`HostConfig.port`), which the front of that tunnel's profile splices its connections to; a set is started at the first request that names its tunnel, so a person who uses one tunnel pays for one). Every fetch a set makes is [`routed-fetch.ts`](routed-fetch.ts)'s: HTTP over TLS over a `CONNECT` to that tunnel profile's front (`HostConfig.profileFronts`), which opens the stream through the tunnel with the name unresolved. IPFS is read from the local node when `HostConfig.tunnelSitesReadNodes` says the nodes run through that tunnel (the node is read on loopback with the host's ordinary fetch, never through the tunnel), and otherwise fails with `IPFS_NOT_TUNNELLED`'s reason and the same offer of gateways, which are then read through the tunnel; DNSLink, IPNS name services and CCIP-Read go through the tunnel. The name is proved by a light client of the tunnel's own (`light-client/README.md`) started at the first such `.eth` name, or by the shared client when `HostConfig.ethereumOutside` is set; a page's read of Ethereum is answered by the tunnel's own client whichever. A Swarm address, or a name whose content is on Swarm, is served by the Swarm node under the same condition as IPFS, and refused with `SWARM_NOT_TUNNELLED`'s sentence otherwise. `Sites` keeps one set of mounts per route ([`serve/routed-sites.ts`](serve/routed-sites.ts)'s `RoutedSites`), so a name proved through one tunnel is never served to a direct website or to the other tunnel's; the IPNS sequence and Swarm feed index stores are shared, since they only move forward. The set follows the person's choice of IPFS source like the other (no node chosen: gateways through the tunnel), and the lookup-service setting for a node-served website.
+**A website in a tunnel's profile is served from a set of protocols of that tunnel** ([`tunnel-protocols.ts`](tunnel-protocols.ts), routed by the listener its connection arrived on, one loopback port for each tunnel (`HostConfig.routePorts`) beside the own road's (`HostConfig.port`), which the front of that tunnel's profile splices its connections to; a set is started at the first request that names its tunnel, so a person who uses one tunnel pays for one). Every fetch a set makes is [`routed-fetch.ts`](routed-fetch.ts)'s: HTTP over TLS over a `CONNECT` to that tunnel profile's front (`HostConfig.profileFronts`), which opens the stream through the tunnel with the name unresolved. IPFS is read from the local node when `HostConfig.tunnelSitesReadNodes` says the nodes run through that tunnel (the node is read on loopback with the host's ordinary fetch, never through the tunnel), and otherwise fails with `IPFS_NOT_TUNNELLED`'s reason and the same offer of gateways, which are then read through the tunnel; DNSLink, IPNS name services and CCIP-Read go through the tunnel. The name is proved by a light client of the tunnel's own (`light-client/README.md`) started at the first such `.eth` name, or by the shared client when `HostConfig.ethereumOutside` is set; a page's read of Ethereum is answered by the tunnel's own client whichever. A Swarm address, or a name whose content is on Swarm, is served by the Swarm node under the same condition as IPFS, and refused with `SWARM_NOT_TUNNELLED`'s sentence otherwise. `Sites` keeps one set of mounts per route ([`serve/routed-sites.ts`](serve/routed-sites.ts)'s `RoutedSites`), so a name proved through one tunnel is never served to a direct website or to the other tunnel's; the IPNS sequence store is shared, since it only moves forward. The set follows the person's choice of IPFS source like the other (no node chosen: gateways through the tunnel), and the lookup-service setting for a node-served website.
 
 **The load order reaches the host as the config at start and as the `load-order` message afterwards.** `Sites` keeps its mounts under a
 generation that `setOrder` bumps, so no mount made under the old order is served again, and the direct and every tunnel's sites (and the tables for a principal's code)
@@ -152,35 +150,6 @@ makes it, and no page's call has a way to.
 
 ## Design notes
 
-**Verified Swarm chunks are kept on disk here, per site, and nowhere else.** [`swarm-chunk-database.ts`](swarm-chunk-database.ts) is one
-SQLite database (`node:sqlite`, no native module; its tables, layout number and pragmas are in [`swarm-chunk-schema.ts`](swarm-chunk-schema.ts)) at `<profile>/verifier/swarm-chunks-<id>.db`, where `<id>` is the first 16 hex
-characters of sha256 of the profile's partition salt; main hands the host the directory and the salt as `HostConfig.swarmChunks`, even
-when the IPFS node is off, and leaves it out when the profile cannot hold a salt. Rows are keyed by `partitionStoreKey(salt, partition)`
-(`partition-key.ts`, the key the IPFS node's store uses) and the chunk address, so the file holds no origin in plain text and one site's
-chunks are never another's hits; a site read through a tunnel is kept under the tunnel's name too ([`swarm-chunk-memory.ts`](swarm-chunk-memory.ts)'s
-namespace), as the routes' in-memory caches are kept apart. What is kept is the content-addressed chunks, and for each feed a site
-followed, the one single-owner chunk of the update it was last followed to, under its own address in the same table and with its
-index in a small table of its own ([`ADR-0103`](../../../docs/decisions/ADR-0103-a-swarm-feed-site-opens-from-the-update-it-last-followed.md)):
-the database hands that chunk back unchecked, and the gatherer verifies its signature again on every use. At most 256 MB of chunk bytes are kept in all, least recently used first; the file is about a sixth larger (32 KB pages hold
-seven rows each, and the indexes), and its `-wal` is cut back to 8 MB after each checkpoint (`journal_size_limit`). Use is a count in
-the file that goes up once for each minute of use and once at the start of a run, so a clock that is wrong cannot age rows; it lives in
-a table of its own beside each row's size, and a row is marked at most once a minute, also when the memory in front answered it, so a
-mark never rewrites a 4 KB row. The bytes kept and the count are worked out from that table each time the file opens, never read from a
-figure an earlier run left, so a run that was cut short cannot leave either wrong.
-
-**The disk is read one chunk at a time, checked on other threads, and written without waiting for the disk.** A row read back is hashed
-against its address again (below); a row that fails is deleted and the chunk fetched anew.
-`BlockMemory.recall` stays the cache alone, and `recallKept` is the disk behind it ([`swarm-chunk-memory.ts`](swarm-chunk-memory.ts)):
-each SQLite read waits for the one before and for a turn of the event loop of its own, and `ChunkSource.leaves` asks for every leaf of a file
-that way before it fetches the rest, so a file of a thousand chunks read from disk lets every other request through between two
-chunks. The hash is not part of that chain: a row is handed to the checker as soon as it is read, so the next row is read while earlier
-ones are checked, and a row is deleted only if the file still holds that row when its check says no. Writes wait for 64 chunks or 250 ms and go in one transaction (WAL, 32 KB
-pages, since a chunk row is a little over 4 KB) with `synchronous = OFF`: with `NORMAL`, the commit that crosses SQLite's
-auto-checkpoint (1000 pages, 32 MB) runs the checkpoint's `fsync` inside that call, a stall of half a second every few
-dozen writes (1.9 s at worst), where `OFF` keeps every commit under ten milliseconds. What `OFF` risks is a file damaged by a crash of the
-computer, not of the process, and nothing here needs the file to survive that: each row is hashed on its way out, the counters are
-worked out when the file opens, and a file SQLite reports as damaged is deleted and made again.
-
 **A page load the person starts mounts a site again when a check found a newer version of it.** `Sites.get` is told which request is a
 page load (`Sec-Fetch-Mode: navigate` with `Sec-Fetch-Dest: document`, which Chromium sets and a page cannot forge) and drops a mounted
 site that answers `MountedSite.hasNewer`, as it does one the gateway consent names; any other request, a subresource or a frame
@@ -215,24 +184,7 @@ unpacked copy beside it, and holds no import of its own to resolve there, and it
 check already covers. (Electron 44's utility process also starts a thread from a file inside the archive, so the string is a choice, not a
 limit.) The script is built from the same source the unit test runs, so a thread that cannot hash fails there before it fails in a package.
 
-**Opening, remaking and sweeping.** The file is opened at the first Swarm mount with a partition. A file SQLite reports as damaged, at
-open or in use, is deleted and made again, once in a run, and so is one whose `user_version` is not this code's layout number (the file
-is a cache, so it is made again rather than read in a layout this code does not know); the second time the run keeps chunks in memory.
-One that fails any other way (a full or locked disk) is left as it is. Either way one line is logged. The host's log says `swarm: the
-chunk store opened with N bytes kept`, and how many chunks each mount, and each file of 256 KB or more, read from disk. Clearing cached
-data or all history replaces the salt, puts the host to sleep and deletes the files once its process has exited, or after 10 s
-(`main/verifier/forget-node-data.ts`), sparing the file of the salt in force then, or sparing none when the salt could not be replaced;
-the host deletes every `swarm-chunks-*` file ([`swarm-chunk-files.ts`](swarm-chunk-files.ts)) whose id is not its own salt's as it
-starts, before it opens anything, so a file main could not delete (Windows keeps an open file) goes at the next start.
-
-**Forgetting a partition's chunks.** The request `swarm-forget` names partition keys, not partitions: [`swarm-chunk-sites.ts`](swarm-chunk-sites.ts)'s
-`chunkStoreKeys(salt, partition)` gives the key of a partition's rows on the direct route and on each tunnel (the namespace
-[`swarm-chunk-memory.ts`](swarm-chunk-memory.ts) keeps them under), so main can queue a deletion on disk without writing a site's name in it. At most 256
-keys go in one request. `SwarmChunkDatabase.forget` deletes the rows of those keys (and their rows in the table that ages them, and the feed updates followed under them) in one transaction, drops what
-still waits to be written for them, and takes their bytes off the count the cap is held against. It makes no file that does not exist, and a file that is
-damaged or of another layout is made again, which deletes the rows as well. Unlike the rest of the store it throws when rows may remain (a locked or
-unopenable file), because the person asked for them gone and main keeps the keys queued until the host answers. The chunks already in the host's memory stay
-until the process sleeps: the page of a deleted site, if it is reopened before then, is answered from that memory and nothing is written back to disk for it (the partition of a page is its origin, which Delete does not rename). A principal's code partition is renamed, so nothing asks for its chunks.
+**Chunk files an earlier build kept are deleted by main, not here.** An earlier build kept verified Swarm chunks in `<profile>/verifier/swarm-chunks-<id>.db`, `<id>` being the first 16 hex characters of sha256 of the profile's partition salt. Nothing in the host opens or writes such a file now: [`swarm-chunk-files.ts`](swarm-chunk-files.ts) names them, and clearing cached data or all history replaces the salt, puts the host to sleep and has main delete them once its process has exited, or after 10 s (`main/verifier/forget-node-data.ts`), sparing the file of the salt in force then, or sparing none when the salt could not be replaced.
 
 **The addresses a CCIP-Read check judges are asked of main while the name relay runs.** [`relayed-addresses.ts`](relayed-addresses.ts) is the `resolveHost` of that check: it posts an `address-lookup` for each name and waits (twenty seconds, at most 64 at a time) for main's `address-answer` (the two messages are in [`address-lookup-protocol.ts`](address-lookup-protocol.ts)); `none` says the relay is not running and the host's own lookup is used, `refused` or an answer that is empty or too long fails the check. The request itself is made as the host's other requests are. The check of a server a name's record names (`record-source.ts`), of an endpoint an installed source declared (`endpoint-fence.ts`) and of a gateway a page's call or a test network's read caused (`pageCcipDeps`, which `testnets.ts` and `readsThroughFront` use) judges the name by the same lookup.
 

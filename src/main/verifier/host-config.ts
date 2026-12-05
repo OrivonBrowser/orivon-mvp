@@ -100,7 +100,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  const swarmChunks = stored.swarmChunks()
   const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
@@ -149,9 +148,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
-    swarmFeedIndexes: stored.swarmFeedIndexes(),
     nameSchemes: stored.allNameSchemes(),
-    ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),

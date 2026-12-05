@@ -3,7 +3,6 @@
 // code storage is stopped as a whole is written down (`CodePartitions.owed`) and made at the host's next start, by `createForgetsPayer`; one that reached a partition whose
 // generation this build cannot read says so and owes nothing, since no later start can name that partition.
 
-import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
 import { EVERY_PARTITION } from './code-partitions.js'
@@ -20,8 +19,6 @@ export interface CodeFilesDeps {
   /** Both calls name the principal's partition in `profile` (undefined: the shared one) at the generation it holds now; the pins kept in one profile are listed under that profile's name and no other. */
   readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
-  /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
-  readonly deliverChunks?: () => Promise<void>
   /**
    * Asks the person's pinning service to let go of the folders just listed, except those `others` says another caller still keeps or announces: undefined when it has,
    * or when there is none; else why it may still hold a copy. Never rejects.
@@ -85,8 +82,7 @@ async function letGoOfListedPins (principal: string, profile: Profile | undefine
  * no longer be read in any profile. Unpinning comes first: a pin left under the old name can never be listed again. A partition
  * the node cannot be asked about, or let go in, because the node is down ends the walk, since the node is the same for all
  * of them; any other failure is kept and the walk goes on to the next partition. Throws, with the first reason, when the node
- * could not be asked or did not let go of a pin. The Swarm chunks the verifier host kept go with the partitions: those of every
- * partition retired, and the page's own for a site (`deliverChunks`).
+ * could not be asked or did not let go of a pin.
  */
 export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string) => Promise<void> {
   const profiles = deps.profiles ?? EVERY_PARTITION
@@ -118,17 +114,10 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
           unnamed.push(error)
         }
       }
-      // The page of a site mounts in the partition named by its origin, which a retirement does not rename.
-      try {
-        if (parsePrincipal(principal)?.kind === 'site') partitions.forgetChunksOf(principal)
-      } catch (error) {
-        unnamed.push(error)
-      }
       // A forget that could not name a partition because the whole store is stopped is written down to be made at a start that can, since nothing is made unreachable until then.
       if (unnamed.length > 0 && partitions.stopped() && !partitions.owed().add(principal)) console.error('[code-partitions] a forget the node is owed could not be written down')
       if (unnamed.length > 0) throw unnamed[0]
     }
-    await deps.deliverChunks?.()
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept: ${remains}`)
   }
 }
@@ -151,7 +140,6 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
     } finally {
       partitions.retire(principal, profile)
     }
-    await deps.deliverChunks?.()
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept in its separate storage: ${remains.reason}`)
   }
 }

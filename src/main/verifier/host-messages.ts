@@ -422,7 +422,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-publish': return isCodeReply(value, (reply) => isPublished(reply['published']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
-    case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
     case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-outcome': return isNameOutcome(value)
@@ -451,7 +450,6 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'node-wanted': return typeof message['node'] === 'string'
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
-    case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'load-progress': return isLoadProgress(message)

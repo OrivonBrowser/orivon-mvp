@@ -31,7 +31,7 @@ interface Rig {
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {},
+    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [],
     fixtures: { [SITE]: { 'content.arw': `ar://${TXID}` } },
     loadOrder: [...DEFAULT_LOAD_ORDER, { id: ROW, mode: 'on' }],
     gather: { sources: [SOURCE], partitionSalt: SALT },

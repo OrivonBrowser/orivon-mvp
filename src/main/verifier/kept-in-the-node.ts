@@ -1,5 +1,5 @@
-// What Delete and the removal of a profile's storage forget of what a site's code kept: the announces and pins in the IPFS node, the Swarm chunk
-// rows the verifier host holds, and the lasting addresses (IPNS keys) the node keeps. Each forget throws when something may remain. No Electron: what the host can do comes in.
+// What Delete and the removal of a profile's storage forget of what a site's code kept: the announces and pins in the IPFS node, and the lasting
+// addresses (IPNS keys) the node keeps. Each forget throws when something may remain. No Electron: what the host can do comes in.
 
 import type { IpfsForgetOp } from '../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
@@ -14,7 +14,6 @@ import type { ForgetStats } from './forgotten-stats.js'
 import { createKeyForget } from './key-forget.js'
 import type { KeyForget } from './key-forget.js'
 import type { KeyedPrincipals } from './keyed-principals.js'
-import { createChunkDelivery } from './swarm-chunk-forgets.js'
 import { createWithdrawal } from './withdraw-announces.js'
 
 /** How long the forgets owed hold the requests back: no longer than a request waits for the host to listen (`LISTEN_WAIT_MS` of `verifier-subsystem.ts`). What is not made by then stays owed. */
@@ -32,12 +31,9 @@ async function payWithin (payer: ForgetsPayer): Promise<void> {
 
 export interface KeptInTheNodeDeps {
   readonly partitions: () => CodePartitions
-  /** Whether the verifier host listens now. */
-  readonly listening: () => boolean
   /** `beforeSettled` asks the host without waiting for it to be let through: the forgets owed are made before any request is. */
   readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
-  readonly send: (sites: readonly string[], deadlineMs: number) => Promise<unknown>
   /** Asks the person's pinning service to let go of the folders a site published; see `CodeFilesDeps.release`. */
   readonly release?: CodeFilesDeps['release']
   /** The profile the site at `origin` runs in for the page in the web contents `webContentsId`, as a request for its code would name it. */
@@ -63,10 +59,8 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly forgetCodeFiles: (principal: string) => Promise<void>
   /** One profile of a site. */
   readonly forgetKeptFilesInProfile: (origin: string, profile: Profile) => Promise<void>
-  /** Sends the host the Swarm chunk rows a retirement queued, while it listens; call it at each start of the host too. Never rejects. */
-  readonly deliverChunks: () => Promise<void>
   /**
-   * Calls `then`, and sends the host the chunk rows a retirement queued, once the forgets a Delete owed while code storage was stopped are made: at once when none is owed, else
+   * Calls `then` once the forgets a Delete owed while code storage was stopped are made: at once when none is owed, else
    * after they are, the first time the host listens in this run. Call it at each start of the host, in place of letting requests through, so that none races the first keep of a site:
    * a later start finds the forgets made, and a site's keep after them is its own. Never rejects.
    */
@@ -82,28 +76,22 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly keys: KeyForget
 } {
   deps.stats.watchKeyed(() => deps.keyed().reading())
-  const deliverChunks = createChunkDelivery({ partitions: deps.partitions, listening: deps.listening, send: deps.send, log: (line) => { console.error(`[verifier] ${line}`) } })
   const withdraw = createWithdrawal({ partitions: deps.partitions, announcing: deps.announcing, publish: deps.publish, stats: deps.stats, changed: deps.changed })
   const othersHolding = createCopyHolders({ partitions: deps.partitions, profiles: EVERY_PARTITION, pins: deps.pins, publish: deps.publish, announcing: deps.announcing })
-  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks, withdraw, othersHolding, ...(deps.release !== undefined && { release: deps.release }) }
+  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, withdraw, othersHolding, ...(deps.release !== undefined && { release: deps.release }) }
   const payer = createForgetsPayer({ ...forgetting, log: (line) => { console.error(`[verifier] ${line}`) } })
   let paying: Promise<void> | undefined
   return {
     principalsKeepingFor: (origin) => deps.partitions().principalsOf(origin),
     forgetCodeFiles: createCodeFilesForgetter(forgetting),
     forgetKeptFilesInProfile: createOriginProfileForgetter(forgetting),
-    deliverChunks,
     afterOwed: (then) => {
-      const release = (): void => {
-        then()
-        void deliverChunks() // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
-      }
       if (paying === undefined && !payer.owes()) {
-        release()
+        then()
         return
       }
       paying ??= payWithin(payer)
-      paying.then(release).catch((error: unknown) => { console.error('[verifier] after the forgets owed:', error) }) // orivon:floating-ok -- caught above
+      paying.then(then).catch((error: unknown) => { console.error('[verifier] after the forgets owed:', error) }) // orivon:floating-ok -- caught above
     },
     retirementsOf: (principal) => deps.partitions().retirementsOf(principal),
     keptByOthersOf: ({ caller, origin, sender }) => {

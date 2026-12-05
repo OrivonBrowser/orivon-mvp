@@ -180,7 +180,7 @@ describe('the verifier subsystem', () => {
   })
 
   describe('where IPFS is read from', () => {
-    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, swarmChunks?: { dir: string, salt: string }, gateways: string[] } }
+    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, gateways: string[] } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
 
     async function launchWith (source: () => 'node' | 'gateways') {
@@ -292,23 +292,13 @@ describe('the verifier subsystem', () => {
       expect(next).not.toBe(salt)
     })
 
-    it.each(['node', 'gateways'] as const)('hands the host the verifier\'s directory and the salt for the Swarm chunks it keeps, when IPFS is read from %s', async (source) => {
-      const { request } = await launchWith(() => source)
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
-      const kept = started(0)?.config?.swarmChunks
-      expect(kept?.dir).toBe(join(electron.userData, 'verifier'))
-      expect(kept?.salt).toMatch(/^[0-9a-f]{64}$/)
-      if (source === 'node') expect(kept?.salt).toBe(started(0)?.config?.ipfsNode?.partitionSalt)
-    })
-
     it('deletes the Swarm chunk files of the old salt once the host has exited when the nodes\' data is forgotten, and leaves every other file', async () => {
       const { request, forgetNodeData } = await launchWith(() => 'node')
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
       const directory = join(electron.userData, 'verifier')
-      const old = swarmChunkFile(started(0)?.config?.swarmChunks?.salt ?? '')
+      const old = swarmChunkFile(started(0)?.config?.ipfsNode?.partitionSalt ?? '')
       for (const name of [old, `${old}-wal`, 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
       const forgotten = forgetNodeData()
       await vi.waitFor(() => { expect(forks()[0]?.killed).toBe(true) })

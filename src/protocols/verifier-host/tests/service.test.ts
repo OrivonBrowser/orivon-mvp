@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FakeGateway } from '../../ipfs/tests/dag.test-helpers.js'
@@ -15,7 +12,6 @@ import { NO_SCHEME_READS } from '../scheme-row.js'
 import type { SchemeReads } from '../scheme-row.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { partitionStoreKey } from '../partition-key.js'
-import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../resolution/load-order.js'
 import type { LoadMode } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
@@ -31,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -107,18 +103,16 @@ describe('startHost with Swarm', () => {
     expect(provenance).toMatchObject({ resolver: 'bzz-address', root: { kind: 'swarm', cid }, pointers: [{ step: 'contenthash', provenance: { via: 'address' } }], ddoc: { status: 'met' } })
   })
 
-  it('serves a fixture name whose contenthash is a feed, shows its newest update and reports the index it found', async () => {
+  it('serves a fixture name whose contenthash is a feed and shows its newest update', async () => {
     const { feed, next, swarm } = await swarmWorld()
-    const posted: FromHost[] = []
     const host = await startHost(
       config({ swarmEndpoints: [ENDPOINT], fixtures: { 'feed.eth': `bzz://${feed}` } }),
-      { ...deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }), post: (message) => { posted.push(message) } }
+      deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
     )
     running.push(host)
     expect(await get(host.port, 'feed.eth')).toEqual({ status: 200, body: '<h1>newer</h1>' })
     const provenance = await host.answer({ kind: 'provenance', host: 'feed.eth', partition: 'https://feed.eth' })
     expect(provenance).toMatchObject({ root: { kind: 'swarm', cid: referenceCid(next) }, pointers: [{ step: 'contenthash' }, { step: 'swarm-feed', index: 1n }] })
-    expect(posted).toContainEqual({ type: 'swarm-feed-index', feed: `${OWNER}/${TOPIC}`, index: '1' })
   })
 
   it('reports a .eth name mounted from Swarm as a bzz name, and an address it serves as nothing', async () => {
@@ -134,16 +128,6 @@ describe('startHost with Swarm', () => {
     expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([])
     expect((await get(host.port, 'swarm.eth')).status).toBe(200)
     expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' }])
-  })
-
-  it('does not fall back to an older update than an earlier run saw', async () => {
-    const { feed, swarm } = await swarmWorld()
-    const host = await startHost(
-      config({ swarmEndpoints: [ENDPOINT], swarmFeedIndexes: { [`${OWNER}/${TOPIC}`]: '9' }, fixtures: { 'feed.eth': `bzz://${feed}` } }),
-      deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-    )
-    running.push(host)
-    expect((await get(host.port, 'feed.eth')).status).toBe(502)
   })
 
   describe('a name with an owner record on IPFS and a record on Swarm', () => {
@@ -221,53 +205,6 @@ describe('startHost with Swarm', () => {
       expect(swarm.requests).toEqual([])
     })
 
-    describe('a site kept on disk by an earlier run', () => {
-      const SALT = 'cd'.repeat(32)
-      let dir: string
-      beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'orivon-kept-site-')) })
-      afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
-
-      /** Loads a site once, with the node ready, and gives the store time to write what it read. */
-      async function keptOnce () {
-        const { site, swarm } = await swarmWorld()
-        const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-        const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true, swarmChunks: { dir, salt: SALT } }), world)
-        running.push(host)
-        const page = get(host.port, `${referenceCid(site)}.bzz.orivon`)
-        await vi.waitFor(() => { expect(world.posted).toContainEqual({ type: 'node-wanted', node: 'swarm-node' }) })
-        host.node({ type: 'node', node: 'swarm-node', state: 'ready' })
-        expect(await page).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-        await new Promise((resolve) => setTimeout(resolve, 600))
-        swarm.requests.length = 0
-        return { site, swarm }
-      }
-
-      it('opens after a restart while the node has not answered, asking main for the node and no endpoint for a chunk', async () => {
-        const { site, swarm } = await keptOnce()
-        const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-        const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true, swarmChunks: { dir, salt: SALT } }), world)
-        running.push(host)
-        expect(await get(host.port, `${referenceCid(site)}.bzz.orivon`)).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-        expect(world.posted).toContainEqual({ type: 'node-wanted', node: 'swarm-node' })
-        expect(swarm.requests).toEqual([])
-      })
-
-      it('is held for the node\'s answer when the person has switched Swarm off, and refused with its words', async () => {
-        const { site, swarm } = await keptOnce()
-        const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-        const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true, swarmSwitchedOff: true, swarmChunks: { dir, salt: SALT } }), world)
-        running.push(host)
-        const page = get(host.port, `${referenceCid(site)}.bzz.orivon`)
-        await vi.waitFor(() => { expect(world.posted).toContainEqual({ type: 'node-wanted', node: 'swarm-node' }) })
-        expect(await Promise.race([page.then(() => 'answered'), new Promise((resolve) => setTimeout(() => { resolve('held') }, 200))])).toBe('held')
-        host.node({ type: 'node', node: 'swarm-node', state: 'off', reason: 'Swarm is switched off' })
-        const answered = await page
-        expect(answered.status).toBe(502)
-        expect(answered.body).toContain('Swarm is switched off')
-        expect(swarm.requests).toEqual([])
-      })
-    })
-
     it('never asks main for a node when the endpoint is not one', async () => {
       const { site, swarm } = await swarmWorld()
       const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
@@ -284,60 +221,13 @@ describe('startHost with Swarm', () => {
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
 
-describe('startHost with the Swarm chunk store', () => {
-  const ENDPOINT = 'https://swarm.endpoint'
-  const SALT = 'ab'.repeat(32)
-  const dirs: string[] = []
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
-
-  /** A host that reads Swarm from `chunks` and keeps what it reads in `dir`. */
-  async function hostOver (dir: string, chunks: Map<string, Uint8Array>): Promise<RunningHost> {
-    const swarm = fakeSwarm(chunks)
-    const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmChunks: { dir, salt: SALT } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
-    running.push(host)
-    return host
-  }
-
-  it('serves a site from disk after the node is gone, and from nowhere once the shell asked it to forget the site\'s partition', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
-    dirs.push(dir)
-    const chunks = new Map<string, Uint8Array>()
-    const cid = referenceCid(buildSite({ 'index.html': '<h1>kept</h1>' }, chunks))
-    const name = `${cid}.bzz.orivon`
-    const partition = `https://${name}`
-
-    expect(await get((await hostOver(dir, chunks)).port, name), 'read from the node').toEqual({ status: 200, body: '<h1>kept</h1>' })
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    const offline = await hostOver(dir, new Map())
-    expect(await get(offline.port, name), 'kept on disk').toEqual({ status: 200, body: '<h1>kept</h1>' })
-
-    const reply = await offline.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, partition) })
-    expect(reply).toEqual({ removed: expect.any(Number) })
-    expect((reply as { removed: number }).removed).toBeGreaterThan(0)
-    const forgotten = await hostOver(dir, new Map())
-    expect((await get(forgotten.port, name)).status, 'nothing kept').not.toBe(200)
-  })
-
-  it('refuses a list of more partitions than a request may carry, and a key that is no partition\'s', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
-    dirs.push(dir)
-    const host = await hostOver(dir, new Map())
-    await expect(host.answer({ kind: 'swarm-forget', sites: Array.from({ length: 257 }, () => chunkStoreKeys(SALT, 'x')[0]!) })).rejects.toThrow(/at once/)
-    await expect(host.answer({ kind: 'swarm-forget', sites: ['https://one.example'] })).rejects.toThrow(/partition key/)
-  })
-
+describe('the host forgetting a name', () => {
   it('forgets a name it holds nothing for, and refuses what is not a host name', async () => {
     const host = await startHost(config(), deps())
     running.push(host)
     expect(await host.answer({ kind: 'name-forget', host: 'site.eth' })).toEqual({ forgotten: 0 })
     await expect(host.answer({ kind: 'name-forget', host: '' })).rejects.toThrow(/host name/)
     await expect(host.answer({ kind: 'name-forget', host: `${'a'.repeat(254)}.eth` })).rejects.toThrow(/host name/)
-  })
-
-  it('has nothing to forget when the profile keeps no chunks', async () => {
-    const host = await startHost(config(), deps())
-    running.push(host)
-    expect(await host.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, 'https://one.example') })).toEqual({ removed: 0 })
   })
 })
 
