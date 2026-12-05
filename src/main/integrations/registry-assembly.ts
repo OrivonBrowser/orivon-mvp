@@ -2,7 +2,7 @@
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
 import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
-import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { add, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -43,6 +43,29 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
 export interface CarriedRow {
   readonly from: string
   readonly to: string
+}
+
+/** The mode a person's order gives a row that took over from an earlier one, with what says which earlier row it took over from. */
+export interface EarlierMode {
+  readonly carry: CarriedRow
+  readonly mode: EntryState
+}
+
+/** The type of the rows an earlier build kept choices for: `carriedModes` reads a kept choice by its id alone. */
+const EARLIER_ROW_TYPE = 'data-gathering'
+
+/**
+ * `remembered` with each of `kept` as the choice the person made for the earlier row it took over from, in place of any choice already kept for that row: an order the settings
+ * file still holds is read after what an earlier build kept and overrides it. Only the mode is kept; the place is the row's own, once it arrives.
+ */
+export function withEarlierModes (remembered: ReadonlyMap<string, BuiltInChoice>, kept: readonly EarlierMode[]): ReadonlyMap<string, BuiltInChoice> {
+  const ids = new Set(kept.map(({ carry }) => loadEntryId(carry.from)))
+  const next = new Map([...remembered].filter(([, choice]) => !ids.has(choice.id)))
+  for (const { carry, mode } of kept) {
+    const choice: BuiltInChoice = { id: loadEntryId(carry.from), key: EARLIER_ROW_TYPE, order: 0, state: mode }
+    next.set(choiceKey(choice), choice)
+  }
+  return next
 }
 
 /**
