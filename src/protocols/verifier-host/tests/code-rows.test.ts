@@ -16,10 +16,10 @@ const ENDPOINT_ROW = 'https://mirror.example#mirror@ipfs'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
 const source = (row: string, handle: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle, claim: CLAIM.by.row, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
 const order = (...ids: readonly string[]): LoadRow[] => ids.map((id) => ({ id, mode: 'on' as const }))
-const siteOf = (identity: string | undefined): MountedSite => ({ gatherer: 'p00000000001', root: identity === undefined ? undefined : { identity }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })
+const siteOf = (identity: string | undefined, more: Partial<MountedSite> = {}): MountedSite => ({ gatherer: 'p00000000001', root: identity === undefined ? undefined : { identity }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }), ...more })
 
 /** `byRows` over a checking row and a row that does not check; `counts` is main's word on a row, `says` the identity a row's mount reports. `mounted` and `asked` list the rows called and the rows main was asked about. */
-function rig (says: (row: string) => string | undefined = () => `cid:${CID}`, counts: (row: string) => boolean = () => true) {
+function rig (says: (row: string) => string | undefined = () => `cid:${CID}`, counts: (row: string) => boolean = () => true, more: Partial<MountedSite> = {}) {
   const sources = [source(OWN_ROW, 'p00000000own', true), source(ENDPOINT_ROW, 'p0000000end0', false)]
   const handles = new Map(sources.map((each) => [each.handle, each.row]))
   const mounted: string[] = []
@@ -28,7 +28,7 @@ function rig (says: (row: string) => string | undefined = () => `cid:${CID}`, co
   const mounter = (walked: readonly LoadRow[]) => byRows({
     config: { protocolRows: sources },
     claimOf: () => CLAIM,
-    answerer: { mount: async (_scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; mounted.push(row); return siteOf(says(row)) } },
+    answerer: { mount: async (_scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; mounted.push(row); return siteOf(says(row), more) } },
     readerCounts: async (row) => { asked.push(row); return counts(row) }
   }, base, undefined, () => walked)
   return { mounted, asked, read: async (walked: readonly LoadRow[], name = CID) => await mounter(walked).mount('ipfs', name, 'code:https://app.example', undefined, undefined) }
@@ -80,4 +80,30 @@ describe('a principal\'s code read through a row that reports an identity', () =
   it('is refused for a report that is no identifier of the record type at all', async () => {
     await expect(rig(() => 'not-an-identity').read(order(OWN_ROW))).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
+})
+
+describe('a principal\'s code read after the mount was made', () => {
+  const reached: string[] = []
+  const reads = {
+    open: async (path: string) => { reached.push(`open ${path}`); throw new Error('the site was reached') },
+    folder: async (path: string) => { reached.push(`folder ${path}`); return { entries: [] } as never },
+    stat: async (path: string) => { reached.push(`stat ${path}`); return { kind: 'file', size: 0 } as never }
+  }
+
+  it('asks main again whether the word of the row that checked the content counts, at each read of the mount, so a row rated Level 1 since stops serving code', async () => {
+    reached.length = 0
+    let rated = true
+    const { read, asked } = rig(undefined, () => rated, reads)
+    const site = await read(order(OWN_ROW))
+    expect(asked).toEqual([OWN_ROW])
+    await expect(site.open('/a.js')).rejects.toThrow('the site was reached')
+    expect(asked).toEqual([OWN_ROW, OWN_ROW])
+    rated = false
+    for (const call of [async () => await site.open('/a.js'), async () => await site.folder?.('/'), async () => await site.stat?.('/a.js')]) await expect(call()).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(reached).toEqual(['open /a.js'])
+    rated = true
+    await expect(site.folder?.('/')).resolves.toEqual({ entries: [] })
+    expect(reached).toEqual(['open /a.js', 'folder /'])
+  })
+
 })
