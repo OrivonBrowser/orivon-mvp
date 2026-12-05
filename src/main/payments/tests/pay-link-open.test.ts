@@ -16,7 +16,7 @@ const ROW: IntegrationEntry = seeded(askEachTimeRow('bitcoin'), installed(READER
 const REQUEST = { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ coin: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' }
 
 interface Told { readonly tab: unknown, readonly origin: string, readonly notice: LinkNotice }
-interface Asked { readonly from: { readonly tab: unknown, readonly origin: string }, readonly request: PaymentRequest }
+interface Asked { readonly from: { readonly tab: unknown, readonly origin: string }, readonly request: PaymentRequest, readonly readBy: string }
 interface Setup { privateSession?: boolean, framed?: boolean, paid?: LinkPaid | (() => Promise<LinkPaid>), answer?: unknown, reads?: () => Promise<unknown>, current?: IntegrationEntry | undefined }
 
 function ready (options: Setup = {}) {
@@ -26,8 +26,8 @@ function ready (options: Setup = {}) {
   const read: Array<{ readonly row: IntegrationEntry, readonly link: string }> = []
   const strikes: string[] = []
   const logged: string[] = []
-  const payer: LinkPayer = async (from, request) => {
-    asked.push({ from, request })
+  const payer: LinkPayer = async (from, request, readBy) => {
+    asked.push({ from, request, readBy })
     const paid = options.paid ?? { kind: 'begun' }
     return typeof paid === 'function' ? await paid() : paid
   }
@@ -56,6 +56,7 @@ describe('a payment link read by the row of its scheme', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]?.from).toEqual({ tab, origin: ORIGIN })
     expect(asked[0]?.request).toEqual({ amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' })
+    expect(asked[0]?.readBy).toBe('Pay links')
     expect(told).toEqual([])
   })
 

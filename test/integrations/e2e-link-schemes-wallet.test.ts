@@ -147,6 +147,7 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] a bitcoin: link asks to se
       const said = await readConfirm(sheet)
       const route = await sheet.evaluate(() => (document.querySelector('.cs-route[data-selected] .cs-route-line')?.textContent ?? '').replace(/\s+/g, ' ').trim())
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the sheet names the page and asks to pay the amount the link states, though an installed app lists the scheme', said.asker.includes(new URL(site.origin).host) && said.asks === 'asks you to pay 0.001 BTC' && await questionGone(app), JSON.stringify(said))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the amount line says whose reading the amount is, in the name the integration gave itself', said.shellRows.includes(`Amount: 0.001 BTC, as ${LINKS_NAME} (as it names itself) read it`), JSON.stringify(said.shellRows))
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the route it offers ends at the address the link names, shortened', route.includes('BTC (Bitcoin)') && route.includes(shortAddress(MERCHANT)), route)
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the label and the message of the link are one row apart, as the page\'s words', said.payloadRows.includes('The page says: Order: 1042') && !said.headline.includes('Order') && !said.shellRows.join(' ').includes('Order'), JSON.stringify(said))
 
