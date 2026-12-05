@@ -86,7 +86,10 @@ function takeAtOnce (principal: string, refused: ReadonlyMap<StandardCode, Plann
   for (const [code, planOf] of refused) {
     for (const group of groupsOf(planOf, held.find((each) => each.code === code)?.groups ?? [])) {
       try {
-        if (use.revokePrincipal(principal, code, group)) atOnce?.set(keyOf(principal, code, group), 'revoked')
+        if (use.revokePrincipal(principal, code, group)) {
+          atOnce?.set(keyOf(principal, code, group), 'revoked')
+          log(`[integrations] the group ${group} of ${code} was taken from ${principal} at once: a rule of this version refuses it now that a standard changed`)
+        }
       } catch (error) {
         atOnce?.set(keyOf(principal, code, group), 'unrevoked')
         log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved: ${String(error)}`)
