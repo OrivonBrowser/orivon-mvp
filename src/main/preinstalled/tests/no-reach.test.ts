@@ -9,6 +9,9 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 /** The one file outside the folder that starts the pre-install, and hands it the install's own parts. */
 const WIRING = 'src/main/install/integration-install-subsystem.ts'
 
+/** The one other file that imports from the folder: it lends the packages' door the earlier settings (`carry-inputs.ts`), which reaches nothing of the pre-install. */
+const CARRY_WIRING = 'src/main/index.ts'
+
 /** What carries a request from a page, a message, the developer route or a test into the install. */
 const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integrations/install-plan.ts', 'src/main/integrations/install-entry-points.ts', 'src/main/install/integration-install-test-hook.ts', 'src/main/dev/dev-integration-install.ts']
 
@@ -35,7 +38,11 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/preinstalled/') && /from '[^']*\/preinstalled\//.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(importers).toEqual([WIRING])
+    expect(importers).toEqual([CARRY_WIRING, WIRING])
+    // The other file takes the carry's inputs and nothing that starts, runs or lists a pre-install, and that module imports nothing of its folder.
+    const fromFolder = (path: string): string[] => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/from '[^']*\/preinstalled\/([^']+)'/g)].map((match) => match[1] ?? '')
+    expect(fromFolder(CARRY_WIRING)).toEqual(['carry-inputs.js'])
+    expect(readFileSync(join(ROOT, 'src/main/preinstalled/carry-inputs.ts'), 'utf8')).not.toMatch(/from '\.\//)
   })
 
   it('is named by no file a request travels through into the install', () => {
