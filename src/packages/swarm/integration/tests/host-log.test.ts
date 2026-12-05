@@ -50,5 +50,6 @@ describe('the Swarm node page reading for a site', () => {
     expect(lines.filter((line) => line.startsWith('swarm: a site mounted in '))).toHaveLength(1)
     expect(lines.filter((line) => new RegExp(`^swarm: a file read, ${String(BIG_FILE_BYTES)} bytes in \\d+ ms`).test(line))).toHaveLength(1)
     expect(lines.filter((line) => line.includes(root) || line.includes('space-one') || line.includes(SWARM_ENDPOINT))).toEqual([])
-  })
+    // The page script and everything it imports are loaded here, which takes longer than a unit's usual five seconds on a busy machine.
+  }, 30_000)
 })
