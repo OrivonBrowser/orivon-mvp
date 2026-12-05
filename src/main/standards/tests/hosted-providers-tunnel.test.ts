@@ -6,6 +6,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { ORIGIN, OTHER_ORIGIN, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
+import { createGatherAnswerer } from '../../verifier/gather-answerer.js'
 import { ownRouteOnly } from '../hosted-providers.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
@@ -94,7 +95,7 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(made.startedRoutes).toEqual([undefined])
   })
 
-  /** A node answering ETH_NET and a resolver that reads through it, each with a document for its own host and for its instance on the tunnels asked for. */
+  /** A node answering ETH_NET and a resolver (or a gather source, when `resolver` gives one) that reads through it, each with a document for its own host and for its instance on the tunnels asked for. */
   function resolverRig (tunnels: readonly TunnelKind[], options: { routes?: Routes, resolver?: (declaration: Integration) => Integration, resolverOrigin?: string } = {}) {
     const resolverOrigin = options.resolverOrigin ?? ORIGIN
     const nodeP = integrationPrincipal(ORIGIN, 'mine') ?? ''
@@ -108,7 +109,8 @@ describe('a call the tunnel of its party cannot carry', () => {
     ]
     const made = setup({ routes: options.routes ?? {}, authorized: true, ownerOfPort: nodeP, hosts })
     const resolver = (options.resolver ?? ((declaration) => declaration))({ ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as Integration)
-    expect(made.service.install(installed(resolver, '.sol', resolverOrigin)).ok).toBe(true)
+    const gathers = resolver.type === 'data-gathering'
+    expect(made.service.install(installed(resolver, gathers ? 'arw' : '.sol', resolverOrigin)).ok).toBe(true)
     const nodeEntry = made.row('mine')
     const resolverEntry = made.service.entries().find((entry) => entry.id === `${resolverOrigin}#res`)
     const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
@@ -121,10 +123,11 @@ describe('a call the tunnel of its party cannot carry', () => {
       host.deliver({ type: 'ready', provides })
     }
     up(nodes.own, nodeP, [READ])
-    up(resolvers.own, resolverP, ['NAMES_0_1'])
+    const provided = gathers ? 'DATA_GATHERING_0_1' : 'NAMES_0_1'
+    up(resolvers.own, resolverP, [provided])
     for (const tunnel of tunnels) {
       up(nodes.on[tunnel] as Document, nodeP, [READ], tunnel)
-      up(resolvers.on[tunnel] as Document, resolverP, ['NAMES_0_1'], tunnel)
+      up(resolvers.on[tunnel] as Document, resolverP, [provided], tunnel)
     }
     const calls = (host: Document): Array<{ id: number }> => host.sent.filter((message) => (message as { type?: string }).type === 'call') as Array<{ id: number }>
     const answers = (host: Document): unknown[] => host.sent.filter((message) => (message as { type?: string }).type === 'answer')
@@ -153,6 +156,29 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(r.calls(r.nodes.own)).toHaveLength(0)
     expect(r.routesOf(r.resolverP)).toEqual(['nym'])
     expect(r.routesOf(r.nodeP)).toEqual(['nym', 'nym'])
+  })
+
+  it('answers a gather call of a tunnelled load end to end by the instances on that tunnel: the source, and the node it reads through when asked inside the call, are never asked by their own hosts, which leave directly', async () => {
+    const KEY = 'k'.repeat(43)
+    const reads = { type: 'data-gathering', id: 'res', name: 'ROWS', records: ['arw'], entry: 'source.html', uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as unknown as Integration
+    const r = resolverRig(['nym'], { resolver: () => reads })
+    const answerer = createGatherAnswerer({
+      call: async (principal, code, fn, args, options) => await r.made.standards.router.callInternal(principal, code, fn, args, options),
+      sourceOf: () => ({ provider: r.resolverP, record: 'arw', state: 'on' })
+    })
+    const asking = answerer.answer({ type: 'gather-call', id: 1, row: `${ORIGIN}#res`, onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, route: 'nym', call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY } }, 1)
+    asking.catch(() => {})
+    await r.settle()
+    const instance = r.resolvers.on.nym as Document
+    expect(r.calls(r.resolvers.own), 'the source\'s own host, which leaves directly, is not asked').toHaveLength(0)
+    const answering = r.calls(instance)
+    expect(answering).toHaveLength(1)
+    instance.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: answering[0]?.id })
+    await r.settle()
+    expect(r.calls(r.nodes.on.nym as Document), 'the node is asked on the tunnel').toHaveLength(1)
+    expect(r.calls(r.nodes.own), 'and its own host is not').toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual(['nym'])
+    expect(r.routesOf(r.nodeP)).toEqual(['nym'])
   })
 
   it('answers the name of an untunnelled website by the resolver\'s own host, as before', async () => {

@@ -22,7 +22,7 @@ afterEach(() => { vi.restoreAllMocks(); setSystemProxyProbe(undefined) })
  * A route service whose settings put the whole browser and the nodes on the proxy (`nodes: false`: the nodes setting off, so only a proxy of the system puts them on it), and one listener standing for the
  * integration host: each time it is told, it answers when `leave` is called.
  */
-function world (options: { readonly nodes?: boolean } = {}) {
+function world (options: { readonly nodes?: boolean, readonly proxied?: boolean } = {}) {
   let everywhere = true
   let nodes = options.nodes ?? true
   const settings = new Set<(change: { readonly key: string }) => void>()
@@ -39,6 +39,7 @@ function world (options: { readonly nodes?: boolean } = {}) {
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     nodeHost: (principal) => principal === NODE_HOST,
     onSystemProxyChange: (listener) => { proxy.add(listener); return () => { proxy.delete(listener) } },
+    ...(options.proxied === undefined ? {} : { systemProxyApplies: () => options.proxied === true }),
     electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
   routes.followSettings(read)
@@ -103,12 +104,13 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(kept.told, 'the nodes setting puts them on the tunnel whatever the proxy says').toEqual([])
     expect(kept.routes.hub.hostKindOf(NODE_HOST), 'and they stay where they were').toBe('socks5')
 
-    const off = world({ nodes: false })
+    const off = world({ nodes: false, proxied: true })
     off.hostsListen()
     off.setEverywhere(false)
     const toldBefore = off.told.length
     off.flip()
     expect(off.told.length, 'the whole browser is off the tunnel: no proxy puts a node on it').toBe(toldBefore)
+    expect(off.routes.hub.hostKindOf(NODE_HOST), 'a proxy of the system applies, and the node still leaves directly').toBeUndefined()
   })
 
   it('is told of a website\'s own entry for the hosts of the integrations it offers, and not for a network node\'s, whose route is the setting\'s', () => {

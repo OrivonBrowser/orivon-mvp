@@ -47,7 +47,7 @@ export interface ChannelHubDeps {
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
   readonly agent?: (principal: Principal) => ChannelAgentDoor | undefined
-  /** Whether `principal` answers names a website asked (its type is one of `ANSWERS_ON_CALL_ROUTE`): its own host makes no request on its own behalf while it answers a call in a tunnel, which only an instance on that tunnel answers. */
+  /** Whether `principal` answers what a website asked for, a name, an address or a record (its type is one of `ANSWERS_ON_CALL_ROUTE`): its own host makes no request on its own behalf while it answers a call in a tunnel, which only an instance on that tunnel answers. */
   readonly answersOnCallRoute?: (principal: Principal) => boolean
 }
 
