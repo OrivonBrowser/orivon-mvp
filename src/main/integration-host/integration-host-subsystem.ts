@@ -50,8 +50,9 @@ import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
-import { nodesMayServeTunnelSites } from '../verifier/node-route.js'
+import { nodesMayServeTunnelSites, onNodeServingChanged } from '../verifier/node-route.js'
 import { createLoopbackRule, createRouteInstances } from './route-instances.js'
+import { routeNet } from './route-net.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { TunnelConditions } from './tunnel-conditions.js'
@@ -123,23 +124,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
        */
       const netOf = (route: TunnelKind | undefined): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        const live = (): Broker['net'] => liveBroker().netOn({ ...(route === undefined ? {} : { routeFor: routes.hub.routeVia(route) }), loopbackGate: loopback.gateFor(label) })
-        /** A host on a tunnel's route the nodes do not run through opens no listener: nothing there is a node, and a listener could start one. */
-        const mayListen = (): void => {
-          if (!loopback.mayListen(label)) throw fail('denied', 'a listener is not allowed on a tunnel the nodes do not run through')
-        }
-        const holding = <S extends { readonly localPort: number, onUnlink: (listener: () => void) => void }>(socket: S): S => {
-          socket.onUnlink(loopback.hold(label, socket.localPort))
-          return socket
-        }
-        return {
-          connect: async (...args) => await live().connect(...args),
-          connectSecure: async (...args) => await live().connectSecure(...args),
-          lookup: async (...args) => await live().lookup(...args),
-          udpBind: async (...args) => holding(await live().udpBind(...args)),
-          listen: async (...args) => { mayListen(); return holding(await live().listen(...args)) },
-          listenSecure: async (...args) => { mayListen(); return holding(await live().listenSecure(...args)) }
-        }
+        return routeNet(() => liveBroker().netOn({ ...(route === undefined ? {} : { routeFor: routes.hub.routeVia(route) }), loopbackGate: loopback.gateFor(label) }), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
@@ -296,6 +281,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         // A page that declares a port to listen on is a node: it has one route, so no instance of it is made on another.
         oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && declaresListener(entry.declaration)),
         busy: (principal, route) => carriesConnections(principal, route),
+        // Whether the nodes serve a tunnel's websites decides what an instance's loopback may reach and whether it may listen, asked when it connects or listens: when it changes, each starts again with what it now is.
+        onNodeServing: onNodeServingChanged,
         log: (message) => { console.warn(message) }
       })
       instances = onRoutes

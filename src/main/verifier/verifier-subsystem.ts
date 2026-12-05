@@ -82,7 +82,7 @@ import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
-import { configureNodeRoute } from './node-route.js'
+import { configureNodeRoute, nodeServingChanged } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
@@ -151,6 +151,7 @@ export function tunnelDefaultChanged (): void {
   idleHost()
   // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped, and a held node too: it starts again on the other path.
   for (const node of NODES.values()) node.recycle()
+  nodeServingChanged() // what an instance opened while the nodes served a tunnel does not outlive it
   changed()
 }
 

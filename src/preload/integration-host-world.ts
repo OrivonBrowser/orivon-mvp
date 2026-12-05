@@ -211,13 +211,36 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown, unknown, undefined> =>
       typeof value === 'object' && value !== null && typeof (value as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string }): Promise<unknown> => {
+    /**
+     * The row a call serves as the function is handed it. A row another integration brought carries that integration's name and origin and a `fetch` that asks the browser (`rowFetch`) to read a path of
+     * that server, in the name of the call `id`; the answer arrives as data and is made a `Response` here. Nothing else of the server (no address to dial, no grant) is on the row.
+     */
+    const rowOf = (id: number, row: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }): unknown => {
+      const { endpoint, ...rest } = row
+      if (endpoint === undefined) return Object.freeze({ ...rest })
+      const fetch = async (path: unknown, init?: { readonly method?: unknown, readonly headers?: unknown }): Promise<Response> => {
+        let got: { readonly status: number, readonly statusText: string, readonly headers: Array<[string, string]>, readonly body: Uint8Array<ArrayBuffer> }
+        try {
+          if (typeof bridge.rowFetch !== 'function') throw revive({ code: 'denied', message: 'this document cannot read the server of a row' })
+          got = await bridge.rowFetch(id, path, init) as typeof got
+        } catch (error) {
+          throw revive(error)
+        }
+        try {
+          return new Response(got.body.byteLength === 0 || got.status === 204 || got.status === 205 || got.status === 304 ? null : got.body, { status: got.status, statusText: got.statusText, headers: got.headers })
+        } catch {
+          throw invalid('the answer of the server is not one a Response can be made of')
+        }
+      }
+      return Object.freeze({ ...rest, endpoint: Object.freeze({ name: endpoint.name, origin: endpoint.origin, fetch }) })
+    }
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
       const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: Object.freeze({ ...row }) }) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }) })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()

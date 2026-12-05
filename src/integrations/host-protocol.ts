@@ -2,7 +2,7 @@
 // Plain structured clones only: no function, no port, no object that is not data. Who is speaking is the port a message
 // arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
 // call serves either (IntegrationCallContext).
-import { AGENT_PLAN_LIMITS, BUDGET_REASON, USE_LIMITS } from '../contracts/index.js'
+import { AGENT_PLAN_LIMITS, BUDGET_REASON, INTEGRATION_LIMITS, USE_LIMITS } from '../contracts/index.js'
 import type { CallRow, OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
@@ -31,16 +31,34 @@ export const isProvenBlock = (value: unknown): value is number => typeof value =
 export type ProofAsk = 'with' | 'only'
 export const isProofAsk = (value: unknown): value is ProofAsk => value === 'with' || value === 'only'
 
+/** The server a row another integration brought declared, as a document is told of it: the integration's name and the origin it declared. The way to reach it is a request the browser answers (`row-fetch`), never an address the document dials. */
+export interface RowAskEndpoint { readonly name: string, readonly origin: string }
 /** The row a call serves, as it crosses to a document: what `IntegrationCallContext.row` carries of it that is data (the fetch of an endpoint row is not). */
-export type RowAsk = Pick<CallRow, 'id' | 'own'>
+export type RowAsk = Pick<CallRow, 'id' | 'own'> & { readonly endpoint?: RowAskEndpoint }
 const MAX_ROW_ID = 512
 const MAX_OWN_ROW = 64
-/** Whether `value` is a row as a call carries it: the row's id in the person's order, and the name the declaration gave it when it is the integration's own. */
-export const isRowAsk = (value: unknown): value is RowAsk => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const { id, own } = value as Record<string, unknown>
-  return Object.keys(value).every((key) => key === 'id' || key === 'own') && typeof id === 'string' && id.length > 0 && id.length <= MAX_ROW_ID && (own === undefined || (typeof own === 'string' && own.length > 0 && own.length <= MAX_OWN_ROW))
+/** The bounds of the document's reads of the server of a row (`row-fetch`), which the browser holds it to whatever the page says. */
+export const ROW_FETCH = { pathChars: 2048, headers: 8, headerChars: 512, responseHeaders: 64, bodyBytes: 8 * 1024 * 1024, inFlightPerCall: 8 } as const
+/** A path of the server of a row: from the root, printable ASCII only, no space or fragment. */
+const ROW_PATH = /^\/[\x21-\x7e]*$/
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isRowAskEndpoint = (value: unknown): value is RowAskEndpoint => {
+  if (!isRecord(value) || !Object.keys(value).every((key) => key === 'name' || key === 'origin')) return false
+  const { name, origin } = value
+  if (typeof name !== 'string' || name.length === 0 || name.length > INTEGRATION_LIMITS.nameLength || typeof origin !== 'string' || !origin.startsWith('https://') || !URL.canParse(origin)) return false
+  const url = new URL(origin)
+  return url.origin === origin && url.username === '' && url.password === ''
 }
+/** Whether `value` is a row as a call carries it: the row's id in the person's order, the name the declaration gave it when it is the integration's own, and the server another integration declared for it. */
+export const isRowAsk = (value: unknown): value is RowAsk => {
+  if (!isRecord(value)) return false
+  const { id, own, endpoint } = value
+  return Object.keys(value).every((key) => key === 'id' || key === 'own' || key === 'endpoint') && typeof id === 'string' && id.length > 0 && id.length <= MAX_ROW_ID && (own === undefined || (typeof own === 'string' && own.length > 0 && own.length <= MAX_OWN_ROW)) && (endpoint === undefined || isRowAskEndpoint(endpoint)) && (endpoint === undefined || own === undefined)
+}
+/** The row as the call message carries it: a copy of the fields it names and no other. */
+const rowAskOf = (row: RowAsk): RowAsk => ({ id: row.id, ...(row.own === undefined ? {} : { own: row.own }), ...(row.endpoint === undefined ? {} : { endpoint: { name: row.endpoint.name, origin: row.endpoint.origin } }) })
 
 /**
  * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
@@ -76,6 +94,9 @@ export type ToIntegration =
   /** `platformCode` is `BUDGET_REASON` when the failure is a `limit` that is a spent daily budget, the one `platformCode` a document may rely on, and is absent otherwise. */
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
+  /** The answer to a `row-fetch`: the server's response as data, its body read to the end within `ROW_FETCH.bodyBytes`. A failure carries the code alone. */
+  | { readonly type: 'row-fetched', readonly id: number, readonly ok: true, readonly status: number, readonly statusText: string, readonly headers: ReadonlyArray<readonly [string, string]>, readonly body: Uint8Array }
+  | { readonly type: 'row-fetched', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
 
 /**
  * What the integration says. `id` of a `reply` and of a `progress` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
@@ -122,6 +143,11 @@ export type FromIntegration =
   | { readonly type: 'condition', readonly id: string, readonly words?: string }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
+  /**
+   * A read of the server of the row the call `serving` carries (`CallRow.endpoint.fetch`): a path of that one server, to read, with the few headers the browser lets through. The browser
+   * names the server itself, from the row, and answers with `row-fetched`; no address, scheme or origin is ever said here.
+   */
+  | { readonly type: 'row-fetch', readonly id: number, readonly serving: number, readonly path: string, readonly method?: 'GET' | 'HEAD', readonly headers?: Readonly<Record<string, string>> }
 
 export type Parsed<Message> =
   | { readonly ok: true, readonly message: Message }
@@ -147,9 +173,6 @@ export const budgetReasonOf = (code: OrivonErrorCode, platformCode: unknown): { 
 export function replyCodeOf (candidate: unknown): OrivonErrorCode {
   return typeof candidate === 'string' && Object.hasOwn(CODES, candidate) ? candidate as OrivonErrorCode : 'unavailable'
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
@@ -291,6 +314,16 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       const failure = typeof data.failure === 'string' && Object.hasOwn(CODES, data.failure) ? data.failure as OrivonErrorCode : undefined
       return { ok: true, message: { type, id, ok: false, ...(failure === undefined ? {} : { failure }), ...(detail === undefined ? {} : { detail }) } }
     }
+    case 'row-fetch': {
+      const extra = keysOnly(data, ['type', 'id', 'serving', 'path', 'method', 'headers'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id) || !isId(data.serving)) return refuse(id, 'row-fetch names the call it is made inside')
+      if (typeof data.path !== 'string' || data.path.length > ROW_FETCH.pathChars || !ROW_PATH.test(data.path) || data.path.includes('#')) return refuse(id, 'a path of the server of a row is printable text from the root, with no fragment')
+      if (data.method !== undefined && data.method !== 'GET' && data.method !== 'HEAD') return refuse(id, 'a row is read with GET or HEAD')
+      const headers = data.headers
+      if (headers !== undefined && (!isRecord(headers) || Object.keys(headers).length > ROW_FETCH.headers || !Object.entries(headers).every(([name, value]) => name.length > 0 && name.length <= ROW_FETCH.headerChars && typeof value === 'string' && value.length <= ROW_FETCH.headerChars))) return refuse(id, 'headers are a few pairs of short text')
+      return { ok: true, message: { type, id, serving: data.serving, path: data.path, ...(data.method === undefined ? {} : { method: data.method }), ...(headers === undefined ? {} : { headers: { ...headers as Record<string, string> } }) } }
+    }
     case 'background-ended': {
       const extra = keysOnly(data, ['type', 'failure'])
       if (extra !== undefined) return refuse(undefined, extra)
@@ -324,7 +357,7 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
       if (row !== undefined && !isRowAsk(row)) return refuse(id, 'row names a row of the load order')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: { id: row.id, ...(row.own === undefined ? {} : { own: row.own }) } }) } }
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }) } }
     }
     case 'cancel':
     case 'pull': {
@@ -350,6 +383,15 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (Object.hasOwn(data, 'proven') || Object.hasOwn(data, 'block')) return refuse(id, 'a failure carries a code only')
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       return failureOf(type, id, data)
+    }
+    case 'row-fetched': {
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'status', 'statusText', 'headers', 'body', 'code'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (data.ok === false) return Object.hasOwn(data, 'status') || Object.hasOwn(data, 'body') ? refuse(id, 'a failure carries a code only') : { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+      const { status, statusText, headers, body } = data
+      const pairs = Array.isArray(headers) && headers.length <= ROW_FETCH.responseHeaders && headers.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string')
+      if (data.ok !== true || typeof status !== 'number' || !Number.isInteger(status) || status < 200 || status > 599 || typeof statusText !== 'string' || statusText.length > 128 || !pairs || !(body instanceof Uint8Array) || body.byteLength > ROW_FETCH.bodyBytes) return refuse(id, 'row-fetched is a status, its words, a few header pairs and a body within the bound')
+      return { ok: true, message: { type, id, ok: true, status, statusText, headers: (headers as Array<[string, string]>).map(([name, value]): [string, string] => [name, value]), body } }
     }
     case 'tunnel-open': {
       const extra = keysOnly(data, ['type', 'id', 'host', 'port', 'isolation'])

@@ -24,7 +24,7 @@ const own = (extra: Partial<HostSpec> = {}): HostSpec => ({
   ...extra
 })
 
-function setup (options: { spec?: HostSpec | null, busy?: (principal: string, route: TunnelKind) => boolean, ok?: boolean, oneRoute?: (principal: string) => boolean } = {}) {
+function setup (options: { spec?: HostSpec | null, busy?: (principal: string, route: TunnelKind) => boolean, ok?: boolean, oneRoute?: (principal: string) => boolean, onNodeServing?: (listener: () => void) => () => void } = {}) {
   const resolved: Array<HostSpec | null> = []
   const acquired: Array<[string, TunnelKind | undefined]> = []
   const slept: Array<[string, TunnelKind | undefined]> = []
@@ -47,6 +47,7 @@ function setup (options: { spec?: HostSpec | null, busy?: (principal: string, ro
     specOf: () => options.spec === undefined ? own() : options.spec,
     ...(options.busy === undefined ? {} : { busy: options.busy }),
     ...(options.oneRoute === undefined ? {} : { oneRoute: options.oneRoute }),
+    ...(options.onNodeServing === undefined ? {} : { onNodeServing: options.onNodeServing }),
     idleMs: 600,
     now: () => clock.at,
     setTimer: (run, ms) => { const timer = { run, ms, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } }
@@ -252,5 +253,20 @@ describe('instances of two integrations', () => {
     await instances.start(NODE, 'nym')
     await instances.start(OTHER, 'nym')
     expect(timers).toHaveLength(2)
+  })
+})
+
+describe('when whether the nodes serve a tunnel\'s websites changes', () => {
+  it('puts every instance to sleep, so a listener or a loopback stream opened under the old answer does not stay open, and stops hearing at shutdown', async () => {
+    const heard = new Set<() => void>()
+    const { instances, sleepRoutes, timers } = setup({ onNodeServing: (listener) => { heard.add(listener); return () => { heard.delete(listener) } } })
+    await instances.start(NODE, 'nym')
+    expect(sleepRoutes()).toBe(0)
+    for (const listener of [...heard]) listener()
+    await Promise.resolve()
+    expect(sleepRoutes()).toBe(1)
+    expect(timers.every((timer) => timer.cancelled)).toBe(true)
+    instances.shutdown()
+    expect(heard.size).toBe(0)
   })
 })

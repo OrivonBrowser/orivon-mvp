@@ -11,13 +11,20 @@ export interface ServeCheckDeps extends Pick<BuiltinEnvironment, 'routedApp'> {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
   /** The tunnel the integration's own host leaves by now, or undefined when it leaves directly (`RouteHub.hostKindOf`). */
   readonly ownTunnel: () => TunnelKind | undefined
+  /**
+   * Whether a call that serves a website on `tunnel` must be answered by an instance of the host on that tunnel's route even while the own host leaves by it: the
+   * own host's loopback is open and an instance's is gated, so a declaration that reaches a program on this computer is not served by its own host for a website
+   * whose tunnel the nodes do not serve. Left out, the own host answers whenever it leaves by the tunnel.
+   */
+  readonly mustBeGated?: (tunnel: TunnelKind) => boolean
 }
 
 const refuse = (): never => { throw fail('unavailable', 'no provider can answer this call now') }
 
 /**
  * Says which host answers a call: undefined for the integration's own host, or the tunnel whose instance of the host must, because the call serves a website
- * on a tunnel of its own (or in a tab with a tunnel choice, or a name walked in a tunnel's profile) that the own host's requests do not leave by. Throws
+ * on a tunnel of its own (or in a tab with a tunnel choice, or a name walked in a tunnel's profile) that the own host's requests do not leave by, or whose
+ * tunnel the own host leaves by but `mustBeGated` says its loopback may not be open for. Throws
  * `unavailable` when no host can answer: a call that serves an app the person routed through a tunnel, since the integration would leave by its own route
  * and not the app's, or two parties on two tunnels, which one instance cannot serve. A party with no origin, such as the browser's own payments, is not looked
  * at. A chain that serves the load of a website in a tunnel's profile (`parties.tunnel`) is held to that tunnel as a call the website itself made is.
@@ -35,5 +42,6 @@ export function serveRoute (deps: ServeCheckDeps, parties: ServedParties): Tunne
   if (parties.onBehalfOf !== undefined) look(originOf(parties.onBehalfOf))
   if (tunnels.size > 1) return refuse()
   const [tunnel] = tunnels
-  return tunnel === undefined || tunnel === deps.ownTunnel() ? undefined : tunnel
+  if (tunnel === undefined) return undefined
+  return tunnel === deps.ownTunnel() && deps.mustBeGated?.(tunnel) !== true ? undefined : tunnel
 }

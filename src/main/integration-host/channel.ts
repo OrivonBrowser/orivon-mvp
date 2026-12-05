@@ -20,6 +20,7 @@ import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
+import { createRowFetches, rowAskOf } from './channel-row-fetch.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
 import { judgeLacking } from './channel-groups.js'
 import { reportedFailure, unsent } from './channel-words.js'
@@ -44,6 +45,9 @@ interface Pending {
   readonly ended: AbortController
   /** Tells the asker's router the answer is proven, when the reply says so. */
   readonly proven: InboundCall['proven']
+  /** The way to the server of the call's row, when it serves one another integration brought (`CallRow.endpoint`), and the moment the call must be over: what `row-fetch` is answered with. */
+  readonly endpoint: NonNullable<InboundCall['row']>['endpoint']
+  readonly deadlineAt: number
   readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
   /** The integration answered with a stream: the call is over for its asker, whose router now reads the stream, and over for the browser when the stream ends. */
   readonly begin: () => InboundStream
@@ -171,6 +175,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           lines: linesOf(request.progress),
           ended,
           proven: request.proven,
+          endpoint: request.row?.endpoint,
+          deadlineAt: request.deadlineAt,
           finish,
           inbound: undefined,
           // The router bounds a stream by the time it waits for an item and the time it runs, so the call's own deadline timer goes.
@@ -189,7 +195,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         turn.start(() => {
           id = nextId++
           pending.set(id, held)
-          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: request.row }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }, (error) => { finish({ ok: false, error }) })
       })
     })()
@@ -389,6 +395,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     for (const wake of [...waiters]) wake()
   }
 
+  const rowFetches = createRowFetches({ send, callOf: (serving) => pending.get(serving) === undefined ? undefined : { endpoint: pending.get(serving)?.endpoint, ended: pending.get(serving)!.ended.signal, deadlineAt: pending.get(serving)!.deadlineAt }, takeToken, strike: deps.strike, closing: closing.signal, now })
+
   function receive (data: unknown): void {
     if (closed) return
     const parsed = parseFromIntegration(data)
@@ -396,6 +404,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       deps.strike(`a message the browser cannot read: ${parsed.reason}`)
       const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined
       if (parsed.id !== undefined && (type === 'use' || type === 'call-code' || type === 'plan' || type === 'mode')) answer(parsed.id, { ok: false, code: 'invalid' })
+      if (parsed.id !== undefined && type === 'row-fetch') send({ type: 'row-fetched', id: parsed.id, ok: false, code: 'invalid' })
       return
     }
     const { message } = parsed
@@ -417,6 +426,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'tunnel-opened': return
       case 'progress': onProgress(message); return
       case 'condition': onCondition(message); return
+      case 'row-fetch': rowFetches.handle(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
       case 'plan':
