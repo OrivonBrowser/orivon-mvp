@@ -127,7 +127,7 @@ pauses an app's update checks, and `install-standards.ts` says which origins are
 call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
 
-**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two different tunnels, and sends one that serves a website on a tunnel to the integration's own host when that host leaves by the same tunnel, else to its instance on that tunnel's route; a row that opens no connection of its own (`opensConnection`) is not looked at, unless it is a name resolver (`ANSWERS_ON_CALL_ROUTE`) that calls a code, whose request on its own behalf leaves by its host's route, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
+**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two tunnels, and sends one that serves a website on a tunnel to the own host when it leaves by that tunnel, else to its instance on it; a row that opens no connection (`opensConnection`) is not looked at, unless it is a name resolver that calls a code, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client

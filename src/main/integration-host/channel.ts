@@ -15,7 +15,7 @@ import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel } from '../../s
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
-import { withoutCcipRead } from './channel-ccip.js'
+import { tunnelNotLeftBy, withoutCcipRead } from './channel-ccip.js'
 import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
@@ -267,18 +267,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     throw fail('closed', 'the call this request was made inside is no longer answered')
   }
 
-  /**
-   * A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel its own route does not leave by: that request would leave from this
-   * computer, and the name the website asked with it. Refused, and said in the log; a request inside the call is made on the call's route as any is.
-   */
+  /** A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel its route does not leave by (`tunnelNotLeftBy`): it would leave from this computer. Refused, and logged. */
   function refuseOwnBehalfInTunnel (message: Extract<FromIntegration, { type: 'call-code' }>): void {
-    if (deps.answersOnCallRoute !== true) return
-    const leaves = deps.route ?? deps.leavesBy?.()
-    for (const held of pending.values()) {
-      const tunnel = held.serves.tunnel
-      if (tunnel === undefined || tunnel === leaves) continue
-      throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which its host does not leave by`, 'this request is not made inside the call being answered')
-    }
+    const tunnel = deps.answersOnCallRoute === true ? tunnelNotLeftBy([...pending.values()].map((held) => held.serves), deps.route ?? deps.leavesBy?.()) : undefined
+    if (tunnel !== undefined) throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which its host does not leave by`, 'this request is not made inside the call being answered')
   }
 
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
