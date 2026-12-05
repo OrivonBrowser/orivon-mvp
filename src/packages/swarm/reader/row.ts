@@ -56,8 +56,8 @@ export interface SwarmRow {
   readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
   readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
   readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown) => Promise<unknown>
-  /** Drops what was kept for each partition the browser retired (for every one, with `cleared`), and the mounts made under it. */
-  readonly forget: (partitions: readonly string[], cleared?: boolean) => void
+  /** Drops what was kept for each partition the browser retired (for every one, with `cleared`), and the mounts made under it. Settles once the page's storage has committed the delete, and rejects when it did not. */
+  readonly forget: (partitions: readonly string[], cleared?: boolean) => Promise<void>
 }
 
 function randomId (): string {
@@ -79,9 +79,10 @@ export interface SwarmReader {
   readonly gatherer: DataGatherer
   /**
    * The listener each page gives `onForget`: every chunk, feed update and feed index kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again.
-   * With `cleared` every one kept for any space is, whatever the stamp: all of it is kept under a stamp, and nothing the reader keeps is its own. Nothing here throws.
+   * With `cleared` every one kept for any space is, whatever the stamp: all of it is kept under a stamp, and nothing the reader keeps is its own. What is held in memory goes before this returns;
+   * the promise settles once the page's storage has committed the delete, and rejects when it did not, so the browser keeps owing the stamps.
    */
-  readonly forget: (partitions: readonly string[], cleared?: boolean) => void
+  readonly forget: (partitions: readonly string[], cleared?: boolean) => Promise<void>
 }
 
 export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept'>): SwarmReader {
@@ -102,16 +103,18 @@ export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' 
   })
   return {
     gatherer,
-    forget: (partitions, cleared) => {
+    forget: async (partitions, cleared) => {
+      let stored: Promise<boolean> | undefined
       if (cleared === true) {
-        if (kept !== undefined) kept.forgetAll()
+        if (kept !== undefined) stored = kept.forgetAll()
         else cache.forgetAll()
         options.partitioned?.forgetAll()
-        return
+      } else {
+        if (kept !== undefined) stored = kept.forget(partitions)
+        else for (const partition of partitions) cache.forget(partition)
+        options.partitioned?.forget(partitions)
       }
-      if (kept !== undefined) kept.forget(partitions)
-      else for (const partition of partitions) cache.forget(partition)
-      options.partitioned?.forget(partitions)
+      if (stored !== undefined && !(await stored)) throw new Error('what the reader kept was not deleted')
     }
   }
 }
@@ -181,9 +184,10 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
 
     forget: (partitions, cleared) => {
       const gone = new Set(partitions)
-      reader.forget(partitions, cleared)
+      const done = reader.forget(partitions, cleared)
       // A mount with a space is one a stamp named: a clear ends every one of them, and a mount with none is the browser's own.
       for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) mounts.delete(id)
+      return done
     }
   }
 }

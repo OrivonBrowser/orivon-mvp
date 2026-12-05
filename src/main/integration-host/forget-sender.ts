@@ -16,7 +16,7 @@ import { hostIdOf } from './host-pool.js'
 export const MAX_HANDED = 4096
 /** The most spaces remembered as handed to one integration for a call that may leave data under it (a write through a module that reaches a store of files, a page load): the oldest is let go of past it. */
 export const MAX_KEPT = 4096
-/** The most spaces held for one integration whose host has not heard them. */
+/** The most spaces held for one host that has not heard them: past it the host is owed the one clear instead, which retires every stamp, so none is dropped unsaid. */
 export const MAX_OWED = 4096
 
 /** The most integrations whose handed spaces are kept: the one handed to least recently is let go of past it. */
@@ -184,7 +184,8 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   function owe (host: string, spaces: readonly string[]): void {
     const owing = owed.get(host) ?? new Set<string>()
     for (const space of spaces) owing.add(space)
-    dropOldest(owing, MAX_OWED)
+    // More than a host can be told one by one is owed as the one clear, which retires every stamp whether the sender held a record of it or not: no stamp is let go of unsaid.
+    if (owing.size > MAX_OWED) { owedAll.add(host); owed.delete(host); return }
     owed.set(host, owing)
   }
 
@@ -220,6 +221,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       for (const host of hostsOf(principal)) {
         owe(host, told)
         tell(host, live.get(host) ?? [], told)
+        if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
       }
     }
     write()

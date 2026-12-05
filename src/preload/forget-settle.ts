@@ -1,0 +1,33 @@
+// When a page's handler of `onForget` has really handled what it was told: the handler may return a promise (the delete of what the page kept is a transaction that commits later), and the browser stops
+// owing the stamps only once it settles. No Electron.
+
+/** The longest the browser waits for the promise a handler returned: a delete that has not committed by then is not acknowledged, so the stamps stay owed and are told again at the host's next start. */
+export const FORGET_SETTLE_MS = 60_000
+
+/**
+ * Calls `acknowledge` once `result`, what a handler returned, says the stamps are handled: at once for a value that is no promise (a handler that returns nothing, as before), and when a promise
+ * fulfils within `FORGET_SETTLE_MS`. A promise that rejects, or that has not settled in time, is never acknowledged. Never throws.
+ */
+export function acknowledgeWhenSettled (result: unknown, acknowledge: () => void): void {
+  let isPromise = false
+  try {
+    isPromise = typeof (result as { readonly then?: unknown } | null | undefined)?.then === 'function'
+  } catch {
+    // A value whose `then` throws is nothing the page can have meant as a promise: it is not acknowledged.
+    return
+  }
+  if (!isPromise) { acknowledge(); return }
+  let waiting = true
+  const timer = setTimeout(() => { waiting = false }, FORGET_SETTLE_MS)
+  const settled = (heard: boolean): void => {
+    clearTimeout(timer)
+    const wasWaiting = waiting
+    waiting = false
+    if (heard && wasWaiting) acknowledge()
+  }
+  try {
+    Promise.resolve(result).then(() => { settled(true) }, () => { settled(false) })
+  } catch {
+    settled(false)
+  }
+}

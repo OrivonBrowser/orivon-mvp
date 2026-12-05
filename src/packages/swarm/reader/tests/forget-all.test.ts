@@ -98,7 +98,7 @@ describe('the feed floors the reader kept', () => {
 
 describe('a reader told by the sender that every stamp is retired', () => {
   const FILES = { 'index.html': '<h1>home</h1>' }
-  const context = (partition: string): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, progress: () => {}, partition })
+  const context = (partition: string | undefined): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, progress: () => {}, ...(partition === undefined ? {} : { partition }) })
 
   function world () {
     const store = new Map<string, Uint8Array>()
@@ -136,5 +136,31 @@ describe('a reader told by the sender that every stamp is retired', () => {
     sender.attach(SWARM, (spaces, cleared) => { over.reader.forget(spaces, cleared === true); return true })
     await over.read('space-one')
     expect(over.swarm.requests.length).toBeGreaterThan(asked)
+  })
+})
+
+describe('the reader\'s answer to the browser, which waits for the delete to commit', () => {
+  const brokenStore = (deleted: boolean) => ({ ...createKeptStore(freshName()), forget: async () => deleted, forgetAll: async () => deleted })
+
+  it('fulfils once the store committed a delete of retired spaces, and of every space', async () => {
+    const reader = createReader({ kept: createKeptStore(freshName()), feedIndexes: memoryFeedIndexes(), endpoint: A })
+    await expect(reader.forget(['space-one'])).resolves.toBeUndefined()
+    await expect(reader.forget([], true)).resolves.toBeUndefined()
+  })
+
+  it('rejects when the store could not delete, so the browser keeps owing the stamps', async () => {
+    const reader = createReader({ kept: brokenStore(false), feedIndexes: memoryFeedIndexes(), endpoint: A })
+    await expect(reader.forget(['space-one'])).rejects.toThrow('not deleted')
+    await expect(reader.forget([], true)).rejects.toThrow('not deleted')
+  })
+
+  it('drops what is held in memory before the delete commits', async () => {
+    const store = createKeptStore(freshName())
+    store.put('space-one', ADDRESS, bytes(1))
+    const forgot = store.forget(['space-one'])
+    store.put('space-one', ADDRESS, bytes(1))
+    expect(await forgot).toBe(true)
+    await store.settled()
+    expect(await store.get('space-one', ADDRESS)).toBeUndefined()
   })
 })

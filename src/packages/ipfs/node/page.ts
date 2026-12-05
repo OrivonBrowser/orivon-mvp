@@ -83,6 +83,10 @@ host.provide('IPFS_0_1', provided.IPFS_0_1)
 host.provide('IPFS_0_2', provided.IPFS_0_2)
 // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
 const forget = createForget({ keeps, reader, kept, pending: { read: () => JSON.parse(window.localStorage.getItem(PENDING_FORGETS) ?? '[]') as string[], write: (spaces) => { window.localStorage.setItem(PENDING_FORGETS, JSON.stringify(spaces)) } }, log: (line) => { console.log(line) } })
-host.onForget((spaces, cleared) => { void forget.hear(spaces, cleared) })
+// The browser stops owing the spaces once they are written down, and keeps owing any the storage could not take; letting go of the pins is the retry's.
+host.onForget(async (spaces, cleared) => {
+  if (!forget.record(spaces, cleared)) throw new Error('the retired spaces could not be written down')
+  void forget.retry()
+})
 // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.
 void held.then(() => forget.retry())

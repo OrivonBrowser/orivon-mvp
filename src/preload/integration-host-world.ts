@@ -194,7 +194,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const onForget = (handler: unknown): void => {
     if (typeof handler !== 'function') throw invalid('onForget takes a function')
     try {
-      bridge.onForget((partitions, cleared) => { void (handler as (partitions: readonly string[], cleared: boolean) => unknown)(partitions, cleared) })
+      bridge.onForget((partitions, cleared) => (handler as (partitions: readonly string[], cleared: boolean) => void | Promise<void>)(partitions, cleared))
     } catch (error) {
       throw revive(error, 'invalid')
     }

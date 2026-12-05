@@ -70,7 +70,7 @@ A host keeps things under the stamps the browser hands its calls and its protoco
 earlier run, so what an integration's page kept in its own storage (the Swarm reader's verified chunks) outlived the Delete or the clear that was to drop it. The ledger (`forget-ledger.ts`) keeps what each integration
 was handed and what it is still owed in `handed-spaces.json` of the profile: only the salted stamps, never an origin, bounded (4,096 stamps that only read and 4,096 that may hold data for each of 1,024 integrations). A stamp handed for the first time is one
 line appended inside the call that hands it, before the integration can see it, so a quit at once loses nothing and a site that makes the browser hand stamps never makes it rewrite the file: the whole state is written after a retirement, a settled retirement and
-every 4,096 stamps, which folds the lines in. The other ways to close the quit window were a write a second later, which was lost when the browser quit within that second, and treating on start every space the integration kept that the ledger lacks as retired, which needs the integration to
+every 4,096 stamps, which folds the lines in. The other ways to close the quit window fail it: a write a second later loses what is handed within that second when the browser quits, and treating on start every space the integration kept that the ledger lacks as retired, which needs the integration to
 list what it kept, a new member of the host contract.
 
 A stamp is handed for a call that only reads or for one that may leave data under it (a write through a module that reaches a store of files, a page load through a reader). A page that frames thousands of its own subdomains and reads through an integration pushes out only

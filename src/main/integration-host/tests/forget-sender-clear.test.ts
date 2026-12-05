@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { fileLedger } from '../forget-ledger.js'
-import { MAX_HANDED, createForgetSender } from '../forget-sender.js'
+import { MAX_HANDED, MAX_OWED, createForgetSender } from '../forget-sender.js'
 import type { ForgetSend } from '../forget-sender.js'
 
 const IPFS = 'integration:orivon.ipfs' as Principal
@@ -117,5 +117,37 @@ describe('a clear of cached data', () => {
     const next = host()
     sender.attach(IPFS, next.send)
     expect(next.told).toEqual([[stamp(1)], 'all'])
+  })
+})
+
+describe('more stamps retired than a host can be told one by one', () => {
+  it('are owed as the one clear and never dropped unsaid, so a host asleep through them is told that all are retired', () => {
+    const sender = createForgetSender()
+    // A host may hold both kinds at once, so what it was handed is more than it can be told one by one (`MAX_KEPT` of the keeps and `MAX_HANDED` of the reads).
+    const stamps = Array.from({ length: MAX_OWED + 100 }, (_, at) => stamp(at))
+    stamps.forEach((each, at) => { sender.handed(IPFS, each, at < MAX_OWED) })
+    sender.retired(stamps)
+    const waking = host()
+    sender.attach(IPFS, waking.send)
+    expect(waking.told).toEqual(['all'])
+    const again = host()
+    sender.attach(IPFS, again.send)
+    expect(again.told).toEqual([])
+  })
+})
+
+describe('a host whose page ends after its handler returned and before the delete commits', () => {
+  it('is told again at its next start: the stamps stay owed because the page never acknowledged them', async () => {
+    const sender = createForgetSender()
+    sender.handed(SWARM, stamp(1), true)
+    // The page's handler returned a promise that never fulfils: no acknowledgement reaches the browser.
+    const dying = host(() => new Promise<boolean>(() => {}))
+    const end = sender.attach(SWARM, dying.send)
+    sender.retired([stamp(1)])
+    expect(sender.owes(stamp(1))).toBe(true)
+    end()
+    const next = host()
+    sender.attach(SWARM, next.send)
+    expect(next.told).toEqual([[stamp(1)]])
   })
 })

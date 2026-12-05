@@ -1,6 +1,7 @@
 // What a host's page hears of the spaces the browser retired (`onForget`): a retirement that arrives while the page is still starting is held and handed over when the handler registers,
 // and the browser is told the handler received it only then, so it keeps owing what no handler has yet heard.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FORGET_SETTLE_MS } from '../forget-settle.js'
 import { createHostRuntime } from '../integration-host-surface.js'
 import type { ChannelEnd } from '../integration-host-surface.js'
 
@@ -94,5 +95,60 @@ describe('a clear that reaches a host', () => {
     runtime.bridge.onForget(() => { told++ })
     expect(told).toBeLessThanOrEqual(4096)
     expect(acknowledged(port).at(-1)).toEqual({ type: 'forgot', id: 10_000 })
+  })
+})
+
+describe('a handler that returns a promise: the delete of what the page kept commits later', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const settle = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve() }
+
+  it('is acknowledged once the promise fulfils, and not before', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }))
+    port.arrive(forget(1, 'a'))
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 1 }])
+  })
+
+  it('is never acknowledged when the promise rejects, so the browser keeps owing the stamps', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    runtime.bridge.onForget(async () => { throw new Error('the delete failed') })
+    port.arrive(forget(1, 'a'))
+    port.arrive(cleared(2))
+    await settle()
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
+  it('is never acknowledged when the promise has not settled by the bound, even if it fulfils later', async () => {
+    vi.useFakeTimers()
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }))
+    port.arrive(forget(1, 'a'))
+    await vi.advanceTimersByTimeAsync(FORGET_SETTLE_MS + 1)
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
+  it('is held with the retirements before the handler registers, and acknowledged when what it returned fulfils', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    port.arrive(forget(3, 'a'))
+    runtime.bridge.onForget(async () => {})
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 3 }])
   })
 })

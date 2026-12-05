@@ -323,8 +323,11 @@ export interface OrivonIntegrationHost {
    * stamp it ever gave is retired, the ones it still names and the ones it does not. Drop everything kept per site, whatever its stamp, and keep what the integration holds on its own account.
    * It is told to every host that was ever given a stamp, and a host that sleeps hears it when it next starts, before any call. A handler that reads only `partitions` still hears the stamps the
    * browser holds a record of, in the calls before it.
+   *
+   * The handler may return a promise. The browser counts the stamps handled, and stops owing them to this host, only once that promise fulfils (within a minute): a delete that commits later, or that
+   * fails, keeps them owed and they are told again when the host next starts, whatever ends the page first. A handler that returns nothing, or throws, is counted at once, as before.
    */
-  onForget(handler: (partitions: readonly string[], cleared: boolean) => void): void
+  onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
 
   /**
    * Opens connections of its own, and listens and binds datagram ports. Present

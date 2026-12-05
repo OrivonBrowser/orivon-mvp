@@ -35,7 +35,7 @@ interface Row {
   readonly bytes: Uint8Array
 }
 
-/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. */
+/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. `forget` and `forgetAll` resolve whether the rows are gone: true when the delete committed or the store never opened (it holds nothing), false when the delete failed. */
 export interface KeptStore {
   /** Queues `bytes`, a chunk the reader checked, under `address` for `partition`; written within a moment or once enough are queued. */
   readonly put: (partition: string, address: string, bytes: Uint8Array) => void
@@ -48,9 +48,9 @@ export interface KeptStore {
   /** Deletes what is kept for `feed` in `partition` while it is still update `index`. */
   readonly dropUpdate: (partition: string, feed: FeedId, index: bigint) => Promise<void>
   /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates; and keeps nothing more for them. */
-  readonly forget: (partitions: readonly string[]) => Promise<void>
-  /** Deletes everything kept for every space, queued rows included, and keeps nothing more for a space this store was asked about before: the browser cleared what every stamp is made with. */
-  readonly forgetAll: () => Promise<void>
+  readonly forget: (partitions: readonly string[]) => Promise<boolean>
+  /** Deletes everything kept for every space, queued rows included, and keeps nothing more for a space this store was asked about before: the browser cleared what every stamp is made with. Resolves false when the delete did not commit. */
+  readonly forgetAll: () => Promise<boolean>
   /** Writes what is queued; resolves once every operation made so far has finished. */
   readonly settled: () => Promise<void>
 }
@@ -260,27 +260,39 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
       const gone = new Set(partitions.filter((partition) => partition !== ''))
       retire(gone)
       for (const [id, row] of queued) if (gone.has(row.partition)) queued.delete(id)
+      let deleted = true
       await run<void>(undefined, async (database) => {
-        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
-        const done = finished(transaction)
-        for (const partition of gone) {
-          transaction.objectStore(CHUNKS).delete(spaceRange(partition))
-          transaction.objectStore(UPDATES).delete(spaceRange(partition))
+        try {
+          const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+          const done = finished(transaction)
+          for (const partition of gone) {
+            transaction.objectStore(CHUNKS).delete(spaceRange(partition))
+            transaction.objectStore(UPDATES).delete(spaceRange(partition))
+          }
+          await done
+        } catch {
+          deleted = false
         }
-        await done
       })
+      return deleted
     },
     async forgetAll () {
       retire([...seen])
       queued.clear()
       if (timer !== undefined) { clearTimeout(timer); timer = undefined }
+      let deleted = true
       await run<void>(undefined, async (database) => {
-        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
-        const done = finished(transaction)
-        transaction.objectStore(CHUNKS).clear()
-        transaction.objectStore(UPDATES).clear()
-        await done
+        try {
+          const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+          const done = finished(transaction)
+          transaction.objectStore(CHUNKS).clear()
+          transaction.objectStore(UPDATES).clear()
+          await done
+        } catch {
+          deleted = false
+        }
       })
+      return deleted
     },
     async settled () {
       await flush()
@@ -334,15 +346,15 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
     void this.store.dropUpdate(partition, feed, index)
   }
 
-  /** Drops everything kept for each of `partitions`, in memory and in the store. Never rejects. */
-  forget (partitions: readonly string[]): void {
+  /** Drops everything kept for each of `partitions`, in memory and in the store; resolves whether the store's rows are gone. Never rejects. */
+  forget (partitions: readonly string[]): Promise<boolean> {
     for (const partition of partitions) this.memory.forget(partition)
-    void this.store.forget(partitions)
+    return this.store.forget(partitions)
   }
 
-  /** Drops everything kept for every space, in memory and in the store. Never rejects. */
-  forgetAll (): void {
+  /** Drops everything kept for every space, in memory and in the store; resolves whether the store's rows are gone. Never rejects. */
+  forgetAll (): Promise<boolean> {
     this.memory.forgetAll()
-    void this.store.forgetAll()
+    return this.store.forgetAll()
   }
 }

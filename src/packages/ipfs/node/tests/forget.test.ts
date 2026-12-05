@@ -78,10 +78,10 @@ describe('a retirement the node page hears while the node cannot be asked', () =
   it('treats a space the node refuses to keep in as let go of, and runs on when its storage cannot be written', async () => {
     const keeps = { pins: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'no such space' }), pin: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'x' }) } as unknown as ForgetDeps['keeps']
     const pending = storage()
-    await createForget({ keeps, reader: { forget: () => {} }, pending }).hear([SPACE])
+    await createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
     expect(pending.stored).toEqual([])
     const broken: PendingStore = { read: () => { throw new Error('gone') }, write: () => { throw new Error('full') } }
-    await expect(createForget({ keeps, reader: { forget: () => {} }, pending: broken }).hear([SPACE])).resolves.toBeUndefined()
+    await expect(createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending: broken }).hear([SPACE])).resolves.toBeUndefined()
   })
 })
 
@@ -140,5 +140,32 @@ describe('the spaces the page asked the node to keep something in', () => {
   it('runs on with a storage that cannot be read or written', () => {
     const kept = createKeptSpaces({ read: () => { throw new Error('gone') }, write: () => { throw new Error('full') } })
     expect(() => { kept.note(SPACE); kept.release([SPACE]); kept.clear() }).not.toThrow()
+  })
+})
+
+describe('the spaces the node page writes down before the browser stops owing them', () => {
+  it('records them and says so, listing nothing it did not write', () => {
+    const held = node({})
+    const pending = storage()
+    expect(createForget({ keeps: held.keeps, reader: held.reader, pending }).record([SPACE, OTHER])).toBe(true)
+    expect(pending.stored).toEqual([SPACE, OTHER])
+  })
+
+  it('says false, and forgets nothing it listed, when the storage cannot take them', () => {
+    const held = node({})
+    const box = { stored: [] as string[] }
+    const kept = createKeptSpaces({ read: () => [SPACE], write: (next) => { box.stored = [...next] } })
+    const broken: PendingStore = { read: () => [], write: () => { throw new Error('full') } }
+    expect(createForget({ keeps: held.keeps, reader: held.reader, pending: broken, kept }).record([], true)).toBe(false)
+    expect(kept.all()).toEqual([SPACE])
+  })
+
+  it('says false when the list would pass its bound, rather than dropping the oldest unsaid', () => {
+    const held = node({})
+    const full = Array.from({ length: 4096 }, (_, at) => `s${String(at)}`)
+    const pending = storage()
+    pending.write(full)
+    expect(createForget({ keeps: held.keeps, reader: held.reader, pending }).record([SPACE])).toBe(false)
+    expect(pending.stored).toEqual(full)
   })
 })
