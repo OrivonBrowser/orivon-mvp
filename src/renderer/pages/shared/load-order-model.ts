@@ -25,6 +25,8 @@ export interface LoadOrderRow extends LoadRow {
   readonly site?: string
   /** The server an installed row asks for its records, when its declaration names one. */
   readonly endpoint?: string
+  /** What the integration that brought the row says loading through it proves or costs, in its own words. */
+  readonly note?: string
   /** Whether the row is a source Orivon ships. */
   readonly builtIn: boolean
   /** The record type whose place this row holds, when no source gathers it yet. */
@@ -40,7 +42,7 @@ export interface LoadOrderRow extends LoadRow {
 }
 
 /** What a row of the registry has that the table reads, with the words it is named by. */
-export type LoadOrderSource = TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly mark?: IntegrationMark, readonly icon?: string, readonly iconUrl?: string }
+export type LoadOrderSource = TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly rowNote?: string, readonly mark?: IntegrationMark, readonly icon?: string, readonly iconUrl?: string }
 
 /** The rows of the table from what the Integrations page holds of the registry; `healthOf` words each source's health. */
 export function loadOrderRowsOf<T extends LoadOrderSource> (sources: readonly T[], healthOf?: (source: T) => LoadHealth): LoadOrderRow[] {
@@ -51,6 +53,7 @@ export function loadOrderRowsOf<T extends LoadOrderSource> (sources: readonly T[
     ...(gap !== undefined ? { gap } : source.builtIn ? {} : { kind: source.key }),
     ...(source.site === undefined ? {} : { site: source.site }),
     ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint }),
+    ...(source.rowNote === undefined ? {} : { note: source.rowNote }),
     ...(source.mark === undefined ? {} : { mark: source.mark }),
     ...(source.icon === undefined ? {} : { icon: source.icon }),
     ...(source.iconUrl === undefined ? {} : { iconUrl: source.iconUrl }),
@@ -68,29 +71,23 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
 const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
 
 /**
- * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. A row that asks a
- * server for IPFS or Swarm content says so, since every block it gets is checked and the server learns which content is opened.
+ * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. The words the integration gave the
+ * row (`note`) are quoted after that, so a row can never read as one of the browser's own. A row that asks a server for IPFS or Swarm content says so, since every
+ * block it gets is checked and the server learns which content is opened.
  */
 export function installedNote (row: LoadOrderRow): string {
   const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
   const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
-  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${brought}; ${server} sees which content you open` : brought
+  const says = row.note === undefined ? brought : `${brought}, which says: "${row.note}"`
+  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${says}; ${server} sees which content you open` : says
 }
 
-/** What the IPFS node's row says about who learns what it fetches: its peers always, the two lookup services while the setting below asks them. */
-export function ipfsNodeNote (lookupOn: boolean): string {
-  return lookupOn
-    ? 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
-    : 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
-}
-
-/** The two settings a note depends on, which the page follows from main. */
+/** The setting a note depends on, which the page follows from main. */
 export interface NoteSettings {
   readonly swarmOff: boolean
-  readonly lookupOn: boolean
 }
 
-/** The note under a row: a built-in's own words (the Swarm node's and the IPFS node's follow their settings), or what an installed row's site says. */
+/** The note under a row: a built-in's own words (the Swarm node's follow its setting), or what an installed row's site says. */
 export function noteOf (row: LoadOrderRow, settings: NoteSettings): string {
   if (row.id === 'swarm-node') return settings.swarmOff ? SWARM_OFF_NOTE : NOTES['swarm-node']
   return rowWordsOf(row.id) === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
