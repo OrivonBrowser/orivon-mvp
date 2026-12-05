@@ -14,6 +14,7 @@ import { originOf } from '../../preinstalled/snapshot.js'
 import { asEarlierRows, loadOrderOf, useIpfsSource } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { installIpfsPacket } from './ipfs-packet.test-helpers.js'
 import { builtIn, installed, profile } from './support.js'
 
 const ORIGIN = originOf(IPFS_PACKET)
@@ -34,9 +35,7 @@ const NOW = EARLIER.filter((row) => !row.id.includes('ipfs'))
 
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
 const modeOf = (service: IntegrationsService, id: string): string | undefined => loadOrderOf(service.entries()).find((row) => row.id === id)?.mode
-const addPacket = (service: IntegrationsService): void => {
-  for (const input of [installed(IPFS_DECLARATION, 'ipfs', ORIGIN), ...declaredRowsOf(IPFS_DECLARATION).map((facts) => installed(IPFS_DECLARATION, facts.record, ORIGIN, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))]) expect(service.install(input).ok).toBe(true)
-}
+const addPacket = installIpfsPacket
 const addOther = (service: IntegrationsService): void => {
   const declaration = { type: 'protocol', id: 'reader', name: 'Reader', schemes: ['web3'], loadRows: [{ record: 'web3', place: 'late', source: 'Sites', note: 'not checked' }] } as never
   for (const input of [installed(declaration, 'web3', 'https://other.example'), installed(declaration, 'web3', 'https://other.example', { row: { record: 'web3' } })]) expect(service.install(input).ok).toBe(true)

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { moveInList } from '../../../integrations/registry-edit.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateLoadOrder } from '../migrate-load-order.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { installIpfsPacket, IPFS_CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'
 
 /** The key the settings file still holds, and what `SettingsStore` does with it. */
 function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropRetired: () => void, dropped: () => boolean } {
@@ -24,7 +25,15 @@ function start (userData: string, privateSession = false): IntegrationsService {
   return service
 }
 
-const migrate = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateLoadOrder({ service, settings, log: () => {} })
+const migrate = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>, carries = IPFS_CARRIES) => migrateLoadOrder({ service, settings, carries, log: () => {} })
+/** A start over `userData` with the IPFS package added, as the build adds it before the file's order is read. */
+function startWithPackage (userData: string): IntegrationsService {
+  const service = start(userData)
+  installIpfsPacket(service)
+  return service
+}
+/** `rows` with the IPFS package's node and gateways rows set to these modes. */
+const withModes = (rows: readonly LoadRow[], node: LoadRow['mode'], gateways: LoadRow['mode']): LoadRow[] => rows.map((row) => row.id === NODE ? { id: NODE, mode: node } : row.id === GATEWAYS ? { id: GATEWAYS, mode: gateways } : row)
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['ipfs'] }
 
 describe('the load order the settings file held', () => {
@@ -37,18 +46,27 @@ describe('the load order the settings file held', () => {
   })
 
   it('gives the rows the order and the modes the file spells, across record types, and drops the key', () => {
-    const wanted = setMode(setMode(moveRow(moveRow(DEFAULT_LOAD_ORDER, 'https', 2), 'ipfs-gateways', 1), 'ipfs-node', 'ask'), 'http', 'on')
-    const service = start(profile())
+    const service = startWithPackage(profile())
+    const wanted = setMode(setMode(moveRow(moveRow(loadOrderOf(service.entries()), 'https', 2), GATEWAYS, 1), NODE, 'ask'), 'http', 'on')
     const settings = settingsHolding(encodeLoadOrder(wanted))
     expect(migrate(service, settings)).toBe('migrated')
     expect(loadOrderOf(service.entries())).toEqual(wanted)
     expect(settings.dropped()).toBe(true)
   })
 
+  it('reads a file an earlier build wrote as the rows that took over from the earlier ones, in the modes and places the file gives them', () => {
+    const service = startWithPackage(profile())
+    const settings = settingsHolding('owner:on ipfs-gateways:on swarm-node:on ipfs-node:off https:on http:off')
+    expect(migrate(service, settings)).toBe('migrated')
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'owner', mode: 'on' }, { id: GATEWAYS, mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: NODE, mode: 'off' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }])
+    expect(settings.dropped()).toBe(true)
+  })
+
   it('keeps the result across a restart, and a later start with the key gone changes nothing', () => {
     const dir = profile()
-    const wanted = withIpfsSource(moveRow(DEFAULT_LOAD_ORDER, 'swarm-node', 0), 'gateways')
-    migrate(start(dir), settingsHolding(encodeLoadOrder(wanted)))
+    const first = startWithPackage(dir)
+    const wanted = withModes(moveRow(loadOrderOf(first.entries()), 'swarm-node', 0), 'off', 'on')
+    migrate(first, settingsHolding(encodeLoadOrder(wanted)))
     const again = start(dir)
     expect(loadOrderOf(again.entries())).toEqual(wanted)
     expect(migrate(again, settingsHolding())).toBe('none')
@@ -70,13 +88,13 @@ describe('the load order the settings file held', () => {
   })
 
   it('leaves an installed row in the place it holds, among the rows the file orders', () => {
-    const service = start(profile())
+    const service = startWithPackage(profile())
     expect(service.install(installed(MINE, 'ipfs')).ok).toBe(true)
     const before = loadOrderOf(service.entries())
-    expect(before.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https://site.example#mine', 'https', 'http'])
-    const wanted = moveRow(DEFAULT_LOAD_ORDER, 'owner', 5)
+    expect(before.map((row) => row.id)).toEqual(['owner', 'swarm-node', NODE, GATEWAYS, 'https://site.example#mine', 'https', 'http'])
+    const wanted = moveRow(before.filter((row) => row.id !== 'https://site.example#mine'), 'owner', 5)
     expect(migrate(service, settingsHolding(encodeLoadOrder(wanted)))).toBe('migrated')
-    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'https://site.example#mine', 'http', 'owner'])
+    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['swarm-node', NODE, GATEWAYS, 'https', 'https://site.example#mine', 'http', 'owner'])
   })
 
   it('drops a value that is not an order and leaves the order the registry holds', () => {

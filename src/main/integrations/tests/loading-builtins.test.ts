@@ -8,11 +8,7 @@ import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, 
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
-import { declaredRowsOf } from '../../../integrations/load-rows.js'
-import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
-import { rowCarriesOf } from '../../preinstalled/listed.js'
-import { originOf } from '../../preinstalled/snapshot.js'
+import { installIpfsPacket, IPFS_CARRIES as CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'
 
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'
@@ -23,14 +19,9 @@ function service (privateSession = false): IntegrationsService {
   return made
 }
 
-/** The IPFS package's declaration, installed the way the build installs it: the reader, then each row it declares. */
-const PACKAGE_ORIGIN = originOf(IPFS_PACKET)
-const CARRIES = rowCarriesOf([IPFS_PACKET])
-const NODE = `${PACKAGE_ORIGIN}#ipfs@ipfs.node`
-const GATEWAYS = `${PACKAGE_ORIGIN}#ipfs@ipfs.gateways`
+/** The service with the IPFS package added, the way the build adds it. */
 function withPackage (made: IntegrationsService = service()): IntegrationsService {
-  const rows = declaredRowsOf(IPFS_DECLARATION).map((facts) => installed(IPFS_DECLARATION, facts.record, PACKAGE_ORIGIN, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))
-  for (const input of [installed(IPFS_DECLARATION, 'ipfs', PACKAGE_ORIGIN), ...rows]) expect(made.install(input).ok).toBe(true)
+  installIpfsPacket(made)
   return made
 }
 
