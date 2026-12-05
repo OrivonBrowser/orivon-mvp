@@ -60,11 +60,6 @@ export interface RowAskerOptions {
    * any other row is, and main serves it and the calls it makes as it serves that website.
    */
   readonly tunnel: TunnelRoute | undefined
-  /**
-   * The person chose to run Ethereum outside the tunnel (`HostConfig.ethereumOutside`): a row that reads the person's Ethereum nodes (`NameResolverEntry.ethereum`) is then asked for a tunnel-profile
-   * website's name as it is for every other website, on no tunnel's route, and its answer says what it proved. Any other row stays on the website's tunnel.
-   */
-  readonly ethereumOutside?: boolean
   /** A record naming a server on this computer is honoured: a test build only. */
   readonly allowLoopback: boolean
   /** What a name is allowed in all. */
@@ -177,7 +172,7 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
     signal.throwIfAborted()
     try {
       const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined || (options.ethereumOutside === true && entry.ethereum === true) ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
+      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
       return await answerOfReply(reply, entry, options.allowLoopback, () => {
         if (told.has(entry.handle)) return
         told.add(entry.handle)

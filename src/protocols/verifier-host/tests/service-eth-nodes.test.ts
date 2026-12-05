@@ -1,6 +1,6 @@
 // The host reading a .eth name through the row of its group that main listed: the row is asked with `code-call` and answered with `code-reply`, the proof is the reply's own, the
-// order main sends while the host runs drops what was mounted under the old one, and a website in a tunnel's profile has its name asked on its tunnel's route unless the person kept
-// Ethereum outside the tunnel. Which Ethereum node answers the row is main's and the package's: `ens/integration/tests/resolver-node.test.ts` and `use-nodes.test.ts` hold the order
+// order main sends while the host runs drops what was mounted under the old one, and a website in a tunnel's profile has its name asked on its tunnel's route whatever the person chose
+// for Ethereum outside the tunnel. Which Ethereum node answers the row is main's and the package's: `ens/integration/tests/resolver-node.test.ts` and `use-nodes.test.ts` hold the order
 // of the person's nodes, the first node's answer unproven and the next node's when the first cannot answer; `main/verifier/tests/ethereum-nodes.test.ts` holds the list main sends.
 
 import { request } from 'node:https'
@@ -19,10 +19,8 @@ const dag = await buildDag({ 'index.html': '<h1>named</h1>' })
 const IPFS_CONTENTHASH = toHex(new Uint8Array([0xe3, 0x01, ...dag.root.bytes]))
 const NODE: EthProviderEntry = { kind: 'node', handle: 'n1', name: 'dRPC' }
 const HELIOS: EthProviderEntry = { kind: 'helios' }
-/** The row `.eth` has once the ENS package is installed, which reads the person's Ethereum nodes: main marks it so, and opens no connection of its own. */
-const ENS_ROW: NameResolverEntry = { ...ETH_ROWS[0], ethereum: true }
-/** A row of `.eth` that reads no Ethereum node. */
-const PLAIN_ROW: NameResolverEntry = { ...ETH_ROWS[0] }
+/** The row `.eth` has once the ENS package is installed: it opens no connection of its own. */
+const ENS_ROW: NameResolverEntry = { ...ETH_ROWS[0] }
 
 const running: RunningHost[] = []
 const pumps: Array<ReturnType<typeof setInterval>> = []
@@ -152,17 +150,24 @@ describe('the host reading a .eth name through its row', () => {
       expect(made.lightClients).toBe(0)
     })
 
-    it('has it asked on the route the browser\'s other websites use when the person keeps Ethereum outside the tunnel and the row reads the person\'s Ethereum nodes', async () => {
-      const { host, made } = await started({ ethProviders: [NODE, HELIOS], ethereumOutside: true })
-      expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
-      expect(codeCalls(made.posted).map((call) => call.route)).toEqual([undefined])
-      expect(made.lightClients).toBe(0)
+    // A tunnelled website's name leaves by its tunnel's own copy of the row, never by this computer's route, and the person's choice of Ethereum outside the tunnel (the default)
+    // is about the browser's own Ethereum reads (`tunnel-route.test.ts`, `ethereum-route.test.ts`).
+    it('keeps its name on its tunnel\'s route for every tunnel and for the choice to run Ethereum outside the tunnel, asking no row on the direct route', async () => {
+      for (const tunnel of ['nym', 'socks5', 'integration'] as const) {
+        for (const front of [undefined, { port: 1 }]) {
+          const { host, made } = await started({ ethProviders: [NODE, HELIOS], ethereumOutside: true, ...(front === undefined ? {} : { front }) })
+          expect((await get(host, 'named.eth', tunnel)).status, `${tunnel} ${String(front !== undefined)}`).toBe(200)
+          expect(codeCalls(made.posted).map((call) => call.route), `${tunnel} ${String(front !== undefined)}`).toEqual([tunnel])
+          expect(made.lightClients).toBe(0)
+        }
+      }
     })
 
-    it('keeps a row that reads no Ethereum node on its tunnel\'s route whatever the person chose for Ethereum', async () => {
-      const { host, made } = await started({ nameResolvers: [PLAIN_ROW], ethereumOutside: true })
-      expect((await get(host, 'named.eth', 'socks5')).status).toBe(200)
-      expect(codeCalls(made.posted).map((call) => call.route)).toEqual(['socks5'])
+    it('keeps its name on its tunnel\'s route for a row a message of an older main marked as reading Ethereum nodes: no row member takes a name off the tunnel', async () => {
+      const marked = { ...ENS_ROW, ethereum: true } as NameResolverEntry
+      const { host, made } = await started({ nameResolvers: [marked], ethereumOutside: true })
+      expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
+      expect(codeCalls(made.posted).map((call) => call.route)).toEqual(['nym'])
     })
 
     it('never takes a row that opens a connection of its own off its tunnel: it is not asked there at all', async () => {

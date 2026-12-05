@@ -6,12 +6,11 @@
 import { createHash } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { opensConnection } from '../integrations/reach-tables.js'
-import { usesOf } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
-import { ETH_READONLY_CODE, MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
+import { MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
 import type { NameChainEntry, NamesCode } from '../../protocols/verifier-host/protocol.js'
 import { outcomeFits } from './name-outcome-check.js'
 import { codeOf, providerOf } from './name-row-code.js'
@@ -55,9 +54,6 @@ export interface NameResolvers {
   /** Whether the outcome the host gave for `host` is one the list last handed out allows (`outcomeFits`). */
   readonly admits: (host: string, outcome: NameOutcome) => boolean
 }
-
-/** Whether the row reads the person's Ethereum nodes through the standard Ethereum read code and opens no connection of its own: what the person's choice to run Ethereum outside the tunnel applies to. */
-const readsEthereumNodes = (entry: IntegrationEntry): boolean => !opensConnection(entry) && entry.declaration !== undefined && usesOf(entry.declaration).some((use) => use.code === ETH_READONLY_CODE)
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
 
@@ -109,8 +105,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           reaches: opensConnection(entry),
           state: row.state,
           ...(code === undefined ? {} : { code }),
-          ...(own ? { own: true as const } : {}),
-          ...(readsEthereumNodes(entry) ? { ethereum: true as const } : {})
+          ...(own ? { own: true as const } : {})
         })
       }
     }

@@ -453,7 +453,23 @@ describe('the light client of a tunnel-profile website', () => {
       expect(spied.routed).toEqual([])
     })
 
-    // A tunnel-profile website's name is asked of its row, not proved by a client of this host: service-eth-nodes.test.ts holds that, with this choice, the name goes to the row on no tunnel's route.
+    // A tunnel-profile website's name is asked of its row on its tunnel's route, whatever the person chose for Ethereum, and never proved by the shared client or by a client of this
+    // host; `service-eth-nodes.test.ts` holds the same claim for every tunnel and for a row of an older main's marking.
+    it('has a tunnel-profile website\'s name asked of its row on its tunnel\'s route, never proved by the shared client, and starts no client of its own for it', async () => {
+      for (const front of [undefined, FRONT]) {
+        const routes: Array<ClientLane | undefined> = []
+        const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() }, outside: { send: async () => new Response('{}'), resolveHost: async () => ['93.184.216.34'] } })
+        const host = await startHost(config({ lightClient: CONFIG, ethereumOutside: true, ...(front === undefined ? {} : { front }) }), spied)
+        running.push(host)
+        const loading = get(host, 'unknown.eth', true)
+        await vi.waitFor(() => { expect(spied.posted.some((message) => message.type === 'code-call')).toBe(true) })
+        const calls = spied.posted.filter((message) => message.type === 'code-call')
+        expect(calls.map((call) => call.route), `front ${String(front !== undefined)}`).toEqual(['nym'])
+        host.codeReply({ type: 'code-reply', id: calls[0]?.id as number, ok: false, code: 'unavailable' })
+        await loading
+        expect(routes, `front ${String(front !== undefined)}`).toEqual([undefined])
+      }
+    })
 
     it('follows the front when the host has no way outside the tunnel', async () => {
       const fetched: string[] = []
