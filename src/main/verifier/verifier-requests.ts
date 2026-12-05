@@ -115,7 +115,7 @@ export interface VerifierRequests {
   verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
-  verifierCodePartition: (principal: string, origin?: string, webContentsId?: number) => string
+  verifierCodePartition: (principal: string, origin?: string, webContentsId?: number, keeping?: boolean) => string
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['swarm-get']>
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
@@ -292,9 +292,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /**
    * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one), and is the
-   * key the IPFS node's store holds that space under. Never throws.
+   * key the IPFS node's store holds that space under. Throws only for `keeping`, when the record of it cannot be written.
    */
-  function verifierCodePartition (principal: string, origin?: string, webContentsId?: number): string {
+  function verifierCodePartition (principal: string, origin?: string, webContentsId?: number, keeping = false): string {
+    // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again. Throws when it cannot be recorded, so no keep starts that Delete could not find.
+    if (keeping) inputs.noteKept(principal)
     const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }

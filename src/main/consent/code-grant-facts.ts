@@ -16,6 +16,9 @@ import type { AnswererLine, CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughF
 /** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
 const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1'])
 
+/** Whether `moduleCode` reaches a store of files: what a site's write through it leaves behind is kept for the site, and Delete has to find it. */
+export const isStorageModule = (moduleCode: string): boolean => STORAGE_MODULES.has(moduleCode)
+
 const iconOf = (kind: string, moduleCode: string): CodeIcon => {
   if (kind === 'web3-score') return 'code-score'
   return STORAGE_MODULES.has(moduleCode) ? 'code-storage' : 'code-network'
