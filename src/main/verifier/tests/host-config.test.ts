@@ -3,7 +3,8 @@ import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
+import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
@@ -26,8 +27,11 @@ vi.mock('../host-proxy.js', () => ({
 }))
 vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
-/** The two earlier ids as rows the integrations that brought them describe: one reads through a node on this computer, one over the network. */
-const EARLIER_SOURCES = [{ row: 'ipfs-node', record: 'ipfs', reachesNode: true }, { row: 'ipfs-gateways', record: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
+/** The rows the IPFS package declares, under the ids the registry gives them: one reads through a node on this computer, one over the network. */
+const [PACKAGE_NODE, PACKAGE_GATEWAYS] = rowCarriesOf([IPFS_PACKET]).map((carry) => carry.to) as [string, string]
+const PACKAGE_SOURCES = [{ row: PACKAGE_NODE, record: 'ipfs', reachesNode: true }, { row: PACKAGE_GATEWAYS, record: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
+/** The order of a profile that reads IPFS from the node (the node On, the gateways asked) or from public gateways (the node Off, the gateways On). */
+const orderReading = (source: 'node' | 'gateways'): readonly LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: source === 'node' ? 'on' : 'off' }, { id: PACKAGE_GATEWAYS, mode: source === 'node' ? 'ask' : 'on' }]
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
@@ -96,8 +100,8 @@ describe('buildHostConfig', () => {
   let keyScopeSalt: () => string
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
-    loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
-    installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => EARLIER_SOURCES },
+    loadOrder: () => orderReading(ipfsSource),
+    installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     nameResolvers: () => [],
@@ -241,9 +245,10 @@ describe('buildHostConfig', () => {
   })
 
   it('hands the host the order it loads by, the seam\'s conversion included', async () => {
-    expect((await buildHostConfig(inputs('gateways'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    expect((await buildHostConfig(inputs('gateways'))).loadOrder).toEqual(orderReading('gateways'))
     vi.mocked(ethTestSeam).mockReturnValue(seam())
-    expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    // A test build reads public gateways from its own endpoints, so the package's gateways row is On whatever the person's order says; the node row stays as it was.
+    expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual([...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: 'on' }, { id: PACKAGE_GATEWAYS, mode: 'on' }])
   })
 
   it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
@@ -259,7 +264,7 @@ describe('buildHostConfig', () => {
   })
 
   it('gives the node while its row is Ask, and none while it is Off', async () => {
-    const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', mode) })
+    const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(orderReading('node'), PACKAGE_NODE, mode) })
     expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()
     expect((await buildHostConfig(withMode('off'))).ipfsNode).toBeUndefined()
   })
@@ -273,7 +278,8 @@ describe('buildHostConfig', () => {
   })
 
   it('hands the host the rows protocols brought, each read by the integration that declared it, and nothing when there are none', async () => {
-    expect((await buildHostConfig(inputs('node'))).protocolRows).toBeUndefined()
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [] } })).protocolRows).toBeUndefined()
+    expect((await buildHostConfig(inputs('node'))).protocolRows, 'the IPFS package\'s own rows are handed over like any other').toEqual(PACKAGE_SOURCES)
     const rows = [{ row: 'https://protocol.example#fixture@web3', record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'Fixture' }]
     expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => rows } })).protocolRows).toEqual(rows)
   })
