@@ -12,6 +12,7 @@ import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
 import { createReader } from '../reader/row.js'
 import { storedFeedIndexes } from '../reader/feed-indexes.js'
+import { createKeptStore } from '../reader/kept-chunks.js'
 import { createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
@@ -72,7 +73,7 @@ const lifecycle = createNodeLifecycle({
  * Reads files of Swarm content through the verifying reader over the node's own API, in the space of the site each call serves. `get` starts the node first, so the first read of a sleeping node waits
  * for it; the reader's page asks for the reference that names no content to wake the node before a page load.
  */
-const reader = createReader({ feedIndexes: storedFeedIndexes(window.localStorage) })
+const reader = createReader({ feedIndexes: storedFeedIndexes(window.localStorage), kept: createKeptStore('swarm-kept') })
 const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.

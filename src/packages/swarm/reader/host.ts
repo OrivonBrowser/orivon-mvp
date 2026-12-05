@@ -1,9 +1,10 @@
 // The Swarm reader's hidden page, as the browser serves it from the files it ships: it answers `PROTOCOL_0_1` for the scheme `bzz`, reads the node on this computer through the page's own `fetch`
-// (which the browser holds to the loopback pattern the declaration lists), wakes the node with one call of its code, and keeps the newest index it saw of each feed in the page's own storage.
+// (which the browser holds to the loopback pattern the declaration lists), wakes the node with one call of its code, keeps the newest index it saw of each feed, and the chunks and feed updates it verified for each space, in the page's own storage.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { SWARM_NODE_CODE, SWARM_WAKE_REFERENCE } from '../integration/declaration.js'
 import { storedFeedIndexes } from './feed-indexes.js'
+import { createKeptStore } from './kept-chunks.js'
 import { createSwarmRow } from './row.js'
 
 const PROTOCOL_CODE = 'PROTOCOL_0_1'
@@ -24,6 +25,6 @@ const wake = async (): Promise<void> => {
   }
 }
 
-const row = createSwarmRow({ feedIndexes: storedFeedIndexes(window.localStorage), wake })
+const row = createSwarmRow({ feedIndexes: storedFeedIndexes(window.localStorage), wake, kept: createKeptStore('swarm-kept') })
 surface.provide(PROTOCOL_CODE, { canonical: row.canonical, mount: row.mount, read: row.read })
 surface.onForget(row.forget)
