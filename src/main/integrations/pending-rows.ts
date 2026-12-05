@@ -9,6 +9,7 @@ import type { PendingPacket } from '../verifier/pending-resolvers.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { MAX_ID_LENGTH, MAX_KEY_LENGTH, isPosition, isText } from './request-fields.js'
+import type { Request } from './request-fields.js'
 import { headingFor } from './page-rows.js'
 import type { PageGroup, PageList, PageRow } from './page-rows.js'
 
@@ -25,9 +26,9 @@ export interface PendingCommands {
   /** `list` with a group for each namespace a resolver not added waits to serve. */
   readonly withGroups: (list: PageList) => PageList
   /** Answers `tryResolverAgain` (`origin`); any other request: undefined. */
-  readonly handle: (request: { readonly type?: unknown, readonly origin?: unknown }) => Promise<DomainReply | undefined>
+  readonly handle: (request: Request) => Promise<DomainReply | undefined>
   /** Answers `move` for a row of a group made here, by placing the engine row; undefined for any other row. */
-  readonly move: (request: { readonly id?: unknown, readonly key?: unknown, readonly toIndex?: unknown }) => Promise<DomainReply | undefined>
+  readonly move: (request: Request) => Promise<DomainReply | undefined>
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
