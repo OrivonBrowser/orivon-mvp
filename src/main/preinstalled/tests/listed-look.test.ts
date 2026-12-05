@@ -5,6 +5,8 @@ import { builtPackets } from '../../../../scripts/build/bundles/preinstalled-sit
 import type { BuiltPacket } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { Integration } from '../../../contracts/index.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
+import { MARK_IDS } from '../../integrations/builtins/marks.js'
+import { shippedMarkWords } from '../../integrations/icon-vetting.js'
 import type { ShippedLook } from '../../integrations/icon-vetting.js'
 import { createInstalledIcons } from '../../integrations/installed-icons.js'
 import { builtIn, installed, seeded, ORIGIN } from '../../integrations/tests/support.js'
@@ -79,6 +81,20 @@ describe('the look of the packages the build lists', () => {
     const without = (await readListed(made.map((each) => each === first ? { site: each.built.site, read: undefined } : listedOf(each)))).look.names
     for (const name of namesOf(first as Made)) if (!made.some((each) => each !== first && namesOf(each).includes(name))) expect(without).not.toContain(name)
   }, BUILD_TIMEOUT_MS)
+})
+
+describe('the words an installed integration\'s name may not hold beside an icon of its own', () => {
+  /** What the build vetted as a word before its Cryptos and Accounts left core: the services of its own marks, never a bundled mark nothing the build ships names. */
+  const BEFORE = ['bitcoin', 'boltz', 'ens', 'ethereum', 'gnosis', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
+
+  it('are those of the build before its services left core that a bundled mark stands for, and no others: renaming a listed name turns this red, never silently drops a word', () => {
+    const words = new Set([...MARK_IDS, ...shippedMarkWords(look.names)])
+    expect([...words].sort()).toEqual([...BEFORE].sort())
+  })
+
+  it('hold bitcoin, ledger, nostr and ens by the names the listed packages declare', () => {
+    expect(shippedMarkWords(look.names)).toEqual(expect.arrayContaining(['bitcoin', 'ens', 'ledger', 'nostr']))
+  })
 })
 
 describe('an icon against the real look of the build', () => {
