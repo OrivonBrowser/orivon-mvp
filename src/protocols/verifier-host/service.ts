@@ -37,7 +37,7 @@ import { TunnelLatch } from './tunnel-latch.js'
 import { clampRows, clampServedFrom, schemeSourceOf, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { choiceOfRequest } from './serve/load-choice-of.js'
-import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from './serve/sites.js'
+import { MAX_CONCURRENT_CODE_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, Sites } from './serve/sites.js'
 import { RoutedSites } from './serve/routed-sites.js'
 import { mustRemount } from './serve/site-facts.js'
 import { postProgress } from './serve/load-progress-post.js'
@@ -264,8 +264,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
     code ? undefined : tunnel,
-    // A principal's read of a CID is read from the row that serves the scheme, as a website's is: with no row of a walk, so from the node alone.
-    schemes)
+    // A principal's read of an address is read from the row that serves the scheme, as a website's is: with no row of a walk, so as a typed address is.
+    schemes,
+    code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
     everySites.push({ sites: made, code, registry: of })
     return made
   }

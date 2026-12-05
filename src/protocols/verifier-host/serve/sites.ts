@@ -54,8 +54,14 @@ export const MAX_CONCURRENT_MOUNTS = 4
  * keeps the others' pace close to what it was, and a measured load of a busy page would settle it.
  */
 export const PAGE_MOUNT_ROOM = 1
-/** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
-export const MAX_MOUNTS_PER_PRINCIPAL = 1
+/**
+ * How many names one principal's reads may have being proven at once, in a table that gives each partition a share: the share of a source's block fetches that one
+ * partition holds (a source answers a third of the fetches its twelve slots allow one partition), so a principal that reads alone proves as many names as it has
+ * fetches. The names it asks for that nobody serves fill its own share and no more. *Provisional*: the share a reader gives one partition is that reader's to say.
+ */
+export const MAX_MOUNTS_PER_PRINCIPAL = 4
+/** The mounts a table of principals' reads proves at once: three shares, so three principals that each ask for names nobody serves fill it and no two do. */
+export const MAX_CONCURRENT_CODE_MOUNTS = 3 * MAX_MOUNTS_PER_PRINCIPAL
 
 /** Why the wait of a mount for the others' places was ended: a page asked for the name it is for. */
 const PROMOTED = new Error('a page asked for this name')
@@ -91,9 +97,9 @@ export interface FixedLoad {
 export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
-  private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
+  private readonly mounting: Slots
   /** The mounts of anything but a page the person opened, in front of `mounting`: they leave its last `PAGE_MOUNT_ROOM` places free. */
-  private readonly otherMounting = new Slots(MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM)
+  private readonly otherMounting: Slots
   /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
   private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
   /** `proveNow` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
@@ -128,9 +134,13 @@ export class Sites {
     /** The tunnel this table's loads leave through, when it is one: a load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
     tunnel?: TunnelOfTable,
     /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
-    private readonly schemes?: SchemeMounter
+    private readonly schemes?: SchemeMounter,
+    /** The names the table proves at once. */
+    mounts = MAX_CONCURRENT_MOUNTS
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
+    this.mounting = new Slots(mounts)
+    this.otherMounting = new Slots(mounts - PAGE_MOUNT_ROOM)
   }
 
   /** The person changed the order: no mount made under the old one is served again. */
