@@ -41,8 +41,9 @@ export interface ChannelDeps extends ChannelAgentDeps {
    */
   readonly route?: TunnelKind
   /**
-   * The host answers names a website asked (a name resolver, `ANSWERS_ON_CALL_ROUTE`): only an instance on a tunnel answers a call in it, so a request this host makes on its own behalf while it answers a call
-   * in a tunnel its `route` is not is refused with `closed`. The own host, which has no `route`, is never handed such a call; the refusal is what keeps a wrong handing out from sending a name from this computer.
+   * The host answers what a website's person looked up (a name resolver or a protocol, `ANSWERS_ON_CALL_ROUTE`): an instance on a tunnel is handed the calls in that tunnel, and the own host of a row that can send
+   * anything none, so a host that answers a call in a tunnel its `route` is not was handed it wrongly, and a request it makes on its own behalf meanwhile is refused with `closed`: that keeps a wrong handing out
+   * from sending a name from this computer.
    */
   readonly answersOnCallRoute?: true
   /** Posts a message to the document: a plain structured clone, no transfer list. */

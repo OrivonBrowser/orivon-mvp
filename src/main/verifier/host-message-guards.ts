@@ -27,3 +27,6 @@ export const isNodeHandles = (value: unknown): value is readonly string[] => Arr
 export function isShortString (value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max
 }
+
+/** The tunnel a call's website lives in is one of the three a website can have, or none: a host names the route of a load as the connection the load arrived on has it, never another. */
+export const isCallRoute = (value: unknown): boolean => value === undefined || value === 'nym' || value === 'socks5' || value === 'integration'

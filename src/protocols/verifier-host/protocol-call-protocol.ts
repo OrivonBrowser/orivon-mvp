@@ -2,6 +2,7 @@
 // under, the shape of a call and of its answer. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
 import type { GatherFailure } from './gather-protocol.js'
+import type { TunnelRoute } from './protocol.js'
 
 /** The code the host's calls to the active row of a scheme are made under. */
 export const PROTOCOL_CODE = 'PROTOCOL_0_1'
@@ -30,7 +31,8 @@ export type ProtocolCall =
  * The host asks the active row of `scheme`, which `row` stands for (the handle `protocol-schemes` gave), for one step of a load `onBehalfOf` names
  * ("load of fixproto://hello"), in the profile space whose opaque key is `partition`, within `deadlineMs`. Main answers with `protocol-reply` of the
  * same `id`, and only while that row is the active, unrevoked row of the scheme. `progress: true`: the host shows the row's lines of what it is doing
- * for this call, so main sends them as `call-progress` of kind `protocol`.
+ * for this call, so main sends them as `call-progress` of kind `protocol`. `route` is the tunnel the load is made in (absent: directly), on every call of the
+ * load: main asks the row's instance on that tunnel, as it does for a name walked in a tunnel's profile, and a row that reads through a node reaches no node but the one on it.
  */
 export interface ProtocolCallMessage {
   readonly type: 'protocol-call'
@@ -41,6 +43,8 @@ export interface ProtocolCallMessage {
   readonly partition: string
   readonly deadlineMs: number
   readonly call: ProtocolCall
+  /** The tunnel the load is made in, which the connection it arrived on decided; absent for a load on the direct route. */
+  readonly route?: TunnelRoute
   /** The scope the load was stamped with, when it was: a call to a row a site serves for its own pages is answered only with the live token of that site's scope. */
   readonly scope?: string
   readonly progress?: true

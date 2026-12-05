@@ -199,7 +199,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       return { canonical: refused, mount: refused }
     }
     return {
-      canonical: async (scheme, written, signal, scope, partition, via) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via),
+      canonical: async (scheme, written, signal, scope, partition, via) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel),
       mount: async (scheme, name, partition, signal, progress, scope, via) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
     }
   }
@@ -228,7 +228,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const refused = async (): Promise<never> => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) }
       return { mount: refused, canonical: refused }
     }
-    return { canonical: schemeAnswerer.canonical, mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+    return {
+      canonical: async (scheme, written, signal, scope, partition, via) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel),
+      mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel)
+    }
   }
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
@@ -286,7 +289,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

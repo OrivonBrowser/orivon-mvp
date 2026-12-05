@@ -22,7 +22,7 @@ import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.
 import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
-import { isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
@@ -366,9 +366,6 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
 
 /** A call's lane is the one the protocol names, or none. */
 const isCallLane = (value: unknown): boolean => value === undefined || value === 'page'
-
-/** The tunnel a call's website lives in is one of the three a website can have, or none. */
-const isCallRoute = (value: unknown): boolean => value === undefined || value === 'nym' || value === 'socks5' || value === 'integration'
 
 /** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
