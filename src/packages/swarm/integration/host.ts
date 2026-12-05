@@ -73,7 +73,9 @@ const lifecycle = createNodeLifecycle({
  * Reads files of Swarm content through the verifying reader over the node's own API, in the space of the site each call serves. `get` starts the node first, so the first read of a sleeping node waits
  * for it; the reader's page asks for the reference that names no content to wake the node before a page load.
  */
-const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage), kept: createKeptStore('swarm-kept') })
+// A warning of the page is what the browser writes to the log a bug report carries, tagged with this host: a slow or partial read leaves its counts there, never an address or a site.
+const log = (line: string): void => { console.warn(line) }
+const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage), kept: createKeptStore('swarm-kept'), log })
 const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
