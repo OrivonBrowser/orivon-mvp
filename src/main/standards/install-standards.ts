@@ -49,8 +49,8 @@ import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNodeProvider } from './fixture-node.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
-import { codePartitionOf } from './code-partition-of.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
+import { hostedPartitionOf } from './hosted-partition.js'
 import { installAgentReads } from './install-agent-reads.js'
 import { installModels } from './install-models.js'
 import { installWebFetch } from './install-web-fetch.js'
@@ -187,7 +187,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = createHostedProviders(ctx, standards, undefined, codePartitionOf(verifier), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, HANDED_SPACES_FILE))
+    const hosted = createHostedProviders(ctx, standards, undefined, hostedPartitionOf((principal, origin, webContentsId, keeping) => verifier.verifierCodePartition(principal, origin, webContentsId, keeping), (line) => { console.warn(line) }), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, HANDED_SPACES_FILE))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })

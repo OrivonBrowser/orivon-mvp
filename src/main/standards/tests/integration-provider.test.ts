@@ -83,7 +83,7 @@ describe('the provider of a page-hosted integration', () => {
     s.page.channel.receive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [], serving: sent.at(-1)?.id })
     await settle()
     expect(s.partiesSeen).toEqual([{ caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', internal: true, tunnel: 'nym' }])
-    expect(s.page.seen.map((one) => one.parties)).toEqual([{ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' }])
+    expect(s.page.seen.map((one) => one.parties)).toEqual([{ caller: NODE, root: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'nym' }])
     s.page.channel.receive({ type: 'reply', id: sent.at(-1)?.id, ok: true, value: 5 })
     await expect(asked).resolves.toBe(5)
     expect(s.fallback.calls).toBe(0)

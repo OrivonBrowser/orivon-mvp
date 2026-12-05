@@ -289,7 +289,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /**
    * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one), and is the
-   * key the IPFS node's store holds that space under. Throws only for `keeping`, when the record of it cannot be written.
+   * key the IPFS node's store holds that space under. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a generation this build cannot read
+   * (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written. Its one caller, `hostedPartitionOf`,
+   * refuses the call it serves then.
    */
   function verifierCodePartition (principal: string, origin?: string, webContentsId?: number, keeping = false): string {
     // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again. Throws when it cannot be recorded, so no keep starts that Delete could not find.

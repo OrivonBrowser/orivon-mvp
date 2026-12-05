@@ -1,11 +1,11 @@
 // What the node page tells the asker of a call that failed: the error each reply of the reads and the keeps becomes, through the members of `orivonIntegration` the page was given. A bound a site
-// reached (a file past the read limit, the pin turn, the site's own cap, the import's bounds) is `limit`; a refusal is the request's fault; any other failure leaves the next provider to try.
+// reached (a file past the read limit, the pin turn, the site's own cap, the imports it holds itself) is `limit`; a refusal is the request's fault; a bound every site shares is `unavailable` with no words, so a site never learns what others hold; any other failure leaves the next provider to try.
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
 import { IPFS_NODE_DECLARATION } from '../declaration.js'
-import { ImportBook } from '../imports.js'
+import { ImportBook, MAX_OPEN_IMPORTS } from '../imports.js'
 import type { Keeps } from '../keep.js'
 import { createProvided } from '../provided.js'
 import type { Reads } from '../read.js'
@@ -42,6 +42,18 @@ describe('what the node page tells the asker of a call that failed', () => {
     const cap = provided(failed('limit', 'the pin is over what it keeps for one site'))
     expect(await outcome(() => cap.pin!(context(), CID))).toMatchObject({ made: 'limit' })
     expect(await outcome(() => cap.add!(context(), new Uint8Array([1])))).toMatchObject({ made: 'limit' })
+  })
+
+  it('says unavailable, with no words, when the imports other sites hold fill the computer, and limit for the site\'s own two', async () => {
+    const imports = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
+    for (let index = 0; index < MAX_OPEN_IMPORTS; index += 1) imports.begin(`other-${String(index)}`, 'folder', 10)
+    const page = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
+    expect(await outcome(() => page.importBegin!(context(), 'mine', 10))).toEqual({ made: 'unavailable', message: '' })
+    const own = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
+    const ownPage = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: own, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
+    await ownPage.importBegin!(context(), 'one', 10)
+    await ownPage.importBegin!(context(), 'two', 10)
+    expect(await outcome(() => ownPage.importBegin!(context(), 'three', 10))).toMatchObject({ made: 'limit' })
   })
 
   it('leaves a limit of the shared budget unavailable with its closed words, as the browser\'s own provider did', async () => {
