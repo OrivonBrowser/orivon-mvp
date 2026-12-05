@@ -256,7 +256,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const byRows = (base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter => ({
     mount: async (scheme, name, partition, signal, progress, scope) => {
       const claim = schemeRows.claimOf(scheme)
-      const ofClaim = claim?.identity === undefined ? [] : acceptedRowSources(config.protocolRows).filter((source) => source.record === claim.identity && source.name === claim.by.name)
+      const ofClaim = claim?.identity === undefined ? [] : acceptedRowSources(config.protocolRows).filter((source) => source.record === claim.identity && source.name === claim.by.name && source.site === claim.by.site)
       if (ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
       const source = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).find((found) => found !== undefined)
       if (source === undefined) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
