@@ -161,6 +161,16 @@ describe('a standard installed while Orivon runs', () => {
     expect(noted.filter((problem) => problem.code === 'rule-recheck')).toEqual([])
   })
 
+  it('takes a group of the code granted between the two passes from the ledger again, whatever the first pass took', () => {
+    const { made, live, settle } = world()
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    made.ledger.grant(PRINCIPAL, LIST, ['main'], { duration: 'remembered', askedAtInstall: true })
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+  })
+
   it('judges a running integration whose provided code lost its definition as one that answers others, so a use that gets its definition later is judged', () => {
     const { made, live, settle } = world(['QUOTE_0_1@bisq.eth'])
     // It was started while its code was defined, and holds a grant of a code nothing defines yet.

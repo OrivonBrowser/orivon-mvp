@@ -41,7 +41,7 @@ export interface RulesAtStart {
    * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is left to the pass that follows.
    */
   readonly ledgerOnly?: true
-  /** What the ledger-only pass took, by principal, code and group: the pass that follows reports it, and puts back each group it no longer refuses. */
+  /** What the ledger-only pass took, by principal, code and group: the pass that follows reports it, takes each group it refuses again, and puts back each group it no longer refuses. */
   readonly atOnce?: Map<string, TakenAtOnce>
   readonly log?: (message: string) => void
 }
@@ -184,14 +184,12 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         const revoked: string[] = []
         const unrevoked: string[] = []
         for (const group of groupsOf(planOf, kept)) {
-          // Taken before this pass, when the standard changed: counted and reported here, not revoked again.
+          // The pass at once may have taken it when the standard changed, and a grant of the same group may have come since: it is taken again here, and what the first pass did only decides the words.
           const before = atOnce?.get(keyOf(principal, code, group))?.how
-          if (before !== undefined) {
-            (before === 'revoked' ? revoked : unrevoked).push(group)
-            continue
-          }
           try {
-            if (use.revokePrincipal(principal, code, group)) revoked.push(group)
+            const taken = use.revokePrincipal(principal, code, group)
+            if (taken || before === 'revoked') revoked.push(group)
+            else if (before === 'unrevoked') unrevoked.push(group)
           } catch (error) {
             unrevoked.push(group)
             log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved, so its rows are turned off and the next start takes it again: ${String(error)}`)
