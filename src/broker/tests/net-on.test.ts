@@ -116,6 +116,23 @@ describe('the loopback rule of a host instance', () => {
     expect(deps.dialSecure).not.toHaveBeenCalled()
   })
 
+  it('refuses a listener Orivon runs itself (the verifier\'s ports, a node\'s) to an instance on a route as to the broker\'s own net, whatever its gate says, for a raw and a secure connection', async () => {
+    const OWN_PORT = 23456
+    const echo = await target()
+    const route = recordedRoute({ target: echo.port })
+    const deps = { ...dialing(), ownLoopbackPort: (port: number) => port === OWN_PORT }
+    const broker = routedBroker(undefined, deps)
+    const hosts = ['127.0.0.1', 'localhost', '[::1]']
+    await registerAndGrant(broker, { net: { tcp: { connect: hosts.map((host) => `${host}:20000-32767`) } } }, [['tcp.connect', hosts.map((host) => `${host}:20000-32767`)], ['https.connect', ['localhost:20000-32767', '127.0.0.1:20000-32767']]])
+    for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => route.route, loopbackGate: () => true })]) {
+      for (const host of hosts) expect((await rejection(instance.connect(APP, { host: host.replace(/[[\]]/g, ''), port: OWN_PORT }))).code, host).toBe('denied')
+      for (const host of ['127.0.0.1', 'localhost']) expect((await rejection(instance.connectSecure(APP, { host, port: OWN_PORT, rejectUnauthorized: false }))).code, host).toBe('denied')
+    }
+    expect(deps.dial).not.toHaveBeenCalled()
+    expect(deps.dialSecure).not.toHaveBeenCalled()
+    expect(route.connects).toEqual([])
+  })
+
   it('does not look at a port of any other host: a gate never refuses a name that is no address of this machine', async () => {
     const echo = await target()
     const route = recordedRoute({ target: echo.port })
