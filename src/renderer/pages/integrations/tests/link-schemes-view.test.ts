@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import type { PageContext, Snapshot, TypeInfo } from '../types.js'
 import { linkSchemesView } from '../views/link-schemes.js'
-import { SEEDBOX_ROW, choose, snapshotOf } from './link-schemes-support.js'
+import { PAYMENTS_INSTALL, PAYMENTS_ROW, SEEDBOX_ROW, choose, snapshotOf } from './link-schemes-support.js'
+import type { Change } from './link-schemes-support.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to read the page back.
 beforeEach(() => {
@@ -18,6 +19,9 @@ afterEach(() => {
   linkSchemesView.leave?.()
   vi.unstubAllGlobals()
 })
+
+/** The snapshot with an installed integration that opens `bitcoin:` links, which the browser has no row of its own for. */
+const paying = (changes: readonly Change[] = []): Snapshot => snapshotOf(changes, true, [PAYMENTS_INSTALL])
 
 const INFO: TypeInfo = { type: 'link-scheme', label: 'Link schemes', blurb: 'Links.' }
 
@@ -62,7 +66,7 @@ const flush = async (): Promise<void> => { await new Promise((done) => { setTime
 
 describe('the schemes at the left', () => {
   it('are one line each in the order main listed them, with the choice they have now and a link to their own address', () => {
-    const { root } = draw(snapshotOf())
+    const { root } = draw(paying([choose('bitcoin', 'orivon', PAYMENTS_ROW)]))
     expect(lines(root).map(nameOf)).toEqual(['magnet:', 'bitcoin:', 'nostr:', 'mailto:'])
     expect(lines(root).map((line) => line.querySelector('.ls-text')?.kids[1]?.textContent)).toEqual(['Ask each time', 'Open through Orivon', 'Ask each time', 'Ask each time'])
     expect(lines(root).map((line) => (line as unknown as { href: string }).href)).toEqual([
@@ -97,7 +101,7 @@ describe('the schemes at the left', () => {
   })
 
   it('draw the mark of the integration that opens a scheme whose links open through Orivon, and a glyph for the other choices', () => {
-    const { root } = draw(snapshotOf([choose('magnet', 'orivon', SEEDBOX_ROW), choose('nostr', 'system')]))
+    const { root } = draw(paying([choose('magnet', 'orivon', SEEDBOX_ROW), choose('bitcoin', 'orivon', PAYMENTS_ROW), choose('nostr', 'system')]))
     const tiles = lines(root).map((line) => line.querySelectorAll('.ls-mk').length)
     expect(tiles).toEqual([1, 1, 0, 0])
   })
@@ -139,13 +143,13 @@ describe('the chosen scheme at the right', () => {
   it('carries Default on the choice a scheme starts with, whatever it has chosen now', () => {
     const asked = draw(snapshotOf([choose('magnet', 'system')])).root
     expect(radios(asked).map((radio) => radio.querySelectorAll('.ls-chip').length)).toEqual([1, 0, 0])
-    const bitcoin = draw(snapshotOf(), 'bitcoin').root
-    expect(radios(bitcoin).map((radio) => radio.querySelectorAll('.ls-chip').length)).toEqual([0, 1, 0])
+    const through = draw(paying([choose('bitcoin', 'orivon', PAYMENTS_ROW)]), 'bitcoin').root
+    expect(radios(through).map((radio) => radio.querySelectorAll('.ls-chip').length)).toEqual([1, 0, 0])
   })
 
   it('says what happens to a link now under the choices', () => {
     expect(draw(snapshotOf()).root.querySelector('.ls-foot')?.textContent).toBe('The browser asks each time, so nothing opens until you pick.')
-    expect(draw(snapshotOf(), 'bitcoin').root.querySelector('.ls-foot')?.textContent).toBe('The integration opens the link inside Orivon, without asking.')
+    expect(draw(paying([choose('bitcoin', 'orivon', PAYMENTS_ROW)]), 'bitcoin').root.querySelector('.ls-foot')?.textContent).toBe('The integration opens the link inside Orivon, without asking.')
     expect(draw(snapshotOf([choose('mailto', 'system')]), 'mailto').root.querySelector('.ls-foot')?.textContent).toBe('The link leaves Orivon and opens in your system\'s app, without asking.')
   })
 
@@ -181,9 +185,9 @@ describe('the integration that opens a scheme', () => {
     expect(radios(root).map((radio) => radio.attrs.get('aria-checked'))).toEqual(['false', 'true', 'false'])
   })
 
-  it('has no pick when one integration opens the scheme, and is the payment sheet for bitcoin:', () => {
-    const { root } = draw(snapshotOf(), 'bitcoin')
-    expect(root.querySelector('.ls-ix-name')?.textContent).toBe('Orivon payment sheet (built in)')
+  it('has no pick when one integration opens the scheme, and is the one installed for bitcoin:', () => {
+    const { root } = draw(paying(), 'bitcoin')
+    expect(root.querySelector('.ls-ix-name')?.textContent).toBe('Payment sheet')
     expect(root.querySelectorAll('.ls-pick')).toEqual([])
   })
 

@@ -5,6 +5,7 @@ import type { Integration } from '../../contracts/index.js'
 import { createCarriedUpdates } from './carried-extensions.js'
 import { createCarriedOffers } from './carried-offers.js'
 import type { CarriedOffers } from './carried-offers.js'
+import type { ShippedLook } from './icon-vetting.js'
 import { createInstalledIcons } from './installed-icons.js'
 import type { InstalledIcons } from './installed-icons.js'
 import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
@@ -83,7 +84,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
@@ -92,7 +93,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const icons = createInstalledIcons(deps.bundles, deps.packageNames)
+  const icons = createInstalledIcons(deps.bundles, deps.packageNames, deps.shipped)
   const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
   const offers = deps.siteExtensions === undefined ? undefined : createCarriedOffers({ ...deps, siteExtensions: deps.siteExtensions, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {

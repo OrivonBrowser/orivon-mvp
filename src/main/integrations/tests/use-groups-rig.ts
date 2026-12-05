@@ -25,7 +25,7 @@ import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from '
 export const TOKENS = 'TOKENS_0_1@tokens.eth'
 /** `read` and `broadcast`: the groups of a code an integration cannot do without. */
 export const CHAIN = 'BTC_NET_0_1'
-/** A code whose one group reaches an Account, which a network node never gets. */
+/** A code whose one group reaches an Account, which an integration that declares a connection never gets. */
 export const KEYS = 'KEYS_0_1@keys.eth'
 
 export const AGENT_ID = `${ORIGIN}#assistant`
@@ -56,6 +56,7 @@ function keys (): StandardModule {
 /** An integration that may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
 export const ASSISTANT: Integration = {
   ...nodeDeclaration('assistant', ['ASSIST_0_1']),
+  capabilities: { net: { https: { connect: ['assistant.example:443'] } } },
   uses: [
     { code: CHAIN, why: 'It reads the chain.' },
     { code: TOKENS, optional: true, why: 'It spends tokens and may publish.' },

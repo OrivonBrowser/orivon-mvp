@@ -114,7 +114,12 @@ describe('the reserved schemes', () => {
     const served = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)
     expect(served.length).toBeGreaterThan(0)
     for (const scheme of served) expect(isReservedScheme(scheme), scheme).toBe(true)
-    expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz', 'eth']))
+    expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz']))
+  })
+
+  it('leaves eth to the package that serves eth://: no built-in protocol descriptor serves it, so no reserved list names it', () => {
+    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('eth')
+    expect(isReservedScheme('eth')).toBe(false)
   })
 
   it.each(['hyper', 'dat', 'ssb', 'dweb', 'lbry', 'ens', 'matrix', 'otpauth', 'ar', 'web3', 'steam', 'ethereum', 'spotify', 'sftp', 'ssh', 'git', 'irc'])('leave %s, which IANA lists as provisional or not at all, to an integration: what protects the links an app opens is the question asked before a row takes them', (scheme) => {

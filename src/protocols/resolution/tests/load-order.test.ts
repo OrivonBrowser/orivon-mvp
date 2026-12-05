@@ -11,7 +11,7 @@ const WITH_RETIRED_ROWS = 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gat
 
 describe('an order kept from a build that ran the IPFS node as its own process', () => {
   it('reads back as it was written: the node and gateway rows are still the load order\'s, each with the mode and the place the person gave it', () => {
-    const arranged = 'owner:on ipfs-gateways:on swarm-node:on ethfs:on web3:on ipfs-node:off https:on http:off'
+    const arranged = 'owner:on ipfs-gateways:on swarm-node:on ipfs-node:off https:on http:off'
     expect(encodeLoadOrder(parseLoadOrder(arranged) ?? [])).toBe(arranged)
   })
 })
