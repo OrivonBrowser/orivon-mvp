@@ -369,10 +369,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       while (heldForgets.reduce((sum, held) => sum + Math.max(1, held.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
       return
     }
-    let result: unknown
-    try { result = forgetting(Object.freeze([...message.partitions]), message.all === true) } catch { /* the page's own: the browser is told only that the handler received them */ }
-    // A handler that returned a promise is acknowledged when it fulfils, so a delete that has not committed, or failed, stays owed.
-    acknowledgeWhenSettled(result, () => { try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ } })
+    acknowledgeWhenSettled(() => forgetting?.(Object.freeze([...message.partitions]), message.all === true), () => { try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ } })
   }
   const bridge: HostBridge = {
     onForget: (handler) => {

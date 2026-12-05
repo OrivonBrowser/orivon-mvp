@@ -178,8 +178,6 @@ step is named *files kept through IPFS* when it fails, and the partition is reti
 disk for the site (its page's partition, and each partition the step retires) are queued for deletion in the same step and handed to the host
 when it listens, at the latest at its next start (`../verifier/README.md`); that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
-What an integration's own page kept under the site's stamps (a reader's chunks and feed floors, a node page's pins) is let go of by that page, told by the one sender when the stamp is retired (`../integration-host/forget-sender.ts`): at once while its host runs, and
-**when it next runs** otherwise, for a host asleep or one the person holds Off. The same holds for Clear, which tells every host that was ever handed a stamp that all are retired, so what a lost or trimmed stamp named goes too.
 
 **Delete offers what the site added to the browser, and takes away only what the person ticks.** The status of a site carries
 `providedIntegrations` and `providedExtensions` (id, name and the kind in words): the integrations it added, once each, and the

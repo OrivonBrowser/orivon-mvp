@@ -5,10 +5,12 @@
 export const FORGET_SETTLE_MS = 60_000
 
 /**
- * Calls `acknowledge` once `result`, what a handler returned, says the stamps are handled: at once for a value that is no promise (a handler that returns nothing, as before), and when a promise
- * fulfils within `FORGET_SETTLE_MS`. A promise that rejects, or that has not settled in time, is never acknowledged. Never throws.
+ * Runs `handle`, the page's handler, and calls `acknowledge` once what it returned says the stamps are handled: at once for a value that is no promise (a handler that returns nothing, or throws, as before),
+ * and when a promise fulfils within `FORGET_SETTLE_MS`. A promise that rejects, or that has not settled in time, is never acknowledged. Never throws.
  */
-export function acknowledgeWhenSettled (result: unknown, acknowledge: () => void): void {
+export function acknowledgeWhenSettled (handle: () => unknown, acknowledge: () => void): void {
+  let result: unknown
+  try { result = handle() } catch { /* the page's own */ }
   let isPromise = false
   try {
     isPromise = typeof (result as { readonly then?: unknown } | null | undefined)?.then === 'function'
