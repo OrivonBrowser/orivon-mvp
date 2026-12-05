@@ -264,7 +264,7 @@ describe('the verifier subsystem', () => {
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => DEFAULT_LOAD_ORDER, ipfsLookupService: () => allowed })
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, 'node'), ipfsLookupService: () => allowed })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
