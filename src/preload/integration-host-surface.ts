@@ -9,7 +9,7 @@ import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStand
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
-import { acknowledgeWhenSettled } from './forget-settle.js'
+import { createForgetHearing } from './forget-hearing.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 import type { StreamSource } from './surface/main-world-code-stream.js'
@@ -27,7 +27,6 @@ const MAX_FUNCTIONS = 64
 const MAX_CODE_LENGTH = 128
 /** Messages held for a port that has not arrived yet; past this a request is refused. */
 const MAX_QUEUED = 64
-const MAX_HELD_FORGET_PARTITIONS = 4096 // partitions of `forget` messages held until the page registers `onForget`
 /** A request the browser never answers (a lost message) ends after the longest call it may take, and a margin. */
 export const REQUEST_TIMEOUT_MS = USE_LIMITS.maxCallMs + 5_000
 /** A read of a stream the browser never answers ends after the longest it waits for an item, and a margin. */
@@ -354,7 +353,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         for (const target of provided.values()) target.abort(message.id)
         return
       case 'pull': void answerPull(message.id); return
-      case 'forget': hearForget(message); return
+      case 'forget': forgets.hear(message); return
       case 'step': settleRead(message); return
       case 'answer': reply(message); return
       case 'tunnel-open':
@@ -364,25 +363,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     }
   }
 
-  let forgetting: ((partitions: readonly string[], cleared: boolean) => unknown) | undefined
-  let forgettingBounded = true
-  /** The forgets that arrived before the page registered its handler, in order, held up to `MAX_HELD_FORGET_PARTITIONS` partitions; the oldest past it is let go of unanswered, which leaves it owed by the browser. */
-  const heldForgets: Array<Extract<ToIntegration, { type: 'forget' }>> = []
-  const hearForget = (message: Extract<ToIntegration, { type: 'forget' }>): void => {
-    if (forgetting === undefined) {
-      heldForgets.push(message)
-      while (heldForgets.reduce((sum, held) => sum + Math.max(1, held.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
-      return
-    }
-    acknowledgeWhenSettled(() => forgetting?.(Object.freeze([...message.partitions]), message.all === true), () => { try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ } }, forgettingBounded)
-  }
+  const forgets = createForgetHearing((id) => { try { post({ type: 'forgot', id }) } catch { /* the port is gone */ } })
   const bridge: HostBridge = {
     onForget: (handler, options) => {
       if (typeof handler !== 'function') throw refusal('invalid', 'onForget takes a function')
-      if (forgetting !== undefined) throw refusal('invalid', 'onForget was called already')
-      forgetting = handler
-      forgettingBounded = options?.unbounded !== true
-      for (const held of heldForgets.splice(0)) hearForget(held)
+      if (forgets.registered()) throw refusal('invalid', 'onForget was called already')
+      forgets.register(handler, options?.unbounded !== true)
     },
     provide: (code, names, dispatch, abort, pull) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')
