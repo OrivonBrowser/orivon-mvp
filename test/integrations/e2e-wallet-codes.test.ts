@@ -21,7 +21,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../web3/score-provider-support.js'
-import { askUseTracked, bytesOf, hexOf, openSite, runCode, verifierListening } from './code-support.js'
+import { askUseTracked, bytesOf, hexOf, openSite, runCode, useAnswers, verifierListening } from './code-support.js'
 import { asked as accountAsked } from './wallet-package-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { leaveBitcoinUnprovided, registerBareSite, startAppServer } from './use-support.js'
@@ -76,10 +76,17 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. */
+/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
+const ANSWERING_MS = 60_000
+
+/**
+ * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. It is opened once the wallet answers the code
+ * (`useAnswers`), so what a spec asks of it is read from the browser's Account and not from a start that has not reached it.
+ */
 async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page, groups: readonly string[] }> {
   const opened = await openSite(app, chrome, id, [{ code, groups }])
   servers.push(opened.site)
+  expect(await useAnswers(opened.site, opened.view, code, groups, ANSWERING_MS), `the wallet answers ${code}`).toBe(true)
   return { origin: opened.site.origin, server: opened.site, view: opened.view, groups }
 }
 
