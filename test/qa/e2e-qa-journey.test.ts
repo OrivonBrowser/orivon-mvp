@@ -22,6 +22,7 @@ import { openLoadedFrom } from '../support/site-info-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { SWARM_ROW } from '../support/load-order-support.js'
+import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -107,7 +108,7 @@ it('a name with two records opens from its owner record, and its site info says 
       if (!opened.ok) return
       const popup = await openLoadedFrom(app, chrome)
       const source = (await popup.locator('#loaded-from .loaded-text').textContent()) ?? ''
-      check('the site info reads that the IPFS node loaded it and that its bytes were verified', source.includes(`${ROW_WORDS['ipfs-node'].name} · ${CHECK_WORDS.verified.words}`), source)
+      check('the site info reads that the IPFS node loaded it and that its bytes were verified', source.includes(`${EARLIER_IPFS_WORDS['ipfs-node'].name} · ${CHECK_WORDS.verified.words}`), source)
       const record = (await popup.locator('#loaded-from .loaded-record').first().textContent()) ?? ''
       check('and that the record was the owner\'s own', record === 'Site Owner Default record', record)
       check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)

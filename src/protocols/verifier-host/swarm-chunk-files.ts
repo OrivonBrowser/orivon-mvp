@@ -1,5 +1,5 @@
-// The files in the verifier's directory that hold Swarm chunks an earlier build kept: nothing writes or opens them now, and main deletes every one
-// when it starts (`main/verifier/swarm-chunk-sweep.ts`). One database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
+// The files in the verifier's directory that hold Swarm chunks, or the floors of Swarm feeds, an earlier build kept: nothing writes or opens them now, and main deletes every one
+// when it starts (`main/verifier/swarm-chunk-sweep.ts`). One chunk database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
 // leaves files that nothing opens and anything can find.
 
 import { createHash } from 'node:crypto'
@@ -21,4 +21,15 @@ export function swarmChunkFile (saltHex: string): string {
 /** Of `names`, the files that hold kept chunks: a database and its side files. */
 export function swarmChunkFilesIn (names: readonly string[]): string[] {
   return names.filter((name) => NAME.test(name))
+}
+
+/** The file that kept the newest index seen of each Swarm feed, for every site together, and what the write of it leaves beside it (a temporary copy, by process). */
+const FEED_FILE = /^swarm-feed-indexes\.json(?:\.\d+)?(?:\.tmp)?$/
+
+/**
+ * Of `names`, the file of feed floors and its temporary copies. The floors were one map for the whole profile, so carrying them into the Swarm reader would hand what any one site
+ * had read to every other site's reads (their search start, which a site could time): they are deleted, and each feed's floor starts again from the first update the node serves.
+ */
+export function swarmFeedFilesIn (names: readonly string[]): string[] {
+  return names.filter((name) => FEED_FILE.test(name))
 }

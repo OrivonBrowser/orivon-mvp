@@ -12,6 +12,8 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
+import type { CarriedRow } from '../integrations/registry-assembly.js'
+import { loadRowEntryId } from '../../integrations/load-rows.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
@@ -94,6 +96,22 @@ export async function listedDeclarations (packets: readonly ListedSite[]): Promi
     }
   }))
   return declared.flat()
+}
+
+/**
+ * The earlier built-in rows the build's packets took over, each with the id the registry gives the row that did: `origin#declaration@record.row`, the origin the packet is
+ * added from. What a profile kept for an earlier row is read against this once its packet's rows are in the registry (`IntegrationsService.carryModes`).
+ */
+export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly CarriedRow[] {
+  return packets.flatMap((packet) => {
+    try {
+      const origin = originOf(packet)
+      return (packet.carries ?? []).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row), ...(carry.setting === undefined ? {} : { setting: carry.setting }) }))
+    } catch {
+      // An address no site can have is refused where the packet is tried; it carries nothing.
+      return []
+    }
+  })
 }
 
 function compiled (): Listed {

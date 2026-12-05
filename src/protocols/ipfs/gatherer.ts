@@ -19,7 +19,6 @@ import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
 import { PieceTally, hostOf } from '../resolution/piece-tally.js'
-import { rowWordsOf } from '../resolution/load-order.js'
 import { followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
@@ -61,6 +60,8 @@ export interface IpfsGathererOptions {
 const BLOCKS = { one: 'block', many: 'blocks' } as const
 /** What a line names the gateways before one has sent a block. */
 const GATEWAYS_NAME = 'public gateways'
+/** What a progress line calls the node Orivon runs. */
+const NODE_SOURCE_NAME = "Orivon's IPFS node"
 
 /** What the one endpoint of a local node takes at once: what three gateways would, since each block it lacks is a lookup of its own. */
 export const LOCAL_NODE_CONCURRENCY = 12
@@ -128,7 +129,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
 
   /** The name a progress line gives the source: the one it was configured with, the node by its row's name, or the gateway that sent the last block. */
   const sourceNamed = (answeredBy: string | undefined): string =>
-    options.sourceName ?? (local ? rowWordsOf('ipfs-node')?.source ?? 'your IPFS node' : answeredBy === undefined ? GATEWAYS_NAME : hostOf(answeredBy) ?? GATEWAYS_NAME)
+    options.sourceName ?? (local ? NODE_SOURCE_NAME : answeredBy === undefined ? GATEWAYS_NAME : hostOf(answeredBy) ?? GATEWAYS_NAME)
 
   const resolversFor = (fetch: Fetch, report: StepReport | undefined): PointerResolvers => ({
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {

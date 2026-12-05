@@ -1,4 +1,5 @@
-// A person who deletes a site must not keep its chunks on disk: every Swarm chunk file an earlier build kept in the profile goes, whichever salt named it, and no other file.
+// A person who deletes a site must not keep its chunks or the floors of its feeds on disk: every Swarm chunk file an earlier build kept in the profile goes, whichever salt named it, and so does
+// that build's file of feed floors, which is not carried into the reader (one global map would move one site's floor into every other site's reads). No other file goes.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +23,12 @@ describe('deleting the Swarm chunk files an earlier build kept', () => {
     for (const name of [old, `${old}-wal`, `${old}-shm`, `${old}-journal`, swarmChunkFile(SALT), 'checkpoint.json', 'ipfs-node-partition-salt.json']) touch(name)
     await removeSwarmChunkFiles(dir)
     expect(readdirSync(dir).sort()).toEqual(['checkpoint.json', 'ipfs-node-partition-salt.json'])
+  })
+
+  it('deletes the file of feed floors an earlier build kept, with the files its write leaves beside it, and not the floors of anything else', async () => {
+    for (const name of ['swarm-feed-indexes.json', 'swarm-feed-indexes.json.tmp', 'swarm-feed-indexes.json.4242.tmp', swarmChunkFile(SALT), 'ipns-sequences.json', 'name-schemes.json', 'swarm-feed-indexes.json.bak', 'not-swarm-feed-indexes.json']) touch(name)
+    await removeSwarmChunkFiles(dir)
+    expect(readdirSync(dir).sort()).toEqual(['ipns-sequences.json', 'name-schemes.json', 'not-swarm-feed-indexes.json', 'swarm-feed-indexes.json.bak'])
   })
 
   it('finds nothing to do in a directory that does not exist, or one that holds none', async () => {

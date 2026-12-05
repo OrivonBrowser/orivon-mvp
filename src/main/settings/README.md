@@ -12,7 +12,7 @@ whose effect is not read on demand (today the theme).
 **What it depends on.** [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the
 custom search template's check, and the check of the engine each search mode uses, which reads the engines open in the registry), [`../storage/`](../storage/) (the debounced write) and
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
-(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. `rpc-checks.ts` holds the checks of the Ethereum server settings and asks [`../../protocols/servers/server-address.ts`](../../protocols/servers/server-address.ts) what an address may be: pure code, the one the Settings page asks too. A text setting may hold a key (the Ethereum server addresses do): it is never reported (a report states switches and choices only), and `NYM_HELD_SETTINGS` empties it for a private window held to Nym. No `electron` import: the theme applier is handed the object it sets.
+(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. `rpc-checks.ts` holds the checks of the Ethereum server settings and asks [`../../protocols/servers/server-address.ts`](../../protocols/servers/server-address.ts) what an address may be: pure code, the one the Settings page asks too. A text setting may hold a key (the Ethereum server addresses do): it is never reported (a report states switches and choices only), and `NYM_HELD_SETTINGS` empties it for a private window held to Nym. No `electron` import: the theme applier is handed the object it sets. `settings-file.ts` asks [`../preinstalled/carried-settings.ts`](../preinstalled/carried-settings.ts) which settings the rows of the build's packets took over (`RowCarry.setting`) and keeps those in the file, unlisted, until `../integrations/migrate-carried-settings.ts` has given the row its mode.
 
 **What it must never import.** [`../shell/`](../shell/): the shell reads settings, never the reverse.
 
@@ -30,12 +30,10 @@ version 1 settings files were written, and a choice left at its default is never
 and no choice is a person who set up their own server: it reads as `socks5`, and the store writes version 2, where an
 address with no choice is a person who chose Nym. A build that reads only version 1 ignores a version 2 file whole.
 
-**A retired setting is read once into its successor.** `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as a
-`web3.loadOrder` that is itself retired: the registry of integrations holds the load order, and the migration at the start
-(`migrate-load-order.ts` in `../integrations/`) writes it there. A file that holds `gateways` and no valid order reads as the default order with
-the node Off and the gateways On (`fromRetiredKeys`); one that holds `node` reads as the default, which is what the node was. The retired
-`web3.ipfsSource` is not counted as refused and is not written back: kept, it would read as the gateways again once the person had set the order
-back to the default, which the file never holds. The file version stays 2, as no choice of the old setting needs telling from a missing one.
+**A retired setting is read once into its successor.** `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is kept in the file like the
+settings a package's row took over (`carriedSettingsOf`): the carry of the IPFS package's rows (`../integrations/migrate-carried-settings.ts`) gives the node Off
+and the gateways On when the file holds `gateways` and no order of its own, and the key leaves the file once the registry has kept the rows; `node` was the default, so it only leaves. It is not counted as refused.
+The file version stays 2, as no choice of the old setting needs telling from a missing one.
 `web3.loadOrder` is kept in the file (`retiredValue`) until the registry has kept the order, and then dropped (`dropRetired`).
 
 **A retired setting can stay in the file until its successor has kept it.** `web3.scoreProvider` is a retired key: the

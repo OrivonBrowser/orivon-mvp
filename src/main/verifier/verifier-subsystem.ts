@@ -59,7 +59,7 @@ import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ProtocolProviderOf, type ProtocolRowOf, type SourceOf } from './host-asks.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
-import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
+import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
@@ -67,7 +67,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
+import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
@@ -132,7 +132,7 @@ let startHost: () => void = () => {}
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
-let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
+let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
 let ipfsLookupServiceChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
@@ -159,13 +159,14 @@ export function tunnelDefaultChanged (): void {
 export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, protocolRowOf?: ProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
+  if (options.protocolRows !== undefined) protocolRowsChoice = options.protocolRows
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
   if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf, options.protocolRowOf)
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
-  nodeRowWasOff = rowMode('ipfs-node') === 'off'
+  nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
+  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }) })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
@@ -179,8 +180,8 @@ const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoi
 
 /** The order the host loads by now, for the site-info page that offers the rows. */
 export const loadOrderInUse = hostLoadOrder
-
-const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
+/** Whether IPFS may be read from the node Orivon runs (`ipfsNodeRowUsed`). */
+const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRowsChoice())
 
 /**
  * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
@@ -188,7 +189,9 @@ const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().f
  * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
-  const nodeRowOff = rowMode('ipfs-node') === 'off'
+  // The person switched the Swarm node's row: its controller reads the choice again, and the host sleeps so nothing mounted from Swarm outlives a switch-off.
+  if (swarmChoiceFlipped()) idleHost()
+  const nodeRowOff = !nodeRowUsed()
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
   if (flipped) { ipfsSettingsChanged('source'); return }
@@ -218,13 +221,6 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
   if (setting === 'source') idleHost()
   // A running host asks a name service for an IPNS record only while the lookup service is allowed.
   else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
-  changed()
-}
-
-/** The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that must not run is stopped and says why), and the host sleeps. */
-export function swarmSettingChanged (): void {
-  swarmNode.reconsider()
-  idleHost()
   changed()
 }
 
@@ -345,7 +341,7 @@ export function nodeTraffic (node: string): { readonly active: number, readonly 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {

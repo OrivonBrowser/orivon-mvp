@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { describeSettings, useChoiceCheck } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string
@@ -52,19 +53,18 @@ describe('SettingsStore', () => {
     expect(await onDisk()).toEqual({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } })
   })
 
-  it('keeps the retired load order through every write too, and reads the gateways of a file that chose them as the order they meant', async () => {
+  it('keeps the retired IPFS source through every write too, until the rows that took it over have read it', async () => {
     await mkdir(join(dir, 'nested'), { recursive: true })
     await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsSource': 'gateways' } }))
     const store = new SettingsStore(file)
     await store.load()
-    const gateways = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    expect(store.retiredValue('web3.loadOrder')).toBe(gateways)
-    expect(store.set('web3.loadOrder', gateways)).toEqual({ ok: false, reason: 'unknown-key' })
+    expect(store.retiredValue('web3.ipfsSource')).toBe('gateways')
+    expect(store.retiredValue('web3.loadOrder'), 'the file holds no order, and none is made up for it').toBeUndefined()
+    expect(store.set('web3.ipfsSource' as never, 'node' as never)).toEqual({ ok: false, reason: 'unknown-key' })
     expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
     await store.flush()
-    // The IPFS source is not written back, or the next read would take it over the order the person has by then.
-    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.loadOrder': gateways, 'appearance.theme': 'dark' } })
-    store.dropRetired('web3.loadOrder')
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.ipfsSource': 'gateways', 'appearance.theme': 'dark' } })
+    store.dropRetired('web3.ipfsSource')
     await store.flush()
     expect(await onDisk()).toEqual({ version: 2, values: { 'appearance.theme': 'dark' } })
   })

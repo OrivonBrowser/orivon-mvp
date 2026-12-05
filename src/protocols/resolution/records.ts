@@ -279,7 +279,7 @@ export class SourceHeld extends ResolutionError {
   }
 }
 
-/** `SourceOffered` for the public IPFS gateways, the row `ipfs-gateways`. */
+/** `SourceOffered` for public gateways. Nothing builds one now: a row that is asked about is a row of an integration, offered as any row is. */
 export class GatewaysOffered extends SourceOffered {
   readonly offersGateways = true
   constructor (message: string) {
@@ -287,9 +287,9 @@ export class GatewaysOffered extends SourceOffered {
   }
 }
 
-/** The offer for `row`: a `GatewaysOffered` for the gateways row, so a consumer that tests for that class sees it. */
+/** The offer for `row`. */
 export function sourceOffered (row: string, message: string, server?: string): SourceOffered {
-  return row === 'ipfs-gateways' ? new GatewaysOffered(message) : new SourceOffered(row, message, server)
+  return new SourceOffered(row, message, server)
 }
 
 /**

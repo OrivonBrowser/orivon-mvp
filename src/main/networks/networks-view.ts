@@ -110,7 +110,7 @@ export interface NetworkFacts {
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
   /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
-  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean }
+  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean, readonly unusable?: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
@@ -258,7 +258,7 @@ function nodeCardOf (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabl
       : 'Fetches bzz:// pages from the Swarm network and checks every chunk before it is shown.'
   } as const
   if (!facts.enabled) {
-    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
+    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : `Switched off: the Swarm row is Off in ${LOAD_ORDER_PLACE.words}, so a bzz:// address does not load.`, metrics: [] }
   }
   const { state, through } = facts
   const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`

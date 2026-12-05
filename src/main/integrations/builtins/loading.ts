@@ -6,11 +6,12 @@ import { moveInList, setState } from '../../../integrations/registry-edit.js'
 import { claimedRows, offeringSite } from '../../../integrations/claimed-schemes.js'
 import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
 import { loadFactsOf } from '../../../integrations/load-rows.js'
+import type { CarriedRow } from '../registry-assembly.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { serverUnread } from '../unread-server.js'
-import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf } from '../../../protocols/resolution/load-order.js'
 import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
@@ -177,9 +178,32 @@ export function applyLoadOrder (rows: readonly LoadRow[]): (entries: readonly In
   }
 }
 
-/** The IPFS rows set as the one-choice IPFS source means them (`withIpfsSource`), every other row and the order left as they are. */
-export const useIpfsSource = (source: 'node' | 'gateways') => (entries: readonly IntegrationEntry[]): RegistryEdit =>
-  applyLoadOrder(withIpfsSource(loadOrderOf(entries), source))(entries)
+/**
+ * The rows that took over from an earlier build's node row and gateways row (`taken`), set as the one-choice IPFS source means them: `node` asks the gateways before using
+ * them, `gateways` skips the node. A row that reads only the network is a gateways row, any other of `taken` a node row; every other row and the order are left as they are.
+ */
+export const useIpfsSource = (source: 'node' | 'gateways', taken: readonly CarriedRow[]) => (entries: readonly IntegrationEntry[]): RegistryEdit => {
+  const ids = new Set(taken.map((carry) => carry.to))
+  const networkOnly = new Map(entries.filter((entry) => ids.has(entry.id)).map((entry) => [entry.id, loadFactsOf(entry)?.networkOnly === true]))
+  const mode = (gateways: boolean): LoadRow['mode'] => source === 'node' ? (gateways ? 'ask' : 'on') : (gateways ? 'on' : 'off')
+  return applyLoadOrder(loadOrderOf(entries).map((row) => networkOnly.has(row.id) ? { id: row.id, mode: mode(networkOnly.get(row.id) === true) } : row))(entries)
+}
+
+/** `rows` as the Networks view reads them: the row of a packet that took over from an earlier row stands under the id the earlier row had. */
+export const asEarlierRows = (rows: readonly LoadRow[], taken: readonly CarriedRow[]): LoadRow[] =>
+  rows.map((row) => { const carry = taken.find((each) => each.to === row.id); return carry === undefined ? row : { id: carry.from, mode: row.mode } })
+
+/** The mode of the row that took over from the earlier row `from`: undefined while no row did, or it is not in the registry. */
+export const modeOfEarlier = (entries: readonly IntegrationEntry[], taken: readonly CarriedRow[], from: string): LoadRow['mode'] | undefined =>
+  asEarlierRows(loadOrderOf(entries), taken).find((row) => row.id === from)?.mode
+
+/** The row that took over from the earlier row `from`, given `mode`; every other row and the order stay as they are. Refused (`unknown-entry`) while no row did. */
+export const useModeOfEarlier = (from: string, mode: LoadRow['mode'], taken: readonly CarriedRow[]) => (entries: readonly IntegrationEntry[]): RegistryEdit => {
+  const to = taken.find((carry) => carry.from === from)?.to
+  const rows = loadOrderOf(entries)
+  if (to === undefined || !rows.some((row) => row.id === to)) return { ok: false, reason: 'unknown-entry' }
+  return applyLoadOrder(rows.map((row) => row.id === to ? { id: row.id, mode } : row))(entries)
+}
 
 /**
  * Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, or the handle of a row an

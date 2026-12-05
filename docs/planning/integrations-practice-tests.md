@@ -3852,9 +3852,9 @@ PT-FX-14-1  The HTTP row follows a proxy that applies to plain HTTP alone, and d
 ````
 PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a site's Swarm read is among it
   Added:     2026-10-27, FX-14, branch wip/int-FX-14
-  Check:     Opening a bzz:// address makes the Swarm node ask its peers for chunks of that reference and nothing else leaves for Swarm, and with web3.swarmNode off nothing is asked
+  Check:     Opening a bzz:// address makes the Swarm node ask its peers for chunks of that reference and nothing else leaves for Swarm, and with the Swarm row of the load order Off nothing is asked
   Why here:  The inventory row is prose; only a capture of a real node shows that the destinations and the moment match what the row says, and that the switch stops them
-  Setup:     An ordinary build with web3.swarmNode on (the default), on a network where you can capture traffic on this computer. A published Swarm reference of a small site
+  Setup:     An ordinary build with the Swarm row of the load order On (the default), on a network where you can capture traffic on this computer. A published Swarm reference of a small site
   Steps:     1. Start a capture. Open bzz://<reference> in a tab. 2. Stop the capture and list the destinations. 3. Turn the Swarm switch off in Available networks, capture again, and open the address
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node

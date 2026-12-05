@@ -9,6 +9,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { EthServersSource } from './eth-servers-source.js'
 import { gnosisClientView } from './gnosis-view.js'
 import { ipfsNodeRowUsed } from './host-config.js'
+import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import { ipfsNodeEndpoint, ipfsNodeState } from './ipfs-node.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { lightClientView } from './status-view.js'
@@ -30,6 +31,8 @@ export interface VerifierViewInputs {
   readonly switchedOff: () => boolean
   /** The order the host loads by (a test seam's conversion applied). */
   readonly loadOrder: () => readonly LoadRow[]
+  /** The rows integrations brought, which say which of them read IPFS through a node on this computer. */
+  readonly rowSources: () => readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]
   readonly ipfsLookupService: () => boolean
 }
 
@@ -37,7 +40,7 @@ export function createVerifierView (inputs: VerifierViewInputs): () => LightClie
   const { renewal } = inputs
   return () => {
     const fetchProblem = renewal.problem()
-    const nodeUsed = ipfsNodeRowUsed(inputs.loadOrder())
+    const nodeUsed = ipfsNodeRowUsed(inputs.loadOrder(), inputs.rowSources())
     const servers = inputs.ethServers.current()
     const hostAsleep = inputs.hostAsleep()
     const hostDown = inputs.hostDown()

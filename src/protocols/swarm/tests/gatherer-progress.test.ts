@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MountedSite } from '../../resolution/providers.js'
 import type { NameRecord } from '../../resolution/records.js'
+import { SWARM_SOURCE_NAME } from '../../../packages/swarm/integration/declaration.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import { referenceCid } from '../reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
@@ -15,14 +16,15 @@ const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', poi
 /** A file of twelve chunks, each a byte of its own, so that none is stored once for two. */
 const LONG = Uint8Array.from({ length: 12 * 4096 }, (_, at) => 1 + Math.floor(at / 4096))
 
-function stage (options: { readonly beforeMount?: () => Promise<void>, readonly holdMounts?: true, readonly sourceName?: string, readonly site?: Record<string, string | Uint8Array> } = {}) {
+/** The gatherer is given the name the Swarm package's own row gives its node (`reader/row.ts` does the same), unless a case says it has none. */
+function stage (options: { readonly beforeMount?: () => Promise<void>, readonly holdMounts?: true, readonly sourceName?: string, readonly unnamed?: true, readonly site?: Record<string, string | Uint8Array> } = {}) {
   let clock = 0
   const lines: string[] = []
   const store = new Map<string, Uint8Array>()
   const root = buildSite(options.site ?? SITE, store)
   const swarm = fakeSwarm(store)
-  const { site: _site, ...gathering } = options
-  const gatherer = createSwarmGatherer({ fetch: swarm.fetch, endpoints: [A], feedIndexes: noFeeds, now: () => clock, ...gathering })
+  const { site: _site, unnamed, ...gathering } = options
+  const gatherer = createSwarmGatherer({ fetch: swarm.fetch, endpoints: [A], feedIndexes: noFeeds, now: () => clock, ...(unnamed === true ? {} : { sourceName: SWARM_SOURCE_NAME }), ...gathering })
   const report = (line: string): void => { lines.push(line) }
   return { gatherer, root, lines, report, advance: (ms: number) => { clock += ms } }
 }
@@ -43,6 +45,21 @@ describe('what the Swarm gatherer reports of a mount', () => {
     expect(lines.at(-1)).toMatch(/^Orivon's Swarm node: .+, \d+ chunks? checked$/)
     expect(lines.join('\n')).not.toContain(A)
     expect(lines.join('\n')).not.toMatch(/https:|\?/)
+  })
+
+  it('calls the node "your Swarm node" when it was given no name, in the line that names it and in the wait', async () => {
+    const { gatherer, root, lines, report } = stage({ unnamed: true })
+    await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    expect(lines[0]).toBe("Reading the site's index from your Swarm node")
+    expect(lines.at(-1)).toMatch(/^your Swarm node: .+, \d+ chunks? checked$/)
+    let release!: () => void
+    const starting = new Promise<void>((resolve) => { release = resolve })
+    const waiting = stage({ unnamed: true, beforeMount: async () => { await starting }, holdMounts: true })
+    const mounting = waiting.gatherer.mount('site.eth', [recordFor(waiting.root)], undefined, 'site', { report: waiting.report })
+    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    expect(waiting.lines).toEqual(['Waiting for your Swarm node to start'])
+    release()
+    await mounting
   })
 
   it('names a source it was given a name for', async () => {

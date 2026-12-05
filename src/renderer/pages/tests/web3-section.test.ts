@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
 import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-model.js'
-import { DEFAULT_LOAD_ORDER, rowNameOf, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, rowNameOf, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { SummaryRow } from '../shared/load-order-model.js'
 import type { Row } from '../settings/model.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
 const SUMMARY = 'Switched off. No .eth or .og name can be verified, so none loads.'
@@ -282,7 +283,8 @@ describe('the IPFS rows', () => {
   it('comes after the node\'s state and before the Swarm rows', () => {
     const ids = web3.rows.map((each) => each.id)
     expect(ids.indexOf('web3-ipfs-relay')).toBe(ids.indexOf('web3-ipfs-node') + 1)
-    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
+    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-node'))
+    expect(ids, 'the Swarm node is switched in the load order and the toolbar, so Settings holds no switch for it').not.toContain('web3-swarm-enabled')
   })
 })
 

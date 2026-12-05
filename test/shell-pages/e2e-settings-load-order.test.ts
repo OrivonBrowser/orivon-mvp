@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
-import { dragBefore, ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, loadRowModes, savedLoadOrder, setLoadRowMode, WEB3_ROW } from '../support/load-order-support.js'
+import { dragBefore, ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, loadRowMode, loadRowModes, savedLoadOrder, setLoadRowMode, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
@@ -201,19 +201,22 @@ it('leaves the order alone when Escape ends a drag', async () => {
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('keeps a drag going when a settings push arrives, and draws the push once the drag has ended', async () => {
+it('keeps a drag going when a push of the registry arrives, and draws the push once the drag has ended', async () => {
   const { app, page } = await openTable()
   try {
     expect(await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    expect(await loadRowMode(page, SWARM_ROW)).toBe('on')
     await dragBefore(page, 'https', SWARM_ROW)
-    // Another window changes a setting the page shows: the push must not rebuild the list under the pointer.
-    await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'web3.swarmNode', value: false }))
-    expect(await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    // Another window switches the Swarm row Off, the choice the Swarm switch of Available networks makes: the push must not rebuild the list under the pointer.
+    expect(await page.evaluate(async (id) => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'setState', id, key: 'bzz', state: 'off' }), SWARM_ROW)).toEqual({ ok: true })
+    // Long enough for the push the change makes to reach the page, which holds it while a row is lifted.
+    await page.waitForTimeout(300)
+    expect(await loadRowMode(page, SWARM_ROW), 'the list is drawn as it was while the pointer holds a row').toBe('on')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
     const expected = ['owner', 'ipfs-node', 'https', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
     await expectOrder(page, expected)
-    expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
+    expect(await waitFor(async () => await loadRowMode(page, SWARM_ROW) === 'off')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

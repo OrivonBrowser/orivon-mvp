@@ -4,6 +4,7 @@ import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { SiteLoading } from '../../main/browsing/site-loading.js'
 import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, loadFromRadios, nameWithoutScheme, ORDER_RADIO } from '../site-info/loading-model.js'
+import { EARLIER_IPFS_WORDS } from '../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 // The words and the radios of the Load from page; the DOM is covered by test/sites/e2e-site-info-load-from.test.ts.
 
@@ -39,7 +40,7 @@ describe('the Load from page words', () => {
 
   it('labels a row by its type and its source, with the record and what the check proves', () => {
     const [, ipfs, , https, http] = loadFromRadios(loading())
-    expect(ipfs?.label).toBe(`${ROW_WORDS['ipfs-node'].badge} · ${ROW_WORDS['ipfs-node'].source}`)
+    expect(ipfs?.label).toBe(`${EARLIER_IPFS_WORDS['ipfs-node'].badge} · ${EARLIER_IPFS_WORDS['ipfs-node'].source}`)
     expect(ipfs?.detail).toEqual({ record: 'its content.ipfs record', checks: 'verified', tone: 'ok' })
     expect(https?.detail).toMatchObject({ checks: 'not checked', tone: 'warn' })
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })

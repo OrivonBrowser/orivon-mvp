@@ -21,7 +21,8 @@ import { GrantStore } from './grant-store.js'
 import type { SetAsideCopy } from './kept-grants.js'
 import { keptMethods } from './kept-service.js'
 import type { KeptSiteAll } from './kept-rows.js'
-import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStops } from './registry-assembly.js'
+import { carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStops } from './registry-assembly.js'
+import type { CarriedRow } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import { netWord } from './declared-sockets.js'
@@ -160,6 +161,11 @@ export interface IntegrationsService {
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
   /** Takes away the rows of built-ins the build no longer describes, with the choices the person kept for them: the rows of a connection the person removed. A row of the registry's other built-ins is never named here. */
   retireBuiltIns: (ids: readonly string[]) => void
+  /**
+   * Gives the mode the person kept for an earlier build's built-in row to the row that took over from it, once: the choice is forgotten as it is given, so a later call and a
+   * later start find nothing to carry. Returns how many rows took a mode; none in a private session, and none for a row not in the registry yet (its choice waits).
+   */
+  carryModes: (carries: readonly CarriedRow[]) => number
   /** Any change that moves, switches or defaults rows. It never removes a built-in, and in a private session it adds and removes no row. */
   change: (edit: RegistryChange) => ChangeResult
   /** Refused in a private session. */
@@ -369,6 +375,16 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       }
       rows = next
       announce()
+    },
+    carryModes: (carries) => {
+      if (privateSession) return 0
+      const found = carriedModes(rows, remembered, carries)
+      if (found.carried === 0) return 0
+      const before = remembered
+      remembered = found.remembered
+      if (apply({ ok: true, entries: found.rows }).ok) return found.carried
+      remembered = before
+      return 0
     },
     change: (edit) => apply(edit(rows)),
     install: (input) => privateSession ? refused('private-session') : apply(add(rows, input)),

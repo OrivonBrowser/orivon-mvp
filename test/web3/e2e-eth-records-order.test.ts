@@ -18,6 +18,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { savedLoadOrder, setLoadRowMode, SWARM_ROW, SWARM_WORDS } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const ROWS = '.load-order .lo-row'
 const RETRY_WAIT_MS = 1_000
@@ -124,7 +125,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       const recordView = findViewShowing(running, started.chrome, 'https://records.eth/')
       check('and runs at https://records.eth', recordView !== undefined)
       const recordInfo = await siteInfoText(running, started.chrome)
-      check(`the site info names the IPFS node and the record it read (${recordInfo.slice(0, 300).replaceAll('\n', ' | ')})`, recordInfo.includes(ROW_WORDS['ipfs-node'].name) && recordInfo.includes('content.ipfs'))
+      check(`the site info names the IPFS node and the record it read (${recordInfo.slice(0, 300).replaceAll('\n', ' | ')})`, recordInfo.includes(EARLIER_IPFS_WORDS['ipfs-node'].name) && recordInfo.includes('content.ipfs'))
       await closeElectronApp(running)
       running = undefined
 
