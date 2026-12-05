@@ -84,7 +84,7 @@ async function consumer (id: string): Promise<{ site: AppServer, view: Page }> {
 const ask = async (where: { site: AppServer, view: Page }, fn: string, args: readonly unknown[]) => (await runCode(where.site, where.view, STORE_CODE, [{ fn, args }], { groups: ['store'] })).steps[0]!
 const textOf = (step: Awaited<ReturnType<typeof ask>>): string => step.ok ? (step.value as { text: string }).text : `rejected: ${step.code}`
 
-it('[app:integration-without-connections-may-use-the-wallet] a node with no connection of its own is added with the wallet\'s code in its uses, and one that names a server is refused it', async () => {
+it('[app:integration-without-connections-may-use-the-wallet] a node with no connection of its own is added with the wallet\'s code in its uses, and one that names a server, or answers others and uses the person\'s address, is refused it', async () => {
   const added = readInstalledEntries(profileOf(app)).filter((entry) => entry.id.startsWith(ORIGIN))
   expect(added.map((entry) => entry.id)).toContain(`${ORIGIN}#store`)
   const standard = await seam<{ outcome: string }>(app, 'install', `https://${NET_SITE}/`, ['store-standard'])
@@ -93,7 +93,8 @@ it('[app:integration-without-connections-may-use-the-wallet] a node with no conn
   expect(refused.outcome).not.toBe('installed')
   expect(JSON.stringify(refused)).toContain('egress-keys')
   expect(readInstalledEntries(profileOf(app)).some((entry) => entry.id.startsWith(`https://${NET_SITE}`) && entry.id.endsWith('#store'))).toBe(false)
-  // A node with no connection of its own that answers other principals is still refused the person's address: what it answers a site with could carry it.
+  // A node with no connection of its own that answers other principals is still refused the person's address: what it answers a site with could carry it. A group the person signs with (the `account` section)
+  // is refused to it by the same verdict, which the install checks' unit shows; this fixture holds an address group.
   const addressStandard = await seam<{ outcome: string }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store-standard'])
   expect(addressStandard.outcome).toBe('installed')
   const withAddress = await seam<{ outcome: string, refusals?: string[] }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store'])
