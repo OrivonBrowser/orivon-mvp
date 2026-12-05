@@ -59,8 +59,8 @@ function isLiteral (host: string): boolean {
 
 export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
-  async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
-    const decision = await checkConnect(patterns, host, port, resolve)
+  async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
+    const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers })
     if (!decision.allowed) {
       deps.answerRefused?.(decision.reason)
       throw fail('denied', 'the secure connection was not authorised')
@@ -102,6 +102,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       let bound: boolean
       /** Whether the name and the certificate alone authorise the dial, and the answers are not checked: a name on no route, held to no more than its handshake. */
       let nameBound: boolean
+      /** Whether the handshake binds the name and a host instance holds the name's answers to the grant: the answers of a fake-IP proxy are the name's own, and the address check accepts them (`ConnectCheckOptions`). */
+      let answersChecked: boolean
       let standIn: number | undefined
       try {
         // The grant is checked against the NAME the app asked for, always --
@@ -112,6 +114,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         host = decision.host
         bound = bindsGrantedName(host, options)
         nameBound = bound && route === undefined && (deps.checkResolvedAnswers !== true || isLiteral(host))
+        answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && !isLiteral(host)
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
         standIn = deps.testServer?.(`${host}:${String(port)}`)
@@ -140,7 +143,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
-          const target = nameBound ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
+          const target = nameBound ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER, answersChecked)
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.
@@ -175,7 +178,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         destroy,
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkConnectSecure(patterns, host, port).allowed &&
-          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port))
+          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port, answersChecked))
       })
 
       const handshake = authorizationError === undefined

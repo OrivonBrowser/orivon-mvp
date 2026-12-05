@@ -180,11 +180,22 @@ export const MAX_ANSWERS = 64
  * re-run against a replacement grant (HandleTable.replaceGrant) with the
  * address the socket actually reached, so nothing is resolved again.
  */
-export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number): boolean {
+export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false): boolean {
   const pre = preflightConnect(patterns, hostArg, port)
   if (!pre.ok) return false
   const reached = canonicalAddress(address)
-  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port))
+  const fakeIp = fakeIpAnswers && !pre.isLiteral
+  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, fakeIp))
+}
+
+/** What a caller of `checkConnect` may ask for beyond the grant. */
+export interface ConnectCheckOptions {
+  /**
+   * Accept, as the answer of a NAME, an address of 198.18.0.0/15 (`isFakeIpAnswer`) wherever the rule would accept a public one: a proxy on this computer in fake-IP mode answers every
+   * name with such an address and routes by the name. Only a check whose dial is bound to the name by its handshake sets it (a host instance's `connectSecure`); a literal address, a
+   * pattern that names an address, every other reserved or private range and `tcp.connect`, which sets nothing, keep their rules.
+   */
+  readonly fakeIpAnswers?: boolean
 }
 
 /**
@@ -219,7 +230,8 @@ export async function checkConnect (
   hostArg: string,
   port: number,
   resolveFn: Resolver,
-  parsedPatterns?: ReadonlyArray<ParsedPattern | null>
+  parsedPatterns?: ReadonlyArray<ParsedPattern | null>,
+  options: ConnectCheckOptions = {}
 ): Promise<ConnectDecision> {
   // Runtime shape guard, kept for the same reason hostArg and answer each get
   // one below: the type signature is a compile-time promise, not a runtime
@@ -248,6 +260,7 @@ export async function checkConnect (
   }
 
   const answers = isLiteral ? [requested] : await resolveFn(requested)
+  const fakeIp = options.fakeIpAnswers === true && !isLiteral
 
   // Fail closed on an empty answer. `[].every(...)` is TRUE, and a check built
   // on it would wave through exactly the host whose nameserver returned
@@ -270,7 +283,7 @@ export async function checkConnect (
     // that assumption. See address.ts's canonicalAddress.
     if (canonicalAddress(address) !== address) return deny('bad-answer', [...addresses, address])
 
-    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port))) {
+    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, fakeIp))) {
       return deny('no-pattern-match', [...addresses, address])
     }
 
