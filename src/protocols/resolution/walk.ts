@@ -2,7 +2,7 @@
 // stops to ask, and how a load's time is shared. Pure, so the registry, the verifier host and the surfaces
 // that explain a load all read one rule. Rationale: README.md's Design notes.
 
-import { rowTypeOf } from './load-order.js'
+import { modeWithSay, rowTypeOf } from './load-order.js'
 import type { InstalledRows, LoadMode, LoadRow } from './load-order.js'
 import { unprovenSourceOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
@@ -103,7 +103,7 @@ export interface WalkOptions {
   readonly installed?: InstalledRows
   /** Rows the person said yes to for this load: tried first, as On. */
   readonly consented?: ReadonlySet<string>
-  /** The row a site's own choice puts first, as On even when the table has it Off. */
+  /** The row the person chose for the site (`LoadChoice.from`): it goes first, as On even when the table has it Off. */
   readonly prefer?: string
   /** Keeps the first record whose own type this is (`contenthash` is the owner's), so an update check compares like with like. */
   readonly only?: RecordType
@@ -132,7 +132,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
     ...rows.filter((row) => options.consented?.has(row.id) === true),
     ...rows.filter((row) => row.id === options.prefer && options.consented?.has(row.id) !== true)
   ].map((row) => row.id)
-  const modeOf = (id: string, listed: LoadMode): LoadMode => promoted.includes(id) ? 'on' : listed
+  const modeOf = (id: string, listed: LoadMode): LoadMode => modeWithSay(listed, promoted.includes(id))
   const recordsOf = (type: RecordType, withOwner: boolean): NameRecord[] =>
     usable.filter((record) => recordTypeOf(record) === type && (withOwner || !isOwnerRecord(record)))
 

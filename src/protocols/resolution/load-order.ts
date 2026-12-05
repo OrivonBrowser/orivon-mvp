@@ -7,6 +7,15 @@ import type { RecordType, SourceChecks } from './records.js'
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
 export type LoadMode = 'on' | 'ask' | 'off'
 
+/**
+ * The mode a row is tried in: the table's own, unless the person said so for this load, which tries it as On even when the table has it Off. What they said is their yes for this one load (which
+ * only ever names a row on Ask) or the row they chose for the site; a site's own preference is not one. The one rule the verifier host's walk reads to plan a load and main reads before it
+ * answers the host's call for an installed row, so the plan and the answer cannot disagree.
+ */
+export function modeWithSay (listed: LoadMode, said: boolean): LoadMode {
+  return said ? 'on' : listed
+}
+
 /** One source of content, in the person's order. */
 export interface LoadRow {
   readonly id: string

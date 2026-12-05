@@ -761,3 +761,23 @@ describe('an entry this build cannot read', () => {
     })
   })
 })
+
+describe('LoadChoicesStore.isChosen', () => {
+  it('is true for a row some site is on, false for another, and false again once the choice is taken back', () => {
+    const store = new LoadChoicesStore(null, () => true)
+    expect(store.isChosen(SWARM_ROW)).toBe(false)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
+    expect(store.isChosen(SWARM_ROW)).toBe(true)
+    expect(store.isChosen('https://other.example#other@bzz')).toBe(false)
+    expect(store.setFrom(SITE, undefined)).toBe(true)
+    expect(store.isChosen(SWARM_ROW)).toBe(false)
+  })
+
+  it('is false for a row the table no longer holds, though a site was once on it', () => {
+    let known = true
+    const store = new LoadChoicesStore(null, () => known)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
+    known = false
+    expect(store.isChosen(SWARM_ROW)).toBe(false)
+  })
+})
