@@ -109,7 +109,7 @@ describe('the row a mount says chose its records', () => {
     expect(provedByOf(await mountOf(setup, mount([REAL])))).toEqual([UNNAMED_READER])
   })
 
-  it('says, once the bound of names main keeps was reached, that it was, and does not say the host lied', async () => {
+  it('says, once the bound of names main keeps was reached, that it was and that main cannot tell a host that lied from a name it forgot, and never that the host did not lie', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const setup = harness({ of: () => undefined, bounded: () => true })
     expect(provedByOf(await mountOf(setup, mount([REAL], 'r1')))).toEqual([UNNAMED_READER])
@@ -117,7 +117,8 @@ describe('the row a mount says chose its records', () => {
     expect(error).toHaveBeenCalledTimes(1)
     const line = String(error.mock.calls[0]?.[0])
     expect(line).toContain('1024')
-    expect(line).toContain('does not say the host lied')
+    expect(line).toContain('cannot tell a host that lied from a name it forgot')
+    expect(line).not.toContain('does not say the host lied')
     expect(line).not.toContain(HOST)
   })
 })

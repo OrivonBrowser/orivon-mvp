@@ -99,14 +99,14 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
 
   /**
    * Says once for each host, and for each kind, that a claim of it was held: the principal main answered as and the form of a handle, never a name or a site. A claim held because main keeps the replies of
-   * a bounded number of names only is said as that and never as the host's lie: the host may be truthful.
+   * a bounded number of names only is said as that: main cannot tell a host that lied from a name it forgot, so the line says neither.
    */
   private readonly saidUnreplied = (what: Unreplied): void => {
     const kind = what.bounded ? 'bounded' : what.kind
     if (this.unrepliedSaid.has(kind)) return
     this.unrepliedSaid.add(kind)
     if (what.bounded) {
-      console.error(`[verifier] main keeps what it replied to internal:verifier for the last ${String(MAX_REPLIED_NAMES)} names only, and the host asked about more since it started, so a page the host says was proved through providers is held as proved by a provider nobody rated; this does not say the host lied`)
+      console.error(`[verifier] main keeps what it replied to internal:verifier for the last ${String(MAX_REPLIED_NAMES)} names only, and the host asked about more since it started, so a page the host says was proved through providers, for a name main has no reply for, is held as proved by a provider nobody rated; main cannot tell a host that lied from a name it forgot`)
     } else if (what.kind === 'row') {
       console.error('[verifier] the host credited a record to no name resolver row, or to one that no reply of main to internal:verifier answered for that name; the page is held as proved by a provider nobody rated')
     } else {

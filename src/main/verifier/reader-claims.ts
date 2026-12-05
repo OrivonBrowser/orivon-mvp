@@ -86,7 +86,7 @@ export function nameAskedOf (request: HostRequest): string | undefined {
 /** The form of a handle and no more of it: its first letter and as many placeholders as it has other characters, for a log line that names no provider. */
 export const handleForm = (handle: string): string => `${handle.slice(0, 1)}${'x'.repeat(handle.length - 1)}`
 
-/** Why a claim of the host was held: a handle main gave no reply for, or a record credited to no row main replied for. `bounded`: main keeps no reply for the name because it forgot names, so the host may be truthful. */
+/** Why a claim of the host was held: a handle main gave no reply for, or a record credited to no row main replied for. `bounded`: main keeps no reply for the name and has forgotten names since the host started, so the name may be a forgotten one and the host truthful. */
 export type Unreplied = { readonly kind: 'handle', readonly handle: string, readonly bounded: boolean } | { readonly kind: 'row', readonly bounded: boolean }
 
 /** Told each claim of the host that was held, so main can log it once. */
