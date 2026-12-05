@@ -1,0 +1,7 @@
+# Design notes: Swarm package
+
+Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
+
+**A floors database of another shape is deleted with the floors in it, and made again.** [`reader/floor-database.ts`](reader/floor-database.ts)'s `connect` opens `swarm-feed-floors` and checks that it has the `spaces` and `meta` stores and the `at` and `room` indexes that the bounds are judged by. A database that exists without them was made by something else, and rows of a shape this store did not write are no floors to trust: the counts and the clock they would be judged by were never kept. So the database is deleted and made again, and the floors it held are lost once; a feed that was followed is then read from the newest update the network gives, until it is followed again. The other page of the origin closes its connection when it is asked to (`onversionchange`), so the delete is not held up by it, and opens the database again at its next use.
+
+A later change to the shape raises the database version and migrates the rows in `onupgradeneeded`, so that no floor is lost to it; deleting is for a database this store cannot read, never for one it made.

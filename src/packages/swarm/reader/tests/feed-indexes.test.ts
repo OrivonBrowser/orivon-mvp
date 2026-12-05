@@ -52,7 +52,7 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(await answer).toBe(9n)
   })
 
-  it('leaves the floor of another space in place when one page frames more spaces than the first bound held', async () => {
+  it('leaves the floor of another space in place when calls carry more spaces than the first bound held', async () => {
     const name = freshName()
     const lines: string[] = []
     const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
