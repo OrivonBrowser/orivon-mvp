@@ -344,4 +344,17 @@ describe('what an integration says of how it stands, and of a call it declined',
       { type: 'step', id: 1, ok: true, done: false, value: 1, refused: true }, { type: 'step', id: 1, ok: false, code: 'invalid', refused: 1 }
     ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
   })
+
+  it('reads a failure that said the call reached a limit as limit with the mark, for a reply and a step, and takes no mark on anything else', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true, detail: 'the space is full' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit', limited: true, detail: 'the space is full' } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'unavailable', limited: true })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit', limited: true } })
+    expect(parseFromIntegration({ type: 'step', id: 1, ok: false, code: 'unavailable', limited: true })).toEqual({ ok: true, message: { type: 'step', id: 1, ok: false, code: 'limit', limited: true } })
+    // A limit that only carries the code, as the failure of a nested call does, stays a plain failure.
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'limit' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit' } })
+    for (const message of [
+      { type: 'reply', id: 1, ok: true, value: 1, limited: true }, { type: 'reply', id: 1, ok: false, code: 'limit', limited: false }, { type: 'reply', id: 1, ok: false, code: 'limit', limited: 'yes' },
+      { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, limited: true }, { type: 'step', id: 1, ok: true, done: false, value: 1, limited: true }, { type: 'step', id: 1, ok: false, code: 'limit', limited: 1 },
+      { type: 'step', id: 1, ok: false, code: 'invalid', refused: true, limited: true }
+    ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
+  })
 })

@@ -7,7 +7,7 @@
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
-import { conditionWordsOf, isDeclined } from '../../integrations/condition-report.js'
+import { conditionWordsOf, isDeclined, isLimited } from '../../integrations/condition-report.js'
 import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
 import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -74,6 +74,9 @@ const isStream = (value: unknown): value is ProviderStream =>
  */
 const declinedCall = (): Error => fail('invalid', 'the integration declined the call')
 
+/** What a call the integration said reached a limit it keeps for its asker (`orivonIntegration.limit`) is to the router: `limit`, whose walk ends there for a read as for a write. The asker reads the browser's own words, never the integration's. */
+const limitedCall = (): Error => fail('limit', 'the integration reached a limit')
+
 /** What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. */
 function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string): Error {
   return writes(registry, code, fn) ? fail('timeout', 'the call took too long') : unavailable('the integration could not answer')
@@ -96,7 +99,7 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
         next: async () => {
           let step: IteratorResult<unknown, unknown>
           // A refusal before the first item ends the router's walk as it does for a plain call; once an item has gone out no other provider can take over, so it is a failure like any other.
-          try { step = await inner.next() } catch (error) { throw isDeclined(error) && !started ? declinedCall() : failure() }
+          try { step = await inner.next() } catch (error) { throw !started && isDeclined(error) ? declinedCall() : !started && isLimited(error) ? limitedCall() : failure() }
           started = true
           if (over) return step
           if (broken(step)) throw failure()
@@ -163,6 +166,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         return value
       } catch (error) {
         if (isDeclined(error)) throw declinedCall()
+        if (isLimited(error)) throw limitedCall()
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
         // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.

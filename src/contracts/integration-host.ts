@@ -294,6 +294,16 @@ export interface OrivonIntegrationHost {
   refusal(reason: string): Error
 
   /**
+   * Makes the error for a function of a provided code to throw when what was asked reaches a bound the integration keeps for its asker, as a space that is full or a turn that is
+   * taken: `throw orivonIntegration.limit('this site keeps as much as it may')`. The asker is answered `'limit'` in the browser's own words, never the integration's, and the router's
+   * walk ends there with no other provider asked, for a read as for a write. `reason` is plain text for the developer: it reaches the browser's debugging log under the rule that
+   * governs the words of any error a function throws, and is never part of what the asker is answered. An error that only carries the code `'limit'`, as the failure of a nested call
+   * does, is not this one and reads as any other failure. A stream that has yielded an item ends as any other failure does. A component has no such error: what it returns reads
+   * as `'unavailable'`. Never throws: a `reason` that is not text is read as empty.
+   */
+  limit(reason: string): Error
+
+  /**
    * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in its own words:
    * `throw orivonIntegration.unavailable(words)`. The call ends `'unavailable'` as any failure of a function does, and the router's walk goes on to the next
    * provider as it does for any other (a function that writes ends `'timeout'`, as above); what `words` adds is only what the asker is told when no

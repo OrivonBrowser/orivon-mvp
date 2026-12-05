@@ -27,5 +27,16 @@ export function declined<T extends Error> (error: T): T {
   return error
 }
 
+const LIMITED = Symbol('integration reached a limit')
+
+/** Marks the error a function of an integration threw to say the call reached a bound it keeps for its asker (`orivonIntegration.limit`): the asker reads `limit` and the router's walk ends. */
+export function limited<T extends Error> (error: T): T {
+  Object.defineProperty(error, LIMITED, { value: true })
+  return error
+}
+
+/** Whether `error` ended a call because the integration said it reached a limit (`limited`), as opposed to any other failure of its function, a nested call's `limit` included. */
+export const isLimited = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[LIMITED] === true
+
 /** Whether `error` is the end of a call an integration declined (`declined`), as opposed to any other failure of its function. */
 export const isDeclined = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[DECLINED] === true
