@@ -24,8 +24,8 @@ const refused = (reason: string): Error => new Error(`a package preference canno
 /**
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
- * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied. Each file is opened without following a link and checked by the descriptor it was
- * opened as, so a file swapped for a link, or grown, after it was looked at is refused as well.
+ * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a
+ * link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  */
 export function copyPackagePreferences (from: string, into: string, names: readonly string[]): void {
   if (names.length > MAX_PREFERENCE_FILES) throw refused(`more than ${String(MAX_PREFERENCE_FILES)} files are listed`)
