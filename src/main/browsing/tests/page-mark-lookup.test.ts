@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPageScoreLookup, PAGE_LOOKUP_CAPACITY } from '../page-score-lookup.js'
 import type { PageScoreDeps } from '../page-score-lookup.js'
 import { identifierOf } from '../page-mark.js'
@@ -7,8 +7,15 @@ import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { parseMarks } from '../../../trust/provider-marks.js'
 import type { ProviderMarks } from '../../../trust/provider-marks.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 
 const BASE = 'http://127.0.0.1:7860/score'
+// The package that serves ipfs:// has its rows in the registry, as in a running browser.
+let release: (() => void) | undefined
+beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION) })
+afterEach(() => { release?.() })
+
 const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
 const ETH_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CALLER = 'http://127.0.0.1:5001'
