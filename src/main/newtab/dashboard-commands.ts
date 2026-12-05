@@ -4,7 +4,7 @@
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CodeGrantPlan } from '../../broker/use-contracts.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
-import { findEntry, isWidgetKey } from '../../integrations/registry-model.js'
+import { findEntry, isDashboardChoice } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
@@ -76,7 +76,7 @@ export function dashboardCommands (deps: DashboardCommandDeps): { use: (ref: Ent
   return {
     async use (ref, caller) {
       const row = findEntry(deps.service.entries(), ref)
-      if (row === undefined || row.type !== 'dashboard' || isWidgetKey(row.key)) return { ok: false, reason: 'unknown-entry' }
+      if (row === undefined || !isDashboardChoice(row)) return { ok: false, reason: 'unknown-entry' }
       if (deps.turnedOff(row)) return { ok: false, reason: 'turned-off' }
       // Refused before the question: a grant given for a change that cannot be made would be given for nothing.
       if (deps.service.privateSession) return { ok: false, reason: 'private-session' }

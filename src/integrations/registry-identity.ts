@@ -4,7 +4,7 @@ import type { IntegrationType } from '../contracts/index.js'
 import { integrationPrincipal } from '../broker/policy/principal.js'
 import { isReservedOrigin } from './reserved-origin.js'
 import { declaredRowsOf, loadRowEntryId } from './load-rows.js'
-import { keysOf } from './registry-model.js'
+import { fitsDeclaration } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
 import type { NewBuiltIn, NewEntry, RegistryRefusal } from './registry-edit.js'
 
@@ -59,6 +59,6 @@ export function identityOf (input: NewEntry, type: IntegrationType): Identity | 
     if (facts === undefined || input.key !== record) return 'invalid-entry'
     return { id: loadRowEntryId(origin, declaration.id, record, id), name: facts.source, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
   }
-  if (type !== 'tunnel' && !keysOf(declaration).includes(input.key)) return 'invalid-entry'
+  if (type !== 'tunnel' && !fitsDeclaration(declaration, input.key)) return 'invalid-entry'
   return { id: `${origin}#${declaration.id}`, name: declaration.name, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
 }

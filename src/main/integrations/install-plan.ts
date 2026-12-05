@@ -7,7 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
-import { keysOf } from '../../integrations/registry-model.js'
+import { rowKeysOf } from '../../integrations/registry-model.js'
 import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
@@ -339,7 +339,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     declaration,
     declarationHash,
     entries: [
-      ...keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+      ...rowKeysOf(declaration, read.manifest.package?.gui).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
       ...declaredRowsOf(declaration).map((facts): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt: deps.now(), row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))
     ],
     grants,
