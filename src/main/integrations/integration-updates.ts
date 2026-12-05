@@ -23,6 +23,7 @@ import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
 import { createKeyFiles } from './key-files.js'
 import { liveOriginsOf } from './package-names.js'
+import { hiddenIn } from './on-the-fly-sinks.js'
 import { offerReplace } from './replace-offer.js'
 import { notSaved } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
@@ -152,6 +153,8 @@ function sameBasis (a: UpdatePlan, b: UpdatePlan): boolean {
 }
 
 export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: Turns): IntegrationUpdates {
+  /** A line of this part: in a private session its principals are labelled and its addresses cut, as a site's own integrations' lines are; any other session's goes out as written. */
+  const say = (message: string): void => { console.warn(deps.integrations.privateSession ? hiddenIn(message) : message) }
   const checking = new Set<string>()
   /** Why the newer version of a site is not applied, by site, while a record this version cannot read holds its integrations back. */
   const heldBack = new Map<string, string>()
@@ -175,12 +178,12 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     try {
       await deps.hosts.sleep(grant.principal)
     } catch (error) {
-      console.warn(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
+      say(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
     }
     try {
       deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
     } catch (error) {
-      console.warn(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
+      say(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
       deps.integrations.grants.forceStopped(grant.principal, reason)
     }
   }
@@ -215,7 +218,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   /** The press found the name unproven: nothing moves, and the person is told, as they are of any update that is refused. */
   async function notProven (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
-    console.warn(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
+    say(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
     await deps.ask(caller, notice('Not updated', NOT_PROVEN), signal).catch(() => undefined)
     return { outcome: 'refused', words: [NOT_PROVEN] }
   }
@@ -246,7 +249,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       return { outcome: 'updated', ids: update.items.map((item) => item.id), bundleHash: applied.bundleHash }
     }
     restoreNames?.()
-    console.warn(`[integrations] ${update.origin} was not updated: ${applied.refusal.words}`)
+    say(`[integrations] ${update.origin} was not updated: ${applied.refusal.words}`)
     if (told !== 'quiet') await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
     return { outcome: 'refused', words: [applied.refusal.words], ...(told === 'asked' ? {} : { refusals: [applied.refusal] }) }
   }
@@ -261,7 +264,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
     if (!planned.ok || planned.plan.origin !== origin) return undefined
     const made = await planWith(origin, heldAt(origin), planned.plan, signal)
-    if ('refusal' in made) console.warn(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
+    if ('refusal' in made) say(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
     return 'plan' in made ? made.plan : undefined
   }
 
@@ -289,13 +292,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (kept === undefined) heldBack.delete(origin)
       else holdBack(update, kept.words)
       if (update.refusals.length > 0) {
-        console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
+        say(`[integrations] ${origin} offers a version that is not offered to the person: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
       if (nameUnproven(update)) {
-        console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
+        say(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
       }
       if (version !== undefined) return await moveQuietly(update, version, caller, signal)
@@ -336,7 +339,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const fresh = await plan(origin, origin, signal)
       if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return quiet ? { outcome: 'none' } as const : { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
       if (quiet && nameUnproven(fresh)) {
-        console.warn(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
+        say(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] } as const
       }
       return await moveTo(update, answers, origin, callerOf(origin, caller), signal, quiet ? 'quiet' : 'reload')
@@ -366,7 +369,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if ('refusal' in made) return refused(made.refusal)
     const { plan: update } = made
     if (update.refusals.length > 0) {
-      console.warn(`[integrations] ${origin} was not reloaded: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
+      say(`[integrations] ${origin} was not reloaded: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
       return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words), refusals: update.refusals }
     }
     if ((await look(update, signal)).seen === 'same') return { outcome: 'none', words: UNCHANGED }
@@ -475,7 +478,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         return { refused: update.refusals[0] }
       }
       if (nameUnproven(update)) {
-        console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
+        say(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
         return { refused: nameNotProven(NOT_PROVEN) }
       }
       const asked = await ask(update, callerOf(origin, caller), signal)

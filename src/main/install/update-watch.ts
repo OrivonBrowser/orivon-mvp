@@ -19,6 +19,8 @@ export interface UpdateWatchDeps {
   readonly initialDelayMs?: number | undefined
   /** Names what the watch looks at in the log line a failed check leaves. */
   readonly what?: string
+  /** Says the line of a failed check, which names the origin: given by the part that knows the session, so a private session's line quotes no site. Absent, the line goes to the console as it is. */
+  readonly failed?: (message: string, error: unknown) => void
 }
 
 /** Starts the watch; the returned function stops it. */
@@ -29,7 +31,11 @@ export function startUpdateWatch (deps: UpdateWatchDeps): () => void {
       if (running.has(origin) || deps.paused?.(origin) === true) continue
       running.add(origin)
       deps.check(origin)
-        .catch((error: unknown) => { console.error(`[orivon] update check failed for ${deps.what ?? 'an open tab'}`, origin, error) })
+        .catch((error: unknown) => {
+          const line = `[orivon] update check failed for ${deps.what ?? 'an open tab'}`
+          if (deps.failed === undefined) console.error(line, origin, error)
+          else deps.failed(`${line} ${origin}`, error)
+        })
         .finally(() => { running.delete(origin) })
     }
   }

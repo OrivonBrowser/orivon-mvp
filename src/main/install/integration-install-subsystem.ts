@@ -72,7 +72,7 @@ export const integrationInstallSubsystem: Subsystem = {
       return
     }
     // The lines that name a site or an integration go through the cut a private session writes its lines with: the principal is its kind and a hash, and an address is cut to its kind of site.
-    const { warn: say } = onTheFlySinks(ctx.privateSession)
+    const { warn: say, failed: sayFailed } = onTheFlySinks(ctx.privateSession)
     const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
@@ -195,7 +195,8 @@ export const integrationInstallSubsystem: Subsystem = {
         intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
         paused: watchPaused,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
-        what: 'the integrations of a site'
+        what: 'the integrations of a site',
+        failed: sayFailed
       })
     }
     installIntegrationInstallTestHook(install)
