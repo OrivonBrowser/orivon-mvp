@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FromHost } from '../protocol.js'
-import { MAX_PENDING_READERS, createReaderWordAsker } from '../reader-word-asker.js'
+import { MAX_KEPT_READERS, MAX_PENDING_READERS, READER_ANSWER_KEEP_MS, createReaderWordAsker } from '../reader-word-asker.js'
 
 const ROW = 'https://reader.example#ipfs@ipfs'
 
@@ -53,9 +53,87 @@ describe('the host\'s ask of main whether a reader\'s word counts', () => {
     expect(await failing.counts(ROW)).toBe(false)
     const post = vi.fn()
     const full = createReaderWordAsker({ post, timeoutMs: 20 })
-    const waiting = Array.from({ length: MAX_PENDING_READERS }, () => full.counts(ROW))
+    const waiting = Array.from({ length: MAX_PENDING_READERS }, (_unused, index) => full.counts(`${ROW}-${String(index)}`))
     expect(await full.counts(ROW)).toBe(false)
     expect(post).toHaveBeenCalledTimes(MAX_PENDING_READERS)
     expect(await Promise.all(waiting)).toEqual(Array.from({ length: MAX_PENDING_READERS }, () => false))
+  })
+})
+
+describe('the host keeping main\'s answer for a row, so a page of many files costs one question a row', () => {
+  /** An asker whose clock a spec moves; main answers the question `id` as `answer` says. */
+  function keeping () {
+    const clock = { at: 1_000 }
+    const sent: FromHost[] = []
+    const made = createReaderWordAsker({ post: (message) => { sent.push(message) }, timeoutMs: 20, now: () => clock.at })
+    const answer = (id: number, row: string, counts: boolean): void => { made.receive({ type: 'reader-word-answer', id, row, counts }) }
+    return { ...made, sent, clock, answer }
+  }
+
+  it('asks main once for a hundred answers about one row, which all take main\'s word', async () => {
+    const { counts, sent, answer } = keeping()
+    const answers = Array.from({ length: 100 }, () => counts(ROW))
+    expect(sent).toEqual([{ type: 'reader-word', id: 1, row: ROW }])
+    answer(1, ROW, true)
+    expect(await Promise.all(answers)).toEqual(Array.from({ length: 100 }, () => true))
+    expect(await Promise.all(Array.from({ length: 100 }, () => counts(ROW)))).toEqual(Array.from({ length: 100 }, () => true))
+    expect(sent).toHaveLength(1)
+  })
+
+  it('asks again for a row once the answer has been kept as long as it may be, and about another row at once', async () => {
+    const { counts, sent, clock, answer } = keeping()
+    const first = counts(ROW)
+    answer(1, ROW, true)
+    await first
+    clock.at += READER_ANSWER_KEEP_MS - 1
+    expect(await counts(ROW)).toBe(true)
+    expect(sent).toHaveLength(1)
+    void counts('another-row')
+    expect(sent).toHaveLength(2)
+    clock.at += 1
+    const later = counts(ROW)
+    expect(sent).toHaveLength(3)
+    answer(3, ROW, false)
+    expect(await later).toBe(false)
+  })
+
+  it('drops what it kept when told the person\'s rows or readers changed, and asks main again', async () => {
+    const { counts, forget, sent, answer } = keeping()
+    const first = counts(ROW)
+    answer(1, ROW, true)
+    await first
+    forget()
+    const second = counts(ROW)
+    expect(sent).toHaveLength(2)
+    answer(2, ROW, false)
+    expect(await second).toBe(false)
+  })
+
+  it('never keeps an answer main did not give or one that was overtaken by a forget, and never shares an ask a forget overtook with a later one', async () => {
+    const { counts, forget, sent, answer } = keeping()
+    expect(await counts(ROW)).toBe(false)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(2)
+    const overtaken = counts(ROW)
+    forget()
+    const next = counts(ROW)
+    expect(sent).toHaveLength(4)
+    answer(3, ROW, true)
+    answer(4, ROW, false)
+    expect(await overtaken).toBe(true)
+    expect(await next).toBe(false)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(4)
+  })
+
+  it('keeps at most as many rows as it can hold', async () => {
+    const { counts, sent, answer } = keeping()
+    for (let index = 0; index <= MAX_KEPT_READERS; index++) {
+      const pending = counts(`row-${String(index)}`)
+      answer(index + 1, `row-${String(index)}`, true)
+      await pending
+    }
+    void counts('row-0')
+    expect(sent).toHaveLength(MAX_KEPT_READERS + 2)
   })
 })

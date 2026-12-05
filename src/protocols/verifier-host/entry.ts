@@ -116,6 +116,7 @@ function main (): void {
       return
     }
     if (message.type === 'load-order') {
+      readers?.forget()
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
@@ -137,6 +138,7 @@ function main (): void {
       return
     }
     if (message.type === 'protocol-schemes') {
+      readers?.forget()
       host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
       return
     }
