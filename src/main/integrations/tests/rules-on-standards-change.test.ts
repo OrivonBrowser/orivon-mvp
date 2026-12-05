@@ -251,6 +251,19 @@ describe('a standard installed while Orivon runs', () => {
       expect(left[0]?.detail).toContain(LIST)
     })
 
+    it('does not list a group it did not give back in the record either, so the entry never shows on a group the ledger lacks', () => {
+      const { made, live, settle } = world(['ETH_PRICE_0_1'], { budgetUnreadable: true })
+      setProblemNoter(() => undefined)
+      expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', 100)).toBe(true)
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      expect(live.uninstall(LIST, BISQ)).toBe(true)
+      expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
+      settle()
+      expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+      // The code stays in the record with no group, as the entry reads a code the person switched off.
+      expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+    })
+
     it('keeps the figure of a grant given again between the passes, when the settled verdict no longer refuses the group', () => {
       const { made, live, settle } = world()
       expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', 100)).toBe(true)

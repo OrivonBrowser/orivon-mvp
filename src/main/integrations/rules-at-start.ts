@@ -136,17 +136,20 @@ function withoutCodes (declaration: Integration, gone: readonly StandardCode[]):
  * Puts back each group the pass at once took that the judgment of the settled change no longer refuses and the record still lists: the change passed through a state that refused it, and
  * taking it for good would leave the record listing what the ledger lacks, for every start after this one. A code the browser holds no definition of is not judged, so its groups come back too.
  * A group the person's record does not list was not the integration's to keep. Each comes back with the daily budget its row held, so a limit the person set does not read as none; a group whose budget
- * could not be read stays taken, and the log and the report say so, because a limit looser than the person's is worse than a permission that has to be given again.
+ * could not be read stays taken, and the log and the report say so, because a limit looser than the person's is worse than a permission that has to be given again. It is returned, by code, for the caller
+ * to take out of the record too: the entry reads the record, so a group the ledger lacks that the record lists would show on, and a host that needs it would run without it.
  */
-function giveBack (principal: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
-  if (atOnce === undefined) return
+function giveBack (principal: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): ReadonlyMap<StandardCode, readonly string[]> {
+  const notGivenBack = new Map<StandardCode, string[]>()
+  if (atOnce === undefined) return notGivenBack
   const back = new Map<StandardCode, { readonly groups: string[], readonly budgets: Record<string, DailyBudget> }>()
   const kept: string[] = []
   for (const taken of atOnce.values()) {
     if (taken.principal !== principal || refused.has(taken.code) || record.uses.find((each) => each.code === taken.code)?.groups.includes(taken.group) !== true) continue
     if (!taken.budget.known) {
       kept.push(`${taken.code} ${taken.group}`)
-      log(`[integrations] the group ${taken.group} of ${taken.code} was not given back to ${principal}, whose record still lists it: the daily limit its row held could not be read, and it would come back with none`)
+      notGivenBack.set(taken.code, [...notGivenBack.get(taken.code) ?? [], taken.group])
+      log(`[integrations] the group ${taken.group} of ${taken.code} was not given back to ${principal}, whose record still lists it: the daily limit its row held could not be read, and it would come back with none; the record stops listing it`)
       continue
     }
     const entry = back.get(taken.code) ?? { groups: [], budgets: {} }
@@ -154,7 +157,7 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
     if (taken.budget.chosen !== undefined) entry.budgets[taken.group] = taken.budget.chosen
     back.set(taken.code, entry)
   }
-  if (kept.length > 0) noteProblem({ area: 'integration', summary: `A permission an integration you installed (${typeWords(type)}) held was not given back after a standard changed: its daily limit could not be read.`, code: 'give-back-budget-unknown', detail: [`principal ${principal}`, ...kept].join('\n') })
+  if (kept.length > 0) noteProblem({ area: 'integration', summary: `A permission an integration you installed (${typeWords(type)}) held was not given back after a standard changed: its daily limit could not be read, so it is switched off and has to be given again.`, code: 'give-back-budget-unknown', detail: [`principal ${principal}`, ...kept].join('\n') })
   for (const [code, { groups, budgets }] of back) {
     try {
       use.restorePrincipal(principal, code, groups, budgets)
@@ -163,6 +166,7 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
       log(`[integrations] the groups ${groups.join(', ')} of ${code} could not be given back to ${principal}, whose record still lists them: ${String(error)}`)
     }
   }
+  return notGivenBack
 }
 
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
@@ -212,8 +216,11 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         takeAtOnce(principal, refused, record.uses, use, atOnce, log)
         continue
       }
-      giveBack(principal, declaration.type, record, refused, use, atOnce, log)
+      // A group the give-back cannot restore as it was is taken out of the record, so the entry never shows it on.
       let uses = record.uses
+      for (const [code, groups] of giveBack(principal, declaration.type, record, refused, use, atOnce, log)) {
+        uses = uses.map((each) => each.code === code ? { ...each, groups: each.groups.filter((group) => !groups.includes(group)) } : each)
+      }
       let needed = false
       let unremoved = false
       const taken: Array<Omit<RuleRefusal, 'turnedOff' | 'turnOffFailed'>> = []
