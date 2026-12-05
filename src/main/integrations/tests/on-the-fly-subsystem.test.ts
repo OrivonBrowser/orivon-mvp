@@ -49,7 +49,7 @@ interface Started {
   readonly accounts: AccountSpecificGrants
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = []): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], privateSession = false): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
   writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map(choice) } }))
@@ -61,7 +61,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   const forgotten: string[] = []
   const accounts = createAccountSpecificGrants(null)
   wallet.services = { accountSpecific: accounts }
-  const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App)
+  const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
   publishIntegrations(ctx, integrations)
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
   publishStandards(ctx, {} as never)
@@ -125,13 +125,13 @@ describe('the sites\' own integrations, over a grants.json with a record this bu
 describe('the sites\' own integrations a grant record this build cannot read holds', () => {
   const PRICE_NODE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 
-  async function offeredWhile (records: readonly string[]): Promise<{ readonly noted: NewProblem[], readonly warned: string[], readonly offered: readonly unknown[] }> {
+  async function offeredWhile (records: readonly string[], privateSession = false): Promise<{ readonly noted: NewProblem[], readonly warned: string[], readonly offered: readonly unknown[] }> {
     const noted: NewProblem[] = []
     const warned: string[] = []
     setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return `note-${String(noted.length)}` })
     const warn = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
     try {
-      const { ctx } = await started(records, [], [], [PRICE_NODE])
+      const { ctx } = await started(records, [], [], [PRICE_NODE], privateSession)
       pageTracker.recordPageOpened(ORIGIN)
       const offered = await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1') ?? []
       await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1')
@@ -154,6 +154,18 @@ describe('the sites\' own integrations a grant record this build cannot read hol
     expect(warned[0]).toContain(PRICE)
   })
 
+  it('in a private session the log and the report name the held integration by its kind and a hash of the run, never the site that offered it', async () => {
+    const { noted, warned, offered } = await offeredWhile([keptNaming('price')], true)
+    expect(offered).toEqual([])
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).toMatch(/^\[integrations\] integration [0-9a-f]{8} does not run on the fly:/)
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.detail).toMatch(/^integration [0-9a-f]{8} is held by/)
+    expect(JSON.stringify([noted, warned])).not.toContain('site.example')
+    // The same record outside a private session keeps the principal, which is how the row the person sees is found.
+    expect((await offeredWhile([keptNaming('price')])).warned[0]).toContain(PRICE)
+  })
+
   it('offer nothing for a record that names the integration, and say so the same way', async () => {
     const { noted, warned, offered } = await offeredWhile([keptNaming('price')])
     expect(offered).toEqual([])
@@ -166,6 +178,37 @@ describe('the sites\' own integrations a grant record this build cannot read hol
     expect(offered).toEqual([])
     expect(noted).toHaveLength(1)
     expect(warned).toHaveLength(1)
+  })
+})
+
+describe('a site\'s own integration that fails in a private session', () => {
+  /** The lines the console takes while `act` runs, from a session that is private or not. */
+  async function saidWhile (privateSession: boolean, act: (ctx: SubsystemContext, said: readonly string[]) => Promise<void>): Promise<string[]> {
+    const said: string[] = []
+    const write = (...line: unknown[]): void => { said.push(line.map(String).join(' ')) }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(write)
+    const error = vi.spyOn(console, 'error').mockImplementation(write)
+    try {
+      const { ctx } = await started([], ['price'], [], [], privateSession)
+      await act(ctx, said)
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+    }
+    return said
+  }
+
+  const didNotStart = async (ctx: SubsystemContext, said: readonly string[]): Promise<void> => {
+    ctx.onTheFly?.startChosen(ORIGIN, 'price')
+    await vi.waitFor(() => { expect(said.some((line) => line.includes('did not start when it was chosen'))).toBe(true) })
+  }
+
+  it('writes no origin when the host it chose does not start, and the same failure outside a private session names the principal', async () => {
+    const privately = await saidWhile(true, didNotStart)
+    expect(privately.filter((line) => line.includes('did not start when it was chosen'))).toHaveLength(1)
+    expect(privately.join('\n')).not.toContain('site.example')
+    expect(privately.join('\n')).toMatch(/\[on-the-fly\] integration [0-9a-f]{8} did not start/)
+    expect((await saidWhile(false, didNotStart)).join('\n')).toContain(PRICE)
   })
 })
 
