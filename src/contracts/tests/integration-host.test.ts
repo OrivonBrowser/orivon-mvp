@@ -54,4 +54,10 @@ describe('what an integration says beside its answer', () => {
     expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
     expect(/world integration-with-forgetting \{\s*include integration;\s*export forgetting;\s*\}/.test(WIT)).toBe(true)
   })
+
+  it('lets a component hear a clear through an export of its own, and leaves `forgetting` as built components have it', () => {
+    expect(/interface clearing \{\s*clear: func\(\);\s*\}/.test(WIT)).toBe(true)
+    expect(/world integration-with-clearing \{\s*include integration-with-forgetting;\s*export clearing;\s*\}/.test(WIT)).toBe(true)
+    expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
+  })
 })
