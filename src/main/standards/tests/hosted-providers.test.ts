@@ -58,8 +58,8 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-/** The host a principal is started as, when a test has a document for each. */
-interface HostDocument { readonly principal: Principal, readonly adapter: HostProcessAdapter }
+/** The host a principal is started as, when a test has a document for each: its own host, or its instance on `route`. */
+interface HostDocument { readonly principal: Principal, readonly adapter: HostProcessAdapter, readonly route?: TunnelKind }
 
 function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, hosts?: readonly HostDocument[] } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
@@ -97,9 +97,9 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
         backgroundEnded: () => {},
         strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
       },
-      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: options.hosts?.find((host) => host.principal === principal)?.adapter ?? doc.adapter } },
+      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: options.hosts?.find((host) => host.principal === principal && host.route === route)?.adapter ?? doc.adapter } },
       principalOfPort: (port: unknown) => options.hosts?.find((host) => host.adapter.port === port)?.principal ?? ('ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL),
-      routeOfPort: () => routeStarted
+      routeOfPort: (port: unknown) => { const held = options.hosts?.find((host) => host.adapter.port === port); return held === undefined ? routeStarted : held.route }
     }
   } as unknown as SubsystemContext
   const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') })
@@ -339,11 +339,19 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(made.startedRoutes).toEqual([undefined])
   })
 
-  it('refuses what a name resolver\'s own host asks on its own behalf while it answers a call in a tunnel its route does not leave by, and makes what it asks inside the call on that tunnel', async () => {
-    const nodeDocument = document()
-    const names = document()
-    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '', hosts: [{ principal: integrationPrincipal(ORIGIN, 'mine') ?? '', adapter: nodeDocument.adapter }, { principal: integrationPrincipal(ORIGIN, 'res') ?? '', adapter: names.adapter }] })
-    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+  /** A node answering ETH_NET and a resolver that reads through it, each with a document for its own host and for its instance on the tunnels asked for. */
+  function resolverRig (tunnels: readonly TunnelKind[], options: { routes?: Routes, resolver?: (declaration: Integration) => Integration } = {}) {
+    const nodeP = integrationPrincipal(ORIGIN, 'mine') ?? ''
+    const resolverP = integrationPrincipal(ORIGIN, 'res') ?? ''
+    const nodes = { own: document(), on: Object.fromEntries(tunnels.map((tunnel) => [tunnel, document()])) as Record<string, Document> }
+    const resolvers = { own: document(), on: Object.fromEntries(tunnels.map((tunnel) => [tunnel, document()])) as Record<string, Document> }
+    const hosts: HostDocument[] = [
+      { principal: nodeP, adapter: nodes.own.adapter },
+      { principal: resolverP, adapter: resolvers.own.adapter },
+      ...tunnels.flatMap((tunnel): HostDocument[] => [{ principal: nodeP, adapter: nodes.on[tunnel]?.adapter as HostProcessAdapter, route: tunnel }, { principal: resolverP, adapter: resolvers.on[tunnel]?.adapter as HostProcessAdapter, route: tunnel }])
+    ]
+    const made = setup({ routes: options.routes ?? {}, authorized: true, ownerOfPort: nodeP, hosts })
+    const resolver = (options.resolver ?? ((declaration) => declaration))({ ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as Integration)
     expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
     const nodeEntry = made.row('mine')
     const resolverEntry = made.row('res')
@@ -352,25 +360,111 @@ describe('a call the tunnel of its party cannot carry', () => {
     if (nodeProvider === undefined || resolverProvider === undefined) throw new Error('no provider')
     made.standards.providers.add(nodeProvider)
     made.standards.providers.add(resolverProvider)
-    made.observers[0]?.(nodeProvider.id, nodeDocument.adapter)
-    nodeDocument.deliver({ type: 'ready', provides: [READ] })
-    made.observers[0]?.(resolverProvider.id, names.adapter)
-    names.deliver({ type: 'ready', provides: ['NAMES_0_1'] })
-    const walk = made.standards.router.callInternal('internal:verifier', 'NAMES_0_1', 'resolve', ['shop.sol'], { onBehalfOf: 'load of shop.sol', tunnel: 'nym' })
-    walk.catch(() => {})
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const calls = (sent: readonly unknown[]) => sent.filter((message) => (message as { type?: string }).type === 'call')
-    const answers = (sent: readonly unknown[]) => sent.filter((message) => (message as { type?: string }).type === 'answer')
-    const answering = calls(names.sent)
+    const up = (host: Document, principal: Principal, provides: string[], route?: TunnelKind): void => {
+      made.observers[0]?.(principal, host.adapter, route)
+      host.deliver({ type: 'ready', provides })
+    }
+    up(nodes.own, nodeP, [READ])
+    up(resolvers.own, resolverP, ['NAMES_0_1'])
+    for (const tunnel of tunnels) {
+      up(nodes.on[tunnel] as Document, nodeP, [READ], tunnel)
+      up(resolvers.on[tunnel] as Document, resolverP, ['NAMES_0_1'], tunnel)
+    }
+    const calls = (host: Document): Array<{ id: number }> => host.sent.filter((message) => (message as { type?: string }).type === 'call') as Array<{ id: number }>
+    const answers = (host: Document): unknown[] => host.sent.filter((message) => (message as { type?: string }).type === 'answer')
+    const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 20)) }
+    /** The name `shop.sol` asked for a website: in `tunnel`'s profile, or in none. */
+    const walk = async (tunnel?: TunnelKind): Promise<void> => {
+      const done = made.standards.router.callInternal('internal:verifier', 'NAMES_0_1', 'resolve', ['shop.sol'], { onBehalfOf: 'load of shop.sol', ...(tunnel === undefined ? {} : { tunnel }) })
+      done.catch(() => {})
+      await settle()
+    }
+    const routesOf = (principal: Principal): Array<TunnelKind | undefined> => made.started.flatMap((started, index) => started === principal ? [made.startedRoutes[index]] : [])
+    return { made, nodeP, resolverP, nodes, resolvers, calls, answers, settle, walk, routesOf }
+  }
+
+  it('answers the name of a tunnelled website by the resolver\'s instance on that tunnel, and what the instance asks, with or without naming the call, is asked of the node\'s instance on it: nothing is read on the direct route', async () => {
+    const r = resolverRig(['nym'])
+    await r.walk('nym')
+    expect(r.calls(r.resolvers.own), 'the resolver\'s own host, which may leave directly, is not asked').toHaveLength(0)
+    const answering = r.calls(r.resolvers.on.nym as Document)
     expect(answering).toHaveLength(1)
-    names.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(answers(names.sent)).toEqual([{ type: 'answer', id: 5, ok: false, code: 'closed' }])
-    expect(calls(nodeDocument.sent), 'the node was not asked for a name a tunnelled website asked, from the route of the resolver\'s own host').toHaveLength(0)
-    names.deliver({ type: 'call-code', id: 6, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: (answering[0] as { id: number }).id })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(calls(nodeDocument.sent)).toHaveLength(1)
-    expect(made.started.flatMap((principal, index) => principal === nodeProvider.id ? [made.startedRoutes[index]] : []), 'the node answers on the tunnel of the call, as an instance').toEqual(['nym'])
+    const instance = r.resolvers.on.nym as Document
+    instance.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    instance.deliver({ type: 'call-code', id: 6, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: answering[0]?.id })
+    await r.settle()
+    expect(r.calls(r.nodes.on.nym as Document), 'both requests are asked of the node on the tunnel').toHaveLength(2)
+    expect(r.calls(r.nodes.own)).toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual(['nym'])
+    expect(r.routesOf(r.nodeP)).toEqual(['nym', 'nym'])
+  })
+
+  it('answers the name of an untunnelled website by the resolver\'s own host, as before', async () => {
+    const r = resolverRig(['nym'])
+    await r.walk()
+    expect(r.calls(r.resolvers.own)).toHaveLength(1)
+    expect(r.calls(r.resolvers.on.nym as Document)).toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual([undefined])
+  })
+
+  it('starts an instance for each tunnel and shares none: two tunnels\' websites are answered by two hosts, and neither by the own host', async () => {
+    const r = resolverRig(['nym', 'socks5'])
+    await r.walk('nym')
+    await r.walk('socks5')
+    expect(r.calls(r.resolvers.on.nym as Document)).toHaveLength(1)
+    expect(r.calls(r.resolvers.on.socks5 as Document)).toHaveLength(1)
+    expect(r.calls(r.resolvers.own)).toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual(['nym', 'socks5'])
+    const nym = r.resolvers.on.nym as Document
+    nym.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await r.settle()
+    expect(r.calls(r.nodes.on.nym as Document), 'the nym instance asks the nym node').toHaveLength(1)
+    expect(r.calls(r.nodes.on.socks5 as Document), 'and not the other tunnel\'s').toHaveLength(0)
+  })
+
+  it('is answered by the own host when its own route leaves by the tunnel of the call, and refuses its request on its own behalf once that route moves while it answers', async () => {
+    const kinds: Record<string, string> = { [ORIGIN]: 'nym' }
+    const r = resolverRig(['nym'], { routes: { kinds } })
+    await r.walk('nym')
+    const answering = r.calls(r.resolvers.own)
+    expect(answering, 'the own host leaves by the tunnel, so it answers').toHaveLength(1)
+    expect(r.calls(r.resolvers.on.nym as Document)).toHaveLength(0)
+    r.resolvers.own.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await r.settle()
+    expect(r.answers(r.resolvers.own), 'its request on its own behalf is made, by the node that leaves by the same tunnel').toEqual([])
+    expect(r.calls(r.nodes.own)).toHaveLength(1)
+    delete kinds[ORIGIN]
+    r.resolvers.own.deliver({ type: 'call-code', id: 6, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await r.settle()
+    expect(r.answers(r.resolvers.own), 'the route moved to a direct one: the second guard refuses').toEqual([{ type: 'answer', id: 6, ok: false, code: 'closed' }])
+    expect(r.calls(r.nodes.own), 'and the node is asked no more').toHaveLength(1)
+  })
+
+  it('refuses a name a tunnelled website asked of a resolver that holds a port of its own, which has one route and no instance on a tunnel, and says why', async () => {
+    const r = resolverRig(['nym'], { resolver: (declaration) => withListen(declaration) })
+    await r.walk('nym')
+    expect(r.calls(r.resolvers.own)).toHaveLength(0)
+    expect(r.calls(r.resolvers.on.nym as Document)).toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual([])
+    expect(r.made.log.join('\n')).toContain('declares a port to listen on, so it has one route')
+  })
+
+  it('answers the name of a tunnelled website by the instance of a resolver that declares a socket and calls no code, whose sockets would otherwise leave from this computer', async () => {
+    const r = resolverRig(['nym'], { resolver: (declaration) => ({ ...withNet(declaration), uses: [] }) })
+    await r.walk('nym')
+    expect(r.calls(r.resolvers.own)).toHaveLength(0)
+    expect(r.calls(r.resolvers.on.nym as Document)).toHaveLength(1)
+    expect(r.routesOf(r.resolverP)).toEqual(['nym'])
+  })
+
+  it('says once in the log that a name was answered on a tunnel\'s instance, and why the own host did not answer', async () => {
+    const r = resolverRig(['nym'])
+    await r.walk('nym')
+    await r.walk('nym')
+    const said = r.made.log.filter((line) => line.includes('from its instance on that tunnel'))
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain('answers a call in the nym tunnel from its instance on that tunnel: its own host leaves directly')
+    expect(r.made.levels.at(r.made.log.indexOf(said[0] ?? ''))).toBe('log')
   })
 
   it('is refused for a node that declares a port to listen on, "the node has one route": no instance is made, the node is not asked, and the router walks on', async () => {
@@ -433,21 +527,28 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await asked(routes, { caller: 'internal:verifier', onBehalfOf: APP })).toEqual({ reached: false, outcome: 'unavailable' })
   })
 
-  it('is looked at for a node, which opens connections, and not for a resolver that opens none, whatever codes the resolver calls: each of those is asked for the same website', async () => {
+  it('is looked at for a node and for a name resolver that opens a connection or calls a code, and not for a resolver that sends nothing out and calls no code: a resolver\'s request on its own behalf leaves by its host\'s route, so a tunnelled website\'s name is answered by its instance on that tunnel', async () => {
     const routes: Routes = { profiles: { [SHOP]: 'nym' } }
     expect(await asked(routes, { caller: SHOP }, 'node')).toEqual({ reached: true, outcome: 'answered' })
     expect(routeAsked).toBe('nym')
     expect(await asked(routes, { caller: SHOP }, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
-    expect(routeAsked).toBeUndefined()
+    expect(routeAsked).toBe('nym')
     expect(await asked(routes, { caller: SHOP }, 'plain-resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP }, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
   })
 
-  it('serves the walk of a tunnelled site to a resolver that opens no connection, wherever its own page is routed', async () => {
+  it('serves the walk of a tunnelled site to a resolver that calls a code by its instance on the walk\'s tunnel, unless its own route leaves by it, and to a resolver that sends nothing by its own host', async () => {
     const walk = { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } as const
     expect(await asked({}, walk, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
     expect(await asked({ kinds: { [ORIGIN]: 'socks5' } }, walk, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+    expect(await asked({ kinds: { [ORIGIN]: 'nym' } }, walk, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked({}, walk, 'plain-resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
   })
 
   it('keeps a node with servers of its own to the tunnel of the walk it is asked for: its own host answers a walk in the tunnel it leaves by, an instance on that tunnel answers one in any other, and its own host serves a walk that is in no tunnel', async () => {

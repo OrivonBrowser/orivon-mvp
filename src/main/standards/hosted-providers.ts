@@ -8,6 +8,7 @@ import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../inte
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedTabChoice } from '../route/site-routes.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
@@ -73,23 +74,37 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
  * opens no connection of its own (`opensConnection`) has no request of its own to route: what it reads it reads through the providers of the codes it uses,
  * and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel
  * and the hosted provider keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls
- * no other code.
+ * no other code. A name resolver (`ANSWERS_ON_CALL_ROUTE`) is looked at as soon as it can send anything: a request it makes on its own behalf, which nothing in a
+ * call it was asked ties to the website, leaves by its host's route, so the name of a tunnelled website is answered by its instance on that tunnel, where such a request is on the tunnel.
+ * What the route decided is said once in the log (Rule 19): the instance that answered, or why no host could.
  */
-function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'serves'> {
-  if (!opensConnection({ type: entry.type, declaration })) return {}
-  if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
+function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves'> {
+  const opens = opensConnection({ type: entry.type, declaration })
+  const calls = usesOf(declaration).length > 0
+  if (ANSWERS_ON_CALL_ROUTE.has(entry.type) ? !opens && !calls : !opens || (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && !calls)) return {}
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
     ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal)
   }
+  const who = entry.principal ?? entry.id
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
   const oneRoute = declaresListener(declaration)
   return {
     serves: (parties) => {
       const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
-      const route = serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
-      if (route !== undefined && oneRoute) throw fail('unavailable', 'the node has one route')
+      let route: TunnelKind | undefined
+      try {
+        route = serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+      } catch (error) {
+        say(`[integration-host] ${who} was not asked for a call it cannot serve: the call serves an app routed through a tunnel, or websites on two tunnels`)
+        throw error
+      }
+      if (route !== undefined && oneRoute) {
+        say(`[integration-host] ${who} was not asked for a call in the ${route} tunnel: it declares a port to listen on, so it has one route and no instance on that tunnel`)
+        throw fail('unavailable', 'it declares a port to listen on, so it has one route')
+      }
+      if (route !== undefined) say(`[integration-host] ${who} answers a call in the ${route} tunnel from its instance on that tunnel: its own host leaves ${base.ownTunnel() === undefined ? 'directly' : `by the ${String(base.ownTunnel())} tunnel`}`)
       return route
     }
   }
@@ -117,6 +132,13 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
+  // What the route decided for a call is said once, not at every call.
+  const told = new Set<string>()
+  const said = (line: string): void => {
+    if (told.has(line)) return
+    told.add(line)
+    log(line, 'log')
+  }
   const hub = createChannelHub({
     start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
@@ -179,7 +201,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...checkFor(ctx, entry, declaration),
+        ...checkFor(ctx, entry, declaration, said),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }
       })
