@@ -280,7 +280,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     if (parent !== undefined) {
       const next = nested(parent.serves, principal, started)
       if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
-      serves = { ...next.context, onBehalfOf: parent.serves.onBehalfOf ?? parent.serves.caller }
+      serves = { ...next.context, onBehalfOf: parent.serves.onBehalfOf ?? parent.serves.caller, ...(next.context.tunnel === undefined && deps.route !== undefined ? { tunnel: deps.route } : {}) }
     }
     if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
     if (!door.offers()?.includes(message.fn)) throw fail('invalid', 'not a function of this code')
@@ -305,13 +305,13 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       const next = nested(parent.serves, principal, started)
       if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
       chainRoot = parent.serves.onBehalfOf ?? parent.serves.caller
-      inside = { ...next.context, onBehalfOf: chainRoot }
+      inside = { ...next.context, onBehalfOf: chainRoot, ...(next.context.tunnel === undefined && deps.route !== undefined ? { tunnel: deps.route } : {}) }
     }
     if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
-    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined)
+    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
     return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args], ...(message.proof === undefined ? {} : { proof: message.proof }), ...(message.otherRecords === undefined ? {} : { otherRecords: message.otherRecords }) } }
   }

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../../integrations/host-offer-wire.js'
+import { offerFailed } from '../../../../../main/integration-host/host-offer.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
 import type { HostOffer, OfferMaker } from '../../../../../main/integration-host/host-offer.js'
 import { CARRY_FAILED_WORDS } from '../../../../../integrations/offer-wait.js'
@@ -395,17 +396,16 @@ describe('a start that cannot seal yet', () => {
     expect(existsSync(repository())).toBe(false)
   })
 
-  it('starts at once for a profile with no earlier node, and for a profile whose earlier move already failed', async () => {
+  it('starts at once for a profile with no earlier node, and for one whose earlier files were taken away after a failed move', async () => {
     const none = freshPage()
     const first = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), none, async () => { throw new Error('must not wait') })
     expect(await first.carry.settled).toBe('none')
     expect(await first.started()).toBe(true)
     expect(first.said).toEqual([])
-    await earlierProfile()
     writeFileSync(join(folder, MOVE_STATE_FILE), '{"state":"failed","why":"prepare-failed"}')
-    const failed = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), freshPage(), async () => { throw new Error('must not wait') })
-    expect(await failed.carry.settled).toBe('none')
-    expect(await failed.started()).toBe(true)
+    const gone = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), freshPage(), async () => { throw new Error('must not wait') })
+    expect(await gone.carry.settled).toBe('none')
+    expect(await gone.started()).toBe(true)
   })
 })
 
@@ -488,8 +488,11 @@ describe('a move that cannot go on', () => {
   async function refusedWith (arrange: () => Promise<void> | void): Promise<{ why: unknown, seen: Seen }> {
     await arrange()
     const seen = seenOf()
-    expect(await previousNodeOffer(depsOf(seen))()).toBeUndefined()
-    return { why: (stateOf() as { why?: unknown }).why, seen }
+    const answer = await previousNodeOffer(depsOf(seen))()
+    const why = (stateOf() as { why?: unknown }).why
+    // The door is told "failed" with the same code, never "none": the node page stays down.
+    expect(answer).toEqual({ failed: why })
+    return { why, seen }
   }
 
   it('says why in a short code and keeps every file: a keystore the password does not open', async () => {
@@ -513,7 +516,7 @@ describe('a move that cannot go on', () => {
   it('says why in a short code and keeps every file: a password that is not one this build seals', async () => {
     await earlierProfile()
     const seen = seenOf()
-    expect(await previousNodeOffer(depsOf(seen, { vault: () => ({ has: () => true, get: async () => 'short' }) }))()).toBeUndefined()
+    expect(await previousNodeOffer(depsOf(seen, { vault: () => ({ has: () => true, get: async () => 'short' }) }))()).toEqual({ failed: 'password-unusable' })
     expect((stateOf() as { why?: unknown }).why).toBe('password-unusable')
   })
 
@@ -524,5 +527,102 @@ describe('a move that cannot go on', () => {
 
   it('says the same words a report keeps, with no path and no secret in them', () => {
     expect(NOT_MOVED_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
+  })
+})
+
+describe('a move the browser refused leaves the node down', () => {
+  async function pageOver (make: OfferMaker, page: Page): Promise<{ settled: string, started: string | true, failures: string[] }> {
+    const handler = await doorOf(make)
+    const failures: string[] = []
+    const carry = carryEarlierNode({
+      fetch: async (input, init) => handler === undefined ? new Response(null, { status: 404 }) : await handler(new Request(`${ORIGIN}${input}`, init)),
+      store: page.store,
+      secrets: secretsOf(),
+      keep: (name, value) => { page.kept.set(name, value) },
+      forget: (name) => { page.kept.delete(name) },
+      sleep: async () => undefined,
+      waiting: () => undefined,
+      failed: (words) => { failures.push(words) }
+    })
+    const started = await beforeNodeStarts(carry, (words) => new Error(words)).then(() => true as const, (error: Error) => error.message)
+    return { settled: await carry.settled, started, failures }
+  }
+
+  const earlierFilesRemain = (): boolean => existsSync(at('postage', `${BATCH}.bin`)) && existsSync(join(folder, PREVIOUS_KEY_FILE))
+
+  it('does not start the node, makes no wallet and keeps every earlier file, whatever the browser refused (owner Q-CARRY: never a fresh node)', async () => {
+    const refusals: Array<[string, () => Promise<void>, Partial<PreviousNodeDeps>]> = [
+      ['key-not-opened', async () => { await earlierProfile({ keystorePassword: NEW_PASSWORD }) }, {}],
+      ['no-key-found', async () => { await earlierProfile({ keystore: false }) }, {}],
+      ['plain-key-unreadable', async () => { await earlierProfile({ keystore: false }); writeFileSync(at('signing.key'), 'not a key') }, {}],
+      ['password-unusable', async () => { await earlierProfile() }, { vault: () => ({ has: () => true, get: async () => 'short' }) }],
+      ['unusual-file', async () => { await earlierProfile(); symlinkSync(at('chequebook.json'), at('postage', 'link')) }, {}],
+      ['seal-denied', async () => { await earlierProfile() }, { seal: async () => { throw Object.assign(new Error('denied at /home/person'), { code: 'denied' }) } }]
+    ]
+    for (const [why, arrange, over] of refusals) {
+      rmSync(folder, { recursive: true, force: true })
+      mkdirSync(folder, { recursive: true })
+      await arrange()
+      const seen = seenOf()
+      const page = freshPage()
+      const first = await pageOver(previousNodeOffer(depsOf(seen, over)), page)
+      expect(first.settled, why).toBe('failed')
+      expect(first.started, why).toBe(`${CARRY_FAILED_WORDS}: refused-${why}`)
+      expect(first.failures, why).toEqual([`${CARRY_FAILED_WORDS}: refused-${why}`])
+      expect(await page.store.keys(), why).toEqual([])
+      expect(page.kept.size, why).toBe(0)
+      expect(earlierFilesRemain(), why).toBe(true)
+      // The next start meets the same refusal and answers the same: a recorded failure is no "none".
+      const second = await pageOver(previousNodeOffer(depsOf(seenOf(), over)), freshPage())
+      expect(second.started, why).toBe(`${CARRY_FAILED_WORDS}: refused-${why}`)
+      expect((stateOf() as { why?: unknown }).why, why).toBe(why)
+      expect(earlierFilesRemain(), why).toBe(true)
+    }
+  })
+
+  it('looks again at each start: once what refused is gone the earlier wallet is carried, and only then does the node start, on that wallet', async () => {
+    await earlierProfile({ keystorePassword: NEW_PASSWORD })
+    const page = freshPage()
+    const first = await pageOver(previousNodeOffer(depsOf(seenOf())), page)
+    expect(first.started).toBe(`${CARRY_FAILED_WORDS}: refused-key-not-opened`)
+    expect(stateOf()).toEqual({ state: 'failed', why: 'key-not-opened' })
+    const mended = { vault: () => ({ has: (id: string) => id === PREVIOUS_KEY_ID, get: async () => NEW_PASSWORD }) }
+    const second = await pageOver(previousNodeOffer(depsOf(seenOf(), mended)), page)
+    expect(second.settled).toBe('imported')
+    expect(second.started).toBe(true)
+    expect((await nodeAddress(page)).address).toBe(addressOfKey(KEY))
+    expect(existsSync(repository())).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it('tells the report once for each look why the browser kept the earlier node, in fixed words with the code and no path or secret', async () => {
+    await earlierProfile({ keystorePassword: NEW_PASSWORD })
+    const seen = seenOf()
+    await pageOver(previousNodeOffer(depsOf(seen)), freshPage())
+    expect(seen.refusals).toEqual(['key-not-opened'])
+    expect(NOT_MOVED_WORDS).toMatch(/stays down/)
+    expect(seen.says.join('\n')).not.toContain(PASSWORD)
+    expect(seen.says.join('\n')).not.toContain(NEW_PASSWORD)
+  })
+
+  it('keeps the node down after a state file nobody can read, writes nothing over it and deletes nothing', async () => {
+    await earlierProfile()
+    writeFileSync(join(folder, MOVE_STATE_FILE), 'garbage')
+    const seen = seenOf()
+    expect(await previousNodeOffer(depsOf(seen))()).toEqual(offerFailed('state-unreadable'))
+    expect(readFileSync(join(folder, MOVE_STATE_FILE), 'utf8')).toBe('garbage')
+    expect(earlierFilesRemain()).toBe(true)
+    expect(seen.refusals).toEqual(['state-unreadable'])
+  })
+
+  it('leaves the node to start when the earlier files were taken away on purpose after a refusal: nothing is owed then', async () => {
+    await earlierProfile({ keystorePassword: NEW_PASSWORD })
+    expect(await previousNodeOffer(depsOf(seenOf()))()).toEqual({ failed: 'key-not-opened' })
+    rmSync(repository(), { recursive: true, force: true })
+    rmSync(join(folder, PREVIOUS_KEY_FILE), { force: true })
+    const page = freshPage()
+    const started = await pageOver(previousNodeOffer(depsOf(seenOf())), page)
+    expect(started.settled).toBe('none')
+    expect(started.started).toBe(true)
   })
 })

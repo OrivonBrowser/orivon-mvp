@@ -90,6 +90,8 @@ export interface RouteServiceOptions {
   readonly installed?: () => readonly string[]
   /** The saved browser-wide setting, read before the settings store is: what applies until `followSettings`. */
   readonly savedEverywhere?: boolean
+  /** The saved setting for the network nodes to follow the tunnel, read before the settings store is: what applies until `followSettings`, so a node host that connects first is never left outside the tunnel the person asked it to follow. */
+  readonly savedNodes?: boolean
   /** Overrides the browser-wide setting; for a test. */
   readonly everywhere?: () => boolean
   /** What the switch reads about the world: the app's files held here, its origin written to disk, and a website's own storage. */
@@ -111,8 +113,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let current = options.savedProxy
   let kind = options.savedKind
   let everywhereNow = options.savedEverywhere ?? false
-  /** The person's setting for nodes, read once the settings are followed: off until then, so a node's host is never put on a tunnel before the person said so. */
-  let nodesNow = false
+  /** The person's setting for nodes: the saved one until the settings are followed (the file's own, read before the store, as `everywhereNow` is), and off when none was given, so a node's host is put on a tunnel only if the person said so. */
+  let nodesNow = options.savedNodes ?? false
   const everywhere = options.everywhere ?? (() => everywhereNow)
   /** The tunnel integrations, once the registry is up; until then it is not known whether one is active. */
   let thirdParty: ThirdPartyTunnels | undefined

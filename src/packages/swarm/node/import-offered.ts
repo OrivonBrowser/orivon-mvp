@@ -7,9 +7,9 @@
 // failed leaves the node down for the same reason: only an earlier node carried in, or none, lets it start (`nodeMayStart`), and the next start asks the browser again, which still
 // lends the earlier files. Plain TypeScript for a Chromium page.
 
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
-import { askUntilAnswered, carryFailedWords, nodeMayStart } from '../../../integrations/offer-wait.js'
+import { askUntilAnswered, carryFailedWords, nodeMayStart, refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
@@ -35,17 +35,23 @@ export interface ImportDeps {
   readonly onFailure?: (why: CarryFailure) => void
 }
 
-/** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told (when it answered). `waiting`: the browser cannot offer yet. */
+/** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told (when it answered), or the browser itself refused the carry. `waiting`: the browser cannot offer yet. */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
+
+type Door = { readonly says: 'none' | 'not-ready' | 'offer' | 'unusable' } | { readonly says: 'refused', readonly why: string }
 
 /**
  * The door's answers to the list. This is the one place its statuses are read: 404 is "nothing is lent", 503 with the door's word is "something is lent that cannot be made yet",
- * and any other answer is no answer the page can use.
+ * 409 with the door's word is "the earlier node is owed and the browser could not carry it" (with the reason's code), and any other answer is no answer the page can use.
  */
-async function doorSays (response: Pick<Response, 'ok' | 'status' | 'json'>): Promise<'none' | 'not-ready' | 'offer' | 'unusable'> {
-  if (response.status === 404) return 'none'
-  if (response.status === OFFER_NOT_READY_STATUS) return notReadyOf(await response.json().catch((): undefined => undefined)) ? 'not-ready' : 'unusable'
-  return response.ok ? 'offer' : 'unusable'
+async function doorSays (response: Pick<Response, 'ok' | 'status' | 'json'>): Promise<Door> {
+  if (response.status === 404) return { says: 'none' }
+  if (response.status === OFFER_NOT_READY_STATUS) return { says: notReadyOf(await response.json().catch((): undefined => undefined)) ? 'not-ready' : 'unusable' }
+  if (response.status === OFFER_FAILED_STATUS) {
+    const why = failedOf(await response.json().catch((): undefined => undefined))
+    return why === undefined ? { says: 'unusable' } : { says: 'refused', why }
+  }
+  return { says: response.ok ? 'offer' : 'unusable' }
 }
 
 function offeredOf (body: unknown): Offered | undefined {
@@ -107,11 +113,13 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   // 404 is the door's only "none": a door that did not answer may be lending an earlier node, so the node is not started over it.
   if (response === undefined) return failed('offer-unreadable')
   const door = await doorSays(response)
-  if (door === 'none') return 'none'
-  if (door === 'not-ready') return 'waiting'
+  if (door.says === 'none') return 'none'
+  if (door.says === 'not-ready') return 'waiting'
+  // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
+  if (door.says === 'refused') return failed(refusedBy(door.why))
   let offered: Offered | undefined
   try {
-    offered = door === 'offer' ? offeredOf(await response.json()) : undefined
+    offered = door.says === 'offer' ? offeredOf(await response.json()) : undefined
   } catch {
     offered = undefined
   }

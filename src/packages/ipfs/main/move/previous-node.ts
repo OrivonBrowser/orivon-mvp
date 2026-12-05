@@ -2,10 +2,10 @@
 // node's repository in a folder of the profile and the secret that seals the node's keys in a credential file beside it; the node now runs in a page that keeps its
 // repository in its own storage and its secret sealed for its own principal. What is offered here: the repository's files, and the secret re-sealed for the page's
 // principal, so the secret is never plain on this door and only the page can open it. The earlier files are removed only after the page says it holds every file at
-// its size; a move the browser cannot make leaves them where they are, and is tried once. While the browser cannot seal yet the move is neither tried nor recorded: the
+// its size; a move the browser cannot make leaves them where they are and the node down: the door answers "failed" with the reason's code, never "none", and the next start looks again. While the browser cannot seal yet the move is neither tried nor recorded: the
 // door answers "not ready" and is asked again, so the page waits for the earlier node and never starts on empty storage beside it. A page that could not finish its copy
-// (it says so, and it took nothing) is no recorded failure either: the page's node stays down, the report says why, and the next start offers the same files again. The
-// earlier files themselves say whether there is a move to make (no flag): it runs while they are there and no move was tried. The state is a small file beside them,
+// (it says so, and it took nothing) is no recorded failure: the page's node stays down, the report says why, and the next start offers the same files again. The
+// earlier files themselves say whether there is a move to make (no flag): it runs while they are there and the move is not done. The state is a small file beside them,
 // never a secret and never a path. No Electron: the secret store, the sealing and the report are given.
 
 import { createReadStream, readFileSync } from 'node:fs'
@@ -15,7 +15,8 @@ import { Readable } from 'node:stream'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
 import { MAX_OFFERED_FILES, OFFER_NOT_READY, importedAll } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
-import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
+import { offerFailed } from '../../../../main/integration-host/host-offer.js'
+import type { HostOffer, OfferFailed, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { KEY_SECRET } from '../../node/config.js'
 import { KEY_SECRET_NAME } from '../../node/import-offered.js'
@@ -28,7 +29,7 @@ export const PREVIOUS_KEY_ID = 'ipfs-node-keys'
 export const MOVE_STATE_FILE = 'ipfs-node-move.json'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
-export const NOT_MOVED_WORDS = "The earlier IPFS node's data was left where it is and the node started empty"
+export const NOT_MOVED_WORDS = "The earlier IPFS node's data was left where it is, and the node stays down rather than start empty"
 /** The words a report gives when the page could not finish its copy: the node stays down and the next start offers the earlier node again. */
 export const HELD_WORDS = "The earlier IPFS node's data could not be carried into the node's page, so the node stays down; the next start offers it again"
 /** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier node is carried. */
@@ -139,14 +140,25 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     return OFFER_NOT_READY
   }
 
-  const fail = (why: string): void => {
+  /**
+   * The browser could not carry the earlier node: the reason is recorded and reported, the earlier files stay, and the door answers "failed" (never "none"), so the node page
+   * stays down instead of starting empty beside them. The next start looks again.
+   */
+  const fail = (why: string): OfferFailed => {
     try {
       record({ state: 'failed', why })
     } catch {
       deps.say(`[orivon][ipfs-node] the move's state could not be written (${why})`)
     }
-    deps.say(`[orivon][ipfs-node] the earlier node's data was not moved: ${why}; it stays where it is`)
+    deps.say(`[orivon][ipfs-node] the earlier node's data was not moved: ${why}; it stays where it is, and the node stays down`)
     deps.refuse(why)
+    return offerFailed(why)
+  }
+
+  /** A state file nobody can read: nothing is recorded over it, and the node stays down. */
+  const unreadable = (why: string): OfferFailed => {
+    deps.refuse(why)
+    return offerFailed(why)
   }
 
   /** The page could not carry the earlier node in: nothing is recorded, so the next start offers it again, and the report says why and that the node stays down. */
@@ -197,15 +209,17 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
       await finish('confirmed earlier')
       return undefined
     }
-    if (state !== undefined) return undefined
+    if (state?.state === 'done') return undefined
     if (!(await exists(repository)) && !(await exists(keyFile))) return undefined
+    // A move that failed before is looked at again: the earlier files are still owed, and whatever kept them (a locked secret store) may be gone. A state file that cannot be read
+    // is no state to retry from: when unsure nothing is moved, and the node stays down.
+    if (state?.state === 'failed' && state.why === 'state-unreadable') return unreadable(state.why)
     let prepared: Awaited<ReturnType<typeof prepare>>
     try {
       prepared = await prepare()
     } catch (error) {
       if (error instanceof NotReady) return wait()
-      fail(reasonOf(error))
-      return undefined
+      return fail(reasonOf(error))
     }
     const { files, values } = prepared
     if (files.length === 0 && Object.keys(values).length === 0) {

@@ -92,6 +92,30 @@ describe('one run of the Swarm node in the page', () => {
     parts.end()
   })
 
+  it('takes the password out of every line the node writes, the last lines of a failed run and a reason it fails with, so a node that echoes its arguments puts none in the report', async () => {
+    const password = 'ab'.repeat(24)
+    const lines: string[] = []
+    const parts = await rig({ onLog: (line) => { lines.push(line) } })
+    const node = await startSwarmNode({ ...parts.deps, secret: { value: password, kept: true } })
+    const out = (parts.imports()['wasi:cli/stdout']?.['getStdout'] as () => { blockingWriteAndFlush: (bytes: Uint8Array) => Promise<void> })()
+    await out.blockingWriteAndFlush(new TextEncoder().encode(`swarm-node --config=/data/swarm-node.yaml --password=${password}\nopened the keystore\n`))
+    parts.end()
+    await node.finished
+    expect(lines).toContain('swarm-node --config=/data/swarm-node.yaml --password=[secret]')
+    expect(lines.join('\n')).not.toContain(password)
+    const reason = (parts.states.at(-1) as { reason?: string }).reason ?? ''
+    expect(reason).toMatch(/stopped with exit code 0/)
+    expect(reason).toContain('--password=[secret]')
+    expect(reason).not.toContain(password)
+  })
+
+  it('takes the password out of the reason a start that cannot be set up fails with', async () => {
+    const password = 'cd'.repeat(24)
+    const parts = await rig({ read: async () => { throw new Error(`the program could not be read (opened with ${password})`) } })
+    await expect(startSwarmNode({ ...parts.deps, secret: { value: password, kept: true } })).rejects.toThrow()
+    expect(parts.states.at(-1)).toEqual({ state: 'failed', reason: 'the node could not be set up: the program could not be read (opened with [secret])' })
+  })
+
   it('says why when the node ends by itself, and not when it was stopped', async () => {
     const parts = await rig()
     const node = await startSwarmNode(parts.deps)

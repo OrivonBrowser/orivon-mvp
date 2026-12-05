@@ -4,6 +4,10 @@
 // that serves the same site, so a fetch that skipped the tunnel would land on the decoy and be counted. With the tunnel
 // stopped the site's files do not load, and nothing is asked of the decoy. The key and the popover show it fully tunnelled.
 //
+// A node the person left running direct (the default of "Use tunnel to run network nodes") is never asked for the blocks of a
+// tunnelled website: it would show its peers this computer's address and the blocks the site asks for, so the site reads
+// through the gateways its own tunnel carries, or nothing (the last case).
+//
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-website-tunnel-web3.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,7 +18,7 @@ import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { shoot } from '../support/auth-support.js'
-import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -141,4 +145,58 @@ it('[app:tunnelled-website-sends-nothing-direct] with the tunnel stopped the sit
   expect(info.ok, 'a file the verifier had not read yet did not load').toBe(false)
   expect(blocksAsked(decoy), 'nothing was asked of the gateway directly').toBe(directBlocks)
   expect(lookupsAsked(decoy)).toBe(directLookups)
+}, 4 * QA_TEST_TIMEOUT_MS)
+
+// Written, never run by the session that wrote it: the batch that carries it runs it with the other specs named for the change.
+it('[app:tunnelled-website-sends-nothing-direct] with the nodes left direct, which is the default, and a node present, the tunnelled .eth site\'s blocks are never asked of the node', async () => {
+  const node = await startFixtureGateway({ tunnelled: SITE }, OPTIONS)
+  const gateway = await startFixtureGateway({ tunnelled: SITE }, OPTIONS)
+  const gatewayPort = new URL(gateway.url).port
+  const tunnel = await startSocks5Fixture({ preferAuth: true, names: { [`${GATEWAY}:${gatewayPort}`]: { host: '127.0.0.1', port: Number(gatewayPort) } } })
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${node.roots['tunnelled']}` }),
+      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
+    },
+    args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    seedProfile: async (userDataDir: string) => {
+      // The nodes setting is not written: it stays at its default, off.
+      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(tunnel.port)}` } }))
+    }
+  })
+  try {
+    const seam = async (): Promise<boolean> => await launched.app.evaluate(() => { const seen = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seen?.start?.(); return seen?.listening === true })
+    expect(await waitFor(seam, 240_000), 'the verifier host reported listening').toBe(true)
+
+    await navigateToFixture(launched.app, 'https://tunnelled.eth/', 'eth fixture')
+    expect(blocksAsked(node), 'a direct tab reads the node: the node does answer, so the count below means something').toBeGreaterThan(0)
+    const asked = blocksAsked(node)
+
+    await launched.chrome.click('#tunnel-btn')
+    const popup = (): Page | undefined => launched.app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
+    expect(await waitFor(() => popup() !== undefined)).toBe(true)
+    const popover = popup() as Page
+    await popover.waitForSelector('#tunnel-switch-socks5')
+    await popover.click('#tunnel-switch-socks5')
+    await popover.waitForSelector('.tunnel-notice')
+    await popover.click('#tunnel-notice-confirm')
+
+    // The tab moves to the tunnel profile and the page loads again: the node is direct, so it is not read, and the gateways are not read without the person's yes.
+    expect(await waitFor(async () => await launched.app.evaluate(({ webContents, session }) => {
+      const contents = webContents.getAllWebContents().find((wc) => wc.getURL().startsWith('https://tunnelled.eth'))
+      return contents !== undefined && contents.session !== session.defaultSession && !contents.isLoading()
+    }), 30_000)).toBe(true)
+    await delay(3_000)
+    expect(blocksAsked(node), 'the node was asked for no block of the tunnelled site').toBe(asked)
+    expect(blocksAsked(gateway), 'no gateway was read either, without the person\'s yes').toBe(0)
+    expect((await waitForTab(launched.chrome, { title: 'eth fixture' }, 2_000)).ok, 'the site did not load from the node it must not read').toBe(false)
+    expect(tunnel.requests.filter((request) => request.destination === GATEWAY), 'nothing was sent to a gateway through the tunnel before a yes').toEqual([])
+  } finally {
+    await closeElectronApp(launched.app).catch(() => {})
+    await node.close()
+    await gateway.close()
+    await tunnel.close()
+  }
 }, 4 * QA_TEST_TIMEOUT_MS)

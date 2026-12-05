@@ -1,6 +1,7 @@
 // The shapes of a host's channel: the doors the broker binds to its principal, the Account's door, what the pool hands the channel when it makes it, and the two ends of a call. The
 // channel (`channel.ts`) is the behaviour; every file that only names these shapes imports them from there, which re-exports them.
 import type { Principal } from '../../broker/policy/principal.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { CodeHandleSpec, UseAuthorization, UseRouter } from '../../broker/use-contracts.js'
 import type { CallRow, OrivonErrorCode } from '../../contracts/index.js'
 import type { ProofAsk, ToIntegration } from '../../integrations/host-protocol.js'
@@ -34,6 +35,11 @@ export type HostLogSink = (message: string, level?: 'log') => void
 
 export interface ChannelDeps extends ChannelAgentDeps {
   readonly principal: Principal
+  /**
+   * The tunnel's route this channel's host is an instance on, absent for the integration's own host. Every call the host makes on its own behalf, and every Account call it makes, carries it
+   * as the call's tunnel, so the router answers them on that route: what an instance asks leaves by the route it runs on, never by the own host's, which may be direct.
+   */
+  readonly route?: TunnelKind
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
   /** The broker's router: it holds `hasProvider` and `call` and cannot make an internal call. */

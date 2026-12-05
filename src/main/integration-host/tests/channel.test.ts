@@ -481,6 +481,21 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE })
   })
 
+  it('puts the route of an instance on every call it makes: on its own behalf or inside a call it serves, the tunnel is the instance\'s, and a chain\'s own tunnel is kept', async () => {
+    const own = rig()
+    await request(own, {})
+    expect(own.seen[0]?.parties).toEqual({ caller: NODE })
+    const r = rig({ route: 'socks5' })
+    await request(r, {})
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE, tunnel: 'socks5' })
+    const site = await ask(r, { serves: { caller: SITE, sender: 7 } })
+    await request(r, { id: 2, serving: site.id })
+    expect(r.seen[1]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE, sender: 7, tunnel: 'socks5' })
+    const walk = await ask(r, { serves: { caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'nym' } })
+    await request(r, { id: 3, serving: walk.id })
+    expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' })
+  })
+
   it('keeps the root of the chain at every depth, and refuses the fifth level as limit without reaching the router', async () => {
     const r = rig()
     const root = await ask(r, { depth: 3, serves: { caller: SITE, onBehalfOf: SITE, depth: 3 } })

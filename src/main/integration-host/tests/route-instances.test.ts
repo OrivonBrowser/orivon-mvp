@@ -24,7 +24,7 @@ const own = (extra: Partial<HostSpec> = {}): HostSpec => ({
   ...extra
 })
 
-function setup (options: { spec?: HostSpec | null, busy?: (principal: string, route: TunnelKind) => boolean, ok?: boolean } = {}) {
+function setup (options: { spec?: HostSpec | null, busy?: (principal: string, route: TunnelKind) => boolean, ok?: boolean, oneRoute?: (principal: string) => boolean } = {}) {
   const resolved: Array<HostSpec | null> = []
   const acquired: Array<[string, TunnelKind | undefined]> = []
   const slept: Array<[string, TunnelKind | undefined]> = []
@@ -46,12 +46,39 @@ function setup (options: { spec?: HostSpec | null, busy?: (principal: string, ro
     pool,
     specOf: () => options.spec === undefined ? own() : options.spec,
     ...(options.busy === undefined ? {} : { busy: options.busy }),
+    ...(options.oneRoute === undefined ? {} : { oneRoute: options.oneRoute }),
     idleMs: 600,
     now: () => clock.at,
     setTimer: (run, ms) => { const timer = { run, ms, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } }
   })
   return { instances, resolved, acquired, slept, touched, timers, clock, sleepRoutes: () => sleepRoutes }
 }
+
+describe('a node, which has one route', () => {
+  it('has no instance on a route: a page that declares a port to listen on is refused, nothing is acquired and no idle timer runs', async () => {
+    const { instances, acquired, resolved, timers } = setup({ oneRoute: (principal) => principal === NODE })
+    expect(await instances.start(NODE, 'nym')).toEqual({ ok: false, reason: 'unknown' })
+    expect(await instances.start(NODE, 'socks5')).toEqual({ ok: false, reason: 'unknown' })
+    expect(acquired).toEqual([])
+    expect(resolved).toEqual([])
+    expect(timers).toEqual([])
+  })
+
+  it('leaves another integration its instances, so the rule is the declaration\'s and no id\'s', async () => {
+    const { instances, acquired } = setup({ oneRoute: (principal) => principal === OTHER })
+    expect((await instances.start(NODE, 'nym')).ok).toBe(true)
+    expect(acquired).toEqual([[NODE, 'nym']])
+  })
+
+  it('never carries the one-time offer of an earlier node into an instance: an instance\'s spec has the files and the hash of the own host\'s and no offer', async () => {
+    const offer = async (): Promise<undefined> => undefined
+    const { instances, resolved } = setup({ spec: own({ source: { storage: undefined as never, bundleHash: 'h', offer } }) })
+    await instances.start(NODE, 'nym')
+    expect(resolved[0]?.source).toEqual({ storage: undefined, bundleHash: 'h' })
+    expect(resolved[0]?.source.offer).toBeUndefined()
+    expect(Object.keys(resolved[0]?.source ?? {})).not.toContain('offer')
+  })
+})
 
 describe('an instance on a route', () => {
   it('starts from the declaration\'s own spec on that route and never in the background', async () => {

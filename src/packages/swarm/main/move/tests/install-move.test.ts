@@ -42,7 +42,7 @@ describe('lending the earlier node to the node page', () => {
       mkdirSync(join(folder, PREVIOUS_FOLDER, 'postage'), { recursive: true })
       writeFileSync(join(folder, PREVIOUS_FOLDER, 'postage', 'batch.bin'), 'stamps')
       lendPreviousNode({ folder, isPrivate: false, origin: ORIGIN, broker: () => ({ secrets: { encrypt: async (_who: unknown, plain: Uint8Array) => plain, decrypt: async (_who: unknown, sealed: Uint8Array) => sealed } as never }) })
-      expect(await hostOfferOf(principal)?.()).toBeUndefined()
+      expect(await hostOfferOf(principal)?.()).toEqual({ failed: 'no-key-found' })
       expect(noted).toEqual([{ area: 'swarm-node-move', code: 'no-key-found', summary: NOT_MOVED_WORDS }])
     } finally {
       rmSync(folder, { recursive: true, force: true })

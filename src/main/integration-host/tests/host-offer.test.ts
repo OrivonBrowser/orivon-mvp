@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, failedOf } from '../../../integrations/host-offer-wire.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createHostHandler } from '../host-handler.js'
 import { clearHostOffers, hostOfferOf, lendHostOffer } from '../host-offer-hook.js'
-import { withOffer } from '../host-offer.js'
+import { offerFailed, withOffer } from '../host-offer.js'
 import type { HostOffer, OfferMaker } from '../host-offer.js'
 import { INDEX, pinned } from './pinned-bundle.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
@@ -127,7 +127,7 @@ describe('an offer that is not ready yet', () => {
     expect(calls).toEqual(['read a/blocks.db', 'imported {"ok":true,"files":[{"path":"a/blocks.db","size":5}]}'])
   })
 
-  it('asks the maker once at a time, and leaves a maker that throws with no offer', async () => {
+  it('asks the maker once at a time, and answers "failed" for a maker that throws, never "none"', async () => {
     let release: (() => void) | undefined
     let calls = 0
     const slow: OfferMaker = async () => {
@@ -141,8 +141,10 @@ describe('an offer that is not ready yet', () => {
     release?.()
     expect((await Promise.all(together)).map((answer) => answer.status)).toEqual([200, 200, 200])
     expect(calls).toBe(1)
-    const broken = withOffer(next, OWN, OFFER_NOT_READY, makerOf(new Error('nothing to lend')).make)
-    expect(await (await asked(broken, OFFER_INDEX)).text()).toBe('the bundle')
+    const broken = withOffer(next, OWN, OFFER_NOT_READY, makerOf(new Error('nothing to lend at /home/person/secret')).make)
+    const answer = await asked(broken, OFFER_INDEX)
+    expect(answer.status).toBe(OFFER_FAILED_STATUS)
+    expect(await answer.json()).toEqual({ state: 'failed', why: 'offer-error' })
   })
 
   it('serves no file and takes no word while it is not ready, and refuses a request that is not the page\'s own fetch', async () => {
@@ -165,6 +167,56 @@ describe('an offer that is not ready yet', () => {
   })
 })
 
+describe('an earlier node the package could not carry', () => {
+  it('answers the list "failed" (409) with the closed code, never "none" (404) and never an offer', async () => {
+    const handler = withOffer(next, OWN, offerFailed('key-not-opened'))
+    const answer = await asked(handler, OFFER_INDEX)
+    expect(answer.status).toBe(409)
+    expect(answer.headers.get('cache-control')).toBe('no-store')
+    expect(await answer.json()).toEqual({ state: 'failed', why: 'key-not-opened' })
+    expect(failedOf({ state: 'failed', why: 'key-not-opened' })).toBe('key-not-opened')
+    // The same answer at every ask of the list: it is not a one-time word.
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(409)
+  })
+
+  it('serves no file and takes no word, so nothing leaves the earlier node and nothing ends the offer', async () => {
+    const handler = withOffer(next, OWN, offerFailed('key-not-opened'))
+    expect((await asked(handler, `${OFFER_FILE}?path=a%2Fblocks.db`)).status).toBe(404)
+    expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: true, files: [] }) })).status).toBe(404)
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(409)
+    expect((await asked(handler, OFFER_INDEX, { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403)
+    expect(await (await asked(handler, '/index.html')).text()).toBe('the bundle')
+  })
+
+  it('carries a code only: a word that could hold a path or a secret is made "refused", on the way out and on the way in', async () => {
+    expect(offerFailed('/home/person/.config')).toEqual({ failed: 'refused' })
+    expect(offerFailed('Key Not Opened')).toEqual({ failed: 'refused' })
+    expect(offerFailed('a'.repeat(41))).toEqual({ failed: 'refused' })
+    expect(offerFailed('seal-denied')).toEqual({ failed: 'seal-denied' })
+    expect(failedOf({ state: 'failed', why: '/etc/passwd' })).toBe('refused')
+    expect(failedOf({ state: 'failed' })).toBe('refused')
+    expect(failedOf({ state: 'not-ready' })).toBeUndefined()
+    expect(failedOf(null)).toBeUndefined()
+  })
+
+  it('is answered for a failure a maker gives later, after "not ready", with no restart', async () => {
+    const answers = [OFFER_NOT_READY, offerFailed('seal-denied')] as const
+    let asks = 0
+    const handler = withOffer(next, OWN, OFFER_NOT_READY, async () => answers[Math.min(asks++, 1)])
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(503)
+    const failed = await asked(handler, OFFER_INDEX)
+    expect(failed.status).toBe(409)
+    expect(await failed.json()).toEqual({ state: 'failed', why: 'seal-denied' })
+  })
+
+  it('reaches a host that is made with one: the host serves its bundle, and its door says "failed"', async () => {
+    const { storage, bundleHash } = await pinned(OWN)
+    const host = await createHostHandler({ storage, bundleHash, offer: async () => offerFailed('no-key-found') }, OWN)
+    expect((await host(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(409)
+    expect(await (await host(new Request(`${OWN}/`))).text()).toBe(INDEX)
+  })
+})
+
 describe('a host that is lent an offer', () => {
   it('serves it beside its bundle for that start, and serves the bundle as before without one', async () => {
     const { storage, bundleHash } = await pinned(OWN)
@@ -175,10 +227,13 @@ describe('a host that is lent an offer', () => {
     expect((await none(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(404)
   })
 
-  it('starts without the offer when it cannot be made', async () => {
+  it('starts with its bundle when the offer cannot be made, and its door says "failed", never "none"', async () => {
     const { storage, bundleHash } = await pinned(OWN)
     const handler = await createHostHandler({ storage, bundleHash, offer: async () => { throw new Error('nothing to lend') } }, OWN)
     expect(await (await handler(new Request(`${OWN}/`))).text()).toBe(INDEX)
+    const door = await handler(new Request(`${OWN}${OFFER_INDEX}`))
+    expect(door.status).toBe(409)
+    expect(await door.json()).toEqual({ state: 'failed', why: 'offer-error' })
   })
 })
 

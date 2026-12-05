@@ -152,6 +152,42 @@ describe('sleeping one instance', () => {
     expect(pool.reading().hosts.map((host) => `${host.principal === principalOf('a') ? 'a' : 'b'}:${host.route ?? 'own'}`)).toEqual(['b:own', 'b:nym'])
   })
 
+  it('tells the own host and every instance of a principal to leave in the same tick when it is put to sleep at once, though a host that will not leave holds the pool\'s turn', async () => {
+    const { pool, forks } = setup()
+    await own(pool, 'a')
+    await on(pool, 'a', 'nym')
+    await on(pool, 'a', 'socks5')
+    await own(pool, 'b')
+    await on(pool, 'c', 'nym')
+    expect(pool.live(), 'a principal with only an instance is live').toEqual([principalOf('a'), principalOf('b'), principalOf('c')])
+    forks.hosts[3]!.destroyOnClose = false
+    const holding = pool.sleep(principalOf('b'))
+    const atOnce = pool.sleepAtOnce(principalOf('a'))
+    const instanceOnly = pool.sleepAtOnce(principalOf('c'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.hosts.map((host) => host.closes.count), 'a: own, nym, socks5; b: own, held; c: nym').toEqual([1, 1, 1, 1, 1])
+    await Promise.all([atOnce, instanceOnly])
+    expect(pool.live()).toEqual([principalOf('b')])
+    await expect(holding).rejects.toThrow('did not exit')
+  })
+
+  it('tells every instance on a route to leave in the same tick when the routes are put to sleep, the own hosts staying, though the pool\'s turn is held', async () => {
+    const { pool, forks } = setup()
+    await own(pool, 'a')
+    await on(pool, 'a', 'nym')
+    await own(pool, 'c')
+    await on(pool, 'c', 'socks5')
+    await own(pool, 'b')
+    forks.hosts[4]!.destroyOnClose = false
+    const holding = pool.sleep(principalOf('b'))
+    const routes = pool.sleepRoutes()
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.hosts.map((host) => host.closes.count), 'a: own, nym; c: own, socks5; b: own, held').toEqual([0, 1, 0, 1, 1])
+    await routes
+    await expect(holding).rejects.toThrow('did not exit')
+    expect(pool.reading().hosts.map((host) => host.route)).toEqual([undefined, undefined, undefined])
+  })
+
   it('tells each exit and start with the route of the host, and none of an instance as the own host\'s', async () => {
     const { pool, events } = setup()
     await own(pool, 'node')
