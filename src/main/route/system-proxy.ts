@@ -37,8 +37,8 @@ let askAgain = false
 /** That follow-up is the question for a change the mirror saw (`systemProxyChanged`), not one an old answer asked for. */
 let askAgainForChange = false
 /**
- * The one more question owed for a change the mirror saw whose answer said what the last one did: Chromium's own session may not have read the change yet, and a copy of the settings it did not
- * check is applied at once, so the answer is asked for again after the time it is kept. Never more than one for a change, and a newer change or a new probe takes it back.
+ * The one more question owed for every change the mirror saw, whatever its first answer says: Chromium's own session may not have read the change yet, or only an earlier one of two changes close together,
+ * and a copy of the settings it did not check is applied at once, so the answer is asked for again after the time it is kept. Never more than one for a change, and a newer change or a new probe takes it back.
  */
 let recheck: ReturnType<typeof setTimeout> | undefined
 /** Who is told of a change, and for the first answer after the unknown one, whether the route it decides is decided by the answer at all (`onSystemProxyAppliesChanged`). */
@@ -141,7 +141,7 @@ export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
 /**
  * The computer's own proxy settings changed, as the proxy mirror saw: the question is asked again now, whatever the age of the last answer, and a new answer that differs is told to `onSystemProxyAppliesChanged`. A reader
  * that opens nothing new (a network node's host on steady sockets) reads nothing, so the answer would otherwise wait for the next one that does. A question already on its way is followed by another. The session
- * the question goes to is Chromium's own and may not have read the change yet, so an answer that says what the last one did is asked for once more after `SNAPSHOT_TTL_MS`, and no more than once for the change.
+ * the question goes to is Chromium's own and may not have read the change yet, so whatever the answer says it is asked for once more after `SNAPSHOT_TTL_MS`, and no more than once for the change.
  */
 export function systemProxyChanged (now: () => number = Date.now): void {
   clearTimeout(recheck)
@@ -165,7 +165,7 @@ function recheckLater (now: () => number): void {
   recheck.unref()
 }
 
-/** Asks the question in the background and keeps the answer. `forChange`: the mirror saw the settings change, so an answer that is the last one's is asked for again once (`recheck`). */
+/** Asks the question in the background and keeps the answer. `forChange`: the mirror saw the settings change, so the question is asked again once, whatever the answer says (`recheck`). */
 function ask (now: () => number, forChange = false): void {
   asking = true
   const question = async (): Promise<boolean> => {
@@ -191,9 +191,8 @@ function ask (now: () => number, forChange = false): void {
     }
   }
   void question().then((applies) => {
-    const same = applies === snapshot.applies
     keep({ applies, at: now() })
-    if (forChange && same) recheckLater(now)
+    if (forChange) recheckLater(now)
   }).finally(() => {
     asking = false
     if (!askAgain) return

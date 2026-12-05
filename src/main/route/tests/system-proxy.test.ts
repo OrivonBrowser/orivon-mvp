@@ -507,15 +507,39 @@ describe('a change the proxy mirror saw in the system\'s settings', () => {
       expect(heard).not.toHaveBeenCalled()
     })
 
-    it('asks nothing more when the first answer is new', async () => {
+    it('asks once more when the first answer is new too, since it may be the answer to an earlier change, and no more than that', async () => {
       const { clock, asked, heard, proxied } = await stale()
       proxied()
 
       systemProxyChanged(() => clock)
       await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
 
-      expect(asked).toHaveBeenCalledTimes(2)
-      expect(heard).toHaveBeenCalledTimes(1)
+      expect(asked, 'the first question and the one more').toHaveBeenCalledTimes(3)
+      expect(heard, 'the second answer says what the first did').toHaveBeenCalledTimes(1)
+    })
+
+    it('applies the proxy of a change that follows another within the time the session takes to read it: the first answer is the old one, the second the one before the last, and the one more is the last', async () => {
+      vi.useFakeTimers()
+      const clock = 1_000
+      // The session reads one change late: it answers "a proxy" for the removal, "none" once it has read the removal, and "a proxy" once it has read the setting again.
+      const replies = ['PROXY corp.example:3128', 'PROXY corp.example:3128', 'DIRECT', 'PROXY corp.example:3128']
+      const asked = vi.fn(async () => replies.shift() ?? 'PROXY corp.example:3128')
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(systemProxyAppliesNow(() => clock), 'the answer the session gave before it read the last change').toBe(false)
+
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+
+      expect(asked, 'one more for the last change, though the answer to it differed from the one before').toHaveBeenCalledTimes(4)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
     })
 
     it('owes the one more question for the last change only: a newer change takes back the one for the one before, and a new probe takes back every one', async () => {
