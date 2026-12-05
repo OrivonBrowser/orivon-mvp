@@ -32,9 +32,15 @@ describe('a private session\'s directory', () => {
   it('is told by its place and its name together: a name shaped like one, or a place that is the temp folder, is not enough', async () => {
     const dir = createPrivateDir(home, home, tmp)
     expect(privateDirAt(dir, tmp)).toBe(dir)
-    expect(privateDirAt(join(home, dir.slice(tmp.length + 1)), tmp), 'a name shaped like a private directory, elsewhere').toBeUndefined()
+    // Each is a real directory, so only the check the line names can refuse it.
+    const elsewhere = join(home, dir.slice(tmp.length + 1))
+    const named = join(dir, 'orivon-private-nested')
+    await mkdir(elsewhere)
+    await mkdir(join(tmp, 'Downloads'))
+    await mkdir(named)
+    expect(privateDirAt(elsewhere, tmp), 'a name shaped like a private directory, elsewhere').toBeUndefined()
     expect(privateDirAt(join(tmp, 'Downloads'), tmp), 'in the temp folder, with another name').toBeUndefined()
-    expect(privateDirAt(join(dir, 'inner'), tmp), 'below one').toBeUndefined()
+    expect(privateDirAt(named, tmp), 'below one, with a name shaped like one').toBeUndefined()
     expect(privateDirAt(dir, home), 'beside another temp folder').toBeUndefined()
   })
 
@@ -255,12 +261,17 @@ describe('removing a private directory after its process has ended', () => {
     expect(options).toMatchObject({ detached: true, stdio: 'ignore' })
   })
 
-  it('does nothing for a directory that is not a private one made here, or on Windows, and reports it', () => {
-    const spawn = vi.fn()
+  it('does nothing for a directory that is not a private one made here, or on Windows, and reports it', async () => {
+    // Each directory exists, so only the check named decides: the name, the place, the platform.
+    const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }))
     const other = join(tmp, 'not-private')
-    expect(removeAfterExit(other, 1, tmp, 'linux', spawn as never)).toBe(false)
-    expect(removeAfterExit(join(root, 'orivon-private-abcdef'), 1, tmp, 'linux', spawn as never)).toBe(false)
-    expect(removeAfterExit(join(tmp, 'orivon-private-abcdef'), 1, tmp, 'win32', spawn as never)).toBe(false)
+    await mkdir(other)
+    const elsewhere = join(root, 'orivon-private-abcdef')
+    await mkdir(elsewhere)
+    const own = createPrivateDir(home, home, tmp)
+    expect(removeAfterExit(other, 1, tmp, 'linux', spawn as never), 'another name').toBe(false)
+    expect(removeAfterExit(elsewhere, 1, tmp, 'linux', spawn as never), 'another place').toBe(false)
+    expect(removeAfterExit(own, 1, tmp, 'win32', spawn as never), 'Windows, where there is no cleaner to start').toBe(false)
     expect(spawn).not.toHaveBeenCalled()
   })
 
