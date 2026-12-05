@@ -1,7 +1,7 @@
 // A name under a namespace whose name resolver the build lists and the profile has not added is closed, says so, and Name resolution shows the resolver. One fixture packet declares `.fixturens`
 // (a namespace no built-in resolver holds: `.eth` has one, which answers for itself) and no rig serves its site, so a start does not add it. Whatever way its install ends short of added (refused for any reason, cut short, given up, still being added), the spec names the
 // outcome it saw and holds every state to the same words:
-//   - `https://shop.eth/` opens the verifier's page for an unavailable site (the tab is titled "Cannot check this site right now") that says the resolver for .fixturens names is not added, with the
+//   - `https://shop.fixturens/` opens the verifier's page for an unavailable site (the tab is titled "Cannot check this site right now") that says the resolver for .fixturens names is not added, with the
 //     reason, that nothing was looked up in DNS and that Orivon tries again at the next start; never "no usable record";
 //   - orivon://settings/integrations/type/name-resolution heads a group "Names ending .fixturens" with the resolver's row ("Not added: <reason>" with Try again, or "Being added now" with none)
 //     above Orivon's row (off, never looked up in DNS), a grip on both, and no link or switch;
