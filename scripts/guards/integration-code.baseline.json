@@ -129,7 +129,7 @@
     "src/main/integrations/builtins/catalogue.ts": 1,
     "src/main/integrations/builtins/index.ts": 3,
     "src/main/integrations/builtins/link-schemes.ts": 5,
-    "src/main/integrations/builtins/loading.ts": 10,
+    "src/main/integrations/builtins/loading.ts": 8,
     "src/main/integrations/builtins/mark-digests.ts": 18,
     "src/main/integrations/builtins/marks.ts": 39,
     "src/main/integrations/builtins/name-resolution.ts": 13,
