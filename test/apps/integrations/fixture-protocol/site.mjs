@@ -26,16 +26,27 @@ export const FIXTURE_ROW = {
   yes: 'you said yes to loading it through the fixture protocol, for this one load'
 }
 
+/** A row of "Load sites from" for the records of IPFS, read through the server another integration brought (`endpointProbe`): the page tells what each read of that server came to. */
+export const FIXTURE_ENDPOINT_ROW = {
+  record: 'ipfs',
+  place: 'early',
+  mode: 'on',
+  source: 'Fixture reader',
+  note: 'not checked: the fixture protocol says what the server answered',
+  offer: 'Load from the fixture once',
+  yes: 'you said yes to loading it through the fixture protocol, for this one load'
+}
+
 /**
- * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, schemes?: string[], lax?: boolean, reserved?: boolean, onTheFly?: boolean, slowMs?: number, capabilities?: Record<string, unknown>, loadRows?: Array<Record<string, string>>, rowIdentity?: string, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `capabilities`: the `capabilities` the protocol declares, as a site's manifest does (absent: it declares none, and holds no network); `loadRows`: the rows the protocol declares under "Load sites from" (absent: none); `rowIdentity`: the record type whose identity the page reports for an address (`ethfs:<40 hexadecimal digits>`), left out to report `<scheme>:<name>`; `table`: the pages served, replacing the one in the bundle; `slowMs`: how long the name `slow` takes to mount
+ * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, schemes?: string[], lax?: boolean, reserved?: boolean, onTheFly?: boolean, slowMs?: number, capabilities?: Record<string, unknown>, loadRows?: Array<Record<string, string>>, rowIdentity?: string, readsEndpoints?: string[], endpointProbe?: { otherOrigin: string }, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `capabilities`: the `capabilities` the protocol declares, as a site's manifest does (absent: it declares none, and holds no network); `loadRows`: the rows the protocol declares under "Load sites from" (absent: none); `rowIdentity`: the record type whose identity the page reports for an address (`ethfs:<40 hexadecimal digits>`), left out to report `<scheme>:<name>`; `table`: the pages served, replacing the one in the bundle; `readsEndpoints`: the record types whose servers other integrations bring that the protocol reads (needs a row of each); `endpointProbe`: the page reads the server of such a row at a mount, and one address of `otherOrigin`, and shows what each read came to; `slowMs`: how long the name `slow` takes to mount
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function fixtureProtocolSiteFiles (options = {}) {
-  const { capabilities, version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, schemes, lax = false, reserved = false, onTheFly = false, slowMs = 4000, table, loadRows, rowIdentity } = options
+  const { capabilities, version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, schemes, lax = false, reserved = false, onTheFly = false, slowMs = 4000, table, loadRows, rowIdentity, readsEndpoints, endpointProbe } = options
   const served = schemes ?? [scheme]
   const files = {
     ...siteFiles(ROOT),
-    'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme: served[0], schemes: served, lax, slowMs, ...(rowIdentity === undefined ? {} : { identity: rowIdentity }) })}\n`,
+    'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme: served[0], schemes: served, lax, slowMs, ...(rowIdentity === undefined ? {} : { identity: rowIdentity }), ...(endpointProbe === undefined ? {} : { endpointProbe }) })}\n`,
     ...(table === undefined ? {} : { 'table.js': `window.PROTOCOL_TABLE = ${JSON.stringify(table)}\n` })
   }
   return {
@@ -49,7 +60,7 @@ export function fixtureProtocolSiteFiles (options = {}) {
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'protocol', id: protocolId, name: protocolName, schemes: served, entry: 'index.html', ...(onTheFly ? { onTheFly: true } : {}), ...(capabilities === undefined ? {} : { capabilities }), ...(loadRows === undefined ? {} : { loadRows }) },
+        { type: 'protocol', id: protocolId, name: protocolName, schemes: served, entry: 'index.html', ...(onTheFly ? { onTheFly: true } : {}), ...(capabilities === undefined ? {} : { capabilities }), ...(loadRows === undefined ? {} : { loadRows }), ...(readsEndpoints === undefined ? {} : { readsEndpoints }) },
         ...(reserved ? [{ type: 'protocol', id: 'reserved', name: 'Reserved protocol', schemes: [RESERVED_SCHEME], entry: 'index.html' }] : [])
       ]
     })
