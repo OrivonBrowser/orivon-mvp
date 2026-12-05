@@ -26,7 +26,7 @@ const refused = (reason: string): Error => new Error(`a package preference canno
 /**
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
- * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a
+ * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a
  * link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  */
 export function copyPackagePreferences (from: string, into: string, names: readonly string[]): void {
@@ -68,6 +68,8 @@ function readPreference (path: string, name: string): Buffer | undefined {
   try {
     const opened = fstatSync(fd)
     if (!opened.isFile()) throw refused(`${name} is not a regular file`)
+    // A second name for the bytes (a hard link) may be a file the person never put here, as a link would be: it is no preference of the package's.
+    if (opened.nlink > 1) throw refused(`${name} has more than one name`)
     if (opened.size > MAX_PREFERENCE_BYTES) throw refused(`${name} is over ${String(MAX_PREFERENCE_BYTES)} bytes`)
     // One byte past the bound is read, so a file that grew since the check is seen to.
     const buffer = Buffer.alloc(MAX_PREFERENCE_BYTES + 1)

@@ -1,7 +1,7 @@
 // The copy of the packages' preference files, where a file is replaced between the check and the copy. The check of the folder and of each file reads the real files; the unit
 // swaps one after `lstatSync` has looked at it, which a plain copy would follow.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -67,6 +67,20 @@ describe('copying the packages\' preference files', () => {
     })
     expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/a\.json is not a regular file/)
     expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
+  })
+
+  it('refuses a file that has another name, which is the same bytes as a file elsewhere', () => {
+    const file = join(from, PACKAGE_PREFERENCES_DIR, 'a.json')
+    writeFileSync(file, '{"values":{}}')
+    linkSync(file, join(root, 'elsewhere.json'))
+    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/a\.json has more than one name/)
+    expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
+  })
+
+  it('copies a file that has one name', () => {
+    writeFileSync(join(from, PACKAGE_PREFERENCES_DIR, 'a.json'), '{"values":{}}')
+    copyPackagePreferences(from, into, ['a.json'])
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('{"values":{}}')
   })
 
   it('refuses a file that grew past the bound after it was checked', () => {
