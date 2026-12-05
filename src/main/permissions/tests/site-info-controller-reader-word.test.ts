@@ -4,7 +4,7 @@ import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import { defineProtocol } from '../../../protocols/protocol.js'
 import { ProtocolRegistry } from '../../../protocols/registry.js'
-import type { InstalledRows, LoadRow } from '../../../protocols/resolution/load-order.js'
+import type { InstalledRow, InstalledRows, LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { DataGatherer } from '../../../protocols/resolution/providers.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
@@ -21,7 +21,8 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const NOW = 1_790_000_000_000
 const ORIGIN = 'http://127.0.0.1:8875'
 const READER = 'https://reader.example#reader@ipfs'
-const INSTALLED: InstalledRows = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
+const READER_ROW: InstalledRow = { type: 'ipfs', name: 'Mynet reader', checksIdentity: true }
+const INSTALLED: InstalledRows = { [READER]: READER_ROW }
 const FIRST = { row: 'https://first.example#first', name: 'First names' }
 
 const reader: DataGatherer = {
@@ -34,9 +35,9 @@ const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: READER, mode: 'on' 
 
 /** What the page's trust reads of a load the reader answered for the record: the walk's own answer, as the verifier reports it. */
 async function evidenceOfLoad () {
-  const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: READER, gatherer: reader, installed: INSTALLED[READER] }] })])
+  const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: READER, gatherer: reader, installed: READER_ROW }] })])
   const { site } = await registry.walk('a.eth', [record], { order, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000 })
-  const provenance: SiteProvenance = { host: 'a.eth', resolver: 'address', root: site.root, pointers: [{ step: 'contenthash', name: 'a.eth', pointer: record.pointer, provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 1000, ...(site.servedFrom === undefined ? {} : { servedFrom: site.servedFrom }) }
+  const provenance: SiteProvenance = { host: 'a.eth', resolver: 'address', ...(site.root === undefined ? {} : { root: site.root }), pointers: [{ step: 'contenthash', name: 'a.eth', pointer: record.pointer, provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 1000, ...(site.servedFrom === undefined ? {} : { servedFrom: site.servedFrom }) }
   return liveNameEvidence(provenance, NOW, {}, false, INSTALLED)
 }
 
