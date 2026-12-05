@@ -49,3 +49,12 @@ export function migrateLoadOrder (deps: LoadOrderMigrationDeps): LoadOrderMigrat
   settings.dropRetired('web3.loadOrder')
   return 'migrated'
 }
+
+/**
+ * What a start does with the load order the person kept: what was kept for an earlier build's built-in rows goes to the rows of the packets that took them over, and the settings file's
+ * order, if it still holds one, is read after and overrides, as it always did.
+ */
+export function carryAndMigrateLoadOrder (deps: LoadOrderMigrationDeps & { readonly carries: readonly CarriedRow[] }): LoadOrderMigration {
+  deps.service.carryModes(deps.carries)
+  return migrateLoadOrder(deps)
+}

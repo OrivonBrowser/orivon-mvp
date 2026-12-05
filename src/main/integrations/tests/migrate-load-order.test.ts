@@ -6,7 +6,7 @@ import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { migrateLoadOrder } from '../migrate-load-order.js'
+import { carryAndMigrateLoadOrder, migrateLoadOrder } from '../migrate-load-order.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 import { installIpfsPacket, IPFS_CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'
@@ -124,5 +124,14 @@ describe('the load order the settings file held', () => {
     expect(migrate(privateWindow, settings)).toBe('private-session')
     expect(loadOrderOf(privateWindow.entries())).toEqual(wanted)
     expect(settings.dropped()).toBe(false)
+  })
+
+  it('hands the carries to the registry before it reads the file, so the file overrides what was carried', () => {
+    const service = start(profile())
+    const steps: string[] = []
+    const carrying: IntegrationsService = { ...service, carryModes: (carries) => { steps.push('carry'); return service.carryModes(carries) } }
+    const settings = { retiredValue: () => { steps.push('file'); return undefined }, dropRetired: () => {} }
+    expect(carryAndMigrateLoadOrder({ service: carrying, settings, carries: IPFS_CARRIES, log: () => {} })).toBe('none')
+    expect(steps).toEqual(['carry', 'file'])
   })
 })
