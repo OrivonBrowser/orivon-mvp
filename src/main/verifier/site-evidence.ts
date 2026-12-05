@@ -19,7 +19,7 @@ import { lastProvenance } from './kept-provenance.js'
 import { claimedPageOf } from './claimed-page.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import type { ServingIntegration } from './document-loads.js'
-import { chooseNameEvidence } from './name-evidence.js'
+import { chooseNameEvidence, withoutReadersCheck } from './name-evidence.js'
 import type { NameEvidence, ResolverRowOf } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
@@ -113,7 +113,9 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf)
+    // The words are those the page's grants and its header say: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other.
+    const counted = live !== null && !await checkerWordCounts(live) ? withoutReadersCheck(live) : live
+    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }
