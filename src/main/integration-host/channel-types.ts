@@ -41,7 +41,7 @@ export interface ChannelDeps extends ChannelAgentDeps {
    */
   readonly route?: TunnelKind
   /**
-   * The host answers what a website's person looked up (a name resolver or a protocol, `ANSWERS_ON_CALL_ROUTE`): an instance on a tunnel is handed the calls in that tunnel, and the own host of a row that can send
+   * The host answers what a website's person looked up (a name resolver, a protocol or a data-gathering source, `ANSWERS_ON_CALL_ROUTE`): an instance on a tunnel is handed the calls in that tunnel, and the own host of a row that can send
    * anything none, so a host that answers a call in a tunnel its `route` is not was handed it wrongly, and a request it makes on its own behalf meanwhile is refused with `closed`: that keeps a wrong handing out
    * from sending a name from this computer.
    */

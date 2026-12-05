@@ -147,12 +147,13 @@ export function ownRouteOnly (ctx: RouteReads, principal: Principal, say: (line:
 
 /**
  * Which host of a hosted integration answers a call, and whom it may answer. Every row that opens a connection of its own is looked at, whatever its type: the sockets it opens leave by its own host's route
- * (`RouteHub.hostKindOf`, which follows a proxy of the system for a node), but the check counts only on the person's setting (`RouteHub.hostKindBySetting`), since a proxy may go before the call ends and the host would then
- * leave directly. So a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when the setting puts the host elsewhere, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
+ * (`RouteHub.hostKindOf`, which follows a proxy of the system for a node), but the check counts only on the person's setting (`RouteHub.hostKindBySetting`) and, for a row that is not a node, on its site's own entry agreeing
+ * with it (`ownTunnelOf`), since a proxy may go before the call ends and the host would then leave directly. So a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when the setting puts the host elsewhere, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
  * providers of the codes it uses, and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel and the hosted provider
  * keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls no other code.
- * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
+ * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol, a data-gathering source) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
  * call it makes on its own behalf is not nested and carries no tunnel, and the callee picks the route of that call from the caller's own site, which is not the tunnel's. Its instance on the tunnel answers, whose own calls carry the tunnel.
+ * A call a network node's host makes on its own behalf is routed by the callee on the person's setting for nodes (`nodeRouteOf`), not by an entry of the node's site.
  * What the route decided is said once in the log (Rule 19): the instance that answered, or why no host could.
  */
 function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
@@ -162,7 +163,7 @@ function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integr
   if (!opens && !(onCallRoute && usesOf(declaration).length > 0)) return {}
   // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
   // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
-  // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
+  // The setting, and for a row that is not a node its site's own entry agreeing with it: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
   const ownTunnel = (): TunnelKind | undefined => entry.principal === undefined || onCallRoute ? undefined : ownTunnelOf(ctx, entry.principal, entry.type === 'network-node')
   const who = entry.principal ?? entry.id
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
