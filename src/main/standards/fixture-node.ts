@@ -11,7 +11,6 @@ import type { FixtureNode, FixtureNodes } from '../verifier/test-seam.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import type { CodeProvider } from './standard-router.js'
-import type { InPlaceOf } from './standards-service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -23,7 +22,7 @@ export const FIXTURE_NODE_ID = 'orivon-dev-fixture-node'
  * The turn the stand-in takes: the first of the code's rows, so it is asked first with every row behind it. Core ships no node of its own to take the place of, since a node is a package's row that
  * core cannot name, so a row the person put above the shipped node is asked after the stand-in (provisional: a way to name the shipped node's row, from the suite or from the row itself, settles it).
  */
-export const FIXTURE_NODE_IN_PLACE_OF: InPlaceOf = (rows) => rows[0]
+export const FIXTURE_NODE_IN_PLACE_OF = (rows: readonly CodeProvider[]): CodeProvider | undefined => rows[0]
 
 /** The host's request for a read, answered by the endpoint of `node` in the host's own way and marked proven at the block the suite named, if it named one. */
 function askNode (node: FixtureNode): BuiltinVerifier['verifierEthRpc'] {
