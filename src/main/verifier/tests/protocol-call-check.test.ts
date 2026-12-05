@@ -19,6 +19,12 @@ describe('a protocol-call from the verifier host', () => {
     expect(isFromHost({ type: 'protocol-cancel', id: 4 })).toBe(true)
   })
 
+  it('takes a read with the form list or stat, or none, and no other', () => {
+    for (const form of ['list', 'stat']) expect(isFromHost(call({ call: read({ path: '/', query: '', length: 0, form }) })), form).toBe(true)
+    expect(isFromHost(call({ call: read({ form: undefined }) }))).toBe(true)
+    for (const forged of ['bytes', 'List', '', 7, null, {}, ['list']]) expect(isFromHost(call({ call: read({ form: forged }) })), String(forged)).toBe(false)
+  })
+
   it('names a row by a handle, a scheme that can be a host label, and a load of that very scheme', () => {
     expect(isFromHost(call({ row: 'https://row.example#id' }))).toBe(false)
     expect(isFromHost(call({ row: 'P0123' }))).toBe(false)

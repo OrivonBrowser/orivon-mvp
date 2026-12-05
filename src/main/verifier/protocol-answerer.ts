@@ -119,7 +119,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         const held = bound.get(provider)?.get(asked.mountId)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
-        args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
+        args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
       // Only the two calls that name an address serve a row; a read serves the mount a call of one made.
       // The channel carries data to a document: what a call is told of its row is the id and the integration's own word, and the fetch an endpoint row holds stays in main.

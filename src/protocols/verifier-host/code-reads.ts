@@ -68,12 +68,19 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
   await body[Symbol.asyncIterator]().return?.()
 }
 
-/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened, or a protocol's page says it is not there (404 or 410). */
 export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
   const file = await site.open(targetOf(path), undefined, signal)
   if (file.listing === true) {
     await release(file.body)
     return refuse('that names a folder, not a file')
+  }
+  // A protocol's page may answer with a status of its own (a 404 page, a redirect): that is the answer to a page's load and no file's bytes.
+  const answered = file.status ?? 200
+  if (answered !== 200) {
+    await release(file.body)
+    if (answered === 404 || answered === 410) throw new ResolutionError('not-found', `nothing is at ${path === undefined || path === '' ? 'the root' : clipMessage(path)}`)
+    return { ok: false, failure: 'unavailable', reason: `the source answered ${String(answered)}, not a file` }
   }
   if (file.size > maxBytes) {
     await release(file.body)
@@ -141,6 +148,8 @@ export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: 
   return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }
 
+const CANNOT_LIST: CodeReply<never> = { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
+
 /** What `path` of the content `cid` names holds, read in the asking principal's own partition: a file, or the typed entries of a folder. */
 export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<FolderEntries>> {
   const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
@@ -150,14 +159,20 @@ export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancel
   const signal = readSignal(cancelled)
   try {
     const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.folder === undefined) return { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
-    return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
+    if (site.folder === undefined) return CANNOT_LIST
+    try {
+      return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
+    } catch (error) {
+      // A source that says it cannot list a folder (a row that answers no entry) is not the content's fault.
+      if (error instanceof ResolutionError && error.failure === 'unsupported' && !signal.aborted) return CANNOT_LIST
+      throw error
+    }
   } catch (error) {
     return readFailure(error, signal)
   }
 }
 
-/** Whether `path` of the content `cid` names is a file or a folder, and its size, read in the asking principal's own partition. A mount that cannot say (no `stat`) is measured by reading the file, as far as a read may, and a folder it cannot read is refused. */
+/** Whether `path` of the content `cid` names is a file or a folder, and its size, read in the asking principal's own partition. A mount that cannot say (no `stat`, or a source that says it cannot) is measured by reading the file, as far as a read may, and a folder it cannot read is refused. */
 export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<EntryStat>> {
   const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
@@ -166,11 +181,15 @@ export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?
   const signal = readSignal(cancelled)
   try {
     const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.stat === undefined) {
-      const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
-      return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
+    if (site.stat !== undefined) {
+      try {
+        return { ok: true, ...(await site.stat(targetOf(request.path), signal)) }
+      } catch (error) {
+        if (!(error instanceof ResolutionError && error.failure === 'unsupported') || signal.aborted) throw error
+      }
     }
-    return { ok: true, ...(await site.stat(targetOf(request.path), signal)) }
+    const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
+    return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
   } catch (error) {
     return readFailure(error, signal)
   }

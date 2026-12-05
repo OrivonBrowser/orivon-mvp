@@ -106,7 +106,8 @@
                 "not-found",
                 "unavailable",
                 "unsupported",
-                "refused"
+                "refused",
+                "unverifiable"
               ]
             }
           },
@@ -161,6 +162,17 @@
             "min": 0,
             "max": 1048576
           }
+        },
+        {
+          "name": "form",
+          "optional": true,
+          "type": {
+            "kind": "enum",
+            "values": [
+              "list",
+              "stat"
+            ]
+          }
         }
       ],
       "result": {
@@ -202,15 +214,85 @@
           },
           "end": {
             "kind": "boolean"
+          },
+          "listing": {
+            "kind": "boolean"
+          },
+          "entry": {
+            "kind": "object",
+            "fields": {
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "file",
+                  "folder"
+                ]
+              },
+              "size": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "entries": {
+                "kind": "array",
+                "maxItems": 1000,
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "name": {
+                      "kind": "string",
+                      "maxLength": 1024
+                    },
+                    "kind": {
+                      "kind": "enum",
+                      "values": [
+                        "file",
+                        "folder",
+                        "other"
+                      ]
+                    },
+                    "size": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 9007199254740991
+                    }
+                  }
+                }
+              },
+              "more": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "size",
+              "entries",
+              "more"
+            ]
+          },
+          "problem": {
+            "kind": "enum",
+            "values": [
+              "unverifiable"
+            ]
+          },
+          "detail": {
+            "kind": "string",
+            "maxLength": 140
           }
-        }
+        },
+        "optional": [
+          "listing",
+          "entry",
+          "problem",
+          "detail"
+        ]
       },
       "deadlineMs": 30000,
       "effect": "network"
     }
   },
   "behaviour": {
-    "text": "An integration that serves a scheme answers the pages of its addresses, <scheme>://<name>/<path>, to the browser alone. canonical gives the one spelling of a name, so that one site has one origin: it answers the name (at most 253 characters) with the refusal null, or a refusal in words a person can read (at most 140 characters) with the name null, when what was written is not a name of the scheme. Exactly one of the two is set. mount fixes what one page load reads, a block, a version or a root, and answers a mountId the integration chooses (at most 64 characters, one for each mount) with the identity of what it mounted (at most 128 characters, null when it vouches for none), or a problem (not-found, unavailable, unsupported or refused) with at most 140 characters of detail. Exactly one of mountId and problem is set. A problem with the address is an answer and never a thrown error. read answers, for a mounted page, the status (100 to 599), at most 32 headers, the whole size of the body when it is known (null when it is not), at most 1 MiB of the body from offset, and whether those bytes end it. A request carries no header of the person. An integration refuses, as invalid, a scheme it does not serve and a mountId it did not mint. The browser sets the security headers itself, takes only an allowed list of headers and statuses from the answer, checks every answer for shape, bounds and consistency, and never reads the bytes.",
+    "text": "An integration that serves a scheme answers the pages of its addresses, <scheme>://<name>/<path>, to the browser alone. canonical gives the one spelling of a name, so that one site has one origin: it answers the name (at most 253 characters) with the refusal null, or a refusal in words a person can read (at most 140 characters) with the name null, when what was written is not a name of the scheme. Exactly one of the two is set. mount fixes what one page load reads, a block, a version or a root, and answers a mountId the integration chooses (at most 64 characters, one for each mount) with the identity of what it mounted (at most 128 characters, null when it vouches for none), or a problem (not-found, unavailable, unsupported, refused or unverifiable) with at most 140 characters of detail; unverifiable says that bytes it read fail the check their content is named by, such as a hash. Exactly one of mountId and problem is set. A problem with the address is an answer and never a thrown error. read answers, for a mounted page, the status (100 to 599), at most 32 headers, the whole size of the body when it is known (null when it is not), at most 1 MiB of the body from offset, and whether those bytes end it. A read may also be given a form: list asks for the entries of the folder at the path and stat for what the path is. Either is answered in the entry of the answer (status 200, no bytes, end true): its kind (file or folder), for stat its size, and for list at most 1000 entries, each with a name of at most 1024 characters, a kind (file, folder or other) and a size, and more when the folder has others. A path that names nothing is answered 404 and no entry. An answer to a read with no form says listing when its bytes are the page that lists a folder, or the redirect to the form of a folder's address that ends in a slash, and not the bytes of a file. An answer says problem unverifiable, with at most 140 characters of detail, status 502, no bytes and end true, when bytes it read fail the check their content is named by; the browser never serves them. An integration that leaves the form, the entry, the listing and the problem out answers as it did before them: a read it was given a form for is then answered with no entry, and the browser takes that to be a source that cannot list folders. A request carries no header of the person. An integration refuses, as invalid, a scheme it does not serve and a mountId it did not mint. The browser sets the security headers itself, takes only an allowed list of headers and statuses from the answer, checks every answer for shape, bounds and consistency, and never reads the bytes.",
     "vectors": [
       {
         "fn": "canonical",
@@ -271,6 +353,21 @@
           "",
           0,
           2097152
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "read",
+        "args": [
+          "no-such-mount",
+          "/",
+          "",
+          0,
+          0,
+          "stat"
         ],
         "expect": {
           "kind": "error",

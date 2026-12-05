@@ -2,8 +2,11 @@
 // is the answer itself: its shape, its bounds, the status and headers it may carry, and that the reads of one answer agree. A rule that breaks is a
 // fault of the source (`unverifiable`, a 502 page), never a reason to ask another row. Rationale: README.md's Design notes.
 
+import { MAX_FOLDER_ENTRIES, MAX_FOLDER_NAME } from '../../resolution/folder.js'
+import type { FolderEntry } from '../../resolution/folder.js'
 import { IDENTITY_TEXT, ResolutionError } from '../../resolution/records.js'
 import { MAX_GATHER_READ_BYTES, clipMessage } from '../protocol.js'
+import type { ProtocolForm } from '../protocol.js'
 
 /** The most a read may hand back, as the contract bounds it. */
 export const MAX_READ_BYTES = MAX_GATHER_READ_BYTES
@@ -20,7 +23,7 @@ const MAX_HEADER_VALUE = 1024
 
 /** The statuses a provider may answer. 206, 304 and 416 are the core's own, made from offsets. */
 export const ALLOWED_STATUSES: ReadonlySet<number> = new Set([200, 204, 301, 302, 303, 307, 308, 400, 401, 403, 404, 405, 410, 429, 451, 500, 501, 502, 503, 504])
-export const MOUNT_PROBLEMS = ['not-found', 'unavailable', 'unsupported', 'refused'] as const
+export const MOUNT_PROBLEMS = ['not-found', 'unavailable', 'unsupported', 'refused', 'unverifiable'] as const
 export type MountProblem = typeof MOUNT_PROBLEMS[number]
 
 const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
@@ -81,6 +84,14 @@ export function mountOf (value: unknown): MountAnswer {
 
 export interface RawHeader { readonly name: string, readonly value: string }
 
+/** What a path is, as a read given a form answers it: a file or a folder, its size when it says (`stat`), and the entries of a folder when it lists (`list`). */
+export interface EntryAnswer {
+  readonly kind: 'file' | 'folder'
+  readonly size: number | undefined
+  readonly entries: readonly FolderEntry[] | undefined
+  readonly more: boolean | undefined
+}
+
 /** One read, as far as the browser takes it: whole and in bounds. */
 export interface ReadAnswer {
   readonly status: number
@@ -90,6 +101,10 @@ export interface ReadAnswer {
   readonly size: number | null
   readonly bytes: Uint8Array
   readonly end: boolean
+  /** The bytes are the page that lists a folder, or the redirect to the form of its address that ends in a slash, and not a file's. */
+  readonly listing: boolean
+  /** Only for a read given a form: what the path is. */
+  readonly entry: EntryAnswer | undefined
 }
 
 function rawHeadersOf (value: unknown): RawHeader[] {
@@ -103,17 +118,50 @@ function rawHeadersOf (value: unknown): RawHeader[] {
   })
 }
 
-/** `read`: `asked` is what the read asked for, so an answer cannot hand back more. */
-export function readOf (value: unknown, asked: { readonly offset: number, readonly length: number }): ReadAnswer {
+const ENTRY_KINDS: readonly unknown[] = ['file', 'folder']
+const NAME_KINDS: readonly unknown[] = ['file', 'folder', 'other']
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+/** What a path is, from the `entry` of a read answer: the kind, a size, and up to `MAX_FOLDER_ENTRIES` entries each with a name of at most `MAX_FOLDER_NAME` characters. */
+export function entryOf (value: unknown): EntryAnswer {
+  if (!isObject(value) || Object.keys(value).some((key) => key !== 'kind' && key !== 'size' && key !== 'entries' && key !== 'more')) throw fault('it answered what a path is in a shape that is not one')
+  const { kind, size, entries, more } = value
+  if (!ENTRY_KINDS.includes(kind)) throw fault('it said a path is neither a file nor a folder')
+  if (isSet(size) && !isCount(size)) throw fault('it gave the size of a path that is not a whole number of bytes')
+  if (isSet(more) && typeof more !== 'boolean') throw fault('it said whether a folder has more entries in a shape that is not one')
+  let listed: FolderEntry[] | undefined
+  if (isSet(entries)) {
+    if (!Array.isArray(entries) || entries.length > MAX_FOLDER_ENTRIES) throw fault(`it listed a folder with more than the ${String(MAX_FOLDER_ENTRIES)} entries one answer may hold`)
+    listed = entries.map((each: unknown): FolderEntry => {
+      if (!isObject(each) || Object.keys(each).some((key) => key !== 'name' && key !== 'kind' && key !== 'size')) throw fault('it listed an entry in a shape that is not one')
+      const { name, kind: entryKind, size: entrySize } = each
+      if (typeof name !== 'string' || name === '' || name.length > MAX_FOLDER_NAME) throw fault('it listed an entry whose name is empty or longer than a name may be')
+      if (!NAME_KINDS.includes(entryKind) || !isCount(entrySize)) throw fault('it listed an entry with a kind or a size that is not one')
+      return { name, kind: entryKind as FolderEntry['kind'], size: entrySize }
+    })
+  }
+  return { kind: kind as EntryAnswer['kind'], size: isSet(size) ? size as number : undefined, entries: listed, more: isSet(more) ? more as boolean : undefined }
+}
+
+/**
+ * `read`: `asked` is what the read asked for, so an answer cannot hand back more. An answer that says `problem` is the source saying that bytes it read fail the check their
+ * content is named by: that is thrown as `unverifiable`, whatever else it holds.
+ */
+export function readOf (value: unknown, asked: { readonly offset: number, readonly length: number, readonly form?: ProtocolForm }): ReadAnswer {
   if (!isObject(value)) throw fault('it answered a read in a shape that is not one')
-  const { status, headers, size, bytes, end } = value
+  const { status, headers, size, bytes, end, listing, entry, problem, detail } = value
+  if (isSet(problem)) {
+    if (problem !== 'unverifiable') throw fault('it answered a read with a problem that is not one')
+    throw new ResolutionError('unverifiable', clipMessage('the source sent bytes that fail the check their content is named by'), true, isSet(detail) ? wordsOf(detail, 'a detail') : undefined)
+  }
   if (typeof status !== 'number' || !ALLOWED_STATUSES.has(status)) throw fault(`it answered with a status (${String(status)}) a protocol may not give`)
   if (!(bytes instanceof Uint8Array) || typeof end !== 'boolean') throw fault('it answered a read in a shape that is not one')
+  if (isSet(listing) && typeof listing !== 'boolean') throw fault('it said whether a read is the page of a folder in a shape that is not one')
   if (size !== null && (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > MAX_ANSWER_BYTES)) throw fault(`it gave a size that is not between 0 and ${String(MAX_ANSWER_BYTES)} bytes`)
   if (bytes.length > Math.min(asked.length, MAX_READ_BYTES)) throw fault('it sent more bytes than were asked for')
   if (size !== null && asked.offset + bytes.length > size) throw fault('it sent bytes past the size it gave')
   if (size !== null && end && asked.offset + bytes.length < size) throw fault('it said the answer ended before the size it gave')
-  return { status, headers: rawHeadersOf(headers), size, bytes, end }
+  return { status, headers: rawHeadersOf(headers), size, bytes, end, listing: listing === true, entry: asked.form === undefined || !isSet(entry) ? undefined : entryOf(entry) }
 }
 
 /** What the server needs of an answer's first read, with the headers filtered: `headers` holds only what it may pass on, in lower case. */

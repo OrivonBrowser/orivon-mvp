@@ -104,7 +104,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
         ? await row.canonical(context, message.scheme, call.name)
         : call.fn === 'mount'
           ? await row.mount(context, message.scheme, call.name, call.partition)
-          : await row.read(context, call.mountId, call.path, call.query, call.offset, call.length)
+          : await row.read(context, call.mountId, call.path, call.query, call.offset, call.length, call.form)
       running?.protocolReply({ type: 'protocol-reply', id: message.id, ok: true, value })
     } catch (error) {
       running?.protocolReply({ type: 'protocol-reply', id: message.id, ok: false, code: (error as { code?: unknown }).code === 'invalid' ? 'invalid' : 'unavailable' })

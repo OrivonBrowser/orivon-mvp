@@ -3,7 +3,7 @@
 
 import { SCHEME } from '../../protocols/protocol.js'
 import { isRowHandle } from '../../protocols/scheme-claims.js'
-import { PROTOCOL_SCOPE_TOKEN, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_READ_BYTES, MAX_MOUNT_ID, MAX_ON_BEHALF_OF, MAX_PROTOCOL_OFFSET, MAX_PROTOCOL_QUERY, PROTOCOL_CANONICAL_NAME, PROTOCOL_PATH, PROTOCOL_QUERY, PROTOCOL_WRITTEN_NAME } from '../../protocols/verifier-host/protocol.js'
+import { PROTOCOL_FORMS, PROTOCOL_SCOPE_TOKEN, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_READ_BYTES, MAX_MOUNT_ID, MAX_ON_BEHALF_OF, MAX_PROTOCOL_OFFSET, MAX_PROTOCOL_QUERY, PROTOCOL_CANONICAL_NAME, PROTOCOL_PATH, PROTOCOL_QUERY, PROTOCOL_WRITTEN_NAME } from '../../protocols/verifier-host/protocol.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import { isCount, isRecord, isShortString } from './host-message-guards.js'
 
@@ -17,10 +17,11 @@ function isProtocolCall (value: unknown, partition: string): boolean {
     case 'canonical': return typeof value['name'] === 'string' && PROTOCOL_WRITTEN_NAME.test(value['name'])
     case 'mount': return typeof value['name'] === 'string' && PROTOCOL_CANONICAL_NAME.test(value['name']) && value['partition'] === partition
     case 'read': {
-      const { mountId, path, query, offset, length } = value
+      const { mountId, path, query, offset, length, form } = value
       return isShortString(mountId, MAX_MOUNT_ID) && MOUNT_ID.test(mountId) && typeof path === 'string' && PROTOCOL_PATH.test(path) &&
         typeof query === 'string' && query.length <= MAX_PROTOCOL_QUERY && PROTOCOL_QUERY.test(query) &&
-        isCount(offset) && offset <= MAX_PROTOCOL_OFFSET && isCount(length) && length <= MAX_GATHER_READ_BYTES
+        isCount(offset) && offset <= MAX_PROTOCOL_OFFSET && isCount(length) && length <= MAX_GATHER_READ_BYTES &&
+        (form === undefined || (PROTOCOL_FORMS as readonly unknown[]).includes(form))
     }
     default: return false
   }
