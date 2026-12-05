@@ -346,7 +346,7 @@ describe('a call the tunnel of its party cannot carry', () => {
   /** A hosted row of a type that is no node and no resolver, asked one call that serves the load of a website: the route of the host it went to, and whether any host was asked. */
   async function askedRow (declaration: Integration, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }, tunnel: TunnelKind | undefined, routes: Routes = {}): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
     const made = setup({ routes, ownerOfPort: integrationPrincipal(ORIGIN, declaration.id) ?? '' })
-    const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type))
+    const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type === 'data-gathering' ? 'arw' : declaration.type))
     expect(installedRow.ok, JSON.stringify(installedRow)).toBe(true)
     const entry = made.service.entries().find((each) => each.id === `${ORIGIN}#${declaration.id}`)
     const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
@@ -378,6 +378,23 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await askedRow(uses, PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
     expect(await askedRow(scheme, PROTOCOL, 'nym'), 'one that calls no code and declares no socket sends nothing out').toEqual({ route: undefined, reached: true })
     expect(await askedRow(withNet(scheme), PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
+  })
+
+  const GATHER = { code: 'DATA_GATHERING_0_1', fn: 'mount', args: ['arw', 'A'.repeat(43), 'k'.repeat(43)] } as const
+  const gatherer: Integration = { type: 'data-gathering', id: 'rows', name: 'ROWS', records: ['arw'], entry: 'source.html' }
+  const readsNode: Integration = { ...gatherer, uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] }
+
+  it('answers a gather call in a tunnel by the source\'s instance on that tunnel, never by its own host, with the whole browser on that tunnel too: the record it carries is what a tunnelled website\'s person looked up', async () => {
+    const browserOnNym: Routes = { kinds: { [ORIGIN]: 'nym' } }
+    expect(await askedRow(readsNode, GATHER, 'nym', browserOnNym), 'a source that reads through a node and declares no socket').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(readsNode, GATHER, 'nym', { ...browserOnNym, profiles: { [ORIGIN]: 'nym' } }), 'its site\'s own entry says nym as well: a request it makes on its own behalf carries no tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(withNet(gatherer), GATHER, 'nym', browserOnNym), 'a source that declares a socket').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(readsNode, GATHER, 'socks5', browserOnNym), 'a call in another tunnel').toEqual({ route: 'socks5', reached: true })
+  })
+
+  it('answers a gather call that serves no tunnel by the source\'s own host, and a source that sends nothing out and calls no code in any case', async () => {
+    expect(await askedRow(readsNode, GATHER, undefined, { kinds: { [ORIGIN]: 'nym' } })).toEqual({ route: undefined, reached: true })
+    expect(await askedRow(gatherer, GATHER, 'nym', { kinds: { [ORIGIN]: 'nym' } }), 'it has no request of its own to route').toEqual({ route: undefined, reached: true })
   })
 
   it('counts the own host of a row that opens a socket as on a tunnel only while its setting and its site\'s own entry agree: a host on nym because the whole browser is, its site having no entry, does not answer a call in nym', async () => {

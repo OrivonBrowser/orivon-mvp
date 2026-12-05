@@ -475,8 +475,9 @@ export type FromHost =
    * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
    * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
    * `progress: true`: the host shows the source's lines of what it is doing for this call, so main sends them as `call-progress`.
+   * `route`, on every call of the load (left out for the direct route): the tunnel the load is made in, as `protocol-call`'s is, so main asks the source as it asks a name walked in a tunnel's profile and a source that reads through a node reaches no node but the one on that tunnel.
    */
-  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly progress?: true }
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly route?: TunnelRoute, readonly progress?: true }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
   | ProtocolCallMessage
