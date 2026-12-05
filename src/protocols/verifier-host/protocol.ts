@@ -423,6 +423,8 @@ export interface HostReplies {
     readonly identity: string
     /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
     readonly servedBy?: string
+    /** The row of the installed reader whose word is the only check of the bytes (`ServedFrom.checkedBy`), when it is: main asks how that reader is rated before it tells the page the content was checked, and strips it with `servedBy`. */
+    readonly checkedBy?: string
   }>
 }
 

@@ -58,6 +58,9 @@ import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { firstAnswering } from './followed-code.js'
+import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
+import { readerWordCounts } from '../verifier/reader-word.js'
+import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
 export interface InstallStandardsInputs {
@@ -167,7 +170,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     }
   }), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
-  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
+  standards.providers.add(createDataFetchProvider(verifier, env, readerCountsOf(ctx, integrationScores)), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
@@ -215,6 +218,16 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     }
   })
   return hold
+}
+
+/** Whether the word of the installed reader behind a row counts as the check of the bytes it served: the person's Web3 Score providers rate it as they rate every source (`readerWordCounts`). */
+function readerCountsOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): (row: string) => Promise<boolean> {
+  const levelFor = sourceLevelOf(ctx, {
+    integrationFor: async (identity, waitMs, origin) => await scores.integrationFor(identity, waitMs, origin),
+    integrationKnown: (identity, origin) => scores.integrationKnown(identity, origin),
+    integrationPending: (identity, origin) => scores.integrationPending?.(identity, origin) === true
+  }, protocolRowsOfContext(ctx))
+  return async (row) => await readerWordCounts(row, levelFor)
 }
 
 /**

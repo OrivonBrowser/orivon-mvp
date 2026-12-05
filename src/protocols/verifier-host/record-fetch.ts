@@ -121,7 +121,8 @@ async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: Fixe
     if (!read.ok) return read
     const typed = read.contentType !== undefined && read.contentType.length <= MAX_CONTENT_TYPE && SHOWN_TYPE.test(read.contentType)
     const served = site.servedFrom.source
-    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity, ...(served !== undefined && { servedBy: sourceOf(served, installed).name }) }
+    const checkedBy = site.servedFrom.checkedBy?.id
+    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity, ...(served !== undefined && { servedBy: sourceOf(served, installed).name }), ...(checkedBy !== undefined && { checkedBy }) }
   } catch (error) {
     // No row of the person's loads this kind of record: a page is not told whether that is a row left Off or a kind this build cannot load, only that nothing served it.
     if (error instanceof RecordsNotLoaded && error.failure === 'unsupported') return { ok: false, failure: 'unavailable', reason: 'no source the person has turned on loads that record' }

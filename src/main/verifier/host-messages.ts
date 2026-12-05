@@ -285,11 +285,12 @@ const isServedFile = (reply: Record<string, unknown>): boolean => isFileBytes(re
   (reply['servedPath'] === undefined || (isShortString(reply['servedPath'], MAX_GATHER_PATH) && reply['servedPath'].startsWith('/'))) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType'])))
 
-/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
+/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, the name of the row that served (for the person's Uses page, never the page's), and the row whose word checked the bytes when its word is the only check (what the reader is rated at decides whether main tells the page they were checked). */
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
   typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
-  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy']))) &&
+  (reply['checkedBy'] === undefined || isShortString(reply['checkedBy'], MAX_SOURCE_ID))
 
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 export function isOnBehalfOfLoad (value: unknown): value is string {
