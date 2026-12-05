@@ -33,17 +33,18 @@ function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { fail
   const live = createLiveRegistry()
   const refused: string[] = []
   const reasons: string[] = []
+  const ended: string[] = []
   const notRegistered = new Set<string>()
   const waiting: Array<() => void> = []
   const logged: string[] = []
   // The declaration of the principal named in `unreadable` cannot be read, which only its own judgment finds out.
   const rows = (): ReturnType<typeof made.integrations.entries> => made.integrations.entries().map((row) => row.principal === reading.unreadable ? { ...row, declaration: { ...row.declaration, get codes (): never { throw new Error('the declaration could not be read') } } as never } : row)
   const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return rows() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
-  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
+  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, endHost: (principal) => { ended.push(principal) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
   const settle = (): void => { for (const run of waiting.splice(0)) run() }
   /** The broker's check of a call, over the registry the standards are installed in and the ledger the integration's grants are in. */
   const calling = createUseCapability({ ledger: made.ledger, standards: live.view, now: () => 1000, canonical: (origin) => origin })
-  return { made, live, refused, reasons, notRegistered, settle, logged, calling }
+  return { made, live, refused, reasons, ended, notRegistered, settle, logged, calling }
 }
 
 describe('a standard installed while Orivon runs', () => {
@@ -86,7 +87,7 @@ describe('a standard installed while Orivon runs', () => {
   })
 
   it('holds the integration whose judgment throws and judges the others, so none keeps a grant the rules refuse because of another', () => {
-    const { made, live, refused, reasons, settle, logged } = world(['ETH_PRICE_0_1'], { unreadable: PRINCIPAL })
+    const { made, live, refused, reasons, ended, settle, logged } = world(['ETH_PRICE_0_1'], { unreadable: PRINCIPAL })
     const other = { ...withUses(nodeDeclaration('other', ['ETH_PRICE_0_1']), { code: LIST, optional: true }), capabilities: {} }
     const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
     expect(made.integrations.install(installed(other, 'ETH_PRICE_0_1')).ok).toBe(true)
@@ -99,6 +100,8 @@ describe('a standard installed while Orivon runs', () => {
     // The one that threw is held for the run, with the words its row and its report say, and the report names it and why.
     expect(refused).toEqual([PRINCIPAL])
     expect(reasons[0]).toMatch(/^Not started in this run: .*could not be checked/)
+    // Nothing keeps running on a grant that could not be judged.
+    expect(ended).toEqual([PRINCIPAL])
     const failed = noted.filter((problem) => problem.code === 'rule-recheck-failed')
     expect(failed).toHaveLength(1)
     expect(failed[0]?.detail).toContain(PRINCIPAL)

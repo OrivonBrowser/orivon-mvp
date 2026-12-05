@@ -23,6 +23,8 @@ interface Rig {
   readonly run: () => readonly RuleRefusal[]
   /** The start with a registry that refuses every change, and the principals it refused starts of. */
   readonly runUnchangeable: () => readonly string[]
+  /** A pass during the run whose change answers `not-saved` or makes the change, and the principals it ended the host of. */
+  readonly runMidRun: (change: 'unsaved' | 'saved') => readonly string[]
 }
 
 const noters: Array<() => void> = []
@@ -45,7 +47,13 @@ function rig (declaration: Integration, uses: readonly GrantedUse[], revoking: '
     recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: () => ({ ok: false, reason: 'unsupported' } as never), privateSession: false }, standards, use: use as never, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
     return refused
   }
-  return { service, revoked, logged, noted, run, runUnchangeable }
+  const runMidRun = (change: 'unsaved' | 'saved'): readonly string[] => {
+    const ended: string[] = []
+    const edit = change === 'unsaved' ? () => ({ ok: false, reason: 'not-saved' } as never) : service.change
+    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: edit, privateSession: false }, standards, use: use as never, refuseStarts: () => {}, endHost: (principal) => ended.push(principal), leftAlone: new Set(), log: (message) => logged.push(message) })
+    return ended
+  }
+  return { service, revoked, logged, noted, run, runUnchangeable, runMidRun }
 }
 
 const priceNode = (...uses: ReadonlyArray<string | { code: string, optional?: boolean }>): Integration => withUses(nodeDeclaration('price', ['ETH_PRICE_0_1']), ...uses)
@@ -103,6 +111,22 @@ describe('an installed integration held to the rules of this version at start', 
     const held = rig(priceNode({ code: 'ETH_0_1', optional: true }), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
     expect(held.runUnchangeable()).toEqual([PRINCIPAL])
     expect(rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]).runUnchangeable()).toEqual([])
+  })
+
+  it('ends the host of an integration the rules took a needed use from during the run when its row could not be turned off, once, and not when it was', () => {
+    const groups = [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]
+    expect(rig(priceNode('ETH_0_1'), groups, 'throws').runMidRun('unsaved')).toEqual([PRINCIPAL])
+    expect(rig(priceNode('ETH_0_1'), groups).runMidRun('unsaved')).toEqual([PRINCIPAL])
+    expect(rig(priceNode('ETH_0_1'), groups, 'throws').runMidRun('saved')).toEqual([])
+    // An optional use that is taken leaves the integration running without it.
+    expect(rig(priceNode({ code: 'ETH_0_1', optional: true }), groups).runMidRun('unsaved')).toEqual([])
+  })
+
+  it('has no host to end at a start, whether or not its row could be turned off', () => {
+    const ended: string[] = []
+    const held = rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
+    recheckInstalledRules({ integrations: { entries: () => held.service.entries(), grants: held.service.grants, change: () => ({ ok: false, reason: 'not-saved' } as never), privateSession: false }, standards, use: { revokePrincipal: () => { throw new Error('the ledger refused') } } as never, refuseStarts: () => {}, endHost: (principal) => ended.push(principal), log: () => {} })
+    expect(ended).toEqual([])
   })
 
   it('keeps what the rules still allow: the plan group, and the reads', () => {

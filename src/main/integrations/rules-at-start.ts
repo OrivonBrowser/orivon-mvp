@@ -27,6 +27,11 @@ export interface RulesAtStart {
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
   readonly refuseStarts: (principal: string, why: string) => void
   /**
+   * Ends the host of this principal, which runs: given for a pass during the run, when an integration that cannot do without a use the rules took away could not be turned off,
+   * and when judging it threw, so nothing keeps running on a grant that is in doubt. A start has no host to end.
+   */
+  readonly endHost?: (principal: string) => void
+  /**
    * Given when a standard was installed or removed during the run: the principals the start left unstarted, which stay as they were until a start that holds the definition.
    * Every other installed integration is judged again, one that provides a code with no definition now as one that answers others, and none is newly refused a start for that.
    */
@@ -105,7 +110,7 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
  * During the run a throw while one integration is judged holds that integration for the run and the rest are judged; a throw in `entries()` ends the pass.
  */
-export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, ledgerOnly, atOnce, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, endHost, leftAlone, ledgerOnly, atOnce, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   const seen = new Set<string>()
@@ -186,6 +191,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       if (needed) {
         const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
         result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
+        if (leftAlone !== undefined && !off.ok) endHost?.(principal)
       }
       // The log and the report come after the change and say what came of it. A refusal a pass took before, which has nothing left to take and no row to turn off, is found again and is not told again.
       for (const each of taken) {
@@ -201,6 +207,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       if (ledgerOnly === true) log(`[integrations] the groups ${principal} lost were not taken at once after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
       else {
         refuseStarts(principal, NOT_JUDGED)
+        endHost?.(principal)
         log(`[integrations] ${principal} is held back for the run, because it was not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
         noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${principal}\n${failureDetail(error) ?? 'unknown failure'}` })
       }
