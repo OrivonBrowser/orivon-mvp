@@ -43,6 +43,8 @@ export interface CodeCallDeps {
   /** Whether a namespace has a group of its own in the list main last sent the host. */
   readonly hasGroup: (namespace: string) => boolean
   readonly reply: (message: CodeReply) => void
+  /** Told, before a reply to a call to a name resolver is sent, the handles it names (`provedBy`) and the name the call asked about: what main said, which the host's later word of its readers is held to (`reader-claims.ts`). */
+  readonly replied?: (name: string, handles: readonly string[]) => void
   /** Tells the host a line the provider of a call said of what it is doing, for a call the host asked the lines of. */
   readonly line?: (message: CallProgressMessage) => void
 }
@@ -142,6 +144,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
         if (open.get(id) !== held) return
         clearTimeout(timer)
         open.delete(id)
+        if (name !== undefined && reply.ok && reply.provedBy !== undefined) deps.replied?.(name, reply.provedBy)
         deps.reply(reply)
       }
       router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(name === undefined ? { proof: 'with' as const } : {}), ...(readThrough === undefined ? {} : { readThrough }), ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(

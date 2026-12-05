@@ -6,6 +6,7 @@ import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightC
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
+import { handleForm, heldToReplied } from './reader-claims.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -46,6 +47,8 @@ export interface SupervisorEvents extends ProcessEvents {
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
+  /** The handles main replied with to the calls to name resolvers about a name, since the host started: a `provedBy` of the host's naming another is held as the provider nobody rated. Absent: none, so none is. */
+  repliedReaders?: (name: string) => ReadonlySet<string> | undefined
   /** The host hands the shell a request for a host the shell serves, or says it wrote some of the answer, or that the client left. */
   relay?: (message: RelayFromHost) => void
   /** The host asks for the addresses of a name as the name relay finds them, and waits for `address-answer`. */
@@ -62,6 +65,7 @@ export const REQUEST_TIMEOUT_MS = 5_000
 
 interface Pending {
   kind: HostRequest['kind']
+  request: HostRequest
   resolve: (value: unknown) => void
   reject: (error: Error) => void
 }
@@ -89,7 +93,18 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     console.error('[verifier] dropped a malformed load-progress message from the verifier host; the ones after it are dropped without a line')
   }
 
+  /** Whether a provider main gave no reply for was said in the log since the host started. */
+  private unrepliedSaid = false
+
+  /** Says once for each host that it named a provider main gave no reply for: the principal main answered as and the form of the handle, never a name or a site. */
+  private readonly saidUnreplied = (handle: string): void => {
+    if (this.unrepliedSaid) return
+    this.unrepliedSaid = true
+    console.error(`[verifier] the host named a provider that no reply of main to internal:verifier named, a handle of the form ${handleForm(handle)}; the page is held as proved by a provider nobody rated`)
+  }
+
   protected override abandon (reason: string): void {
+    this.unrepliedSaid = false
     this.deps.events.abandoned?.()
     for (const [id, pending] of this.pending) {
       this.pending.delete(id)
@@ -124,6 +139,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       const finished = (): void => { signal?.removeEventListener('abort', stopAtHost) }
       this.pending.set(id, {
         kind: request.kind,
+        request,
         resolve: (value) => { finished(); resolve(value as HostReplies[K]) },
         reject: (error) => { finished(); reject(error) }
       })
@@ -192,7 +208,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
           pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a resolver that is not installed`))
           break
         }
-        pending.resolve(message.value)
+        pending.resolve(heldToReplied(pending.request, message.value, events.repliedReaders ?? (() => undefined), this.saidUnreplied))
       }
     }
   }
