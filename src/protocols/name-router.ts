@@ -341,10 +341,7 @@ export class NameRouter {
     return this.#sets.other
   }
 
-  /**
-   * The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an
-   * empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through.
-   */
+  /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */
   pathOf (host: string): NamePath {
     return pathIn(this.#sets, spell(host))
   }
