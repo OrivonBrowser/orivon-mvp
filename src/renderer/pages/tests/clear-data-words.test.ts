@@ -13,6 +13,10 @@ describe('the words of the Cached files option of Clear data', () => {
     expect(CACHED_FILES_HELP).toContain('The addresses you made for published sites are not removed.')
   })
 
+  it('says what an integration kept for sites is dropped when it next runs, which is so for one that is off', () => {
+    expect(CACHED_FILES_HELP).toContain('What an integration kept for the sites you visited is dropped by the integration itself, when it next runs if it is off.')
+  })
+
   it('keeps what it said before: kept pages and images, the network each .eth or .og name was found on, and all time', () => {
     expect(CACHED_FILES_HELP).toContain('Pages and images kept to load sites faster')
     expect(CACHED_FILES_HELP).toContain('which network each .eth or .og name was last found on')
