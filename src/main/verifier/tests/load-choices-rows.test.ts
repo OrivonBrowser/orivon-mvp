@@ -5,18 +5,18 @@ const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 
 describe('rowKnownIn', () => {
   const source = (id: string, order: number) => ({ id, key: 'ipfs', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
-  const held = [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)]
+  const held = [source('builtin:load-owner', 0), source('builtin:load-https', 1)]
 
   it('knows the rows of the registry\'s load order, and not a row it does not hold', () => {
     const known = rowKnownIn({ entries: () => held, revocationOf: () => undefined })
-    expect(known('ipfs-node')).toBe(true)
+    expect(known('owner')).toBe(true)
     expect(known('https')).toBe(true)
     expect(known(SWARM_ROW)).toBe(false)
   })
 
   it('does not know a row of a source Orivon turned off', () => {
     const known = rowKnownIn({ entries: () => held, revocationOf: (entry) => entry.id === 'builtin:load-https' ? 'Turned off.' : undefined })
-    expect(known('ipfs-node')).toBe(true)
+    expect(known('owner')).toBe(true)
     expect(known('https')).toBe(false)
   })
 

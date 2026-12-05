@@ -3,15 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { GatheredFile, MountedSite } from '../../../resolution/providers.js'
-import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
+import { setMode } from '../../../resolution/load-order.js'
 import type { LoadRow } from '../../../resolution/load-order.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_MESSAGE } from '../../protocol.js'
 import { CrossCheck, MAX_CONCURRENT_COMPARES, SECOND_SOURCE_RETRY_MS, secondCandidateOf } from '../cross-check.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
-/** The row of the Swarm package, an installed-style row; a profile that holds it has it On after the IPFS node. */
+/** The row of the Swarm package, an installed-style row; a profile that holds it has it On after the IPFS package's node row. */
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
-const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_WITH_IPFS.flatMap((row) => row.id === NODE_ROW_ID ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
 const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'fixture' } })
@@ -51,41 +52,41 @@ const TIMEOUT = (): number => 5_000
 describe('secondCandidateOf', () => {
   const ipfs = record('bafkqaaa')
   const candidates = [
-    { row: 'ipfs-node', record: ipfs },
-    { row: 'ipfs-gateways', record: ipfs },
+    { row: NODE_ROW_ID, record: ipfs },
+    { row: GATEWAYS_ROW_ID, record: ipfs },
     { row: SWARM_ROW, record: record('bafkqaab') }
   ]
 
   it('takes the next candidate after the row that served the page, on a different row the order has On', () => {
-    expect(secondCandidateOf('ipfs-node', candidates, setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on'))?.row).toBe('ipfs-gateways')
+    expect(secondCandidateOf(NODE_ROW_ID, candidates, setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on'))?.row).toBe(GATEWAYS_ROW_ID)
   })
 
   it('never takes a row left on Ask, so a source the person has not said yes to is not asked for a byte', () => {
-    expect(DEFAULT_LOAD_ORDER.find((row) => row.id === 'ipfs-gateways')?.mode).toBe('ask')
-    expect(secondCandidateOf('ipfs-node', candidates, WITH_SWARM)?.row).toBe(SWARM_ROW)
-    expect(secondCandidateOf('ipfs-node', candidates, setMode(WITH_SWARM, SWARM_ROW, 'ask'))).toBeUndefined()
+    expect(DEFAULT_WITH_IPFS.find((row) => row.id === GATEWAYS_ROW_ID)?.mode).toBe('ask')
+    expect(secondCandidateOf(NODE_ROW_ID, candidates, WITH_SWARM)?.row).toBe(SWARM_ROW)
+    expect(secondCandidateOf(NODE_ROW_ID, candidates, setMode(WITH_SWARM, SWARM_ROW, 'ask'))).toBeUndefined()
   })
 
   it('never takes a row that is Off, nor the row that served the page', () => {
-    const order = setMode(setMode(WITH_SWARM, SWARM_ROW, 'off'), 'ipfs-gateways', 'off')
-    expect(secondCandidateOf('ipfs-node', [...candidates, { row: 'ipfs-node', record: record('bafkqaac') }], order)).toBeUndefined()
+    const order = setMode(setMode(WITH_SWARM, SWARM_ROW, 'off'), GATEWAYS_ROW_ID, 'off')
+    expect(secondCandidateOf(NODE_ROW_ID, [...candidates, { row: NODE_ROW_ID, record: record('bafkqaac') }], order)).toBeUndefined()
   })
 
   it('looks only after the row that served, so a row tried before it and failed is not the second source', () => {
-    const order = setMode(WITH_SWARM, 'ipfs-gateways', 'on')
+    const order = setMode(WITH_SWARM, GATEWAYS_ROW_ID, 'on')
     expect(secondCandidateOf(SWARM_ROW, candidates, order)).toBeUndefined()
-    expect(secondCandidateOf('ipfs-gateways', candidates, order)?.row).toBe(SWARM_ROW)
+    expect(secondCandidateOf(GATEWAYS_ROW_ID, candidates, order)?.row).toBe(SWARM_ROW)
   })
 
   it('has none when the site has one candidate', () => {
-    expect(secondCandidateOf('ipfs-node', candidates.slice(0, 1), DEFAULT_LOAD_ORDER)).toBeUndefined()
+    expect(secondCandidateOf(NODE_ROW_ID, candidates.slice(0, 1), DEFAULT_WITH_IPFS)).toBeUndefined()
   })
 
   it('chooses among the rows the order holds whatever installed rows stand in it, which no candidate is made from', () => {
     const installed = [{ id: 'https://site.example#mine', mode: 'on' as const }]
     const order = [...installed, ...WITH_SWARM, ...installed.map((row) => ({ ...row, id: `${row.id}-after` }))]
-    expect(secondCandidateOf('ipfs-node', candidates, order)?.row).toBe(SWARM_ROW)
-    expect(secondCandidateOf('ipfs-node', candidates, setMode(order, SWARM_ROW, 'off'))).toBeUndefined()
+    expect(secondCandidateOf(NODE_ROW_ID, candidates, order)?.row).toBe(SWARM_ROW)
+    expect(secondCandidateOf(NODE_ROW_ID, candidates, setMode(order, SWARM_ROW, 'off'))).toBeUndefined()
   })
 })
 
