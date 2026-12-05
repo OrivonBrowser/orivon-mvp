@@ -16,6 +16,7 @@ import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
+import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
 import { accountTransportKind } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -89,6 +90,8 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const claims: ClaimedContract[] = [...installedClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   // The same for the hosts a resolver lists as gateways: the browser's own and the installed ones' are claimed, then each item's for the ones checked after it.
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
+  // The same for the loopback ports a page declares it listens on: what is installed holds its ports, except those of the principals this run replaces, then each item holds its own for the ones checked after it.
+  const listenClaims = [...installedListenClaims(deps.integrations?.entries() ?? [], new Set(items.flatMap((item) => item.principal === null ? [] : [item.principal])))]
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files) ?? await checkLibrary(item.declaration, conformance.files)
@@ -99,6 +102,9 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
+    const listenRefused = listenRefusalOf(item, listenClaims)
+    if (listenRefused !== undefined) return { refusal: listenRefused }
+    listenClaims.push(...listenClaimsOf(item))
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))
