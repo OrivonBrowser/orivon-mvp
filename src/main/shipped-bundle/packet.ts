@@ -2,6 +2,19 @@
 // exports its `PacketListing` to `../../packages/preinstalled.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
 import type { Publisher } from '../../integrations/publisher.js'
 
+/**
+ * A row of the load order that an earlier build kept in core under a plain id, and a row of this packet's declaration that took its place. The person's mode for the earlier
+ * row (On, Ask or Off) is given to the row that took over, once, when the profile first holds it: the earlier ids are dropped, and the order the person gave them is not carried.
+ */
+export interface RowCarry {
+  /** The id the earlier build's row had in the load order. */
+  readonly from: string
+  /** The declaration of this packet that declares the row that took over, the record type it loads, and its id in `loadRows`. */
+  readonly declaration: string
+  readonly record: string
+  readonly row: string
+}
+
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
 export interface PacketListing {
   /** The package's folder under `src/packages/`. With `orivon.` in front it is the `id` of the packet's manifest, and it is the packet's folder in the build's output. */
@@ -12,6 +25,8 @@ export interface PacketListing {
   readonly ids: readonly string[]
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
+  /** The rows of an earlier build's load order that this packet's rows took over, each with the row that did. */
+  readonly carries?: readonly RowCarry[]
 }
 
 /** What `src/packages/<name>/packet.ts` exports, as `packet`: the files of the package's site. The build puts them together, hashes them and writes them beside the main build. */

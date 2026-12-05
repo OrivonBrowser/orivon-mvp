@@ -328,7 +328,10 @@ export function boot (runtime: Runtime): void {
       const listedNames = ctx.integrationInstall?.packageNames
       const listed = { holds: (origin: string) => isListedOrigin(listedNames, origin), declarations: ctx.integrationInstall?.listedDeclarations ?? [] }
       shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, listed, isDevEthName }).override)
-      migrateLoadOrder({ service: ctx.integrations, settings: shell.settings })
+      // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over; the settings file's order, if it still holds one, is read after and overrides, as it always did.
+      const carries = ctx.integrationInstall?.rowCarries ?? []
+      ctx.integrations.carryModes(carries)
+      migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })

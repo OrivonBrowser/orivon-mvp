@@ -68,16 +68,21 @@ const PLAIN_ROW_WORD = /^[a-z][a-z0-9-]*$/
 
 /**
  * The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows, and names no installed row twice.
- * A plain word that no built-in row has is a row a build retired: it is left out and the rows around it keep their places.
+ * A plain word that no built-in row has is a row a build retired: it is left out and the rows around it keep their places, unless `taken` says which row took over
+ * from it, which then stands in its place in the text with its mode.
  */
-export function parseLoadOrder (text: string): LoadRow[] | undefined {
+export function parseLoadOrder (text: string, taken: ReadonlyMap<string, string> = new Map()): LoadRow[] | undefined {
   if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
   const rows: LoadRow[] = []
   for (const part of text.split(' ')) {
     const colon = part.lastIndexOf(':')
     const id = part.slice(0, colon)
     const mode = part.slice(colon + 1)
-    if (colon >= 1 && PLAIN_ROW_WORD.test(id) && !(BUILTIN_ROW_IDS as readonly string[]).includes(id) && (mode === 'on' || mode === 'ask' || mode === 'off')) continue
+    if (colon >= 1 && PLAIN_ROW_WORD.test(id) && !(BUILTIN_ROW_IDS as readonly string[]).includes(id) && (mode === 'on' || mode === 'ask' || mode === 'off')) {
+      const successor = taken.get(id)
+      if (successor !== undefined && isRowId(successor) && !rows.some((row) => row.id === successor)) rows.push({ id: successor, mode })
+      continue
+    }
     if (colon < 1 || (mode !== 'on' && mode !== 'ask' && mode !== 'off') || !isRowId(id) || rows.some((row) => row.id === id)) return undefined
     const builtin = BUILTIN_ROWS.find((row) => row.id === id)
     if (builtin !== undefined && !builtin.modes.includes(mode)) return undefined
