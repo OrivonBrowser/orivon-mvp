@@ -207,3 +207,40 @@ describe('the route a network node\'s host has on the person\'s setting alone, w
     }
   })
 })
+
+// A host that answers a call goes on with the route its next connection reads. When a setting or an entry moves that route, the host is ended and nothing it opens leaves meanwhile.
+describe('a host while the hosts whose route moved are ended', () => {
+  const asNode = { nodeHost: (principal: string) => principal === NODE }
+  const never = new AbortController().signal
+
+  it('refuses every connection of the hosts the hold names, and of no other host, until it is released, then leaves by the route the setting now gives', async () => {
+    let nodes = true
+    const said: string[] = []
+    const { hub } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => true, defaultKind: () => 'nym', note: (line) => { said.push(line) } })
+    expect(hub.routeFor(NODE), 'a call on nym is being answered by the node\'s own host').toBeDefined()
+
+    nodes = false
+    expect(hub.routeFor(NODE), 'the hub alone knows of no call: the next connection of the host would leave directly').toBeUndefined()
+
+    const release = hub.holdHosts((principal) => principal === NODE)
+    const route = hub.routeFor(NODE)
+    expect(route).toBeDefined()
+    await expect(route?.provider.connect('x.test', 443, never)).rejects.toThrow(/being ended/)
+    await expect(hub.routeFor(SIBLING)?.provider.connect('x.test', 443, never), 'a host the hold does not name is not held: its own route answers').rejects.toThrow(/fake provider/)
+
+    release()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+    expect(said.join('\n')).toContain('refused every connection')
+  })
+
+  it('holds until each of several holds is released, and a hold released twice is released once', () => {
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => true })
+    const first = hub.holdHosts((principal) => principal === NODE)
+    const second = hub.holdHosts((principal) => principal === NODE)
+    first()
+    first()
+    expect(hub.routeFor(NODE), 'the second hold still stands').toBeDefined()
+    second()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+  })
+})

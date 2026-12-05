@@ -53,6 +53,12 @@ export interface RouteService {
   nodeEndpoint: (key: string) => Promise<RouteEndpoint>
   /** Called when an address `nodeEndpoint` handed out stops being the tunnel's, Nym's or the active tunnel integration's. Returns the unsubscribe. */
   onNodeRouteMoved: (listener: () => void) => () => void
+  /**
+   * Called when the route some hosts leave by moves (an entry, the tunnel the whole browser is on, the nodes setting, the answer about a proxy of the system's own): `match` says which principals it moved. A socket keeps the
+   * route it was opened on and a call that goes on opens its next one on the new route, so the listener ends the hosts that hold a call for a tunnel and answers once they have left; until every answer is in, the hub refuses
+   * everything those hosts open (`RouteHub.holdHosts`). Returns the removal.
+   */
+  onHostsMoved: (listener: (match: (principal: string) => boolean) => Promise<void>) => () => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
   readonly nym: NymSubsystem
   /** An app was taken away: its route is cleared, and its front and sessions are let go. A route that cannot be cleared stays. */
@@ -184,6 +190,23 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   }
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow: options.nodesFollow ?? (() => nodesNow), ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
+  const hostListeners = new Set<(match: (principal: string) => boolean) => Promise<void>>()
+  const onHostsMoved = (listener: (match: (principal: string) => boolean) => Promise<void>): (() => void) => {
+    hostListeners.add(listener)
+    return () => { hostListeners.delete(listener) }
+  }
+  /** Ends the hosts `match` names that hold a call for a tunnel: each keeps the route its calls were served on, so the hub refuses what they open until every listener says they have left, whatever happened to them. */
+  const endHosts = (match: (principal: string) => boolean): void => {
+    if (hostListeners.size === 0) return
+    const release = hub.holdHosts(match)
+    void Promise.all([...hostListeners].map(async (listener) => {
+      try {
+        await listener(match)
+      } catch (error) {
+        console.error('[route] the hosts holding a call for a tunnel did not all leave after their route moved:', error)
+      }
+    })).then(release, release)
+  }
   /**
    * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the
    * controller drops handles of installed apps only and reloads only apps and the shared identity's tabs, and a website
@@ -199,13 +222,16 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       return integration !== undefined && (origin === SHARED_ORIGIN ? follows(integration.origin) : integration.origin === origin)
     }
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
+    endHosts(affected)
   })
-  /** Ends the sockets of every network node's host: each holds the route it was opened on. */
-  const endNodeSockets = (): void => {
-    options.integrationBroker?.()?.revokeIntegrations((principal) => options.nodeHost?.(principal) === true).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
+  const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
+  /** The route of the nodes' hosts moved without the shared identity's: their sockets end, each holds the route it was opened on, and so do the hosts that hold a call for a tunnel. */
+  const nodeRouteMoved = (): void => {
+    endHosts(isNodeHost)
+    options.integrationBroker?.()?.revokeIntegrations(isNodeHost).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
   }
   // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
-  options.onSystemProxyChange?.(endNodeSockets)
+  options.onSystemProxyChange?.(nodeRouteMoved)
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
@@ -224,6 +250,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     providerFor,
     nodeEndpoint,
     onNodeRouteMoved,
+    onHostsMoved,
     nym: options.nym,
     activeTunnel: () => active,
     onActiveTunnelChange: (listener) => { activeListeners.add(listener); return () => { activeListeners.delete(listener) } },
@@ -293,7 +320,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const next = settings.get(NODES_KEY)
         if (next === nodesNow) return
         nodesNow = next
-        endNodeSockets()
+        nodeRouteMoved()
       }
       const readNym = (): void => { options.nym.setEnabled(settings.get(NYM_KEY)) }
       read()

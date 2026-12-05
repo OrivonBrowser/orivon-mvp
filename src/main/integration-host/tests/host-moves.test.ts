@@ -1,0 +1,127 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Principal } from '../../../broker/policy/principal.js'
+import type { HostPool, HostReading } from '../host-pool.js'
+import { endHostsOnMove } from '../host-moves.js'
+import { createTunnelHolds } from '../tunnel-holds.js'
+
+const NODE = 'integration:https://node.example#btc' as Principal
+const OTHER_NODE = 'integration:https://node.example#ltc' as Principal
+const SHOP = 'integration:https://node.example#shop' as Principal
+
+const host = (principal: Principal, state: HostReading['state'] = 'live'): HostReading => ({ principal, kind: 'page', background: false, source: 'installed', state })
+const never = (): Promise<void> => new Promise<void>(() => {})
+
+/** The hosts the pool holds, and the principals that hold a call they were handed for a tunnel. */
+function world (hosts: readonly HostReading[], holding: readonly Principal[] = hosts.map((each) => each.principal)) {
+  const slept: string[] = []
+  const restarted: string[] = []
+  const logged: string[] = []
+  const heard: Array<(match: (principal: string) => boolean) => Promise<void>> = []
+  const holds = createTunnelHolds()
+  for (const principal of holding) holds.begin(principal)
+  let leaves: (principal: Principal) => Promise<void> = async () => {}
+  const pool: Pick<HostPool, 'reading' | 'sleepAtOnce'> = {
+    reading: () => ({ hosts }),
+    sleepAtOnce: async (principal) => { slept.push(principal); await leaves(principal) }
+  }
+  endHostsOnMove({
+    pool, holds,
+    onMoved: (listener) => { heard.push(listener); return () => {} },
+    restart: async (principal) => { restarted.push(principal) },
+    log: (message) => { logged.push(message) }
+  })
+  return { slept, restarted, logged, holds, moved: async (match: (principal: string) => boolean): Promise<void> => { await heard[0]?.(match) }, leaving: (next: (principal: Principal) => Promise<void>) => { leaves = next } }
+}
+
+const nodes = (principal: string): boolean => principal === NODE || principal === OTHER_NODE
+
+describe('what a move of the route an integration\'s host leaves by does to a host that holds a call for a tunnel', () => {
+  it('puts every host the move names that holds such a call to sleep at once, those still starting among them, and starts them again once they have left', async () => {
+    const { slept, restarted, holds, moved } = world([host(NODE), host(SHOP), host(OTHER_NODE, 'restarting')])
+
+    await moved(nodes)
+
+    expect(slept).toEqual([NODE, OTHER_NODE])
+    expect(restarted).toEqual([NODE, OTHER_NODE])
+    expect(holds.holding(NODE), 'what the host held is gone with it').toBe(false)
+    expect(holds.holding(SHOP), 'a host the move did not name keeps what it holds').toBe(true)
+  })
+
+  it('leaves a host that holds no call for a tunnel running: its sockets ended, and what it opens next is no call\'s', async () => {
+    const { slept, restarted, moved } = world([host(NODE), host(OTHER_NODE)], [OTHER_NODE])
+
+    await moved(nodes)
+
+    expect(slept).toEqual([OTHER_NODE])
+    expect(restarted).toEqual([OTHER_NODE])
+  })
+
+  it('answers once the hosts have left, not before: the hub refuses what they open until then', async () => {
+    const { slept, restarted, moved, leaving } = world([host(NODE)])
+    let leave: () => void = () => {}
+    leaving(async () => { await new Promise<void>((resolve) => { leave = resolve }) })
+
+    let answered = false
+    const waiting = moved(nodes).then(() => { answered = true })
+    await Promise.resolve()
+    expect(slept).toEqual([NODE])
+    expect(answered).toBe(false)
+    expect(restarted, 'nothing starts on the new route while the old host is still there').toEqual([])
+
+    leave()
+    await waiting
+    expect(answered).toBe(true)
+    expect(restarted).toEqual([NODE])
+  })
+
+  it('asks a principal once however many hosts it has, and does nothing when no host that moved holds a call', async () => {
+    const { slept, moved } = world([host(NODE), { ...host(NODE), route: 'nym' }])
+    await moved(nodes)
+    expect(slept).toEqual([NODE])
+
+    const none = world([host(SHOP)])
+    await none.moved(nodes)
+    expect(none.slept).toEqual([])
+  })
+
+  it('starts again the hosts that left and says, and then fails, for one that did not leave', async () => {
+    const { restarted, logged, holds, moved, leaving } = world([host(NODE), host(OTHER_NODE)])
+    leaving(async (principal) => { if (principal === OTHER_NODE) throw new Error('the host did not exit') })
+
+    await expect(moved(nodes)).rejects.toThrow(/did not leave/)
+
+    expect(restarted).toEqual([NODE])
+    expect(logged.join('\n')).toContain(OTHER_NODE)
+    expect(holds.holding(OTHER_NODE), 'a host that is still there still holds its call').toBe(true)
+  })
+
+  it('removes its listener with the function it returns', () => {
+    const remove = vi.fn()
+    const stop = endHostsOnMove({ pool: { reading: () => ({ hosts: [] }), sleepAtOnce: never }, holds: createTunnelHolds(), onMoved: () => remove, restart: async () => {}, log: () => {} })
+    stop()
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the calls a host holds that it was handed for a tunnel', () => {
+  it('count until each call has ended, an end taken twice counts once, and a host that was cleared holds none', () => {
+    const holds = createTunnelHolds()
+    const first = holds.begin(NODE)
+    const second = holds.begin(NODE)
+    expect(holds.holding(NODE)).toBe(true)
+    first()
+    first()
+    expect(holds.holding(NODE), 'the second call goes on').toBe(true)
+    second()
+    expect(holds.holding(NODE)).toBe(false)
+
+    const late = holds.begin(NODE)
+    holds.clear(NODE)
+    expect(holds.holding(NODE)).toBe(false)
+    const fresh = holds.begin(NODE)
+    late()
+    expect(holds.holding(NODE), 'the end of a call of the host that left does not end the call of its successor').toBe(true)
+    fresh()
+    expect(holds.holding(NODE)).toBe(false)
+  })
+})

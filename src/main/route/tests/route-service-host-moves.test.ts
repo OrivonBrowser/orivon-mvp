@@ -1,0 +1,151 @@
+// A host that answers a call goes on with the route its next connection reads. When the route the hosts leave by moves (an entry, the nodes setting, the whole browser's tunnel,
+// the answer about a proxy of the system's own), the hosts that hold a call for a tunnel are ended, and the hub refuses what those hosts open until they have left.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createRouteService } from '../route-service.js'
+import type { ProxySettings } from '../route-service.js'
+import type { NymSubsystem } from '../nym-subsystem.js'
+import { RouteStore } from '../route-store.js'
+import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged } from '../system-proxy.js'
+
+const NODE_HOST = 'integration:https://nodes.example#btc'
+const NOT_A_NODE = 'integration:https://nodes.example#shop'
+const SITE = 'https://nodes.example'
+
+const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
+const never = new AbortController().signal
+const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+afterEach(() => { vi.restoreAllMocks(); setSystemProxyProbe(undefined) })
+
+/** A route service whose settings put the whole browser and the nodes on the proxy, and one listener standing for the integration host: each time it is told, it answers when `leave` is called. */
+function world () {
+  let everywhere = true
+  let nodes = true
+  const settings = new Set<(change: { readonly key: string }) => void>()
+  const proxy = new Set<() => void>()
+  const told: Array<(principal: string) => boolean> = []
+  const leave: Array<() => void> = []
+  const store = new RouteStore(null)
+  const read: ProxySettings = {
+    get: ((key: string) => key === 'network.route.kind' ? 'socks5' : key === 'network.route.proxy' ? '127.0.0.1:9050' : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : key === 'network.tunnel.everywhere' ? everywhere : nodes) as ProxySettings['get'],
+    onChange: (listener) => { settings.add(listener); return () => { settings.delete(listener) } }
+  }
+  const routes = createRouteService({
+    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: true, nym: FAKE_NYM,
+    integrationBroker: () => ({ revokeIntegrations: async () => {} }),
+    nodeHost: (principal) => principal === NODE_HOST,
+    onSystemProxyChange: (listener) => { proxy.add(listener); return () => { proxy.delete(listener) } },
+    electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
+  })
+  routes.followSettings(read)
+  const tell = (key: string): void => { for (const listener of [...settings]) listener({ key }) }
+  return {
+    routes, store, told, leave,
+    hostsListen: (): void => { routes.onHostsMoved(async (match) => { told.push(match); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
+    setNodes: (next: boolean) => { nodes = next; tell('network.tunnel.nodes') },
+    setEverywhere: (next: boolean) => { everywhere = next; tell('network.tunnel.everywhere') },
+    flip: () => { for (const listener of [...proxy]) listener() }
+  }
+}
+
+describe('the hosts end when the route they leave by moves', () => {
+  it('is told when the nodes setting moves, and the hub refuses every connection of a node\'s host, and of no other host, until the hosts have left', async () => {
+    const { routes, told, leave, hostsListen, setNodes } = world()
+    hostsListen()
+    expect(routes.hub.hostKindOf(NODE_HOST), 'a call on the proxy is being answered by the node\'s own host').toBe('socks5')
+
+    setNodes(false)
+
+    expect(told).toHaveLength(1)
+    expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => told[0]?.(principal) === true)).toEqual([NODE_HOST])
+    expect(routes.hub.hostKindOf(NODE_HOST), 'the next connection of the host would leave directly').toBeUndefined()
+    await expect(routes.hub.routeFor(NODE_HOST)?.provider.connect('x.test', 443, never), 'but nothing leaves while the host is being ended').rejects.toThrow(/being ended/)
+    expect(routes.hub.routeFor(NOT_A_NODE), 'a host that is not a node is not held').not.toBe(routes.hub.routeFor(NODE_HOST))
+
+    leave[0]?.()
+    await later()
+    expect(routes.hub.routeFor(NODE_HOST), 'once they have left, the route is the one the setting gives').toBeUndefined()
+  })
+
+  it('is told when the whole browser goes off the tunnel, and for a move of the answer about a proxy', async () => {
+    const { routes, told, leave, hostsListen, setEverywhere, flip } = world()
+    hostsListen()
+
+    setEverywhere(false)
+    expect(told, 'the whole browser left the tunnel the nodes were on').toHaveLength(1)
+    await expect(routes.hub.routeFor(NODE_HOST)?.provider.connect('x.test', 443, never)).rejects.toThrow(/being ended/)
+    leave[0]?.()
+    await later()
+    expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
+
+    flip()
+    expect(told, 'the answer about the system\'s proxy moved').toHaveLength(2)
+    await expect(routes.hub.routeFor(NODE_HOST)?.provider.connect('x.test', 443, never)).rejects.toThrow(/being ended/)
+    leave[1]?.()
+    await later()
+    expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
+  })
+
+  it('is told of a website\'s own entry for the hosts of the integrations it offers, and not for a network node\'s, whose route is the setting\'s', () => {
+    const { store, told, hostsListen } = world()
+    hostsListen()
+    store.setEntry(SITE, 'nym')
+    expect(told).toHaveLength(1)
+    expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => told[0]?.(principal) === true)).toEqual([NOT_A_NODE])
+  })
+
+  it('releases the hold when a listener fails, and holds nothing when none listens', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { routes, setNodes } = world()
+    setNodes(false)
+    expect(routes.hub.routeFor(NODE_HOST), 'no host listens, so there is nothing to wait for').toBeUndefined()
+    setNodes(true)
+
+    routes.onHostsMoved(async () => { throw new Error('a host did not leave') })
+    setNodes(false)
+    await later()
+    expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
+    expect(quiet).toHaveBeenCalled()
+  })
+
+  it('stops telling a listener that was removed', () => {
+    const { routes, told, setNodes } = world()
+    const remove = routes.onHostsMoved(async (match) => { told.push(match) })
+    remove()
+    setNodes(false)
+    expect(told).toEqual([])
+  })
+})
+
+// The proxy mirror calls `systemProxyChanged` when the computer's settings change: a node host on steady sockets, which opens nothing new and so reads nothing, is moved by that alone.
+describe('a proxy set on the computer while a network node\'s host holds sockets', () => {
+  it('ends them within the one change the proxy mirror saw: the answer is asked again and the hosts and their sockets end, with no read of the answer in between', async () => {
+    const ended: Array<(principal: string) => boolean> = []
+    const routes = createRouteService({
+      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: false, nym: FAKE_NYM,
+      integrationBroker: () => ({ revokeIntegrations: async (match) => { if (match !== undefined) ended.push(match) } }),
+      nodeHost: (principal) => principal === NODE_HOST,
+      systemProxyApplies: () => systemProxyAppliesNow(),
+      onSystemProxyChange: onSystemProxyAppliesChanged,
+      electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
+    })
+    const hosts: Array<(principal: string) => boolean> = []
+    routes.onHostsMoved(async (match) => { hosts.push(match) })
+    let answer = 'DIRECT'
+    setSystemProxyProbe(async () => answer)
+    systemProxyAppliesNow()
+    await later()
+    expect(routes.hub.hostKindOf(NODE_HOST), 'the nodes setting is off and no proxy applies: the host leaves directly').toBeUndefined()
+    ended.length = 0
+    hosts.length = 0
+
+    answer = 'PROXY corp.example:3128'
+    systemProxyChanged()
+    await later()
+
+    expect(ended.map((match) => match(NODE_HOST)), 'its sockets ended').toEqual([true])
+    expect(hosts.map((match) => match(NODE_HOST)), 'its host ended').toEqual([true])
+    expect(routes.hub.hostKindOf(NODE_HOST), 'and what it opens now leaves by the tunnel the proxy needs').toBe('socks5')
+  })
+})

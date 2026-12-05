@@ -10,6 +10,7 @@ import type { RouteTarget } from '../../broker/route/table.js'
 import { fail } from '../../broker/errors.js'
 import { startRouteFront } from './front.js'
 import type { RouteFront } from './front.js'
+import { createHostHold, HELD_ROUTE } from './host-hold.js'
 import type { RouteStore } from './route-store.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
@@ -150,6 +151,11 @@ export interface RouteHub {
    * must not count on a route it moves: it is answered by an instance on that tunnel's route (`routeVia`) unless this says the own host leaves by that tunnel.
    */
   hostKindBySetting: (principal: string) => TunnelKind | undefined
+  /**
+   * Refuses every connection the hosts `match` names open until the returned release is called, and a hold released twice is released once. A host that is answering a call goes on with the route its next connection reads,
+   * so when a setting or an entry moves that route the hosts that hold a call for a tunnel are ended, and nothing the hosts that moved open leaves meanwhile, by the new route or any other.
+   */
+  holdHosts: (match: (principal: string) => boolean) => () => void
   /**
    * For `CreateBrokerOptions.routeFor` of a host instance that runs on the route of `kind`: the integration it runs for goes through that tunnel, whatever route its
    * offering site has, signing in as itself. Refuses for anything but an integration principal, and never falls back to a direct route: a tunnel with no address refuses.
@@ -325,7 +331,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     const kind = hostKindOf(principal)
     return kind === undefined ? undefined : options.targetOf(kind)
   })
+  const hostHold = createHostHold()
   const integrationRoute = (principal: string): Route | undefined => {
+    if (hostHold.held(principal)) return HELD_ROUTE
     const kind = hostKindOf(principal)
     if (kind === undefined || options.activeTunnelPrincipal?.(kind) === principal) return undefined
     return integrationTable(principal) ?? REFUSING_ROUTE
@@ -376,6 +384,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     kindOf,
     hostKindOf,
     hostKindBySetting,
+    holdHosts: (match) => {
+      options.note?.('[route] the hosts of the integrations whose route moved are refused every connection until they have left')
+      return hostHold.hold(match)
+    },
     routeVia,
     askRouteOf: (origin) => askRouteOfIdentity(identityOf(origin)),
     kindsInUse: () => {

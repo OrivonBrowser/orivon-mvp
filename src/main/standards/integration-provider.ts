@@ -42,6 +42,11 @@ export interface IntegrationProviderOptions {
    */
   /** Which host answers a call that serves `parties`: the tunnel of the instance it must be, none for the integration's own host. Throws `unavailable` when no host can (`serveRoute`). */
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
+  /**
+   * Asked for a call the integration's own host answers (`serves` named no instance): when the call serves a tunnel, the host holds a call it was handed for it, and the end it returns is called
+   * once the call, or the stream it answers with, is over. A host that holds one is ended when its route moves, so its next connection never leaves by the new route.
+   */
+  readonly holding?: (parties: ServedParties) => (() => void) | undefined
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -106,6 +111,31 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
   }
 }
 
+/** `stream`, whose every end (its last item, a failure, a cancel) ends the hold that `holding` took. */
+function holdingUntilOver (stream: ProviderStream, end: () => void): ProviderStream {
+  return {
+    [Symbol.asyncIterator] () {
+      const inner = stream[Symbol.asyncIterator]()
+      return {
+        next: async () => {
+          try {
+            const step = await inner.next()
+            if (step.done === true) end()
+            return step
+          } catch (error) {
+            end()
+            throw error
+          }
+        },
+        return: async (value) => {
+          end()
+          return await (inner.return?.(value) ?? { done: true, value })
+        }
+      }
+    }
+  }
+}
+
 /** Whether `step` breaks the shape or the bytes the standard sets, judged as the router judges the step of a stream. */
 function stepBroken (checker: StreamChecker, step: unknown): boolean {
   try {
@@ -131,6 +161,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
+      const ends = parties === undefined || route !== undefined ? undefined : options.holding?.(parties)
+      let handedOver = false
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const chainNames = chainNamesOf(options.registry.lookup(code), fn, args, parties.names)
@@ -144,11 +176,13 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             options.strike(principal, `${fn} answered one value, and the standard defines a stream`)
             throw unavailable('the answer was not a stream')
           }
-          return collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
+          const checked = collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
             if (!stepBroken(checker, step)) return false
             options.strike(principal, `${fn} streamed something that is not the shape the standard defines, or past the bytes a stream may carry`)
             return true
           })
+          handedOver = true
+          return ends === undefined ? checked : holdingUntilOver(checked, ends)
         }
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
@@ -167,6 +201,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const words = conditionWordsOf(reportedWords(error))
         if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)
         throw collapsed(options.registry, code, fn)
+      } finally {
+        if (!handedOver) ends?.()
       }
     }
   }

@@ -23,6 +23,12 @@ const refuse = (): never => { throw fail('unavailable', 'no provider can answer 
  * at. A chain that serves the load of a website in a tunnel's profile (`parties.tunnel`) is held to that tunnel as a call the website itself made is.
  */
 export function serveRoute (deps: ServeCheckDeps, parties: ServedParties): TunnelKind | undefined {
+  const tunnel = servedTunnel(deps, parties)
+  return tunnel === undefined || tunnel === deps.ownTunnel() ? undefined : tunnel
+}
+
+/** The tunnel a call serves: the one its parties are on (their entries, a tab's choice, a walk's profile), or undefined when none is. Throws as `serveRoute` does. */
+export function servedTunnel (deps: Omit<ServeCheckDeps, 'ownTunnel'>, parties: ServedParties): TunnelKind | undefined {
   const tunnels = new Set<TunnelKind>()
   if (parties.tunnel !== undefined) tunnels.add(parties.tunnel)
   const look = (origin: string | undefined): void => {
@@ -35,5 +41,5 @@ export function serveRoute (deps: ServeCheckDeps, parties: ServedParties): Tunne
   if (parties.onBehalfOf !== undefined) look(originOf(parties.onBehalfOf))
   if (tunnels.size > 1) return refuse()
   const [tunnel] = tunnels
-  return tunnel === undefined || tunnel === deps.ownTunnel() ? undefined : tunnel
+  return tunnel
 }

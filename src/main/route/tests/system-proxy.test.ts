@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { SNAPSHOT_ASK_TIMEOUT_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { SNAPSHOT_ASK_TIMEOUT_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -241,6 +241,33 @@ describe('a change of the last answer to whether a proxy applies', () => {
     expect(heard, 'a listener that was removed').toHaveBeenCalledTimes(2)
   })
 
+  it('tells the first answer to a listener only while the route it decides is decided by the answer, and each later change whatever it says', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    let decides = false
+    setSystemProxyProbe(async () => answer)
+    const heard = vi.fn()
+    const noDecision = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard, () => decides), onSystemProxyAppliesChanged(noDecision))
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer decides nothing for this listener').not.toHaveBeenCalled()
+    expect(noDecision, 'a listener that says nothing about what it decides is told').toHaveBeenCalledTimes(1)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'a later change acts').toHaveBeenCalledTimes(1)
+
+    decides = true
+    setSystemProxyProbe(async () => 'DIRECT')
+    heard.mockClear()
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer after the next start decides the route now').toHaveBeenCalledTimes(1)
+  })
+
   it('is told when the question starts failing and when it recovers, as a proxy that came and went', async () => {
     let clock = 1_000
     let failing = false
@@ -367,5 +394,69 @@ describe('a question about the system\'s proxy that never settles', () => {
       said.mockRestore()
       vi.useRealTimers()
     }
+  })
+})
+
+// The proxy mirror sees the computer's settings change before anything reads the answer: it asks again then, so a node host on steady sockets that opens nothing new is moved too.
+describe('a change the proxy mirror saw in the system\'s settings', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+  const stops: Array<() => void> = []
+  afterEach(() => { for (const stop of stops.splice(0)) stop() })
+
+  it('asks the question again at once, whatever the age of the last answer, and tells the listeners when the new answer differs', async () => {
+    const clock = 1_000
+    let answer = 'DIRECT'
+    const asked = vi.fn(async () => answer)
+    setSystemProxyProbe(asked)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    const heard = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard))
+
+    answer = 'PROXY corp.example:3128'
+    systemProxyChanged(() => clock + 100)
+    await later()
+
+    expect(asked, 'the answer was 100 ms old, far younger than the time it is kept').toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(systemProxyAppliesNow(() => clock + 100)).toBe(true)
+  })
+
+  it('asks once more when the question that was on its way began before the change, so the answer it gives is not the last', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    const releases: Array<() => void> = []
+    const asked = vi.fn(async () => await new Promise<string>((resolve) => { releases.push(() => { resolve(answer) }) }))
+    setSystemProxyProbe(asked)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    releases[0]?.()
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    expect(asked).toHaveBeenCalledTimes(2)
+    answer = 'PROXY corp.example:3128'
+    systemProxyChanged(() => clock)
+    expect(asked, 'one question is already being asked').toHaveBeenCalledTimes(2)
+    releases[1]?.()
+    await later()
+    expect(asked, 'it is asked again once it has answered').toHaveBeenCalledTimes(3)
+    releases[2]?.()
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+
+  it('does not tell a listener when the new answer is the old one', async () => {
+    setSystemProxyProbe(async () => 'DIRECT')
+    systemProxyAppliesNow(() => 1_000)
+    await later()
+    const heard = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard))
+    systemProxyChanged(() => 1_100)
+    await later()
+    expect(heard).not.toHaveBeenCalled()
   })
 })

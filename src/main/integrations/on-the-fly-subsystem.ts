@@ -126,7 +126,7 @@ export const onTheFlySubsystem: Subsystem = {
       providerFor: (choice) => createIntegrationProvider({
         principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
         // It runs for its site alone and has no instance on a tunnel: a call that serves a tunnel its host does not leave by is left to the providers that have one.
-        serves: ownRouteOnly(ctx, integrationPrincipal(choice.origin, choice.declarationId) ?? '', saidOnce),
+        ...ownRouteOnly(ctx, integrationPrincipal(choice.origin, choice.declarationId) ?? '', saidOnce),
         name: choice.name,
         where: `a hidden page of ${new URL(choice.origin).host}`,
         codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],

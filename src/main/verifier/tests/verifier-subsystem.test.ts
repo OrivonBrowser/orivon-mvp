@@ -276,15 +276,25 @@ describe('the verifier subsystem', () => {
       setOwnRequests(undefined)
     })
 
-    it('stops the nodes and the host when the answer about a proxy of the system moves, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
+    /** The whole browser on or off the tunnel, as the routes would say. */
+    const wholeBrowser = async (on: () => boolean): Promise<() => void> => {
+      const { setOwnRequests } = await import('../../route/own-requests.js')
+      setOwnRequests({ everywhere: on, isRouted: () => false, tunnel: async () => new Response(''), direct: async () => new Response(''), directSession: () => ({}) })
+      return () => { setOwnRequests(undefined) }
+    }
+
+    it('stops the nodes and the host when the answer about a proxy of the system moves while it decides their route, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
       const launched = await launchWith(() => 'node')
       launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
       const { ipfsNode } = await import('../ipfs-node.js')
       const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
       const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const leaveOwnRequests = await wholeBrowser(() => true)
       let answer = 'DIRECT'
+      // With the whole browser on the tunnel the host reads the answer when it builds its config, on the clock the tests run on: the questions are asked from there.
+      const start = Date.now()
       const ask = async (at: number): Promise<void> => {
-        systemProxyAppliesNow(() => at)
+        systemProxyAppliesNow(() => start + at)
         await vi.advanceTimersByTimeAsync(0)
       }
       setSystemProxyProbe(async () => answer)
@@ -293,7 +303,7 @@ describe('the verifier subsystem', () => {
       forks()[0]?.listens()
       try {
         await ask(0)
-        expect(recycled, 'a proxy was taken to apply until the first answer, which says none does').toHaveBeenCalledTimes(1)
+        expect(recycled, 'a proxy was taken to apply until the first answer, which says none does: the whole browser is on the tunnel and the nodes do not follow it, so the answer decides their route').toHaveBeenCalledTimes(1)
         expect(forks()[0]?.killed, 'the host that was started on the unknown answer sleeps').toBe(true)
         await ask(10_000)
         expect(recycled, 'the same answer again').toHaveBeenCalledTimes(1)
@@ -302,6 +312,43 @@ describe('the verifier subsystem', () => {
         expect(recycled, 'a proxy appeared').toHaveBeenCalledTimes(2)
       } finally {
         setSystemProxyProbe(undefined)
+        leaveOwnRequests()
+      }
+    })
+
+    it('restarts nothing at the first answer when that answer decides no route, a start with no proxy and the whole browser off, and still restarts at each change after it', async () => {
+      const launched = await launchWith(() => 'node')
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      const { ipfsNode } = await import('../ipfs-node.js')
+      const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      let wide = false
+      const leaveOwnRequests = await wholeBrowser(() => wide)
+      let answer = 'DIRECT'
+      // With the whole browser on the tunnel the host reads the answer when it builds its config, on the clock the tests run on: the questions are asked from there.
+      const start = Date.now()
+      const ask = async (at: number): Promise<void> => {
+        systemProxyAppliesNow(() => start + at)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      setSystemProxyProbe(async () => answer)
+      void launched.request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      try {
+        await ask(0)
+        expect(recycled, 'no proxy, the whole browser off: no route was decided by the unknown answer').not.toHaveBeenCalled()
+        expect(forks()[0]?.killed, 'the host keeps running').toBe(false)
+        answer = 'PROXY corp.example:3128'
+        await ask(10_000)
+        expect(recycled, 'a later change still acts').toHaveBeenCalledTimes(1)
+        wide = true
+        answer = 'DIRECT'
+        await ask(20_000)
+        expect(recycled).toHaveBeenCalledTimes(2)
+      } finally {
+        setSystemProxyProbe(undefined)
+        leaveOwnRequests()
       }
     })
 

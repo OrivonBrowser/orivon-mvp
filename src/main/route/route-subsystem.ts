@@ -22,7 +22,7 @@ import { followsSystem, hasOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
-import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
+import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
@@ -77,6 +77,7 @@ import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import type { TunnelKind } from './route-state.js'
 import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
+import { nodeRouteDecidedBySystem } from '../verifier/node-route.js'
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
@@ -189,7 +190,7 @@ export const routeSubsystem: Subsystem = {
       // A network node is what the registry says an integration is (its declared type); the person's setting for nodes decides the route of its host.
       nodeHost: (principal) => ctx.integrations?.entries().some((entry) => entry.principal === principal && entry.type === 'network-node') === true,
       systemProxyApplies: () => systemProxyAppliesNow(),
-      onSystemProxyChange: onSystemProxyAppliesChanged,
+      onSystemProxyChange: (listener) => onSystemProxyAppliesChanged(listener, nodeRouteDecidedBySystem),
       electron: {
         // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
         isApp: hasOwnPartition,
@@ -272,7 +273,8 @@ export const routeSubsystem: Subsystem = {
       reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
-      apply: async () => await routes.controller.systemChanged(),
+      // The mirror applies a config when it saw the computer's settings change (or the router move): the answer a network node's host leaves by is asked again then, not when something next reads it.
+      apply: async () => { systemProxyChanged(); return await routes.controller.systemChanged() },
       routing: nameRouting, environment: process.env,
       bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names,
       launchMapped: () => launchMappedHosts(app.commandLine.getSwitchValue('host-resolver-rules'))
