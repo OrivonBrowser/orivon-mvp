@@ -41,7 +41,7 @@ describe('get of the node page', () => {
   })
 
   it('reads in the partition of the call, and refuses a folder', async () => {
-    const mount = vi.fn(async () => ({ open: async () => ({ servedPath: '/', size: 0, listing: true as const, body: (async function * () {})() }) }))
+    const mount = vi.fn(async (_name: string, _records: unknown, _signal: AbortSignal | undefined, _partition: string | undefined) => ({ open: async () => ({ servedPath: '/', size: 0, listing: true as const, body: (async function * () {})() }) }))
     const { get } = getWith(mount)
     await expect(get(context, 'ab'.repeat(32), 'docs')).rejects.toMatchObject({ kind: 'refusal' })
     expect(mount.mock.calls[0]?.[3]).toBe('space-1')

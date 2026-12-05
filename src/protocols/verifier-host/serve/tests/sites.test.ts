@@ -6,7 +6,6 @@ import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { nodeSource } from '../../ipfs-sources.js'
 import { referenceCid } from '../../../swarm/reference.js'
 import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 
@@ -698,7 +697,8 @@ describe('Sites -- stale-while-revalidate', () => {
         })
       }
       const never: DataGatherer = { id: 'gateways', supports: () => true, mount: async () => { throw new Error('asked before the person said yes') } }
-      const node = nodeSource({ gatherer: stalled, ready: async () => {} })
+      // A node that cannot serve says so in its own words, which the offer carries.
+      const node: DataGatherer = { id: 'ipfs-node', supports: stalled.supports, mount: async (name, records, signal, partition, hints) => await stalled.mount(name, records, signal, partition, hints).catch(() => { throw new ResolutionError('unavailable', "Orivon's IPFS node did not find this site in time") }) }
       const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(never, 'ipfs-gateways')] })])
       for (let attempt = 0; attempt < 5; attempt++) {
         const error = await new Sites(r, Date.now, 50).get('a.eth', P).catch((e: unknown) => e)

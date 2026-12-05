@@ -7,6 +7,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
 import { isPassingRefusal } from '../integrations/run-refusals.js'
 import { manifestOf } from '../shipped-bundle/listed-files.js'
+import type { QuitNotice } from './launch.js'
 import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
 import type { PreinstallOutcome, PreinstallRecord } from './record.js'
@@ -34,6 +35,8 @@ export interface PreinstallDeps {
   /** The runner that adds `site` from `files`; `notices` collects what the runner says in a notice. */
   readonly runnerFor: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>, notices: string[]) => InstallRunner
   readonly log?: (message: string) => void
+  /** Told when the browser quits: the try under way is put back as it stood and no site is begun after it, so a quit is never one of the starts the browser cut short. Absent, a try the process leaves is cut short. */
+  readonly quit?: QuitNotice
 }
 
 export interface Preinstaller {
@@ -146,6 +149,7 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
         deps.log?.(`[preinstalled] ${String(error)}`)
         continue
       }
+      if (deps.quit?.quitting() === true) break
       if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
       if (!deps.record.mayTry(origin)) {
         settleInterrupted(deps, origin)
@@ -161,7 +165,15 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
         noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
         continue
       }
+      const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
       const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+      leave?.()
+      // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
+      if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+        deps.record.release(origin)
+        results.push({ origin, outcome })
+        break
+      }
       if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
       results.push({ origin, outcome })
     }

@@ -6,7 +6,7 @@ import { createAppRequestHandler, resolveVerifiedBundle } from '../../loader/ser
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 import { createComponentHandler } from './component-handler.js'
 import type { ComponentSource } from './component-handler.js'
-import { withOffer } from './host-offer.js'
+import { offerFailed, withOffer } from './host-offer.js'
 import type { OfferMaker } from './host-offer.js'
 
 /** Where a host reads the integration's files, and the bundle it must find there. */
@@ -52,9 +52,10 @@ function sandboxed (response: Response): Response {
  */
 export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
   const handler = await handlerOf(source, origin)
-  // An offer that cannot be made leaves the host as it is: the package that lent it records why. One that is not ready yet is asked again by the page's asks.
+  // An offer that cannot be made leaves the host's bundle as it is, and the door answers "failed": the package that lent it records why, and the page's node is not started
+  // over an earlier one that may be owed. One that is not ready yet is asked again by the page's asks.
   const make = source.offer
-  const offer = await make?.().catch((): undefined => undefined)
+  const offer = await make?.().catch(() => offerFailed('offer-error'))
   const served = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make)
   return async (request) => sandboxed(await served(request))
 }

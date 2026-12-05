@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
@@ -24,7 +25,7 @@ vi.mock('../host-proxy.js', () => ({
 }))
 vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
-const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, gateways: undefined, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
+const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
   const nodeOrder: typeof DEFAULT_LOAD_ORDER = withIpfsSource(DEFAULT_LOAD_ORDER, 'node')
@@ -36,6 +37,13 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     expect(used(undefined, nodeOrder)).toBe(true)
     expect(used(undefined, gatewaysOrder)).toBe(false)
     expect(used(undefined, setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))).toBe(true)
+  })
+
+  it('turns on a row an integration declares for public gateways in a test build, and leaves every other declared row and an ordinary build alone', () => {
+    const declared: LoadRow[] = [{ id: 'https://a.example#t@a.gateways', mode: 'ask' }, { id: 'https://a.example#t@a.node', mode: 'ask' }]
+    const rows = [...nodeOrder, ...declared]
+    expect(effectiveLoadOrder(rows, seam()).filter((row) => row.id.startsWith('https://a.example'))).toEqual([{ id: 'https://a.example#t@a.gateways', mode: 'on' }, { id: 'https://a.example#t@a.node', mode: 'ask' }])
+    expect(effectiveLoadOrder(rows, undefined)).toEqual(rows)
   })
 
   it('turns the order of a test seam with no IPFS node fixture into the gateways one, whatever the order says', () => {

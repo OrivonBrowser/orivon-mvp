@@ -15,7 +15,10 @@ export const LONGEST_ASK_MS = 15_000
 export type CarryEnd = 'none' | 'imported' | 'failed'
 
 /** Why a carry failed, as a closed code a condition and a report may carry: never a path, a secret or a thrown message. */
-export type CarryFailure = 'offer-unreadable' | 'storage-not-empty' | 'copy-failed' | 'key-does-not-open' | 'browser-not-told' | 'carry-error'
+export type CarryFailure = 'offer-unreadable' | 'storage-not-empty' | 'copy-failed' | 'key-does-not-open' | 'browser-not-told' | 'carry-error' | `refused-${string}`
+
+/** The failure of a door that answered "failed" (`host-offer-wire.ts`): the browser refused the earlier node, for `why`, a code the door made safe. */
+export const refusedBy = (why: string): CarryFailure => `refused-${why}`
 
 /** The words the person reads while the node stays down because the earlier node could not be carried. */
 export const CARRY_FAILED_WORDS = 'The earlier node could not be carried'

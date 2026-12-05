@@ -107,6 +107,37 @@ describe('the sites a profile has tried to add', () => {
     expect(open(userData).mayTry(SITE)).toBe(false)
   })
 
+  it('puts a try the browser itself ended back as it stood, so a quit is never one of the cut-short starts', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    for (let quit = 0; quit < MAX_CUT_SHORT * 2; quit++) {
+      expect(open(userData).start(SITE)).toBe(true)
+      expect(open(userData).release(SITE)).toBe(true)
+      expect(open(userData).cutShortOf(SITE)).toBe(0)
+      expect(open(userData).mayTry(SITE)).toBe(true)
+      expect(open(userData).triesOf(SITE)).toBe(1)
+    }
+    // A stop the browser did not choose still counts, and a quit after it leaves that one counted and no more.
+    open(userData).start(SITE)
+    open(userData).start(SITE)
+    expect(open(userData).cutShortOf(SITE)).toBe(2)
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('started')
+    expect(open(userData).cutShortOf(SITE)).toBe(1)
+    open(userData).start(SITE)
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).cutShortOf(SITE)).toBe(1)
+  })
+
+  it('leaves an entry that is not a started one as it is when the browser ends a try', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'installed')
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('installed')
+    expect(open(userData).release(OTHER)).toBe(true)
+    expect(open(userData).outcomeOf(OTHER)).toBeUndefined()
+  })
+
   it('ends a run of cut-short tries with any answer, so the next one is counted afresh', () => {
     const userData = profile()
     for (let start = 1; start < MAX_CUT_SHORT; start++) open(userData).start(SITE)

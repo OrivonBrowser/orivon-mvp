@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CONSENT_LIFE_MS, CONSENT_PATH, GATEWAYS_ROW, SourceConsent } from '../gateway-consent.js'
+import { CONSENT_LIFE_MS, CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 
 const SITE = 'https://a.eth'
+const GATEWAYS_ROW = 'a-row-set-to-ask'
 const NODE_ROW = 'ipfs-node'
 
 describe('the source consent', () => {

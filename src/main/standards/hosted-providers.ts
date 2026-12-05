@@ -1,6 +1,7 @@
 // Wires the providers of integrations that run in a host of their own, as a page or as a component: one channel hub over the
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
+import { fail } from '../../broker/errors.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
@@ -14,6 +15,7 @@ import type { HostLogSink } from '../integration-host/channel.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { declaresListener } from '../integrations/declared-sockets.js'
 import { REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
@@ -81,10 +83,14 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
     ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal)
   }
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
+  // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
+  const oneRoute = declaresListener(declaration)
   return {
     serves: (parties) => {
       const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
-      return serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+      const route = serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+      if (route !== undefined && oneRoute) throw fail('unavailable', 'the node has one route')
+      return route
     }
   }
 }

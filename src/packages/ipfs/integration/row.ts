@@ -1,0 +1,196 @@
+// The three functions of `PROTOCOL_0_1` for `ipfs://` and `ipns://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
+// reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
+// IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
+// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways; one that serves no row (a typed address) reads from the node only, since nothing
+// is asked of a gateway the person has not allowed. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
+import type { IntegrationCallContext } from '../../../contracts/index.js'
+import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import type { Fetch } from '../../../protocols/gateways/gateways.js'
+import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
+import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
+import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
+import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
+import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { NameRecord } from '../../../protocols/resolution/records.js'
+import { contentTypeFor } from '../../../loader/serve/content-type.js'
+import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
+import type { AddressScheme } from '../reader/address-resolver.js'
+import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT } from './declaration.js'
+
+/** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
+export const MAX_MOUNTS = 2048
+/** The most words of a refusal or a detail: the contract's bound. */
+const MAX_WORDS = 140
+const NODE_NAME = "Orivon's IPFS node"
+/** The sizes remembered for the paths of one mount, so a read past the end of a file answers without asking the content. */
+const MAX_SIZES = 256
+const MAX_WHOLE_BYTES = 16 * 1024 * 1024
+/** The multicodec of an IPNS name, which is a CID of a public key. */
+const LIBP2P_KEY_CODEC = 0x72
+
+const clip = (words: string): string => words.length <= MAX_WORDS ? words : `${words.slice(0, MAX_WORDS - 1)}…`
+const refuse = (message: string): Error => Object.assign(new Error(message), { code: 'invalid' })
+const text = (words: string): Uint8Array => new TextEncoder().encode(words)
+const isScheme = (scheme: unknown): scheme is AddressScheme => scheme === 'ipfs' || scheme === 'ipns'
+
+/** A TXT lookup the reader is never given: a DNS name's records are the browser's to read. */
+const noDns: ResolveTxt = Object.assign(async (): Promise<string[][]> => { throw new ResolutionError('unsupported', 'DNS is read by the browser, not by the IPFS reader') }, { refuses: () => true })
+
+export interface RowOptions {
+  /** How the reader reaches a server: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
+  readonly fetch?: Fetch
+  /** The newest IPNS record sequence seen of each key. */
+  readonly sequences?: SequenceStore
+  /** The waits and bounds of the gatherers, where the defaults do not fit the surroundings. */
+  readonly limits?: Partial<IpfsLimits>
+  readonly node?: string
+  readonly gateways?: readonly string[]
+  readonly nameServices?: readonly string[]
+  readonly newMountId?: () => string
+  readonly maxMounts?: number
+}
+
+export type IpfsRow = {
+  readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
+  readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
+  readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown) => Promise<unknown>
+}
+
+function randomId (): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** What a call that serves a row of a walk may be written in: `ipfs` addresses a CID, and an IPNS name a record names is written under the same scheme, since a row reads its records under one. */
+function targetOf (context: IntegrationCallContext, scheme: AddressScheme, name: string): ReturnType<typeof addressTarget> {
+  const target = ((): ReturnType<typeof addressTarget> | Error => {
+    try { return addressTarget(scheme, name) } catch (error) { return error as Error }
+  })()
+  const asKey = context.row !== undefined && scheme === 'ipfs'
+  // A key is a CID of the libp2p-key codec, so it parses as content under `ipfs`: a row reads it as the IPNS name it is.
+  if (target instanceof Error) {
+    if (asKey) return addressTarget('ipns', name)
+    throw target
+  }
+  return asKey && target.kind === 'ipfs' && target.cid.code === LIBP2P_KEY_CODEC ? addressTarget('ipns', name) : target
+}
+
+const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'refused', 'invalid-name': 'refused' }
+
+interface Mounted {
+  readonly site: MountedSite
+  readonly sizes: Map<string, number>
+}
+
+export function createIpfsRow (options: RowOptions = {}): IpfsRow {
+  const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
+  const ipnsSequences = options.sequences ?? memorySequenceStore()
+  const nameServices = options.nameServices ?? NAME_SERVICES
+  const newMountId = options.newMountId ?? randomId
+  const maxMounts = options.maxMounts ?? MAX_MOUNTS
+  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: nameServices, ...(options.limits !== undefined && { limits: options.limits }) }
+  const node: DataGatherer = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
+  const gateways: DataGatherer = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
+  const mounts = new Map<string, Mounted>()
+
+  /** The words of a node that cannot serve, as the error page shows them: only that failure is cured by another row. */
+  const nodeFailure = (error: unknown, signal: AbortSignal): unknown => {
+    if (signal.aborted) return new ResolutionError('unavailable', `${NODE_NAME} did not find this site in time`)
+    if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') return error
+    return new ResolutionError('unavailable', `${NODE_NAME} could not load this site: ${error.message}`)
+  }
+
+  return {
+    canonical: async (context, scheme, name) => {
+      if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
+      try {
+        const target = targetOf(context, scheme, String(name))
+        if (target.kind === 'dnslink') return { name: null, refusal: 'a DNS name is read by the browser, which hands this integration the content the name publishes and never the name' }
+        return { name: addressSpelling(target), refusal: null }
+      } catch (error) {
+        if (error instanceof ResolutionError && error.failure === 'invalid-name') return { name: null, refusal: clip(error.message) }
+        throw error
+      }
+    },
+
+    mount: async (context, scheme, name, partition) => {
+      if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
+      const written = String(name)
+      const own = context.row?.own
+      const gatherer = own === GATEWAYS_ROW ? gateways : node
+      try {
+        const target = targetOf(context, scheme, written)
+        if (target.kind === 'dnslink' || addressSpelling(target) !== written) return { mountId: null, identity: null, problem: 'refused', detail: clip(`${scheme}://${written.slice(0, 80)} is not in canonical form`) }
+        const record: NameRecord = { type: 'contenthash', pointer: addressPointer(target), provenance: { via: 'address' } }
+        const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
+        const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node && { fallback: true }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
+        const mountId = newMountId()
+        mounts.set(mountId, { site, sizes: new Map() })
+        while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
+        return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
+      } catch (error) {
+        const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
+        if (problem === undefined) throw error
+        return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+      }
+    },
+
+    read: async (context, mountId, path, query, offset, length) => {
+      const held = typeof mountId === 'string' ? mounts.get(mountId) : undefined
+      if (held === undefined) throw refuse('not a mount of this protocol')
+      const from = Number(offset)
+      const count = Number(length)
+      const where = String(path)
+      const key = `${where}?${String(query)}`
+      const known = held.sizes.get(key)
+      if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+      try {
+        const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
+        return await answerOf(file, where, String(query), from, count, held.sizes, key)
+      } catch (error) {
+        if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
+        const body = text(`Not found: ${clip(error.message)}`)
+        return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
+      }
+    }
+  }
+}
+
+/** The bytes of `body` up to `limit`, ending the stream when it is reached. */
+async function collect (body: AsyncIterable<Uint8Array>, limit: number): Promise<Uint8Array> {
+  const parts: Uint8Array[] = []
+  let total = 0
+  for await (const part of body) {
+    parts.push(part)
+    total += part.length
+    if (total >= limit) break
+  }
+  const joined = new Uint8Array(total)
+  let at = 0
+  for (const part of parts) { joined.set(part, at); at += part.length }
+  return joined.length > limit ? joined.subarray(0, limit) : joined
+}
+
+/** One read's answer from a gathered file: a slice of a sized file; a listing, a redirect or any other status whole. */
+async function answerOf (file: GatheredFile, path: string, query: string, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<unknown> {
+  const status = file.status ?? 200
+  const type = file.headers?.['content-type'] ?? file.contentType ?? (file.listing === true ? 'text/html; charset=utf-8' : contentTypeFor(file.servedPath))
+  const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
+  if (file.listing === true) {
+    // The form of a folder's address without its closing slash is only redirected; its listing carries no script and loads nothing.
+    if (file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true }
+    headers.push({ name: 'content-security-policy', value: "default-src 'none'" })
+  }
+  if (file.listing === true || status !== 200) {
+    const whole = await collect(file.body, MAX_WHOLE_BYTES)
+    const bytes = whole.subarray(offset, offset + count)
+    return { status, headers, size: whole.length, bytes, end: offset + bytes.length >= whole.length }
+  }
+  const bytes = await collect(file.body, count)
+  if (sizes.size >= MAX_SIZES) sizes.delete(sizes.keys().next().value as string)
+  sizes.set(key, file.size)
+  return { status, headers, size: file.size, bytes, end: offset + bytes.length >= file.size }
+}

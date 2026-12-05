@@ -1,0 +1,72 @@
+// How the package declares the IPFS reader: a `protocol` integration in the manifest of the package's bundle, declared as any site that serves an address scheme declares
+// itself. It serves `ipfs://` and `ipns://`, brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
+// patterns. Imported by the build (which writes the manifest) and by the reader's page.
+import type { ProtocolIntegration } from '../../../contracts/index.js'
+import { NODE_API_PORT } from '../node/declaration.js'
+
+export const IPFS_DECLARATION_ID = 'ipfs'
+export const IPFS_READER_NAME = 'IPFS'
+export const IPFS_SCHEMES = ['ipfs', 'ipns'] as const
+/** The record type its rows load: a record whose pointer names IPFS content, a DNSLink value or an IPNS name. */
+export const IPFS_RECORD = 'ipfs'
+
+/** The row that reads from the node on this computer, and the row that reads from public gateways: the ids `CallRow.own` carries into a call. */
+export const NODE_ROW = 'node'
+export const GATEWAYS_ROW = 'gateways'
+
+export const READER_ENTRY = 'reader.html'
+/** The one script of the reader's page, as the path it is served at. */
+export const READER_SCRIPT_PATH = '/reader.js'
+
+/** The node's trustless-gateway endpoint on loopback: the page reaches it by the `tcp.connect` pattern below, and a port another program holds leaves the node off. */
+export const NODE_ENDPOINT = `http://localhost:${String(NODE_API_PORT)}`
+
+/** The public gateways, asked in this order while all are healthy: each is trusted for availability only, since every block is hashed against its address. *Provisional*: the order of measured speed. */
+export const GATEWAYS: readonly string[] = ['https://ipfs.orbitor.dev', 'https://ipfs.filebase.io', 'https://trustless-gateway.link']
+/** The services asked for an IPNS record after the node or the gateways have none; the record's signature is checked either way. */
+export const NAME_SERVICES: readonly string[] = ['https://name.web3.storage']
+
+const patternOf = (origin: string): string => `${new URL(origin).hostname}:443`
+
+export const IPFS_DECLARATION: ProtocolIntegration = {
+  type: 'protocol',
+  id: IPFS_DECLARATION_ID,
+  name: IPFS_READER_NAME,
+  hosting: 'page',
+  entry: READER_ENTRY,
+  schemes: [...IPFS_SCHEMES],
+  // A name under a top-level domain the browser serves (`ipfs://site.eth`) opens that name's own site: the reader is never asked for it.
+  followsNames: true,
+  // What a typed address's page reports of itself is held to the forms of the record type that names IPFS content: `cid:<the root>`.
+  identity: IPFS_RECORD,
+  loadingScreen: { title: 'Loading from IPFS', detail: 'Every block is checked against its content address before it is shown.' },
+  loadRows: [
+    {
+      id: NODE_ROW,
+      record: IPFS_RECORD,
+      place: 'early',
+      mode: 'on',
+      source: "Orivon's IPFS node",
+      note: 'verified',
+      offer: "Load from Orivon's IPFS node once"
+    },
+    {
+      id: GATEWAYS_ROW,
+      record: IPFS_RECORD,
+      place: 'late',
+      mode: 'ask',
+      source: 'Public gateways',
+      note: 'verified; gateways see what you read',
+      offer: 'Load through public gateways once',
+      yes: 'you loaded this page through public gateways after your node could not serve it'
+    }
+  ],
+  // A source another integration brings with a server of its own (`data-gathering`, record `ipfs`) is read by this one, through the fetch the browser fences to that server.
+  readsEndpoints: [IPFS_RECORD],
+  capabilities: {
+    net: {
+      tcp: { connect: [`localhost:${String(NODE_API_PORT)}`] },
+      https: { connect: [...GATEWAYS, ...NAME_SERVICES].map(patternOf) }
+    }
+  }
+}

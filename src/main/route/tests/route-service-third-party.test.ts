@@ -10,7 +10,7 @@ import { NYM_TARGET } from '../nym-provider.js'
 import type { NymSubsystem } from '../nym-subsystem.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import { createRouteService } from '../route-service.js'
-import type { ProxySettings, RouteService } from '../route-service.js'
+import type { ProxySettings, RouteService, RouteServiceOptions } from '../route-service.js'
 import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
 import type { ActiveTunnel, ThirdPartyTunnels } from '../third-party-tunnels.js'
@@ -48,10 +48,10 @@ function settingsWith (kind: TunnelKind, everywhere: boolean, proxy = '127.0.0.1
   }
 }
 
-function service (kind: TunnelKind, everywhere = false): { routes: RouteService, store: RouteStore } {
+function service (kind: TunnelKind, everywhere = false, extra: Partial<RouteServiceOptions> = {}): { routes: RouteService, store: RouteStore } {
   const store = new RouteStore(null)
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, nym: FAKE_NYM, isolationSecret: SECRET,
+    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, nym: FAKE_NYM, isolationSecret: SECRET, ...extra,
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
   closers.push(async () => { await routes.hub.dispose() })
@@ -170,6 +170,33 @@ describe('the local nodes that follow the tunnel', () => {
     asked.set(OTHER)
 
     expect(moved).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the local nodes before the settings are followed', () => {
+  const NODE = 'integration:https://node.example#node'
+  const nodeHost = (principal: string): boolean => principal === NODE
+  const nodesOff = { get: ((key: string) => key === 'network.tunnel.nodes' ? false : key === 'network.route.kind' ? 'nym' : key === 'network.route.proxy' ? '127.0.0.1:9050' : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : true) as ProxySettings['get'], onChange: () => () => {} } as ProxySettings
+
+  it('leave by the tunnel from the first call when the saved setting asks the nodes to follow it, so a node host that starts with the browser never goes direct first', () => {
+    const { routes } = service('nym', true, { savedNodes: true, nodeHost })
+    expect(routes.hub.hostKindOf(NODE)).toBe('nym')
+  })
+
+  it('leave directly when the saved setting does not ask it, and when none was saved: the default', () => {
+    expect(service('nym', true, { savedNodes: false, nodeHost }).routes.hub.hostKindOf(NODE)).toBeUndefined()
+    expect(service('nym', true, { nodeHost }).routes.hub.hostKindOf(NODE)).toBeUndefined()
+  })
+
+  it('follow what the settings store then says, whatever was saved: the saved one only holds until the settings are followed', () => {
+    const { routes } = service('nym', true, { savedNodes: true, nodeHost })
+    expect(routes.hub.hostKindOf(NODE)).toBe('nym')
+    routes.followSettings(nodesOff)
+    expect(routes.hub.hostKindOf(NODE)).toBeUndefined()
+  })
+
+  it('leave directly while the whole browser is not on the tunnel, whatever was saved for the nodes: they follow the tunnel the browser is on', () => {
+    expect(service('nym', false, { savedNodes: true, nodeHost }).routes.hub.hostKindOf(NODE)).toBeUndefined()
   })
 })
 

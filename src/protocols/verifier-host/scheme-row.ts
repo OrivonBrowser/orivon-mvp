@@ -6,7 +6,7 @@
 
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
-import { recordAddressOf } from '../resolution/record-address.js'
+import { dnsNameOf, recordAddressOf } from '../resolution/record-address.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordAddress } from '../resolution/record-address.js'
 import { ResolutionError } from '../resolution/records.js'
@@ -21,6 +21,8 @@ import type { SchemeRowSource } from './scheme-row-source.js'
 
 /** What a row asks, which the host binds once the scheme's answerer exists: the answerer's two calls, each told whom to ask (`via`) in place of the scheme's own claim. */
 export interface SchemeReads {
+  /** Throws the refusal when the integration that reads `via` may not be asked at all for this load: the first thing a row does, so a refused read looks nothing up and wakes nothing. */
+  readonly admit?: (via: SchemeClaim) => void
   readonly canonical: (scheme: string, written: string, signal: AbortSignal | undefined, scope: undefined, partition: string | undefined, via: SchemeClaim) => Promise<string>
   readonly mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: undefined, scope: undefined, via: SchemeClaim) => Promise<MountedSite>
 }
@@ -31,16 +33,27 @@ export const NO_SCHEME_READS: SchemeReads = {
   mount: async (scheme) => { throw new NoIntegrationNow(scheme) }
 }
 
+/** What the browser reads of a DNS name for a row: the value the name publishes that names content, which is all the integration is handed of the name. */
+export type DnsValueOf = (name: string, signal: AbortSignal | undefined) => Promise<string>
+
+/** The reads of a host that reads no DNS name: a record that names one is not loaded. */
+export const NO_DNS: DnsValueOf = async () => { throw new ResolutionError('unsupported', 'this host reads no DNS names') }
+
 interface Addressed {
   readonly record: NameRecord
-  readonly address: RecordAddress
+  /** Absent for a record that names a DNS name no value has been read for: `dns` is that name. */
+  readonly address: RecordAddress | undefined
+  readonly dns: string | undefined
 }
 
-/** The first record of `records` of the row's type that names an address an integration may be asked to read. */
+/** The first record of `records` of the row's type that names an address an integration may be asked to read, or a DNS name whose value names one. */
 function addressedBy (records: readonly NameRecord[], type: string): Addressed | undefined {
   for (const record of records) {
-    const address = recordTypeOf(record) === type ? recordAddressOf(record) : undefined
-    if (address !== undefined) return { record, address }
+    if (recordTypeOf(record) !== type) continue
+    const address = recordAddressOf(record)
+    if (address !== undefined) return { record, address, dns: undefined }
+    const dns = dnsNameOf(record)
+    if (dns !== undefined) return { record, address: undefined, dns }
   }
   return undefined
 }
@@ -50,16 +63,30 @@ function saidBy (error: unknown, label: string): unknown {
   return error instanceof ResolutionError && error.failure === 'invalid-name' ? new ResolutionError('unsupported', `${label} says: ${error.said ?? error.message}`) : error
 }
 
-export function createSchemeGatherer (source: SchemeRowSource, reads: () => SchemeReads): DataGatherer {
-  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
+/** The record and address a row asks about: a record that names a DNS name is read by the browser, which gives the integration the value the name publishes and nothing of the name. */
+async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortSignal | undefined, report: ((line: string) => void) | undefined): Promise<{ readonly record: NameRecord, readonly address: RecordAddress }> {
+  if (named.address !== undefined) return { record: named.record, address: named.address }
+  const domain = named.dns as string
+  report?.(`Reading what ${domain} publishes`)
+  const value = await dns(domain, signal)
+  const record: NameRecord = { ...named.record, pointer: { kind: 'dnslink', domain, target: value } }
+  const address = recordAddressOf(record)
+  if (address === undefined) throw new ResolutionError('unsupported', `${domain} publishes no value an integration can read`)
+  return { record, address }
+}
+
+export function createSchemeGatherer (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): DataGatherer {
+  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
   return {
     id: source.row,
     supports: (records) => addressedBy(records, source.record) !== undefined,
     async mount (name, records, signal, partition, hints): Promise<MountedSite> {
       const named = addressedBy(records, source.record)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} names an address of ${source.scheme}://`)
-      const { record, address } = named
+      // Before the name's DNS value is looked up: a load this integration may not serve reads nothing.
       const asked = reads()
+      asked.admit?.(via)
+      const { record, address } = await addressOfNamed(named, dns, signal, hints?.report)
       const label = integrationLabel(via.by)
       hints?.report?.(`Asking ${label} to read the ${address.noun}`)
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
@@ -75,6 +102,6 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
 }
 
 /** The row, as a protocol offers it: its pages are the integration's, so a name it loads is shown under the scheme that integration serves. */
-export function schemeRow (source: SchemeRowSource, reads: () => SchemeReads): LoadSource {
-  return { row: source.row, gatherer: createSchemeGatherer(source, reads), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name } }
+export function schemeRow (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): LoadSource {
+  return { row: source.row, gatherer: createSchemeGatherer(source, reads, dns), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name } }
 }

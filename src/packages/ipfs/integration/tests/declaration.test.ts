@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { loadRowFactsOf } from './load-facts.js'
+import { GATEWAYS, GATEWAYS_ROW, IPFS_DECLARATION, IPFS_RECORD, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from '../declaration.js'
+import { checkRoutedConnect } from '../../../../broker/policy/connect-routed.js'
+import type { Pattern } from '../../../../contracts/index.js'
+import { NODE_API_PORT } from '../../node/declaration.js'
+import { storedSequences } from '../sequences.js'
+
+describe('the IPFS reader\'s declaration', () => {
+  it('serves ipfs and ipns, brings the two rows of one record type, and reads other integrations\' servers of that type', () => {
+    expect(IPFS_DECLARATION).toMatchObject({ type: 'protocol', hosting: 'page', schemes: ['ipfs', 'ipns'], followsNames: true, readsEndpoints: [IPFS_RECORD] })
+    expect(loadRowFactsOf(IPFS_DECLARATION)).toEqual([
+      { id: NODE_ROW, record: IPFS_RECORD, place: 'early', mode: 'on' },
+      { id: GATEWAYS_ROW, record: IPFS_RECORD, place: 'late', mode: 'ask' }
+    ])
+  })
+
+  it('reaches the node on its loopback port and each gateway and name service by a pattern, and nothing else', () => {
+    const net = IPFS_DECLARATION.capabilities?.net
+    expect(net?.tcp).toEqual({ connect: [`localhost:${String(NODE_API_PORT)}`] })
+    expect(net?.https?.connect).toEqual([...GATEWAYS, ...NAME_SERVICES].map((origin) => `${new URL(origin).hostname}:443`))
+    expect(Object.keys(IPFS_DECLARATION.capabilities ?? {})).toEqual(['net'])
+    expect(IPFS_DECLARATION.capabilities?.net?.tcp?.listen).toBeUndefined()
+    expect(IPFS_DECLARATION.uses).toBeUndefined()
+  })
+
+  it('lets the reader\'s fetch reach the node on its loopback port under the declared pattern, and no other port or host', async () => {
+    const patterns = (IPFS_DECLARATION.capabilities?.net?.tcp?.connect ?? []) as Pattern[]
+    const endpoint = new URL(NODE_ENDPOINT)
+    expect(endpoint.hostname).toBe('localhost')
+    expect(await checkRoutedConnect(patterns, endpoint.hostname, Number(endpoint.port))).toMatchObject({ allowed: true })
+    expect(await checkRoutedConnect(patterns, 'localhost', Number(endpoint.port) + 1)).toMatchObject({ allowed: false })
+    expect(await checkRoutedConnect(patterns, 'example.org', Number(endpoint.port))).toMatchObject({ allowed: false })
+  })
+
+  it('opens no DNS lookup: the reader\'s sources name no resolver and its page never asks one', () => {
+    const files = ['row.ts', 'host.ts'].map((name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')).join('\n')
+    expect(files).not.toMatch(/dnslinkValues|resolveDnslink|dohTxtResolver|cloudflare-dns|dns\.google/)
+  })
+})
+
+describe('the IPNS sequences kept in the page\'s storage', () => {
+  const storage = (initial?: string): Pick<Storage, 'getItem' | 'setItem'> & { value: string | null } => {
+    const held = { value: initial ?? null, getItem: () => held.value, setItem: (_key: string, value: string) => { held.value = value } }
+    return held
+  }
+
+  it('moves forward only, and a restart finds the newest sequence again', () => {
+    const held = storage()
+    const store = storedSequences(held)
+    expect(store.highest('k')).toBeUndefined()
+    store.record('k', 7n)
+    store.record('k', 3n)
+    expect(store.highest('k')).toBe(7n)
+    expect(storedSequences(held).highest('k')).toBe(7n)
+  })
+
+  it('ignores a stored value that is not a sequence and keeps the run going when the storage refuses a write', () => {
+    expect(storedSequences(storage('{"k":"x","j":"4"}')).highest('k')).toBeUndefined()
+    expect(storedSequences(storage('not json')).highest('k')).toBeUndefined()
+    const refusing = storedSequences({ getItem: () => null, setItem: () => { throw new Error('full') } })
+    refusing.record('k', 2n)
+    expect(refusing.highest('k')).toBe(2n)
+  })
+})

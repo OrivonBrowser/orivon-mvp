@@ -1,14 +1,11 @@
 # `src/protocols/ipfs/`: the IPFS protocol
 
-**What lives here.** The IPFS protocol ([`protocol.ts`](protocol.ts)): its descriptor, the `ipfs`
-and `ipns` schemes, the resolvers for those addresses, and the `DataGatherer`
-([`../resolution/`](../resolution/)) that loads every record naming IPFS content, a `.eth` name's
-included. It reads a CID, an IPNS key or a DNSLink domain over trustless HTTP, from Orivon's own node on this
-computer ([`../ipfs-node/`](../ipfs-node/)) or from public gateways as the person chose, each trusted for
-availability only, and hashes every block against its CID before any of it is used.
-[`ADR-0030`](../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md) is
-the design, and its 2026-09-26 amendment the gateway scheduling. It also writes one thing: the CAR of a folder of files
-([`folder-car.ts`](folder-car.ts), over [`car-write.ts`](car-write.ts)), the form in which a page hands a folder to the node's import.
+**What lives here.** The code that reads IPFS content over trustless HTTP and verifies it: the `DataGatherer` ([`../resolution/`](../resolution/)) in [`gatherer.ts`](gatherer.ts), which hashes
+every block against its CID and checks every IPNS record's signature before any of it is used, trusting a source for availability only, and what is under it (CAR and UnixFS reading, the pointer
+chain, DNSLink). It also writes one thing: the CAR of a folder of files ([`folder-car.ts`](folder-car.ts), over [`car-write.ts`](car-write.ts)), the form in which a page hands a folder to the
+node's import. The protocol itself, its `ipfs` and `ipns` addresses and its two rows of the load order, `node` and `gateways`, are the IPFS package's
+([`../../packages/ipfs/`](../../packages/ipfs/README.md)): it answers `PROTOCOL_0_1` over this gatherer, and the browser holds no descriptor of it.
+[`ADR-0030`](../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md) is the design, and its 2026-09-26 amendment the gateway scheduling.
 
 **Not tied to Electron.** Durable. It runs over an injected `fetch` and an injected TXT resolver.
 
@@ -58,13 +55,9 @@ size a file states, from blocks read through the same verifying blockstore, at m
 name cut at 1024 characters and typed `other`. The shape is [`../resolution/folder.ts`](../resolution/folder.ts), light enough for the main
 process to validate a reply with it.
 
-**The node is one endpoint, read as a gateway is, and it is a row of its own.** `ipfsProtocolOf` offers two rows of the person's load order,
-`ipfs-node` and `ipfs-gateways`, each a gatherer over the same code; a host with no node has the gateways row alone. The node's row is
-[`../verifier-host/ipfs-sources.ts`](../verifier-host/ipfs-sources.ts)'s `nodeSource`: it mounts from the node when the host says it is
-ready, and says `unavailable` in words that name the node when it is not ready or ready but unable to find the content. Only that failure
-is cured by another source, so the walk (`../registry.ts`) moves on, and with the gateways row at Ask it stops there with
-`GatewaysOffered` (`../resolution/records.ts`), which the host's error page turns into the offer. Nothing is sent to a gateway before
-the person says yes. The walk, not a gatherer, says which row served (`servedFrom`). The node's gatherer is the same one, built with `localNode`, with limits from what the real
+**The node is one endpoint, read as a gateway is, and it is a row of its own.** The package declares two rows of the person's load order, `node` and `gateways`, each answered by a gatherer over the same code; the row `node` reads the node's root block before it mounts,
+so a node that cannot serve says `unavailable` in words that name it. Only that failure is cured by another source, so the walk (`../registry.ts`) moves on, and a row set to Ask stops it with the
+offer the host's error page shows. Nothing is sent to a gateway before the person says yes. The walk, not a gatherer, says which row served (`servedFrom`). The node's gatherer is the same one, built with `localNode`, with limits from what the real
 node measured (`gatherer.ts` has the figures: blocks with a provider in 0.3 to 2.3 s, a lookup that finds
 nothing in 25 to 93 s): 12 concurrent block reads, of which one partition (a site's reads, a website, and together the requests that carry none) holds at most a third (`LOCAL_NODE_PARTITION_CONCURRENCY`; the pool queues the rest of its fetches in a line of its own, [`../gateways/partition-slots.ts`](../gateways/partition-slots.ts), so lookups that hang in one partition leave the other slots to the rest), a 45 s block timeout, a 15 s IPNS record timeout so a name
 service is asked inside a mount, a 5xx taken as the node's answer that it found nothing (so no retry passes and no

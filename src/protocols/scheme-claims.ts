@@ -19,6 +19,8 @@ export interface SchemeClaim {
   readonly onlyFrom?: string
   /** The record type whose identifier forms name what an address of the scheme serves (`ProtocolIntegration.identity`): a page it serves is judged under the identity its mount reports. Left out, under `address:<scheme>://<name>`. */
   readonly identity?: string
+  /** Set when the integration that answers the scheme reaches a node, a program on this computer (`reachesNode`): a website on a tunnel of its own is read through it only while the nodes run through that tunnel. Absent: it reaches none. */
+  readonly reachesNode?: true
   readonly by: {
     /** An opaque handle for the row, which only main maps back to a row of its registry. */
     readonly row: string
@@ -88,7 +90,7 @@ function wordsOf (raw: unknown): LoadingScreen | undefined {
 /** Why `candidate` is no claim, or the claim in its one shape, with nothing of it dropped that the table reads and nothing added. */
 function checked (candidate: unknown): SchemeClaim | string {
   if (typeof candidate !== 'object' || candidate === null) return 'it is not an object'
-  const { scheme, followsNames, loadingScreen, onlyFrom: forSite, identity, by } = candidate as Record<string, unknown>
+  const { scheme, followsNames, loadingScreen, onlyFrom: forSite, identity, reachesNode, by } = candidate as Record<string, unknown>
   if (typeof scheme !== 'string' || !SCHEME.test(scheme)) return `${JSON.stringify(scheme)} is not a scheme that can be a host label`
   if (isFixedReservedScheme(scheme)) return `${scheme} is a scheme the browser or the internet keeps`
   if (typeof followsNames !== 'boolean') return `the claim of ${scheme} does not say whether it follows names`
@@ -103,7 +105,7 @@ function checked (candidate: unknown): SchemeClaim | string {
   const onlyFrom = forSite === undefined ? undefined : shown(forSite, MAX_CLAIM_SITE)
   if (forSite !== undefined && onlyFrom === undefined) return `the claim of ${scheme} names no site that can be shown`
   if (identity !== undefined && (typeof identity !== 'string' || !IDENTITY_KIND.test(identity))) return `the claim of ${scheme} names an identity that is no record type`
-  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), ...(identity === undefined ? {} : { identity }), by: { row, name, ...(site === undefined ? {} : { site }) } }
+  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), ...(identity === undefined ? {} : { identity }), ...(reachesNode === true ? { reachesNode: true as const } : {}), by: { row, name, ...(site === undefined ? {} : { site }) } }
 }
 
 /**

@@ -15,6 +15,7 @@ import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 import { answerAsDrawn } from './as-drawn.js'
 import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
+import type { QuitNotice } from './launch.js'
 import { createPreinstallRecord } from './record.js'
 import { createPreinstaller, isPassingOutcome } from './run.js'
 import type { PreinstallResult, Preinstaller } from './run.js'
@@ -30,6 +31,8 @@ export interface StartPreinstallsDeps {
   readonly withExtensions?: boolean
   /** The packets or the sites to add, from `listedSites`, in the order they are added. */
   readonly sites: readonly ListedSite[]
+  /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
+  readonly quit?: QuitNotice
 }
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
@@ -43,6 +46,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,
+    ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     runnerFor: (site, origin, files, notices) => {

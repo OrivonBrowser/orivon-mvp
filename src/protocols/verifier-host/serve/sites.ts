@@ -22,6 +22,7 @@ import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere, forgetServedVia } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
+import { dnsRecordOf } from './scheme-dns-name.js'
 import type { SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 
@@ -441,7 +442,9 @@ export class Sites {
     const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       controller.signal.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
-      if (claimed !== undefined && this.schemes !== undefined) {
+      // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
+      const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
+      if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         const held = schemeHold(claimed, choice.holdUnchecked)
         if (held !== undefined) throw held
         stage = 'loading its content'
@@ -449,7 +452,7 @@ export class Sites {
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: [named] } : undefined) ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!controller.signal.aborted) this.tellRow(host, undefined)
         throw error
       })

@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PLAIN_ORIGIN, ProtocolAddresses, isShownScheme, labelFor } from '../address.js'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
+import { ENS } from '../ens/descriptor.js'
+import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
+import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { NameRouter } from '../name-router.js'
 import type { NameGroup } from '../name-router.js'
 import { describeProtocol } from '../protocol.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+/** The protocols a build with the IPFS package has: the table is the browser's, the descriptor the package's. */
+const PROTOCOLS = [ENS, IPFS, SWARM]
+const addresses = new ProtocolAddresses(PROTOCOLS)
 const integrationGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'integration', id: `resolver${key}`, state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] })
 const engineGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'engine', id: 'builtin:engine', state: 'on' }, { kind: 'integration', id: `resolver${key}`, state: 'on' }] })
 
@@ -44,7 +48,7 @@ describe('ProtocolAddresses', () => {
   it('reads a name under a domain the router puts on the integration path as that domain\'s name, whatever installed it, and no other', () => {
     const router = new NameRouter()
     router.setGroups([integrationGroup('.fixturens'), engineGroup('.com')])
-    const live = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    const live = new ProtocolAddresses(PROTOCOLS, router)
     expect(live.servedName('Site.FixtureNS')).toEqual({ namespace: '.fixturens', name: 'site.fixturens' })
     expect(live.nameOrigin('site.fixturens')).toBe('https://site.fixturens')
     expect(live.servedUrl('ipfs://site.fixturens/a')).toBe('https://site.fixturens/a')
@@ -127,7 +131,7 @@ describe('ProtocolAddresses', () => {
   })
 
   it('round-trips a .eth name: the address it is shown as loads its own origin back', () => {
-    const learned = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const learned = new ProtocolAddresses(PROTOCOLS)
     learned.learnSchemes(() => 'ipfs')
     const shown = learned.displayUrl('https://vitalik.eth/blog/')
     expect(shown).toBe('ipfs://vitalik.eth/blog/')
@@ -137,7 +141,7 @@ describe('ProtocolAddresses', () => {
 
 describe('a learned scheme', () => {
   function learning (known: Record<string, string>): ProtocolAddresses {
-    const learned = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const learned = new ProtocolAddresses(PROTOCOLS)
     learned.learnSchemes((name) => known[name])
     return learned
   }
@@ -195,7 +199,7 @@ describe('a learned scheme', () => {
   it('leaves every address and origin that is not a .eth name unchanged', () => {
     const learned = learning({ 'swarm.eth': 'bzz' })
     for (const url of ['https://example.com/', `https://${CID}.bzz.orivon/p`, `https://ipfs.orivon/${CID}/`, 'https://swarm.eth:8443/']) {
-      expect(learned.displayUrl(url)).toBe(new ProtocolAddresses(BUILTIN_PROTOCOLS).displayUrl(url))
+      expect(learned.displayUrl(url)).toBe(new ProtocolAddresses(PROTOCOLS).displayUrl(url))
     }
   })
 
@@ -208,7 +212,7 @@ describe('a learned scheme', () => {
 })
 
 describe('loadingScreenFor', () => {
-  const IPFS_SCREEN = BUILTIN_PROTOCOLS.find((p) => p.id === 'ipfs')?.loadingScreen
+  const IPFS_SCREEN = PROTOCOLS.find((p) => p.id === 'ipfs')?.loadingScreen
 
   it('gives the screen of the protocol serving an address host', () => {
     expect(IPFS_SCREEN?.title).toBeTruthy()
@@ -253,7 +257,7 @@ describe('loadingScreenFor', () => {
   it('gives a name of a namespace an installed integration brought the plain Loading, and none for a name the router leaves to the engine', () => {
     const router = new NameRouter()
     router.setGroups([integrationGroup('.sol'), engineGroup('.nope')])
-    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    const mine = new ProtocolAddresses(PROTOCOLS, router)
     expect(mine.loadingScreenFor('https://site.sol/docs/')).toEqual({ title: 'Loading' })
     expect(mine.loadingScreenFor('https://site.nope/')).toBeUndefined()
   })
@@ -270,7 +274,7 @@ describe('onClaimsChanged', () => {
   const claim = (scheme: string): SchemeClaim => ({ scheme, followsNames: false, by: { row: `r${scheme}`, name: `${scheme} integration` } })
 
   it('tells a listener after each claim of schemes that changed the set, and after no other', () => {
-    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const mine = new ProtocolAddresses(PROTOCOLS)
     const told: string[] = []
     const stop = mine.onClaimsChanged(() => { told.push(mine.claimedSchemes().map((one) => one.scheme).join(',')) })
     mine.claimSchemes([claim('fixproto')])
@@ -285,7 +289,7 @@ describe('onClaimsChanged', () => {
   })
 
   it('never takes a scheme a protocol already serves', () => {
-    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const mine = new ProtocolAddresses(PROTOCOLS)
     const dropped: string[] = []
     mine.claimSchemes([claim('ipfs'), claim('fixproto')], (why) => { dropped.push(why) })
     expect(mine.claimedSchemes().map((one) => one.scheme)).toEqual(['fixproto'])
@@ -405,7 +409,7 @@ describe('mayCarryVerifierMarks', () => {
   const live = (groups: readonly NameGroup[]): ProtocolAddresses => {
     const router = new NameRouter()
     router.setGroups(groups)
-    return new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    return new ProtocolAddresses(PROTOCOLS, router)
   }
 
   it('is true for a host the front decided content, whatever domain the router put on the integration path', () => {
@@ -434,7 +438,7 @@ describe('mayCarryOwnRead', () => {
   const live = (groups: readonly NameGroup[]): { readonly mine: ProtocolAddresses, readonly router: NameRouter } => {
     const router = new NameRouter()
     router.setGroups(groups)
-    return { mine: new ProtocolAddresses(BUILTIN_PROTOCOLS, router), router }
+    return { mine: new ProtocolAddresses(PROTOCOLS, router), router }
   }
 
   it('is true for a name of the verifier a front decided content on any route, since the read reaches the verifier', () => {
@@ -477,7 +481,7 @@ describe('the checks every https request asks', () => {
   it('build no list of domains: a host is tested by its labels against the sets the router made when its rows changed', () => {
     const router = new NameRouter()
     router.setGroups([engineGroup('.com'), integrationGroup('.fixturens')])
-    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    const mine = new ProtocolAddresses(PROTOCOLS, router)
     const lists = vi.spyOn(router, 'integrationDomains')
     const engines = vi.spyOn(router, 'engineDomains')
     for (const host of ['example.com', 'a.b.example.com.', 'id.orv', 'ID.FIXTURENS..', 'vitalik.eth..x', 'site.fixturens', 'localhost', '10.0.0.1', '']) {
@@ -492,7 +496,7 @@ describe('the checks every https request asks', () => {
   it('read every spelling the router reads: the domain after a dot, with trailing dots, or followed by an empty label', () => {
     const router = new NameRouter()
     router.setGroups([integrationGroup('.fixturens'), integrationGroup('.eth')])
-    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    const mine = new ProtocolAddresses(PROTOCOLS, router)
     for (const host of ['a.eth', 'A.ETH', 'a.eth.', 'a.eth....', 'a..eth', 'a.eth..x', 'a.b.eth..x.y', 'x.fixturens..', 'ipfs.orivon']) expect(mine.onIntegrationPath(host), host).toBe(true)
     for (const host of ['eth', 'eth.', 'eth..', 'a.eth.b', 'a.eth.b..', 'x.sol', 'x.orv.example', '', '.']) expect(mine.onIntegrationPath(host), host).toBe(false)
   })

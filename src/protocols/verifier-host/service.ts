@@ -16,7 +16,6 @@ import type { NameChains } from './name-chains.js'
 import { createLiveNamePaths } from './live-name-paths.js'
 import { NAME_ROUTER } from '../name-router.js'
 import { createSchemeRows } from './scheme-rows.js'
-import { ResolutionError } from '../resolution/records.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { fixtureSeamOf, startProtocols } from './protocols.js'
@@ -80,7 +79,8 @@ import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
-import { INTEGRATION_NOT_TUNNELLED } from './integration-source.js'
+import { tunnelReadRefusal } from './tunnel-reads.js'
+import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
@@ -203,13 +203,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // What a row a protocol integration brought asks is made from the answerer its own scheme row is part of, so it is looked up when an address is opened, not when the protocols start.
   // A table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
   const rowReadsIn = (tunnel: TunnelRoute | undefined): (() => SchemeReads) => () => {
-    if (tunnel !== undefined && config.tunnelSitesReadIntegrations?.[tunnel] !== true) {
-      const refused = async (): Promise<never> => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) }
-      return { canonical: refused, mount: refused }
+    // One rule for every reader of a tunnel's website (`tunnel-reads.ts`): checked at the head of each call, so a refused read is never asked of the integration.
+    const admit = (via: SchemeClaim): void => {
+      const refused = tunnelReadRefusal(config, tunnel, via)
+      if (refused !== undefined) throw refused
     }
     return {
-      canonical: async (scheme, written, signal, scope, partition, via) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via),
-      mount: async (scheme, name, partition, signal, progress, scope, via) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+      admit,
+      canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
+      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via) }
     }
   }
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
@@ -233,11 +235,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
     if (tunnel === undefined) return schemeAnswerer
-    if (config.tunnelSitesReadIntegrations?.[tunnel] !== true) {
-      const refused = async (): Promise<never> => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) }
-      return { mount: refused, canonical: refused }
+    // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
+    const admit = (scheme: string): void => {
+      const refused = tunnelReadRefusal(config, tunnel, schemeRows.claimOf(scheme) ?? {})
+      if (refused !== undefined) throw refused
     }
-    return { canonical: schemeAnswerer.canonical, mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+    return {
+      canonical: async (scheme, written, signal, scope, partition, via) => { admit(scheme); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
+      mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+    }
   }
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
@@ -264,7 +270,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
     code ? undefined : tunnel,
-    code ? undefined : schemes)
+    // A principal's read of a CID is read from the row that serves the scheme, as a website's is: with no row of a walk, so from the node alone.
+    schemes)
     everySites.push({ sites: made, code, registry: of })
     return made
   }
@@ -276,7 +283,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
@@ -289,7 +296,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     for (const set of tunnelSets.values()) set.chains.forget(host)
   }
   const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser'), schemesIn(undefined)), (tunnel) => tunnelSet(tunnel).sites)
-  const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true), (tunnel) => tunnelSet(tunnel).codeSites)
+  const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true, undefined, schemesIn(undefined)), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })

@@ -10,14 +10,16 @@ import { assemblePacket, packetContent } from '../../../../../scripts/build/bund
 import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ipfsManifest } from '../declaration.js'
+import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../declaration.js'
+import { IPFS_DECLARATION, IPFS_DECLARATION_ID, READER_ENTRY, READER_SCRIPT_PATH } from '../../integration/declaration.js'
+import { ipfsManifest } from '../../manifest.js'
 import { NODE_PINS } from '../pins.js'
 import { createPacket, nodeFiles, nodeFilesDirectory, packet } from '../../packet.js'
 import { IPFS_PACKET } from '../../main/index.js'
 import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
 
 const listing: PacketListing = { ...IPFS_PACKET, publisher: { kind: 'fixed' } }
-const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")' }
+const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")', [READER_SCRIPT_PATH]: 'console.log("reader")' }
 
 const folders: string[] = []
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
@@ -38,7 +40,7 @@ function pinned (names: readonly string[]): { directory: string, pins: PinnedFil
 describe('the IPFS package as a packet', () => {
   it('is listed for the build to pre-install, before web3://, from the name its site is added from', () => {
     expect(PREINSTALLED_PACKETS).toContain(IPFS_PACKET)
-    expect(IPFS_PACKET).toMatchObject({ name: 'ipfs', address: IPFS_ADDRESS, ids: [IPFS_NODE_DECLARATION_ID], publisher: { kind: 'owner' } })
+    expect(IPFS_PACKET).toMatchObject({ name: 'ipfs', address: IPFS_ADDRESS, ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID], publisher: { kind: 'owner' } })
     expect(originOf(IPFS_PACKET)).toBe('https://ipfs.orivon.eth')
     const names = PREINSTALLED_PACKETS.map((each) => each.name)
     expect(names.indexOf('ipfs')).toBeGreaterThan(-1)
@@ -47,7 +49,7 @@ describe('the IPFS package as a packet', () => {
 
   it('is a module the build bundles for the browser and runs with no require: its scripts and manifest read without the node\'s files', async () => {
     const content = await packetContent(fileURLToPath(new URL('../../../../..', import.meta.url)), 'src/packages', 'ipfs')
-    expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH].sort())
+    expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH].sort())
     expect(JSON.parse(content.manifest(['node.js'])).id).toBe(IPFS_APP_ID)
   })
 
@@ -60,18 +62,18 @@ describe('the IPFS package as a packet', () => {
   it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {
     expect(IPFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['IPFS_0_1', 'IPFS_0_2'] })
     expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*'], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
-    expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION])
+    expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION])
   })
 
   it('assembles into a site named orivon.ipfs that carries the page, both scripts and every file of the node build, and lists the node to add', async () => {
     const { directory, pins } = pinned(['ipfs-node.js', 'ipfs-node.core.wasm', 'LICENSE-MIT'])
     const built = await assemblePacket(listing, createPacket(() => directory, pins), scripts)
     expect(built.store).toBe('ipfs')
-    expect(built.site.ids).toEqual([IPFS_NODE_DECLARATION_ID])
-    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${NODE_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
+    expect(built.site.ids).toEqual([IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID])
+    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${NODE_ENTRY}`, `/${READER_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
     const manifest = JSON.parse(new TextDecoder().decode(built.files.get('/.well-known/orivon.json'))) as { id: string, entry: string, integrations: Array<{ id: string, entry: string }> }
     expect(manifest).toMatchObject({ id: IPFS_APP_ID, entry: NODE_ENTRY })
-    expect(manifest.integrations.map((each) => each.entry)).toEqual([NODE_ENTRY])
+    expect(manifest.integrations.map((each) => each.entry)).toEqual([NODE_ENTRY, READER_ENTRY])
   })
 
   it('hashes to another bundle when a file of the node changes, and carries the bytes it read', async () => {

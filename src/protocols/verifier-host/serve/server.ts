@@ -301,7 +301,6 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   res.once('close', () => { left.abort(new Error('the client went away')) })
   let file: GatheredFile
   let root: string | undefined
-  let servedByNode = false
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
   /** A file the page asked for after its document: counted on the load of that document. */
@@ -332,7 +331,6 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
-    servedByNode = site.servedFrom?.source === 'ipfs-node'
     // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
     // when a file of that document came from a mount nothing checked.
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
@@ -343,12 +341,13 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       return
     }
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
+    // The page of a typed DNS name is the one other kind: the browser read what the name publishes and a row of the record's type loaded it (`via`, held to the check below).
     const claim = integration?.claim
-    if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
-    // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     const via = site.servedFrom?.via
+    if (claim !== undefined && via === undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
+    // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
-    const servedBy = claim?.by.row ?? via?.id
+    const servedBy = via?.id ?? claim?.by.row
     const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
@@ -452,7 +451,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by, registry.installedRows())
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, route !== 'direct'), integration?.claim?.by, registry.installedRows())
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

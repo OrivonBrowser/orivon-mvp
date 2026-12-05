@@ -16,11 +16,10 @@ import type { CcipRequest } from '../resolution/eth-call.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
-import { nodeSource } from './ipfs-sources.js'
-import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
+import { resolveDnslink } from '../ipfs/dnslink.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
-import type { SchemeReads } from './scheme-row.js'
+import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
@@ -30,7 +29,6 @@ import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
-import { ipfsEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
 import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
@@ -142,13 +140,15 @@ export interface HostControls {
   lookupService: boolean
 }
 
-function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): { readonly protocol: Protocol, readonly node?: DataGatherer } {
+/**
+ * The gatherer over the IPFS node on this computer, which reads back what a add stored (`ipfs-keep.ts`), or none when the person has no node. The node is read as
+ * the package's reader reads it, through a verifying gatherer of its own; no row of the person's order is made of it here.
+ */
+function nodeReadBack (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): DataGatherer | undefined {
+  if (config.ipfsNode === undefined || node === undefined) return undefined
   const dohFetch = allowlisted(config.dnsOverHttps, deps.fetch, 'DNS-over-HTTPS')
-  // A251 (docs/open-questions.md): only for a gateway main found to have no
-  // proxy in front of it, and only once net.fetch has already failed it
-  // transport-wise, this reaches it directly instead -- everything else
-  // (name services, a proxied gateway, an ordinary HTTP failure) is
-  // unaffected and still goes through `deps.fetch` alone.
+  // A251 (docs/open-questions.md): only for a name service main found to have no proxy in front of it, and only once net.fetch has already failed it transport-wise,
+  // this reaches it directly instead -- everything else is unaffected and still goes through `deps.fetch` alone.
   const reach = withDnsFallback(config.unproxiedGateways, {
     fetch: deps.fetch,
     direct: deps.directFetch,
@@ -156,25 +156,14 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     dohAddresses: dohAddressResolver(config.dnsOverHttps, dohFetch),
     log: (line) => { console.error(`[verifier] ${line}`) }
   })
-  const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], reach, 'the IPFS gatherer')
   const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
-  const viaGateways = {
-    fetch: async (url: string, init: Parameters<Fetch>[1]) => await gatewayFetch(url, init),
-    gateways: config.gateways,
-    ipnsNameServices: config.ipnsNameServices,
-    ...common
-  }
-  const installed = ipfsEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
-  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways, installed) }
-  const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
-  const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
-  return {
-    protocol: ipfsProtocolOf({
-      node: nodeRow,
-      gateways: createIpfsGatherer(viaGateways)
-    }, common.resolveTxt, installed),
-    node: nodeRow
-  }
+  return ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch: allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer'), common, controls, nodeRoute: nodeRouteOf(config, route) })
+}
+
+/** What a DNS name publishes that names content, read as every DNS name of a load is: through DNS over HTTPS, by `fetch` and the pace of the route the load is on. */
+export function dnsValueReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsValueOf {
+  const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
+  return async (name, signal) => await resolveDnslink(name, resolveTxt, signal ?? new AbortController().signal)
 }
 
 /** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
@@ -205,11 +194,9 @@ export interface IpfsFromNode {
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
   readonly controls: HostControls
-  /** Why the node must not serve, in words, when something other than the node's own state says so. */
-  readonly refusal?: () => string | undefined
 }
 
-/** The row `ipfs-node`: the node's own endpoint answers blocks and records; a name service is still asked for a record after it. */
+/** The gatherer over the node's own endpoint, which answers blocks and records; a name service is still asked for a record after it. */
 export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
   const { config, ipfsNode, node, controls } = parts
   const nodeOrigin = new URL(ipfsNode.endpoint).origin
@@ -225,18 +212,7 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
     ...parts.common,
     route: parts.nodeRoute
   }
-  return nodeSource({
-    gatherer: createIpfsGatherer(viaNode),
-    ready: async (signal) => {
-      const refused = parts.refusal?.()
-      if (refused !== undefined) throw new Error(refused)
-      try {
-        await node.ensure(signal)
-      } catch (error) {
-        throw error instanceof NodeUnavailable ? new Error(error.why) : error
-      }
-    }
-  })
+  return createIpfsGatherer(viaNode)
 }
 
 /**
@@ -335,14 +311,14 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
     gather: createGatherAsker(deps.post),
     ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
   }
-  const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
+  const nodeGatherer = nodeReadBack(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route)))), names.ens],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,
     stores,
-    ...(ipfs.node !== undefined && { nodeGatherer: ipfs.node }),
+    ...(nodeGatherer !== undefined && { nodeGatherer }),
     route
   }
 }

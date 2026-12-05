@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses } from '../address.js'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
+import { ENS } from '../ens/descriptor.js'
+import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
+import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+/** The protocols a build with the IPFS package has: the table is the browser's, the descriptor the package's. */
+const PROTOCOLS = [ENS, IPFS, SWARM]
 
 function table (): ProtocolAddresses {
-  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const addresses = new ProtocolAddresses(PROTOCOLS)
   addresses.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
   addresses.learnSchemes((name) => ({ 'swarm.eth': 'bzz', 'plain.eth': undefined })[name])
   return addresses
