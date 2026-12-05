@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import { resolverDeclaration } from '../../integrations/tests/support.js'
-import { noteGivenUp, resolverPacketsOf } from '../pending.js'
+import { noteClosed, resolverPacketsOf } from '../pending.js'
 import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, PREINSTALLED_FILE, createPreinstallRecord } from '../record.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -165,25 +165,89 @@ describe('a packet that declares a namespace and that was given up', () => {
   })
 })
 
-describe('the report of a packet given up', () => {
-  it('names the namespaces and the outcome once for each, and never a name a person looked up', async () => {
+describe('the report of a name resolver not added', () => {
+  /** The problems a report is told of the packet the record `prepare`s, and the reason its row gives. */
+  async function reported (prepare: (record: ReturnType<typeof createPreinstallRecord>) => void, namespaces: readonly string[] = ['.eth', '.og']) {
+    const userData = profile()
+    prepare(createPreinstallRecord({ userData, log: () => {} }))
+    const listed = [await listedResolver(namespaces)]
+    const pending = await resolverPacketsOf(listed, userData).pending()
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'id' })
     try {
       const told = new Set<string>()
-      const given = [{ origin: ORIGIN, namespaces: ['.eth', '.og'], outcome: 'refused-error', reason: 'it could not be installed' }]
-      noteGivenUp(given, told)
-      noteGivenUp(given, told)
-      expect(noted).toHaveLength(1)
-      expect(noted[0]?.code).toBe('preinstall-resolver-closed')
-      expect(noted[0]?.summary).toContain('.eth, .og')
-      expect(noted[0]?.detail).toContain('refused-error')
-      expect(noted[0]?.summary, 'the reason the page of a name says').toContain('not added (it could not be installed)')
-      noteGivenUp([{ ...given[0]!, outcome: 'refused-no-files' }], told)
-      expect(noted).toHaveLength(2)
+      noteClosed(pending, told)
+      noteClosed(pending, told)
+      return { noted, reason: pending[0]?.reason ?? '', pending, told }
     } finally {
       setProblemNoter(() => undefined)
     }
+  }
+
+  const SAYS = 'preinstall-resolver-closed'
+
+  it('names a refused packet with the reason its row gives, once, for every namespace it declares', async () => {
+    const { noted, reason } = await reported((record) => { record.start(ORIGIN); record.finish(ORIGIN, 'refused-node-not-started', true) })
+    expect(reason).toBe('its install was refused: node-not-started')
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.code).toBe(SAYS)
+    expect(noted[0]?.summary).toContain('.eth, .og')
+    expect(noted[0]?.summary, 'the words the page of a name says').toContain('not added (its install was refused: node-not-started)')
+    expect(noted[0]?.detail).toContain('refused')
+  })
+
+  it('names a packet whose starts the browser stopped, with the words for a stop', async () => {
+    const { noted, reason } = await reported((record) => { record.start(ORIGIN); record.start(ORIGIN) })
+    expect(reason).toBe('the browser stopped while adding it')
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.code).toBe(SAYS)
+    expect(noted[0]?.summary).toContain('not added (the browser stopped while adding it)')
+  })
+
+  it('names a packet given up, and says it is tried again at each start', async () => {
+    const { noted } = await reported((record) => { record.giveUp(ORIGIN, 'refused-error') })
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.code).toBe(SAYS)
+    expect(noted[0]?.summary).toContain('not added (it could not be installed)')
+    expect(noted[0]?.detail).toContain('given up')
+    expect(noted[0]?.detail).toContain('each time it starts')
+  })
+
+  it('names a packet that is being added, so a start that ends before it is added still tells why', async () => {
+    const { noted } = await reported(() => {})
+    expect(noted).toHaveLength(1)
+    expect(noted[0]?.code).toBe(SAYS)
+    expect(noted[0]?.summary).toContain('not added (it is being added now)')
+    expect(noted[0]?.detail).toContain('being added')
+  })
+
+  it('names a packet again when its state or reason changes, never for one it told already, and never a private window\'s', async () => {
+    const userData = profile()
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    const listed = [await listedResolver(['.eth'])]
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'id' })
+    try {
+      const told = new Set<string>()
+      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
+      record.start(ORIGIN)
+      record.finish(ORIGIN, 'refused-no-files', true)
+      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
+      noteClosed(await resolverPacketsOf(listed, userData).pending(), told)
+      expect(noted.map(({ summary }) => summary.match(/\(([^)]*)\)/)?.[1])).toEqual(['it is being added now', 'this build carries none of its files'])
+      noteClosed(await resolverPacketsOf(listed, userData, true).pending(), new Set<string>())
+      expect(noted, 'a private window adds nothing, so it notes nothing').toHaveLength(2)
+    } finally {
+      setProblemNoter(() => undefined)
+    }
+  })
+
+  it('says only a code the browser wrote, never text a record holds', async () => {
+    const { noted, reason } = await reported((record) => { record.start(ORIGIN); record.finish(ORIGIN, 'refused-Bearer/ABC123=', true) })
+    expect(reason).toBe('it has not been added')
+    expect(noted[0]?.summary).toContain('not added (it has not been added)')
+    expect(JSON.stringify(noted)).not.toContain('Bearer')
+    expect(JSON.stringify(noted)).not.toContain('ABC123')
   })
 })
 

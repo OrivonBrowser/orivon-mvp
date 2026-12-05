@@ -26,7 +26,7 @@ import { registerInstalledPrincipals } from '../integrations/principal-manifest.
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
-import { noteGivenUp, resolverPacketsOf } from '../preinstalled/pending.js'
+import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
 import { createTryAgain } from '../preinstalled/try-again.js'
 import type { ResolverRows } from '../integrations/pending-rows.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
@@ -180,11 +180,12 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
     const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
-    // not even once the packet is given up: read now, told again whenever a pass has ended. A packet given up is tried again at this start and named in the report.
-    const toldGivenUp = new Set<string>()
+    // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
+    const toldClosed = new Set<string>()
     const markPending = async (): Promise<void> => {
-      PENDING_RESOLVERS.set(await resolverPackets.pending().catch(() => []))
-      noteGivenUp(await resolverPackets.givenUp().catch(() => []), toldGivenUp)
+      const pending = await resolverPackets.pending().catch(() => [])
+      PENDING_RESOLVERS.set(pending)
+      noteClosed(pending, toldClosed)
     }
     // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the same pre-install a start does for that one packet, with
     // every check, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).

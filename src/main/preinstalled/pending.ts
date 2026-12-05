@@ -100,7 +100,8 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
       return packets.filter(({ origin }) => !record.added(origin)).flatMap(({ origin, namespaces }) => {
         const outcome = record.outcomeOf(origin)
         const state: PendingState = !record.mayTry(origin) ? 'given-up' : outcome?.startsWith('refused-') === true ? 'refused' : 'installing'
-        const reason = state === 'installing' ? 'it is being added now' : reasonOf(outcome)
+        const cutShort = outcome !== undefined && /^started-\d/.test(outcome)
+        const reason = state === 'installing' && !cutShort ? 'it is being added now' : reasonOf(outcome)
         return namespaces.map((namespace): PendingPacket => ({ namespace, origin, state, reason, ...first.has(namespace) ? { engineFirst: true as const } : {} }))
       })
     },
@@ -132,17 +133,28 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
   }
 }
 
-/** Notes in a report, once for each packet and outcome in `told`, that the names under a packet's namespaces cannot be opened until the packet is added. */
-export function noteGivenUp (given: readonly GivenUp[], told: Set<string>): void {
-  for (const { origin, namespaces, outcome, reason } of given) {
-    const line = `${origin} ${outcome}`
-    if (told.has(line)) continue
+/** How each state that keeps a namespace closed is said in a report, and what the browser does next. */
+const STANDING: Readonly<Record<Exclude<PendingState, 'private'>, { readonly words: string, readonly next: string }>> = {
+  installing: { words: 'being added', next: 'It is added once its install ends; a start the browser stopped is counted, and tried again at the next start.' },
+  refused: { words: 'refused', next: 'A name resolver the browser carries is tried again, with every check, until its tries are spent, and each time it starts after that.' },
+  'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.' }
+}
+
+/** Notes in a report, once for each packet, state and reason in `told`, that the names under a packet's namespaces cannot be opened until the packet is added, in the words the page of such a name and its row say. A private window notes nothing: it adds no packet. */
+export function noteClosed (pending: readonly PendingPacket[], told: Set<string>): void {
+  const byOrigin = new Map<string, PendingPacket[]>()
+  for (const packet of pending) if (packet.state !== 'private') byOrigin.set(packet.origin, [...byOrigin.get(packet.origin) ?? [], packet])
+  for (const [origin, packets] of byOrigin) {
+    const { state, reason } = packets[0]!
+    const line = `${origin} ${state} ${reason}`
+    if (told.has(line) || state === 'private') continue
     told.add(line)
+    const standing = STANDING[state]
     noteProblem({
       area: 'integration',
       code: 'preinstall-resolver-closed',
-      summary: `Names under ${namespaces.join(', ')} cannot be opened yet: the name resolver this browser carries for them, from ${new URL(origin).host}, is not added (${reason}).`,
-      detail: `${origin}: ${outcome}. No name under these domains is looked up in DNS or anywhere else meanwhile, unless the person places the engine row above the resolver's row in Name resolution. A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.`
+      summary: `Names under ${packets.map(({ namespace }) => namespace).join(', ')} cannot be opened yet: the name resolver this browser carries for them, from ${new URL(origin).host}, is not added (${reason}).`,
+      detail: `${origin}: ${standing.words}. No name under these domains is looked up in DNS or anywhere else meanwhile, unless the person places the engine row above the resolver's row in Name resolution. ${standing.next}`
     })
   }
 }
