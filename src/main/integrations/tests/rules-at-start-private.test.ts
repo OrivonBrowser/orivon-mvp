@@ -7,6 +7,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { setPrivateWindows } from '../../../integrations/registry-edit.js'
 import { createRemovalHold, heldCondition } from '../../integration-host/removal-hold.js'
+import { listIntegrations } from '../../newtab/integration-list-provider.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { recheckInstalledRules } from '../rules-at-start.js'
 import { withUses } from './plan-support.js'
@@ -58,6 +59,17 @@ describe('a private window holds an installed integration to the rules of this v
     // Nothing of it starts in the window, whatever the row says, and the log says so.
     expect(refused).toEqual([PRINCIPAL])
     expect(logged.join('\n')).toContain(`${PRINCIPAL} is not started in this private window`)
+  })
+
+  it('lists the integration it does not start to a dashboard in words that do not name the window\'s mode', () => {
+    const { made, hold, run } = privateWindow(declaration, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    run()
+    const condition = heldCondition(hold, () => undefined)
+    const listed = listIntegrations({ entries: () => made.integrations.entries(), healthOf: (row) => (row.principal === undefined ? undefined : condition(row.principal)) ?? { status: 'working' } })
+    const held = listed.filter((each) => each.health === 'needs-setup')
+    expect(held).toHaveLength(1)
+    expect(held[0]?.healthReason).toMatch(/^Not started/)
+    expect(held[0]?.healthReason).not.toMatch(/private|window|incognito/i)
   })
 
   it('starts an integration whose refused use is optional without that use, as a normal window does, and its row does not say a use was held', () => {

@@ -51,11 +51,12 @@ export interface RuleRefusal {
   readonly turnOffFailed?: string
 }
 
-/** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
+// The words of a start's hold are the row's health, which a dashboard's site reads through the integration list: none names a window's mode.
 const NOT_DEFINED = 'Not started in this run: a code it provides has no definition here.'
 const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that, so the next start takes it away again.'
-const PRIVATE_REFUSED = 'Not started in this private window: a rule of this version refused a use it held.'
+const PRIVATE_REFUSED = 'Not started: a rule of this version refused a use it held.'
 
+/** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
 
 /** What a start did: the uses it took away, and the principals it leaves unregistered and unstarted for the run. */
