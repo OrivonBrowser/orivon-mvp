@@ -19,7 +19,7 @@ function rowSaying (said: Said | undefined): AskRow {
 }
 
 async function provenanceOf (row: AskRow): Promise<unknown> {
-  const answer = await row('site.eth', SIGNAL)
+  const answer = await row('site.eth', SIGNAL, undefined, undefined)
   return answer.kind === 'records' ? answer.records[0]?.provenance : undefined
 }
 
