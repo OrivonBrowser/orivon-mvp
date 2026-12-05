@@ -15,8 +15,14 @@ import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protoco
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import type { Fetch } from '../../gateways/gateways.js'
 
 const GATEWAY = 'https://a.gateway'
+const NODE = 'http://127.0.0.1:20123'
+const NODE_SALT = 'ab'.repeat(32)
+/** The waits the IPFS reader's gatherers give up after: a node that cannot serve is found out at once. */
+const FAST = { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 20_000 }
 const ENDPOINT = 'https://swarm.endpoint'
 const ROW = 'https://arweave.example#arw-source'
 const OTHER_ROW = 'https://second.example#arw-second'
@@ -52,6 +58,9 @@ interface Holding {
 
 const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is Holding => 'files' in held
 
+/** The order of a person who chose the gateways as their IPFS source: the package's node row Off and its gateways row as given. */
+const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => withIpfsSource(ipfsOrder('off', mode), 'gateways')
+
 const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
@@ -76,7 +85,7 @@ interface World {
 }
 
 /** A host whose sources are answered from `held`, the way main answers them (`answers` by row, the first source's for a row it does not list). */
-async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }): Promise<World> {
+async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }, ipfsRows?: readonly LoadRow[]): Promise<World & { readonly reader?: ReturnType<typeof ipfsWorld> }> {
   const calls: Message[] = []
   const posted: FromHost[] = []
   const reached: string[] = []
@@ -104,21 +113,24 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     const typed = holding.types?.[wanted]
     return { found: true, servedPath: wanted, size: bytes.length, ...(typed !== undefined && { contentType: typed }), bytes: bytes.subarray(call.offset, call.offset + call.length) }
   }
+  const fetch: HostDeps['fetch'] = async (url, init) => {
+    reached.push(url)
+    requests.push({ url, key: (init?.headers as Record<string, string> | undefined)?.['x-orivon-partition'] })
+    const rest = { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }
+    return url.startsWith(ENDPOINT) ? await swarm.fetch(url, rest) : await gw.fetch(url, rest)
+  }
+  // IPFS is read by the package's reader, over this same fetch, in the order the person has (the arweave rows after it).
+  const reader = ipfsRows === undefined ? undefined : ipfsWorld({ fetch: fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, [...ipfsRows, { id: ROW, mode: 'on' }])
   const deps: HostDeps = {
-    fetch: async (url, init) => {
-      reached.push(url)
-      requests.push({ url, key: (init?.headers as Record<string, string> | undefined)?.['x-orivon-partition'] })
-      const rest = { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }
-      return url.startsWith(ENDPOINT) ? await swarm.fetch(url, rest) : await gw.fetch(url, rest)
-    },
+    fetch,
     resolveHost: async (name) => { reached.push(`resolve ${name}`); return ['93.184.216.34'] },
-    post: (message) => {
+    post: (reader?.post ?? ((forward) => forward ?? (() => {})))((message) => {
       posted.push(message)
       if (message.type !== 'gather-call') return
       calls.push(message)
       if (message.call.fn === 'read' && byRow[message.row]?.hangs === true && message.partition === partitionStoreKey(SALT, PARTITION)) return
       queueMicrotask(() => { host?.gatherReply({ type: 'gather-reply', id: message.id, ok: true, value: answer(message) }) })
-    },
+    }),
     startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
@@ -126,9 +138,10 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  host = await startHost(config(over), deps)
+  host = await startHost(config({ ...reader?.config, ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
+  reader?.attach(host)
   running.push(host)
-  return { host, calls, posted, gw, chunks, reached, requests }
+  return { host, calls, posted, gw, chunks, reached, requests, ...(reader === undefined ? {} : { reader }) }
 }
 
 async function pageOf (port: number, path: string, headers: Record<string, string>): Promise<{ status: number, body: string }> {
@@ -163,7 +176,7 @@ function failure (reply: Reply): { failure: string, reason: string } {
 
 describe('a fetch of IPFS content by its content id', () => {
   it('returns the bytes of a file of the content, or of a root that is itself a file, with the identity the page named and nothing about the source', async () => {
-    const { host, reached } = await started({ loadOrder: orderWith() })
+    const { host, reached } = await started({}, undefined, gatewaysChosen())
     const inFolder = await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })
     expect(inFolder.ok && text(inFolder.bytes)).toBe('bee')
     expect(inFolder.ok && inFolder.identity).toBe(`cid:${folder.root.toString()}`)
@@ -175,7 +188,7 @@ describe('a fetch of IPFS content by its content id', () => {
   })
 
   it('refuses a block that fails its hash, a file past the limit, a folder and a missing path', async () => {
-    const { host, gw } = await started({ loadOrder: orderWith() })
+    const { host, gw } = await started({}, undefined, gatewaysChosen())
     expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'big.bin', maxBytes: 1000 }))).toMatchObject({ failure: 'limit' })
     expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString() }))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('folder') })
     expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'nothing.txt' }))).toMatchObject({ failure: 'not-found' })
@@ -184,49 +197,42 @@ describe('a fetch of IPFS content by its content id', () => {
   })
 
   it('reads in the principal\'s own partition, so no website\'s page finds the content warm', async () => {
-    const { host } = await started({ loadOrder: orderWith() })
+    const { host } = await started({}, undefined, gatewaysChosen())
     expect((await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })).ok).toBe(true)
     const name = `${folder.root.toString()}.ipfs.orivon`
     expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
   })
 
   it('reads a CID a website loaded through the node again under the page\'s own store key, never the website\'s', async () => {
-    const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
-    const siteKey = partitionStoreKey(NODE.partitionSalt, 'https://fixture.eth')
-    const pageKey = partitionStoreKey(NODE.partitionSalt, PARTITION)
-    const { host, posted, requests } = await started({ ipfsNode: NODE, loadOrder: DEFAULT_LOAD_ORDER, fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } })
-    const page = pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-    expect(await page).toEqual({ status: 200, body: 'bee' })
-    const nodeRequests = (): typeof requests => requests.filter((made) => made.url.startsWith(`${NODE.endpoint}/`))
+    const siteKey = partitionStoreKey(NODE_SALT, 'https://fixture.eth')
+    const pageKey = partitionStoreKey(NODE_SALT, PARTITION)
+    const { host, requests, reader } = await started({ fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } }, undefined, ipfsOrder('on', 'ask'))
+    expect(await pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).toEqual({ status: 200, body: 'bee' })
+    const nodeRequests = (): typeof requests => requests.filter((made) => made.url.startsWith(`${NODE}/`))
     const forSite = nodeRequests().length
     expect(forSite).toBeGreaterThan(0)
-    expect(nodeRequests().every((made) => made.key === siteKey)).toBe(true)
+    expect(reader?.mounts).toEqual([siteKey])
     const reply = await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })
     expect(reply.ok && text(reply.bytes)).toBe('bee')
-    const forPage = nodeRequests().slice(forSite)
-    expect(forPage.length).toBeGreaterThan(0)
-    expect(forPage.every((made) => made.key === pageKey)).toBe(true)
+    expect(nodeRequests().length).toBeGreaterThan(forSite)
+    expect(reader?.mounts).toEqual([siteKey, pageKey])
     expect(requests.filter((made) => made.url.startsWith(GATEWAY))).toEqual([])
   })
 
   it('never reads a public gateway when the person\'s node is their IPFS source, whatever the node does', async () => {
-    const node = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
-    const { host, gw, posted } = await started({ ipfsNode: node, loadOrder: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on') })
-    const read = fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    expect(failure(await read)).toMatchObject({ failure: 'unavailable' })
-    expect(gw.requests).toEqual([])
+    const { host, gw } = await started({}, undefined, ipfsOrder('on', 'on'))
+    gw.missing.add(NODE)
+    expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expect(gw.requests.some((url) => url.startsWith(`${NODE}/`))).toBe(true)
+    expect(gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))).toEqual([])
   })
 
   it('reads the gateways as the person set them when they chose gateways, and not a gateway they left on Ask', async () => {
-    const on = await started({ loadOrder: orderWith() })
+    const on = await started({}, undefined, gatewaysChosen())
     expect((await fetchOf(on.host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })).ok).toBe(true)
-    const asked = await started({ loadOrder: setMode(orderWith(), 'ipfs-gateways', 'ask') })
+    const asked = await started({}, undefined, gatewaysChosen('ask'))
     expect(failure(await fetchOf(asked.host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
-    expect(asked.gw.requests).toEqual([])
+    expect(asked.gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))).toEqual([])
     expect(asked.posted.filter((message) => message.type === 'source-held')).toEqual([])
   })
 })
@@ -401,28 +407,26 @@ describe('a fetch of a record that is not content', () => {
 })
 
 describe('the person\'s yes to a load of a site', () => {
-  const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
   const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
+  const offerOf = (body: string): string => /class="retry" id="load-through-[^"]*" href="([^"]+)"/.exec(body)?.[1]?.replaceAll('&#38;', '&') ?? ''
 
   it('is not used up, or used, by a page\'s fetch of the same content: the gateways stay unread for the page', async () => {
-    const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: DEFAULT_LOAD_ORDER, fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } })
-    const page = pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    const refused = await page
-    const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
-    expect(href).toMatch(/^\/\.orivon\/load-through\?source=ipfs-gateways&token=/)
+    const { host, gw } = await started({ fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } }, undefined, ipfsOrder('on', 'ask'))
+    gw.missing.add(NODE)
+    const gatewayReads = (): string[] => gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))
+    const refused = await pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
+    const href = offerOf(refused.body)
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=[^&]+&token=/)
+    expect(decodeURIComponent(/source=([^&]+)/.exec(href)?.[1] ?? '')).toBe(GATEWAYS_ROW_ID)
     expect(await pageOf(host.port, href, { ...PRESS })).toMatchObject({ status: 303 })
-    // The site has the person's yes, not yet used; the page's fetch asks the node, which is off, and reaches no gateway.
-    const fetched = fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })
-    await vi.waitFor(() => { expect(posted.filter((message) => message.type === 'node-wanted').length).toBeGreaterThan(1) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    expect(failure(await fetched)).toMatchObject({ failure: 'unavailable' })
-    expect(gw.requests).toEqual([])
+    // The site has the person's yes, not yet used; the page's fetch asks the node, which cannot serve, and reaches no gateway.
+    const nodeReads = gw.requests.filter((url) => url.startsWith(`${NODE}/`)).length
+    expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expect(gw.requests.filter((url) => url.startsWith(`${NODE}/`)).length).toBeGreaterThan(nodeReads)
+    expect(gatewayReads()).toEqual([])
     // The yes is still the site's: its own load takes it.
-    const again = pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
-    expect(await again).toEqual({ status: 200, body: 'bee' })
-    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+    expect(await pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).toEqual({ status: 200, body: 'bee' })
+    expect(gatewayReads().length).toBeGreaterThan(0)
   })
 })
 
