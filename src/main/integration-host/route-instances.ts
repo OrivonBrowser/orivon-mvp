@@ -4,6 +4,8 @@
 // never one that runs in the background. `createLoopbackRule` is the other half: an instance on one route may not connect to a local port that
 // a host on another route listens on. A page that declares a port to listen on (a node) has one route and no instance: two copies cannot hold one port, and an instance would
 // be started with the one-time offer of an earlier node the own host is carrying in. No Electron: the pool and the declaration's spec come in, so both run under plain vitest.
+import { networkInterfaces } from 'node:os'
+import type { NetworkInterfaceInfo } from 'node:os'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -49,11 +51,24 @@ export function createLoopbackRule (): LoopbackRule {
 }
 
 /**
+ * Whether one of this computer's own interfaces holds `address`, read at the call so an interface that came up since the last dial counts. A proxy in fake-IP mode usually gives its tunnel
+ * interface an address of the range it answers names with, and a name that answered it would reach this computer. A computer whose interfaces cannot be read holds every address.
+ */
+export function holdsAddress (address: string, read: () => NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces): boolean {
+  try {
+    return Object.values(read()).some((infos) => infos?.some((info) => info.address === address) === true)
+  } catch {
+    return true
+  }
+}
+
+/**
  * What a host's own net is made with (`Broker.netOn`): the route it is on (none for the declaration's own host), the loopback rule of that route, and the check of a name's answers
- * against the grant, so a name answers public addresses for every integration, and a pattern that names an address (or `localhost`) is the way to mean a place.
+ * against the grant, so a name answers public addresses for every integration, and a pattern that names an address (or `localhost`) is the way to mean a place. `ownAddress` is what keeps a
+ * fake-IP answer that this computer holds from being taken for a proxy's stand-in for the name.
  */
 export function hostNetOptions (route: TunnelKind | undefined, routeVia: (route: TunnelKind) => RouteFor, loopback: LoopbackRule, answerRefused?: (reason: ConnectDenialReason) => void): Parameters<Broker['netOn']>[0] {
-  return { ...(route === undefined ? {} : { routeFor: routeVia(route) }), loopbackGate: loopback.gateFor(route ?? 'own'), checkResolvedAnswers: true, ...(answerRefused === undefined ? {} : { answerRefused }) }
+  return { ...(route === undefined ? {} : { routeFor: routeVia(route) }), loopbackGate: loopback.gateFor(route ?? 'own'), checkResolvedAnswers: true, ownAddress: holdsAddress, ...(answerRefused === undefined ? {} : { answerRefused }) }
 }
 
 export interface RouteInstancesDeps {

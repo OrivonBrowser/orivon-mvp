@@ -47,7 +47,7 @@ describe('the line a refused answer leaves in the report', () => {
   })
 
   it('words every reason the broker gives, each without a host or an address', () => {
-    for (const reason of ['not-declared', 'too-many-patterns', 'bad-port', 'bad-host', 'non-canonical-host', 'no-pattern-possible', 'empty-resolution', 'too-many-answers', 'bad-answer', 'no-pattern-match', 'reserved-port'] as const) {
+    for (const reason of ['not-declared', 'too-many-patterns', 'bad-port', 'bad-host', 'non-canonical-host', 'no-pattern-possible', 'empty-resolution', 'too-many-answers', 'bad-answer', 'no-pattern-match', 'reserved-port', 'own-address'] as const) {
       const lines: string[] = []
       createAnswerRefusalLine((message) => { lines.push(message) })(reason)
       expect(lines).toHaveLength(1)

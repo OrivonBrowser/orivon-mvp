@@ -323,8 +323,9 @@ export function isNonPublicAddressLiteral (addr: string): boolean {
 
 /**
  * True for an IPv4 address of 198.18.0.0/15 (RFC 2544 benchmarking), the range a proxy that runs on this computer in fake-IP mode answers every name with, and routes by the name it was
- * asked for. No host of a real network lives there, so a name-bound check (a host instance's net, `checkResolvedAnswers`) may accept it as the answer of a name; it is still no public
- * address (`isPublicUnicast`), and a literal of it is refused wherever a literal is checked. Only the IPv4 range, in its canonical spelling: an IPv6 form of it is not one.
+ * asked for. No host of a real network lives there, so a name-bound check (a host instance's net, `checkResolvedAnswers`) may accept it as the answer of a name, except an address one of this
+ * computer's own interfaces holds (a proxy's tunnel interface usually does), which `ConnectCheckOptions.ownAddress` refuses; it is still no public address (`isPublicUnicast`), and a literal of
+ * it is refused wherever a literal is checked. Only the IPv4 range, in its canonical spelling: an IPv6 form of it is not one.
  */
 export function isFakeIpAnswer (addr: string): boolean {
   const canonical = canonicalAddress(addr)

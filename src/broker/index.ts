@@ -120,11 +120,11 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
    * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
    */
-  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'answerRefused'>): Broker['net'] => {
+  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net'] => {
     const { testServer: _direct, ...routable } = deps
     const base = on.routeFor === undefined ? deps : { ...routable, routeFor: on.routeFor }
     return createNetCapability({
-      deps: { ...base, ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }), ...(on.checkResolvedAnswers === undefined ? {} : { checkResolvedAnswers: on.checkResolvedAnswers }), ...(on.answerRefused === undefined ? {} : { answerRefused: on.answerRefused }) },
+      deps: { ...base, ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }), ...(on.checkResolvedAnswers === undefined ? {} : { checkResolvedAnswers: on.checkResolvedAnswers }), ...(on.ownAddress === undefined ? {} : { ownAddress: on.ownAddress }), ...(on.answerRefused === undefined ? {} : { answerRefused: on.answerRefused }) },
       handleTable,
       ledger,
       canonical,

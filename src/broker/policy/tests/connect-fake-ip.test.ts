@@ -5,7 +5,8 @@ import { noResolution, resolverFor } from './connect.test-helpers.js'
 
 // A proxy that runs on this computer in fake-IP mode answers every name with an address in 198.18.0.0/15 and routes by the name it was asked for. A name-bound check of a host instance's net may
 // accept such an answer; a literal address, a site's own `connect`, and every other reserved or private range keep being refused. The check takes the allowance as an option no caller gets by default.
-const ALLOWED = { fakeIpAnswers: true } as const
+const OWN = '198.18.0.1'
+const ALLOWED = { fakeIpAnswers: true, ownAddress: (address: string) => address === OWN } as const
 
 describe('isFakeIpAnswer', () => {
   it('is true for the two /16 of 198.18.0.0/15, and for nothing outside them', () => {
@@ -65,5 +66,41 @@ describe('an open connection to such an address, when its grant is replaced', ()
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443)).toBe(false)
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '192.168.1.5', 443, true)).toBe(false)
     expect(connectStillAuthorised(['*:443'], '198.18.0.5', '198.18.0.5', 443, true)).toBe(false)
+  })
+})
+
+describe('a name that answers an address of the range that this computer holds', () => {
+  const resolve = resolverFor({ 'tunnel.example': [OWN], 'rpc.example': ['198.18.3.7'], 'mixed.example': ['198.18.3.7', OWN] })
+
+  it('is refused as an answer of this computer, and one that another host of the range holds passes', async () => {
+    expect(await checkConnect(['*:443'], 'tunnel.example', 443, resolve, undefined, ALLOWED)).toEqual({ allowed: false, code: 'denied', reason: 'own-address', checked: [OWN] })
+    expect(await checkConnect(['tunnel.example:443'], 'tunnel.example', 443, resolve, undefined, ALLOWED)).toMatchObject({ allowed: false, reason: 'own-address' })
+    expect(await checkConnect(['*:443'], 'rpc.example', 443, resolve, undefined, ALLOWED)).toEqual({ allowed: true, addresses: ['198.18.3.7'] })
+  })
+
+  it('is refused whole when one answer of several is this computer\'s', async () => {
+    expect((await checkConnect(['*:443'], 'mixed.example', 443, resolve, undefined, ALLOWED)).allowed).toBe(false)
+  })
+
+  it('is asked about the fake-IP answers only, and every time the check runs', async () => {
+    const asked: string[] = []
+    const ownAddress = (address: string): boolean => { asked.push(address); return false }
+    await checkConnect(['*:443'], 'pub.example', 443, resolverFor({ 'pub.example': ['93.184.216.34'] }), undefined, { fakeIpAnswers: true, ownAddress })
+    expect(asked).toEqual([])
+    await checkConnect(['*:443'], 'rpc.example', 443, resolve, undefined, { fakeIpAnswers: true, ownAddress })
+    await checkConnect(['*:443'], 'rpc.example', 443, resolve, undefined, { fakeIpAnswers: true, ownAddress })
+    expect(asked).toEqual(['198.18.3.7', '198.18.3.7'])
+  })
+
+  it('is refused for every fake-IP answer when the caller cannot say which addresses are this computer\'s: the allowance is the caller\'s to earn', async () => {
+    expect((await checkConnect(['*:443'], 'rpc.example', 443, resolve, undefined, { fakeIpAnswers: true })).allowed).toBe(false)
+  })
+
+  it('keeps a pattern that names the address as it was: the grant says that place is meant', async () => {
+    expect(await checkConnect([`${OWN}:443`], 'tunnel.example', 443, resolve, undefined, ALLOWED)).toEqual({ allowed: true, addresses: [OWN] })
+  })
+
+  it('is reported as own-address only when the allowance was what refused it: a grant that names another address says no-pattern-match', async () => {
+    expect(await checkConnect(['198.18.0.2:443'], 'tunnel.example', 443, resolve, undefined, ALLOWED)).toMatchObject({ allowed: false, reason: 'no-pattern-match' })
   })
 })

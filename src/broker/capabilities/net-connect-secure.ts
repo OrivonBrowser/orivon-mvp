@@ -60,7 +60,7 @@ function isLiteral (host: string): boolean {
 export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
-    const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers })
+    const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
     if (!decision.allowed) {
       deps.answerRefused?.(decision.reason)
       throw fail('denied', 'the secure connection was not authorised')
@@ -102,7 +102,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       let bound: boolean
       /** Whether the name and the certificate alone authorise the dial, and the answers are not checked: a name on no route, held to no more than its handshake. */
       let nameBound: boolean
-      /** Whether the handshake binds the name and a host instance holds the name's answers to the grant: the answers of a fake-IP proxy are the name's own, and the address check accepts them (`ConnectCheckOptions`). */
+      /** Whether the handshake binds the name, a host instance holds the name's answers to the grant and tells which addresses are this computer's own: the answers of a fake-IP proxy are the name's own, and the address check accepts them unless this computer holds the address (`ConnectCheckOptions`). */
       let answersChecked: boolean
       let standIn: number | undefined
       try {
@@ -114,7 +114,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         host = decision.host
         bound = bindsGrantedName(host, options)
         nameBound = bound && route === undefined && (deps.checkResolvedAnswers !== true || isLiteral(host))
-        answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && !isLiteral(host)
+        answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && deps.ownAddress !== undefined && !isLiteral(host)
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
         standIn = deps.testServer?.(`${host}:${String(port)}`)

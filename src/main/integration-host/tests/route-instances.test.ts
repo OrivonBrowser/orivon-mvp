@@ -1,9 +1,10 @@
 // An instance of a hosted integration on a tunnel's route starts at the first call that needs it and sleeps when unused; the loopback rule keeps
 // the hosts of one route away from the local ports a host of another route listens on.
+import type { NetworkInterfaceInfo } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AcquireResult, HostPool, HostSpec } from '../host-pool.js'
-import { createLoopbackRule, createRouteInstances, hostNetOptions } from '../route-instances.js'
+import { createLoopbackRule, createRouteInstances, holdsAddress, hostNetOptions } from '../route-instances.js'
 import type { RouteFor } from '../../../broker/route/provider.js'
 import type { TunnelKind } from '../../route/route-state.js'
 
@@ -243,5 +244,29 @@ describe('the net of a host', () => {
     expect(onNym.routeFor).toBeDefined()
     expect(own.loopbackGate?.(9050)).toBe(false)
     expect(onNym.loopbackGate?.(9050)).toBe(true)
+  })
+})
+
+describe('the addresses this computer holds', () => {
+  const info = (address: string): NetworkInterfaceInfo => ({ address, netmask: '255.255.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: `${address}/16` })
+
+  it('are read at each ask, so a tunnel interface that came up since the last dial counts', () => {
+    let interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = { eth0: [info('192.168.1.5')] }
+    expect(holdsAddress('198.18.0.1', () => interfaces)).toBe(false)
+    interfaces = { eth0: [info('192.168.1.5')], utun5: [info('198.18.0.1')] }
+    expect(holdsAddress('198.18.0.1', () => interfaces)).toBe(true)
+    expect(holdsAddress('198.18.3.7', () => interfaces)).toBe(false)
+  })
+
+  it('are all of them when the interfaces cannot be read, and none when an interface has no address', () => {
+    expect(holdsAddress('198.18.3.7', () => { throw new Error('no interfaces') })).toBe(true)
+    expect(holdsAddress('198.18.3.7', () => ({ eth0: undefined }))).toBe(false)
+  })
+
+  it('are what a host\'s net asks about the answers of a fake-IP proxy, on the own host and on every route', () => {
+    const rule = createLoopbackRule()
+    const routeVia = (kind: TunnelKind): RouteFor => () => ({ provider: { connect: async () => { throw new Error(`no ${kind}`) } } })
+    expect(hostNetOptions(undefined, routeVia, rule).ownAddress).toBe(holdsAddress)
+    expect(hostNetOptions('nym', routeVia, rule).ownAddress).toBe(holdsAddress)
   })
 })

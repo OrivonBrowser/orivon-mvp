@@ -41,6 +41,12 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    */
   readonly checkResolvedAnswers?: boolean
   /**
+   * Only a host instance's net carries it. Whether `address` is held by one of this computer's own interfaces, read at each dial. A name-bound `connectSecure` accepts the answer of a
+   * fake-IP proxy (an address of 198.18.0.0/15) only when this is set and says the address is none of this computer's: a tunnel interface of such a proxy usually holds an address of
+   * the range itself, and a name that answered it would reach every listener bound to all interfaces. Without it, a fake-IP answer is refused like any private one.
+   */
+  readonly ownAddress?: (address: string) => boolean
+  /**
    * Only a host instance's net carries it. Told the broker's own reason (`ConnectDenialReason`: never an app-visible word) when a `connectSecure` is refused for what the name answered or for the
    * pattern it matched, once for each refused dial, so the browser can say why in its own record. Told nothing of the host, the address or the origin: the app is refused as `denied` either way.
    */

@@ -25,7 +25,7 @@
 // construction like the rest of this directory (./README.md).
 
 import type { OrivonErrorCode, Pattern } from '../../contracts/index.js'
-import { canonicalAddress, classifyAddress } from './address.js'
+import { canonicalAddress, classifyAddress, isFakeIpAnswer } from './address.js'
 import { MAX_HOST_LENGTH, isAsciiHost, isValidPort, normalizeHost } from './canonical-host.js'
 import { LOCALHOST, LOOPBACK_LITERALS, couldAnyPatternMatch, patternAuthorises } from './connect-patterns.js'
 import type { ParsedPattern } from './connect-patterns.js'
@@ -117,6 +117,8 @@ export type ConnectDenialReason =
   | 'no-pattern-match'
   /** The port is one no blanket grant reaches, and no pattern named it exactly (A82). */
   | 'reserved-port'
+  /** A name answered an address of the fake-IP range that one of this computer's own interfaces holds, which no allowance of that range covers. */
+  | 'own-address'
 
 export interface ConnectDenied {
   readonly allowed: false
@@ -196,6 +198,12 @@ export interface ConnectCheckOptions {
    * pattern that names an address, every other reserved or private range and `tcp.connect`, which sets nothing, keep their rules.
    */
   readonly fakeIpAnswers?: boolean
+  /**
+   * Whether `address` is held by one of this computer's own interfaces, read at each check. A proxy's tunnel interface usually holds an address of the fake-IP range itself, and a name that
+   * answers it would reach every listener of this computer bound to all its interfaces, so the allowance does not cover such an answer (`own-address`). Without it, `fakeIpAnswers`
+   * allows nothing: the caller that knows this computer's addresses is the one that may accept a fake-IP answer.
+   */
+  readonly ownAddress?: (address: string) => boolean
 }
 
 /**
@@ -260,7 +268,8 @@ export async function checkConnect (
   }
 
   const answers = isLiteral ? [requested] : await resolveFn(requested)
-  const fakeIp = options.fakeIpAnswers === true && !isLiteral
+  const ownAddress = options.ownAddress
+  const fakeIp = options.fakeIpAnswers === true && ownAddress !== undefined && !isLiteral
 
   // Fail closed on an empty answer. `[].every(...)` is TRUE, and a check built
   // on it would wave through exactly the host whose nameserver returned
@@ -283,8 +292,11 @@ export async function checkConnect (
     // that assumption. See address.ts's canonicalAddress.
     if (canonicalAddress(address) !== address) return deny('bad-answer', [...addresses, address])
 
-    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, fakeIp))) {
-      return deny('no-pattern-match', [...addresses, address])
+    // An answer of the fake-IP range that this computer holds is no proxy's stand-in for the name: the allowance does not reach it, and only a pattern that names the address does.
+    const held = fakeIp && isFakeIpAnswer(address) && ownAddress?.(address) === true
+    const authorised = (allowance: boolean): boolean => eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, allowance))
+    if (!authorised(fakeIp && !held)) {
+      return deny(held && authorised(true) ? 'own-address' : 'no-pattern-match', [...addresses, address])
     }
 
     // Deduplicated: a resolver may repeat an address, and the caller opens one
