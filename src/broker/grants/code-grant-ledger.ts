@@ -7,6 +7,7 @@ import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
 import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
+import { originHash } from './origin-hash.js'
 import { isBudgetSetting, isThroughBudget, MAX_CODE_GRANTS_PER_PRINCIPAL, withThroughBudget } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, DailyBudget, GivenUnder, PersistedCodeGrant, ThroughBudget } from './code-grant-storage.js'
 
@@ -26,6 +27,8 @@ export interface CodeGrantLedgerOptions {
   readonly now: () => number
   /** Told after everything held for a principal is forgotten, so what is kept apart for it (its use of a metered group) goes too. */
   readonly onForget?: ((principal: Principal) => void) | undefined
+  /** Where the one line goes that says a stored file could not be read; it names the file's folder and never the principal, whose address a site's name may be. */
+  readonly log?: ((message: string) => void) | undefined
 }
 
 export type CodeGrantListener = (principal: Principal) => void
@@ -40,6 +43,8 @@ interface PrincipalState {
   visitDeclined: boolean
   /** The disk refused the last write of this principal's file, which may still hold a row memory no longer has: the next revoke writes the file whole, even for a row memory lacks. */
   unsaved: boolean
+  /** Set when the stored file is there and could not be read: the rows it holds are unknown, none is held in this run, and nothing is written over the file. */
+  unreadable?: true
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
@@ -57,6 +62,7 @@ export class CodeGrantLedger {
   readonly #storage: CodeGrantStorage | undefined
   readonly #now: () => number
   readonly #onForget: ((principal: Principal) => void) | undefined
+  readonly #log: (message: string) => void
   readonly #principals = new Map<Principal, PrincipalState>()
   readonly #listeners = new Set<CodeGrantListener>()
   /** The principals with a stored file, listed once on first use: what answers `holdsAny` for one nothing has touched. */
@@ -66,6 +72,7 @@ export class CodeGrantLedger {
     this.#storage = options.storage
     this.#now = options.now
     this.#onForget = options.onForget
+    this.#log = options.log ?? ((message) => { console.warn(message) })
   }
 
   /** Returns the unsubscribe. The listener is told which principal changed, after the change is applied. */
@@ -236,6 +243,13 @@ export class CodeGrantLedger {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
   }
 
+  /** The rows `granted` gives, or `internal` when the stored file could not be read: for a caller that judges the person's record by what the ledger holds, an empty answer from an unread file is no answer. */
+  grantedKnown (principal: Principal): readonly CodeGrant[] {
+    const state = this.#existing(principal)
+    if (state?.unreadable === true) throw fail('internal', 'the stored code grants could not be read')
+    return [...(state?.rows.values() ?? [])]
+  }
+
   /** The largest figure the rows of `principal` give for the metered `group` of the module `code`, or undefined when none gives one. */
   throughBudgetOf (principal: Principal, code: string, group: string): number | undefined {
     let largest: number | undefined
@@ -393,8 +407,14 @@ export class CodeGrantLedger {
     if (held !== undefined) return held
     const state: PrincipalState = { rows: new Map(), declined: new Set(), declinedWhileUndefined: new Set(), visitDeclined: false, unsaved: false }
     this.#principals.set(principal, state)
-    for (const stored of this.#readStored(principal)) {
-      state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))
+    try {
+      for (const stored of this.#storage?.read(principal) ?? []) {
+        state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))
+      }
+    } catch (error) {
+      // No row is held from a file that could not be read, so no call is allowed on it; and no write goes over it, which would lose the rows it holds.
+      state.unreadable = true
+      this.#log(`[grants] the stored code grants in folder ${originHash(principal)} could not be read, so none is held in this run and nothing is written over them: ${errnoOf(error) ?? (error instanceof Error ? error.message : 'unreadable')}`)
     }
     return state
   }
@@ -433,14 +453,6 @@ export class CodeGrantLedger {
     return gone.length
   }
 
-  #readStored (principal: Principal): readonly PersistedCodeGrant[] {
-    try {
-      return this.#storage?.read(principal) ?? []
-    } catch {
-      return []
-    }
-  }
-
   /** Writes the remembered rows and tells the listeners; a refused write throws only after both. */
   #changed (principal: Principal, state: PrincipalState): void {
     let failure: unknown
@@ -457,6 +469,7 @@ export class CodeGrantLedger {
     const parsed = parsePrincipal(principal)
     if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
     if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
+    if (state.unreadable === true) throw new Error('the stored file could not be read, so it is not written over')
     const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
       ({ code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget, throughBudgets }): PersistedCodeGrant => ({
         code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder }), ...(dailyBudget === undefined ? {} : { dailyBudget }), ...(throughBudgets === undefined ? {} : { throughBudgets })

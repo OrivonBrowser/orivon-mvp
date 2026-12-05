@@ -15,7 +15,7 @@ import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { selfSigned } from '../support/self-signed.js'
 import { findChrome, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { launchWithoutDesktop } from '../web3/system-proxy-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -229,7 +229,7 @@ export async function launchReader (options: ReaderOptions = {}): Promise<Reader
   let app: ElectronApplication | undefined
   try {
     const rules = options.resolver ?? `--host-resolver-rules=${MAPPED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
-    const launch = async (): Promise<ElectronApplication> => await launchPhase(rig, { names: { [READER_SITE]: 'v1' }, env: options.env ?? {}, args: [rules, `--ignore-certificate-errors-spki-list=${[pages.spki, ...(options.trusts ?? [])].join(',')}`] })
+    const launch = async (): Promise<ElectronApplication> => await launchPhase(rig, { names: { [READER_SITE]: 'v1' }, owners: ownedByPublisher(READER_SITE), env: options.env ?? {}, args: [rules, `--ignore-certificate-errors-spki-list=${[pages.spki, ...(options.trusts ?? [])].join(',')}`] })
     app = options.withoutDesktop === true ? await launchWithoutDesktop(launch) : await launch()
     const standard = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['read-standard'])
     const reader = await seam<{ outcome: string, refusals?: unknown }>(app, 'install', `${ORIGIN}/`, ['reader'])

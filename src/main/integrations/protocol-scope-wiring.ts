@@ -15,6 +15,7 @@ import { configureScopedLinks } from '../shell/scoped-links.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import { protocolScopes } from '../verifier/protocol-scopes-store.js'
 import type { OnTheFly } from './on-the-fly.js'
+import type { OnTheFlySinks } from './on-the-fly-sinks.js'
 import { addToBrowserScheme, createProtocolOffer, scopeToAdd } from './protocol-on-the-fly.js'
 
 type Context = Pick<SubsystemContext, 'openTabs' | 'showNotice' | 'integrationInstall' | 'windowForSender'>
@@ -38,7 +39,8 @@ async function addToBrowser (ctx: Context, scopes: ProtocolScopes, contents: Web
   await contents.loadURL(plain.href)
 }
 
-export function installProtocolScopes (ctx: Context, onTheFly: () => Pick<OnTheFly, 'offersFor' | 'choose' | 'chosen'> | undefined, pages: Pick<PageTracker, 'onceEmpty'>, scopes: ProtocolScopes = protocolScopes): void {
+/** `failed` says the failure of an install the page's press asked for: its error may quote the site's address, so it is the caller's sink, which in a private session writes none. */
+export function installProtocolScopes (ctx: Context, onTheFly: () => Pick<OnTheFly, 'offersFor' | 'choose' | 'chosen'> | undefined, pages: Pick<PageTracker, 'onceEmpty'>, failed: OnTheFlySinks['failed'], scopes: ProtocolScopes = protocolScopes): void {
   const offer = createProtocolOffer<WebContents>({
     onTheFly,
     scopes,
@@ -58,7 +60,7 @@ export function installProtocolScopes (ctx: Context, onTheFly: () => Pick<OnTheF
     contents.on('did-navigate', (_navigateEvent, url) => { scopes.navigated(id, url) })
     contents.on('did-navigate-in-page', (_navigateEvent, url, isMainFrame) => {
       const scheme = isMainFrame ? addToBrowserScheme(url) : undefined
-      if (scheme !== undefined) addToBrowser(ctx, scopes, contents, scheme, url).catch((error: unknown) => { console.error('[integrations] adding a site\'s protocol integration from its page failed:', error) })
+      if (scheme !== undefined) addToBrowser(ctx, scopes, contents, scheme, url).catch((error: unknown) => { failed('[integrations] adding a site\'s protocol integration from its page failed:', error) })
     })
     contents.on('destroyed', () => { scopes.gone(id) })
   })

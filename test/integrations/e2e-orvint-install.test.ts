@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { rowIds, seam, startInstall } from './install-seam-support.js'
@@ -36,7 +36,7 @@ it('[app:orvint-scheme-is-reserved-at-install] a site that offers a protocol for
         // A scheme of its own does not save the site: the one it may not take refuses the whole install.
         mixed: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.orvint.mixed.example', schemes: ['fixproto', 'orvint'] }))
       }, {})
-      app = await launchPhase(rig, { names: NAMES })
+      app = await launchPhase(rig, { names: NAMES, owners: ownedByPublisher(...Object.keys(NAMES)) })
       const running = app
       await stubNativeDialogs(app)
       const userData = profileOf(app)

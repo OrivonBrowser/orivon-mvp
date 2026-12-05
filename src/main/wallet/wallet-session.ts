@@ -137,8 +137,11 @@ export type SessionUse = 'address' | 'key'
 
 export interface SessionOptions {
   /**
-   * Sign from the address of the site the chain serves, when it serves one, rather than the caller's own. A plan of storage an integration asks for a site pays from that site's address,
-   * as the site's own storage does, and the integration only ever sees the hashes of the transactions.
+   * Sign from the address of the site the chain serves, rather than the caller's own. A plan of storage an integration asks for a site pays from that site's address,
+   * as the site's own storage does, and the integration only ever sees the hashes of the transactions. A call whose chain has no site at its root, an integration on its
+   * own behalf or one nested under another integration, is refused before any sheet: the address it would pay from is the integration's, and the sheet would name no site.
+   * The `series` group of `ETH_0_1` (section `write`) signs from the caller's own address and has no such rule. No profile of the code lists it alone, so it is not reachable apart from
+   * the code's other groups; a profile of its own for `series` would give its call this rule too, or the reach checks (`standingKnowledge`) would have to refuse the group.
    */
   readonly forSite?: true
 }
@@ -146,6 +149,10 @@ export interface SessionOptions {
 export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
   const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
+  if (options.forSite === true && parsePrincipal(rootOf(parties))?.kind !== 'site') {
+    noteProblem({ area: 'wallet', summary: 'An integration asked the wallet to pay a plan with no site behind the call, and was refused.', code: 'plan-without-site', detail: `principal ${principal}` })
+    throw fail('denied', 'this call is not allowed')
+  }
   // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
   const addressOf = (parties.caller === ETHFS_PRINCIPAL || options.forSite === true) && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
   const found = await deps.service.siteAddress(addressOf, code)

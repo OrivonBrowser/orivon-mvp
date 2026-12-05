@@ -1,7 +1,7 @@
 // An integration that reaches the network, measured. The sockets of an integration's `orivonIntegration.net` and the `fetch` of its page run the check a
 // site's `orivon.net` runs, on the patterns the person granted to the integration at install (`capabilities.net.tcp.connect`, `https.connect`): a server is
 // reached when a pattern names it, a loopback or private address only when a pattern names that address (`*:*` never covers them), and an integration
-// that holds no pattern of a kind is refused every socket of that kind, a name lookup included, with `denied`.
+// that holds no pattern of a kind is refused every socket of that kind, a name lookup included, with `denied`; one that declares no kind at all is handed no `net`.
 //
 // The first test is the page node of a Bitcoin node site (test/apps/integrations/node-pages/btc/) answering BTC_NET_0_1 from a block explorer with its own
 // `fetch`, which the browser carries over broker sockets filed under the integration. The explorer is on loopback and is named only inside the SOCKS5
@@ -16,7 +16,7 @@
 //   - `tcp.connect` patterns that name one loopback address and port, an address a made-up name maps to, and that name on another port, beside `*:*`: the
 //     named address and port are served, and the same address on another port, a name that answers loopback (the rebinding answer: a name alone is never
 //     evidence that an address was meant) and the private ranges are refused;
-//   - no capabilities: everything is refused, though a fixture answers for the name.
+//   - no capabilities: the page is handed no `net`, so every socket and lookup answers `no net`, and the fixture, which answers for the name, is asked nothing.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-egress-integration.test.ts
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -42,6 +42,8 @@ import { seam } from './channel-support.js'
 
 const SITE = 'btcnode.eth'
 const ORIGIN = `https://${SITE}`
+/** The account the fixture name's owner record gives: the install proves who publishes the site by it, so its rows are not stopped as an unproven publisher's are. */
+const PUBLISHER = `0x${'a1'.repeat(20)}`
 const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 const RESOLVER = integrationPrincipal(ORIGIN, 'resolver') ?? ''
 const EXPLORER = 'esplora.node.test'
@@ -69,6 +71,8 @@ const hostCall = async <T>(app: ElectronApplication, principal: string, name: st
 const attempt = async (app: ElectronApplication, request: { kind: string, host?: string, port?: number, hostname?: string }): Promise<Attempt> => await hostCall<Attempt>(app, NODE, 'probeNet', request)
 /** Whether an attempt was refused by the broker the way a site's is: `denied`, never another answer. */
 const denied = (answer: Attempt): boolean => !answer.ok && answer.code === 'denied'
+/** Whether an attempt got the answer of a page that holds no `net`: it has nothing to ask with, so the broker is never asked. Exactly this answer, never any other refusal. */
+const noNet = (answer: Attempt): boolean => !answer.ok && answer.code === 'no net'
 
 /** Adds `values` to the settings of a profile no browser is running on. */
 function setSettings (profile: string, values: Record<string, unknown>): void {
@@ -79,7 +83,7 @@ function setSettings (profile: string, values: Record<string, unknown>): void {
 
 /** Installs the node and its resolver from the site of `rig` on a fresh profile, closes the browser and hands back the profile for the launch that measures them. */
 async function installOnFreshProfile (rig: Rig, appId: string): Promise<string> {
-  const app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+  const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER } })
   await devGrant(app, grantRequest(ORIGIN, manifestOf(appId, 'Bitcoin node site')))
   const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
   if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
@@ -98,7 +102,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: explorerUrl, capabilities })) }, {})
     try {
       // The install reads the site from the fixture gateway, which a tunnel with no mapping for it would refuse.
-      let app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER } })
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.egress', 'Bitcoin node site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
       if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
@@ -107,7 +111,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', RESOLVER)
       if (!started.ok || !sibling.ok) throw new Error(`a host did not start: ${JSON.stringify([started, sibling])}`)
@@ -196,7 +200,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.https')
       // Both names answer from the fixture, so a refusal of the second is the broker's and never the network's.
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port, [`${MAPPED_ONLY}:443`]: explorer.port }) })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port, [`${MAPPED_ONLY}:443`]: explorer.port }) })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
       const surface = await hostCall<Surface>(app, NODE, 'probeSurface')
@@ -243,7 +247,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: namedUrl, capabilities })) }, {})
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.loopback')
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, args: [`--host-resolver-rules=MAP ${REBIND} ${MAPPED}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, args: [`--host-resolver-rules=MAP ${REBIND} ${MAPPED}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
 
@@ -281,23 +285,25 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     }
   })
 
-  // ---- 3. no capabilities: no kind of network is held, so nothing is reached, though a fixture answers for the name ----
+  // ---- 3. no capabilities: the declaration lists no kind of socket, so its page is handed no `net` and nothing is reached, though a fixture answers for the name ----
   await runPhase('egress-integration-no-grant', async (check) => {
     const identity = serverIdentity([DECLARED])
     const explorer = await startEsploraFixture({ tls: identity })
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: `https://${DECLARED}` })) }, {})
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.none')
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port }) })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port }) })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
+      const surface = await hostCall<Surface>(app, NODE, 'probeSurface')
+      check(`a node that declares no kind of socket is handed no net (${JSON.stringify(surface)})`, !surface.keys.includes('net') && surface.netKeys.length === 0)
       const refused: Array<readonly [string, Attempt]> = [
         ['a secure connection to a name the test seam maps to a fixture', await attempt(app, { kind: 'connectSecure', host: DECLARED, port: 443 })],
         ['a plain connection to the fixture on loopback', await attempt(app, { kind: 'connect', host: '127.0.0.1', port: explorer.port })],
         ['a lookup', await attempt(app, { kind: 'lookup', hostname: DECLARED })],
         ['a public address', await attempt(app, { kind: 'connect', host: '93.184.216.34', port: 80 })]
       ]
-      check(`with no pattern of any kind held, every socket and lookup is denied (${JSON.stringify(refused)})`, refused.every(([, answer]) => denied(answer)))
+      check(`with no pattern of any kind held, the page has no net to ask with: every socket and lookup answers no net, which is not the broker's denial (${JSON.stringify(refused)})`, refused.length === 4 && refused.every(([, answer]) => noNet(answer)))
       const read = await seam<{ ok: boolean, value?: unknown }>(app, 'routed', { code: BTC, fn: 'getBlockHeight', args: [], provider: NODE, timeoutMs: 20_000 })
       check(`so the node cannot read the chain (${JSON.stringify(read)})`, !read.ok)
       check(`and the fixture was asked nothing (${JSON.stringify(explorer.requests)})`, explorer.requests.length === 0)

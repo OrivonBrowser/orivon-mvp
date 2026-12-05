@@ -133,7 +133,8 @@ describe('a revalidated page of a name that an integration read for a row a prot
   const stub: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [] }
   const named = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [stub], sources: [] })])
   let reader = ROW_A
-  const holdReader = (row: string | undefined): void => { named.readers.clear(); if (row !== undefined) named.readers.add(row) }
+  /** The integrations the table holds as readers of the rows protocols brought, as the host's start leaves them: the handles `servedFrom.via` is checked against. */
+  const holdReaders = (...handles: string[]): void => { named.readers.clear(); for (const handle of handles) named.readers.add(handle) }
   const read = async (): Promise<SiteRecord> => ({ site: { ...siteOf(reader), root: { identity: 'eip155:1:ab@1' }, servedFrom: { source: 'web3', checks: 'unchecked', via: { id: reader, name: 'Reader' } } }, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
   let namedServer: Server
   let namedPort: number
@@ -146,7 +147,7 @@ describe('a revalidated page of a name that an integration read for a row a prot
     namedPort = (namedServer.address() as AddressInfo).port
   })
   afterAll(() => { namedServer.close(); routeNothing() })
-  beforeEach(() => { reader = ROW_A; holdReader(ROW_A) })
+  beforeEach(() => { reader = ROW_A; holdReaders(ROW_A) })
 
   async function visit (headers: Record<string, string> = {}): Promise<Reply> {
     return await new Promise((resolve, reject) => {
@@ -174,7 +175,7 @@ describe('a revalidated page of a name that an integration read for a row a prot
   it('is not answered 304 by a tag another integration gave, though both name the same contract at the same block', async () => {
     const first = await visit()
     reader = ROW_B
-    holdReader(ROW_B)
+    holdReaders(ROW_A, ROW_B)
     const again = await visit({ 'if-none-match': String(first.headers['etag']) })
     expect(again.status).toBe(200)
     expect(again.headers['etag']).toBe(`"${ROW_B}/eip155:1:ab@1"`)
@@ -182,11 +183,11 @@ describe('a revalidated page of a name that an integration read for a row a prot
 
   it('is not served from a mount an integration made once the table holds another as a reader, nor once it holds none, even to a request that carries its tag', async () => {
     const first = await visit()
-    holdReader(ROW_B)
+    holdReaders(ROW_B)
     const another = await visit({ 'if-none-match': String(first.headers['etag']) })
     expect(another.status).not.toBe(304)
     expect(another.text).toContain('now read through another integration')
-    holdReader(undefined)
+    holdReaders()
     const none = await visit()
     expect(none.status).not.toBe(200)
     expect(none.text).toContain('now read through another integration')

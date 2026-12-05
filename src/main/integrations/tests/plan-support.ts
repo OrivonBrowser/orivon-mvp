@@ -33,6 +33,7 @@ export const MODULES = {
   address: thirdParty('LIST_0_1@bisq.eth', 'crypto', 'addresses'),
   account: thirdParty('SIGN_0_1@bisq.eth', 'network-node', 'read', 'account'),
   payments: thirdParty('PAY_0_1@bisq.eth', 'network-node', 'payments'),
+  signing: thirdParty('SIGNER_0_1@bisq.eth', 'network-node', 'account', 'account'),
   read: thirdParty('QUOTE_0_1@bisq.eth', 'network-node', 'read', 'network'),
   crypto: thirdParty('XMR_0_1@bisq.eth', 'crypto', 'read')
 }

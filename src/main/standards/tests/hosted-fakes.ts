@@ -55,7 +55,7 @@ export interface Routes {
 /** The host a principal is started as, when a test has a document for each: its own host, or its instance on `route`. */
 export interface HostDocument { readonly principal: Principal, readonly adapter: HostProcessAdapter, readonly route?: TunnelKind }
 
-export function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, hosts?: readonly HostDocument[] } = {}) {
+export function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, hosts?: readonly HostDocument[], privateSession?: boolean } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
@@ -70,6 +70,7 @@ export function setup (options: { ownerOfPort?: Principal | undefined, routes?: 
   const levels: string[] = []
   const ctx = {
     integrations: service,
+    privateSession: options.privateSession === true,
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string) => { if (options.authorized !== true) throw new Error('not reached'); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     ...(options.routes === undefined ? {} : {
       routes: {

@@ -357,11 +357,6 @@ export interface BrokerUseMethods {
    * Main's alone, for the answer the person gave at install; throws `internal` for any other principal. No transport calls it.
    */
   grantPrincipal (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
-  /**
-   * `granted` for the principal of an integration, which `granted` refuses because it takes a site: every row it holds now, remembered or this-time, each with the daily budget and the figures it carries.
-   * Main's alone, for putting an integration back to what its record lists without forgetting it; throws `internal` for any other principal. No transport calls it.
-   */
-  grantedPrincipal (principal: Principal): readonly CodeGrant[]
   /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
@@ -370,6 +365,21 @@ export interface BrokerUseMethods {
    * for any other principal, and when the file cannot be written. No transport calls it.
    */
   revokePrincipal (principal: Principal, code: string, group: string): boolean
+  /**
+   * `granted` for the principal of an integration, which `granted` refuses because it takes a site: every code grant the integration holds now, remembered or this-time, with the daily budget each row holds (absent where the person set none, which reads as the default of an integration, no limit). Read before
+   * `revokePrincipal` takes a row, so that `restorePrincipal` can put it back as it was, and to put an integration back to what its record lists without forgetting it. Main's alone; throws `internal` for any other principal, and when the integration's stored file is there and could not be read: an empty answer from it would read as no grants, and a caller that judges the person's record by it would drop what the file holds. No transport calls it.
+   */
+  grantedPrincipal (principal: Principal): readonly CodeGrant[]
+  /**
+   * Puts back groups of one code that `revokePrincipal` took from an integration a moment before, as the remembered grants they were, asked at install, whether or not the browser
+   * defines the code now: a use of an undefined code is never judged, so a group taken while a standard was there is not a group a rule refuses once it is gone. The caller holds the record
+   * that lists them. Taking a row takes the daily budget the person set on it, so `budgets` names the one each group held (`grantedPrincipal`, read before the take): a group it names none for
+   * comes back with the default of an integration, no limit, so a caller that cannot name the budget of a group must not put it back, or a limit the person chose would read as none.
+   * A group the ledger holds again by then is left as it is, its duration and its figure, because it was given since the take: the budget named for it is dropped unread, so a budget that is neither a number nor no limit
+   * is `invalid` only for a group that is put back. Main's alone; throws `internal` for any other principal, `invalid` as above, and when the file cannot be written (the groups are held in memory all the same),
+   * and the errors of the ledger's `grant` for a name or a count it refuses. No transport calls it.
+   */
+  restorePrincipal (principal: Principal, code: string, groups: readonly string[], budgets: Readonly<Record<string, DailyBudget>>): void
   /**
    * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
    * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.

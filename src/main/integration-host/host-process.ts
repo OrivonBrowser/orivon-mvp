@@ -33,7 +33,10 @@ export interface OpenedHost {
 export interface HostProcessDeps {
   readonly open: () => Promise<OpenedHost>
   readonly channel: () => HostChannel
+  /** Told every failed open as it happens, with no bound: where the pool counts failed starts (it does), leave it out. */
   readonly log?: (message: string) => void
+  /** Writes `text` for a log and for the caller of `opened`: the engine's reason for a host that did not open quotes the address it was asked to load, which a private session must not keep. */
+  readonly hide?: (text: string) => string
 }
 
 /** How a start ended: the document is up and holds its channel, or the host could not be made. */
@@ -45,6 +48,8 @@ export interface HostProcessAdapter extends HostProcess {
   /** Settles once, never rejects. */
   readonly opened: Promise<HostOpened>
   readonly exited: boolean
+  /** Why the host could not be opened, as `opened` says it; set before the exit is reported, so what hears the exit knows that the host never was up. Undefined for a host that opened. */
+  readonly openFailure: string | undefined
 }
 
 /** Messages held for a document that has no channel yet; past this the oldest are dropped, as a document that never comes up must not grow memory. */
@@ -70,6 +75,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
   let exited = false
   let killed = false
   let closing = false
+  let openFailure: string | undefined
 
   /** Closes the view once, however many of the ways to end reach it. */
   const closeHost = (): void => {
@@ -108,6 +114,8 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
     for (const message of queued.splice(0)) channel.port1.postMessage(message)
   }
 
+  const hidden = (text: string): string => deps.hide?.(text) ?? text
+
   const result = deps.open().then(
     (host): HostOpened => {
       opened = host
@@ -120,19 +128,22 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
       return { ok: true }
     },
     (error: unknown): HostOpened => {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = hidden(error instanceof Error ? error.message : String(error))
+      openFailure = reason
       deps.log?.(`[integration-host] a host could not be opened: ${reason}`)
       finish(FAILED_EXIT_CODE)
       return { ok: false, reason }
     }
   ).catch((error: unknown): HostOpened => {
+    openFailure = hidden(String(error))
     finish(FAILED_EXIT_CODE)
-    return { ok: false, reason: String(error) }
+    return { ok: false, reason: openFailure }
   })
 
   return {
     get port () { return port },
     get exited () { return exited },
+    get openFailure () { return openFailure },
     opened: result,
     get pid () { return opened?.pid },
     postMessage: (message) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { Integration } from '../../../contracts/index.js'
-import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, isOfficialModule, opensConnection } from '../reach-tables.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, opensConnection } from '../reach-tables.js'
 
 const listed = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.functions).map((name) => `${module.code}.${name}`))
 
@@ -117,5 +117,36 @@ describe('opensConnection', () => {
   it('is true for a logic type whose declaration declares a socket kind, never decided by the name of a type', () => {
     expect(opensConnection({ type: 'library', declaration: declared('network-node', { capabilities: { net: { tcp: { connect: ['node.example:443'] } } } }) })).toBe(true)
     expect(opensConnection({ type: 'library', declaration: declared('library', { capabilities: { fs: {} } }) })).toBe(false)
+  })
+})
+
+describe('what a tab loads', () => {
+  const groups = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.groups).map((id) => ({ module, id, key: `${module.code}.${id}` })))
+  const loaded = groups.filter(({ module, id }) => answerReachesTab(module, id)).map((group) => group.key)
+
+  it('holds every group of a protocol or data-gathering module, and the lookups of every name-resolution module, though not the change of a record', () => {
+    const served = groups.filter(({ module, id }) => module.kind === 'protocol' || module.kind === 'data-gathering' || (module.kind === 'name-resolution' && id === 'resolve'))
+    expect(served.length).toBeGreaterThan(0)
+    expect(served.filter((group) => !loaded.includes(group.key)).map((group) => group.key)).toEqual([])
+  })
+
+  it('holds the read group of every node of a network the person reaches through their own computer: the blocks, files and pages an address names', () => {
+    for (const code of ['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1']) expect(loaded, code).toContain(`${code}.read`)
+  })
+
+  it('holds no group that reads a chain, a price or a model, and none that writes, signs or pays', () => {
+    const held = loaded.map((key) => groups.find((group) => group.key === key))
+    expect(held.filter((group) => group !== undefined && !['protocol', 'data-gathering', 'name-resolution'].includes(group.module.kind) && group.module.nodeKind !== 'network').map((group) => group?.key)).toEqual([])
+    expect(held.filter((group) => group !== undefined && ['write', 'account', 'payments', 'addresses'].includes(group.module.groups[group.id]?.section ?? '')).map((group) => group?.key)).toEqual([])
+    for (const key of ['NAMES_0_2.manage', 'ETH_NET_0_1.read', 'BTC_NET_0_1.read', 'GNOSIS_NET_0_1.read', 'ETH_PRICE_0_1.read', 'LLM_0_1.respond', 'IPFS_0_2.store', 'SWARM_0_2.publish', 'ETH_0_1.addresses', 'NOSTR_0_1.public-key']) expect(loaded, key).not.toContain(key)
+  })
+
+  it('classes only types of the table, never an id', () => {
+    expect([...TAB_PAGE_TYPES].filter((type) => !Object.hasOwn(REACH_CLASS_BY_TYPE, type))).toEqual([])
+  })
+
+  it('holds a group no module defines as one no tab loads', () => {
+    const [first] = OFFICIAL_MODULES
+    expect(first === undefined ? false : answerReachesTab(first, 'no-such-group')).toBe(false)
   })
 })

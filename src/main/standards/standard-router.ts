@@ -3,7 +3,6 @@
 // the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
-import { domainToASCII } from 'node:url'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
@@ -17,7 +16,7 @@ import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, refusedArguments } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
@@ -78,13 +77,6 @@ interface Admitted {
   readonly heldLimit: number
   /** Set for a call of a metered function by a holder of a grant: what it used is counted against that grant's budget. */
   readonly metered: MeteredCall | null
-}
-
-/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
-function namespaceOf (name: string): string | null {
-  const bare = name.endsWith('.') ? name.slice(0, -1) : name
-  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
-  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, say }: StandardRouterOptions): StandardRouter {

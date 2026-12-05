@@ -99,6 +99,12 @@ export interface PhaseOptions {
   readonly resumeWorkers?: boolean
 }
 
+/** The account that controls the fixture names of a spec whose site installs integrations: the install proves who publishes the site by it, so its rows are not stopped as an unproven publisher's are. */
+export const SITE_PUBLISHER = `0x${'a1'.repeat(20)}`
+
+/** `owners` for `launchPhase` that give each of `names` the account `SITE_PUBLISHER`. */
+export const ownedByPublisher = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, SITE_PUBLISHER]))
+
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`

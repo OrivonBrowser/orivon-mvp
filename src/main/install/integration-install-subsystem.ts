@@ -23,6 +23,7 @@ import { forgetPrincipalFiles } from '../integrations/principal-files.js'
 import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
+import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedSites, pairedNamesOf, readListed } from '../preinstalled/listed.js'
 import { createHolds } from '../preinstalled/holds.js'
@@ -66,6 +67,7 @@ import { installIntegrationInstallTestHook } from './integration-install-test-ho
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
+import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -83,6 +85,8 @@ export const integrationInstallSubsystem: Subsystem = {
       console.error('[integrations] adding integrations is not available: the loader, the broker, the standards or the registry did not start')
       return
     }
+    // The lines that name a site or an integration go through the cut a private session writes its lines with: the principal is its kind and a hash, and an address is cut to its kind of site.
+    const { warn: say, failed: sayFailed } = onTheFlySinks(ctx.privateSession)
     const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
@@ -176,11 +180,18 @@ export const integrationInstallSubsystem: Subsystem = {
       : createUnpackedInstall({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, updates: updateExtras, remove: async (id) => await install.remove(id) })
     // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
     for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
-      await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
+      await bundles.settle(origin).catch((error: unknown) => { say(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    // A rule this version holds that the one an integration was installed under did not takes the use away before its grants are restored: the reason goes to the log and a report, the row and its data stay.
+    const rules = { integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal: string, why: string) => { ctx.integrationHost?.refuseStarts(principal as Principal, why) },
+      // The host of an integration a group of which was not saved as taken, with its row on, or that could not be judged, is ended during the run; the hold of `refuseStarts` was taken first and keeps it from starting again.
+      endHost: (principal: string) => { ctx.integrationHost?.end(principal as Principal).catch((error: unknown) => { say(`[integrations] the host of ${principal} was not ended after a rule of this version was held to it: ${String(error)}`) }) } }
+    const { notRegistered } = recheckInstalledRules(rules)
+    // A standard installed or removed while Orivon runs changes what the rules read, so every integration is held to them again once the change settles.
+    recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener), whenFree: (run) => { standards.registry.whenFree(run) } })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
-    await registerInstalledPrincipals({ integrations, broker })
+    await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
@@ -241,7 +252,8 @@ export const integrationInstallSubsystem: Subsystem = {
         intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
         paused: watchPaused,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
-        what: 'the integrations of a site'
+        what: 'the integrations of a site',
+        failed: sayFailed
       })
     }
     installIntegrationInstallTestHook(install)

@@ -29,19 +29,20 @@ import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
-import { createRemovalHold, heldSpecs } from './removal-hold.js'
+import { createRemovalHold, heldCondition, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
 import type { LedgerReading } from '../integrations/ledger-reading.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
-import { installedHostSpec } from './installed-host-spec.js'
+import { installedHostSpec, readInstalledHostSpec, sayHostsSplitOnce } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import { createOffSwitch, integrationNotOff, integrationRuns } from './integration-off.js'
 import { endHostsOnMove } from './host-moves.js'
 import { TUNNEL_HOLDS } from './tunnel-holds.js'
+import { hideSite, labelledSink } from './host-label.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -49,6 +50,7 @@ import type { FunctionsOf } from './installed-host-spec.js'
 import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
 import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
+import { netForHost } from './install-check-net.js'
 import { createHostSecrets, secretsDoor } from './secrets-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
@@ -86,7 +88,7 @@ export interface IntegrationHost extends HostPool {
   /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
   onTheFlyFrom: (read: (principal: Principal) => HostSpec | null) => void
   /** The removal of an installed integration begins: from here no host and no tunnel server starts for it, though its row is still listed, until `allowStarts`. Counted. */
-  refuseStarts: (principal: Principal) => void
+  refuseStarts: (principal: Principal, why?: string) => void
   /** One removal of the integration is over, because its row is gone or the removal was refused. */
   allowStarts: (principal: Principal) => void
 }
@@ -106,6 +108,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         return
       }
       const userData = app.getPath('userData')
+      // Every part says its lines through one sink, which writes the principals in them as the pool does: the lines of a private session carry no site.
+      const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
@@ -143,8 +147,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         }
       }
       const limiter = createControlLimiter(() => Date.now())
-      const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
-      /** Whether each live host was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. */
+      const tunnelConditions = createTunnelConditions({ log: warn })
+      /** Whether each live host but one an install is testing was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. A test host is left out: no row speaks for it, and it ends with its test. */
       const netAtFork = new Map<string, { readonly principal: Principal, readonly egress: boolean }>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
       const backgroundAtFork = new Map<Principal, boolean>()
@@ -156,8 +160,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         for (const { principal, egress } of netAtFork.values()) {
           if (live.has(principal) && egress !== hostHasNet(integrations, principal)) moved.add(principal)
         }
-        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !runsNow(principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
-        for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !runsNow(principal)).catch((error: unknown) => { warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
       }
       /**
        * Whether a row of the integration lets it run: a row turned off or removed has no host, and what its sockets still carry ends. The doors of its network and its secrets ask the same
@@ -178,7 +182,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         memory: { read: () => readMemory() },
         fork: (spec) => {
           let hostContents: WebContents | undefined
-          netAtFork.set(hostIdOf(spec.principal, spec.route), { principal: spec.principal, egress: spec.egress })
+          // A node an install is testing is given the network its declaration declares for the length of the test; no row says what it should hold, so nothing here ends it for what the rows say.
+          if (spec.kind !== 'install-check') netAtFork.set(hostIdOf(spec.principal, spec.route), { principal: spec.principal, egress: spec.egress })
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
@@ -194,6 +199,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 ...(spec.provides === undefined ? {} : { provides: spec.provides }),
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
+                hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
                 egress: spec.egress,
                 tunnel: spec.tunnel,
                 ...(spec.agent === true ? { agent: true } : {}),
@@ -211,7 +217,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netOf(spec.route, createAnswerRefusalLine((message) => { console.warn(message) })), runs: () => runsNow(spec.principal), createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), runs: () => runsNow(spec.principal), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
@@ -226,7 +232,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
-            log: (message) => { console.warn(message) }
+            // A host that does not open is told by the pool, once and counted, with this `hide` applied to its reason.
+            hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)
           })
           if (spec.tunnel) {
             const bridge = createTunnelBridge({
@@ -243,7 +250,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 }
               },
               createPortPair: realPortPair,
-              log: (message) => { console.warn(message) }
+              log: warn
             })
             bridges.set(adapter, bridge)
             // The wait for the document to register its opener counts from when the document is open, not from the fork.
@@ -262,7 +269,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
             for (const partition of partitionsOfKind(each, origin, declarationId)) await clearHostPartition(partition, userData)
           }
         },
-        log: (message) => { console.warn(message) }
+        log: warn
       })
       pool = made
       // A report states each host by its kind, source and state, never by the integration it belongs to.
@@ -274,28 +281,35 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const testing = new Map<Principal, HostSpec>()
       // An integration being removed has no spec until its row is gone: every start, restart and tunnel server reads its spec through here.
       const removal = createRemovalHold()
+      const saySplit = sayHostsSplitOnce(warn)
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ??
-          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit) ??
+          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, warn),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
         specOf: lifetimeSpecOf,
+        whyNone: (principal) => {
+          if (removal.holds(principal)) return removal.whyHeld(principal) ?? 'its removal is under way'
+          const read = readInstalledHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn())
+          return 'none' in read ? read.none : undefined
+        },
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
         nameOf: (principal) => integrations.entries().find((entry) => entry.principal === principal)?.name,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
-        log: (message) => { console.warn(message) }
+        privateSession: ctx.privateSession,
+        log: warn
       })
       lifetime = manager
       const kept = manager
       // A host that answers a call it was handed for a tunnel goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
-      endHostsOnMove({ pool: made, holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: (message) => { console.warn(message) } })
+      endHostsOnMove({ pool: made, holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: warn })
       // The tunnels' websites are served by an instance on their route; every instance is put to sleep when a tunnel moves, and starts again at its next call.
       const onRoutes = createRouteInstances({
         pool: made,
@@ -303,11 +317,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
         // A page that declares a port to listen on is a node: it has one route, so no instance of it is made on another.
         oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && declaresListener(entry.declaration)),
         busy: (principal, route) => carriesConnections(principal, route),
-        log: (message) => { console.warn(message) }
+        log: warn
       })
       instances = onRoutes
       routes.hub.onChange((_origin, _routed, cause) => {
-        if (cause === 'proxy') onRoutes.sleepAll().catch((error: unknown) => { console.warn(`[integration-host] putting the instances on a moved route to sleep failed: ${String(error)}`) })
+        if (cause === 'proxy') onRoutes.sleepAll().catch((error: unknown) => { warn(`[integration-host] putting the instances on a moved route to sleep failed: ${String(error)}`) })
       })
       // The person switched Background execution on or off for an integration already known: a host that is up under the other setting leaves,
       // and one that now has the grant starts. An integration seen for the first time (an install) starts with the next launch, as before.
@@ -323,7 +337,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           const before = backgroundAtFork.get(principal) ?? lastBackground.get(principal)
           lastBackground.set(principal, current)
           if (before === undefined || before === current) continue
-          kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
+          kept.applyBackground(principal).catch((error: unknown) => { warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
         }
       }
       integrations.onChange(settleBackground)
@@ -334,7 +348,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const ledger: LedgerReading = { grantedPatternsSync: (principal, kind) => ctx.broker?.app.grantedPatternsSync(principal, kind) }
       const endHolder = (what: string) => (principal: Principal): void => {
         closePanelsOf(principal)
-        made.sleep(principal).catch((error: unknown) => { console.warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
+        made.sleep(principal).catch((error: unknown) => { warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
       }
       const revocations = [
         createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, ledger, principal)), end: endHolder('device') }),
@@ -356,8 +370,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         pool: made,
         installed: installedPrincipals,
         isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal, agentsOn()),
-        resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
-        log: (message) => { console.warn(message) }
+        resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
+        log: warn
       })
       integrations.onChange(offSwitch.settle)
       integrations.grants.onChange(offSwitch.settle)
@@ -378,7 +392,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       servers = tunnels
       // A server of a tunnel that stopped being one the person allowed does not keep listening.
       const stopUnheldTunnels = (): void => {
-        tunnels.stopWhere((principal) => specOf(principal)?.tunnel !== true).catch((error: unknown) => { console.warn(`[integration-host] stopping the tunnel of an integration failed: ${String(error)}`) })
+        tunnels.stopWhere((principal) => specOf(principal)?.tunnel !== true).catch((error: unknown) => { warn(`[integration-host] stopping the tunnel of an integration failed: ${String(error)}`) })
       }
       integrations.onChange(stopUnheldTunnels)
       integrations.grants.onChange(stopUnheldTunnels)
@@ -387,7 +401,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         start: async (principal, route) => route === undefined ? await kept.start(principal) : await onRoutes.start(principal, route),
         startUnderTest: async (spec) => {
           testing.set(spec.principal, spec)
-          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
+          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null, undefined, () => testing.has(spec.principal) ? undefined : 'the spec of the test was taken back before its turn came')
         },
         // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
         // With a kind, only a host of that kind goes, and the record of an installed integration of the same principal stays.
@@ -415,7 +429,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, report: kept.report,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         limiter,

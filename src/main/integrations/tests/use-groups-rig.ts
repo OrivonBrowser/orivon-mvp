@@ -54,7 +54,7 @@ function keys (): StandardModule {
   } as unknown as StandardModule
 }
 
-/** An integration that may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
+/** An integration that has the network, since it declares a socket kind, and may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
 export const ASSISTANT: Integration = {
   ...nodeDeclaration('assistant', ['ASSIST_0_1']),
   capabilities: { net: { https: { connect: ['assistant.example:443'] } } },

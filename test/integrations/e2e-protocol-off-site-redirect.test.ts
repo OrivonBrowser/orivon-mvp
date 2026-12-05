@@ -18,7 +18,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
@@ -56,7 +56,7 @@ it('[app:protocol-off-site-redirect-carries-nothing-of-the-browser] a redirect o
     const rig = await startRig({ a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A, table })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, args: [`--host-resolver-rules=MAP ${OUTSIDE} 127.0.0.1:${String(port)}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`] })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, owners: ownedByPublisher(SITE_A), args: [`--host-resolver-rules=MAP ${OUTSIDE} 127.0.0.1:${String(port)}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`] })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

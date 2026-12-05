@@ -2,6 +2,8 @@
 // The reasons are in README.md's Design notes.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { declaresSocketKind } from './declared-sockets.js'
+import type { Section } from '../../standards/floors.js'
+import { nodeKindOf } from '../../standards/module-format.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
 
@@ -55,6 +57,26 @@ export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<Integ
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
+
+/**
+ * The types whose pages a tab loads. A tab is a site with the network, so whatever such a type puts in a page can leave, whatever its capabilities
+ * say: a declaration of one counts as carrying data out (`reach-checks.ts`) and is refused every code that reaches keys, as one that declares a network is.
+ */
+export const TAB_PAGE_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['protocol'])
+
+/** The sections whose answers decide what a tab loads: a name's record, a scheme's page, the content a gatherer reads for a record. */
+const TAB_SECTIONS: ReadonlySet<Section> = new Set<Section>(['name-resolution', 'protocol', 'data-gathering'])
+
+/**
+ * Whether a tab loads the answer of `group` of `module`: the group is one of `TAB_SECTIONS`, or it reads the files or blocks an address names from the node of a network
+ * the person reaches through their own computer (`nodeKind` `network`). An integration that provides such a group decides what a tab shows and where it goes, so it counts as
+ * carrying data out as a type of `TAB_PAGE_TYPES` does. Read from the module's own words, so a module added later is judged by what it declares and no code is named here.
+ * A group that reads a chain, a price or a model is not one: its answer goes to the code that asked.
+ */
+export function answerReachesTab (module: StandardModule, group: string): boolean {
+  const section = module.groups[group]?.section
+  return section !== undefined && (TAB_SECTIONS.has(section) || (section === 'read' && nodeKindOf(module) === 'network'))
+}
 
 /**
  * `free`: the arguments stay with the provider the person ordered. `sends`: a read whose argument picks the party it

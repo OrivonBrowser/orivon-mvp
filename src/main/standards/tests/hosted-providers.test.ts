@@ -113,6 +113,50 @@ describe('the channel of a host', () => {
   })
 })
 
+describe('a host the hub is asked to start before the pool of hosts is published', () => {
+  it('is refused with a line in the log that says the pool is not published, never silently', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const log: string[] = []
+    const hosted = createHostedProviders({ integrations: service } as unknown as SubsystemContext, createStandardsService({ now: Date.now }), (message) => { log.push(message) })
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(log).toEqual([`[integration-host] ${PRINCIPAL}: its host was not started (unknown): the pool of hosts is not published yet`])
+  })
+
+  it('names the host by its kind and a hash of the run in a private session, never by the site that offered it', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: true, log: () => {} })
+    const log: string[] = []
+    const hosted = createHostedProviders({ integrations: service, privateSession: true } as unknown as SubsystemContext, createStandardsService({ now: Date.now }), (message) => { log.push(message) })
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8}: its host was not started \(unknown\): the pool of hosts is not published yet$/)
+    expect(log[0]).not.toContain(ORIGIN)
+  })
+})
+
+describe('the failed calls of a host in a private session', () => {
+  const SITE_HOST = new URL(ORIGIN).host
+
+  it('are written with the host\'s kind and the hash of the run, for a host the site runs for itself as for an installed one', async () => {
+    const failing = async (privateSession: boolean) => {
+      const { hosted, doc, observers, log } = setup({ ownerOfPort: PRINCIPAL, privateSession })
+      observers[0]?.(PRINCIPAL, doc.adapter)
+      doc.deliver({ type: 'ready', provides: [READ] })
+      const asked = hosted.hub.channelFor(PRINCIPAL).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
+      asked.catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const call = doc.sent.find((message) => (message as { type?: unknown }).type === 'call') as { id: number } | undefined
+      doc.deliver({ type: 'reply', id: call?.id ?? 0, ok: false, code: 'invalid' })
+      await expect(asked).rejects.toMatchObject({ code: 'invalid' })
+      return log.filter((line) => line.includes('failed'))
+    }
+    const hidden = await failing(true)
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8} ETH_NET_0_1_READONLY\.chainId failed \(invalid\)$/)
+    expect(hidden[0]).not.toContain(SITE_HOST)
+    expect((await failing(false))[0]).toContain(PRINCIPAL)
+  })
+})
+
 describe('the channel of a node an install is testing', () => {
   const TESTED = integrationPrincipal(ORIGIN, 'tested') ?? ''
 

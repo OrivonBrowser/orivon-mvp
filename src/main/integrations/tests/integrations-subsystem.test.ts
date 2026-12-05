@@ -33,7 +33,7 @@ describe('the integrations subsystem', () => {
     const ctx = createSubsystemContext(appAt(userData))
     await runAfterReady([integrationsSubsystem], ctx)
     const ids = ctx.integrations?.entries().map((entry) => entry.id)
-    expect(ids).toEqual(expect.arrayContaining(['builtin:nym', 'builtin:newtab']))
+    expect(ids).toEqual(expect.arrayContaining(['builtin:load-ipfs-node', 'builtin:nym', 'builtin:newtab']))
     // The IPFS node and the Ethereum light client are rows of the packets that hold them, added by the first start from the packets and never built-ins.
     expect(ids).not.toContain('builtin:ipfs-node')
     expect(ids).not.toContain('builtin:helios')

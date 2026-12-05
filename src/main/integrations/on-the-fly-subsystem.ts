@@ -16,6 +16,7 @@ import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
+import { hostLabel } from '../integration-host/host-label.js'
 import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
@@ -27,6 +28,7 @@ import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
+import { onTheFlySinks } from './on-the-fly-sinks.js'
 import { installProtocolScopes } from './protocol-scope-wiring.js'
 import { withProtocolScopes } from './protocol-on-the-fly.js'
 import { protocolScopes } from '../verifier/protocol-scopes-store.js'
@@ -50,11 +52,13 @@ export const onTheFlySubsystem: Subsystem = {
     }
     const userData = ctx.app.getPath('userData')
     const root = join(userData, INTEGRATIONS_DIR, BUNDLES_DIR)
+    // Every line this part says goes through these two sinks (the bundles' included): a private session's lines name no site.
+    const { warn, failed } = onTheFlySinks(ctx.privateSession)
     // What a run that did not end left behind is files of a site nobody chose to keep.
     await rm(root, { recursive: true, force: true })
     leave = async () => { await rm(root, { recursive: true, force: true }) }
     // No record names a bundle here, so a newer pin replaces the tree it finds.
-    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set() })
+    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set(), log: warn })
     // Nothing is written to the profile from a private window: its choices end with it.
     // A forget owed while the file could not be read is made once it can, and the grants of the integrations it takes out go with it.
     const released = (origin: string, declarationIds: readonly string[]): void => {
@@ -66,7 +70,7 @@ export const onTheFlySubsystem: Subsystem = {
     const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE), undefined, { released })
     const strike = (principal: Principal, reason: string): void => {
       const lifetime = ctx.integrationHost?.lifetime
-      if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
+      if (lifetime === undefined) warn(`[integration-host] ${principal}: ${reason}`)
       else lifetime.strike(principal, 'malformed', reason)
     }
 
@@ -78,10 +82,11 @@ export const onTheFlySubsystem: Subsystem = {
     const numbers = new Ordinals()
     const held = (origin: string, principal: Principal): void => {
       logged.once(principal, () => {
-        console.warn(`[integrations] ${principal} does not run on the fly for ${origin}: a record of installed.json or grants.json that this version cannot read holds it`)
+        // The principal holds the site's origin: a private session's line says no more of the site than the label does.
+        warn(`[integrations] ${principal} does not run on the fly${ctx.privateSession ? '' : ` for ${origin}`}: a record of installed.json or grants.json that this version cannot read holds it`)
         return 'logged'
       })
-      reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
+      reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${hostLabel(principal, ctx.privateSession)} is held by a record this version cannot read` }))
     }
 
     // The files and the declaration are fetched and checked before the host may start; the channel hub exists once the standards are installed.
@@ -141,17 +146,17 @@ export const onTheFlySubsystem: Subsystem = {
         const score = await ctx.websiteScore?.(origin, new URL(origin).hostname)
         return score === undefined || score.provider === null ? undefined : score.level
       },
-      log: (message) => { console.warn(message) }
+      log: warn
     }), protocolScopes, (principal) => holdsPrincipal(integrations, principal))
 
     ctx.integrationHost?.onTheFlyFrom(onTheFly.hostSpecOf)
     // An integration the person installs from the site ends the site's own copy: the installed one answers for the whole browser.
-    integrations.onChange(() => { onTheFly.reconcile().catch((error: unknown) => { console.error('[integrations] a site\'s own integration could not be ended after an install:', error) }) })
+    integrations.onChange(() => { onTheFly.reconcile().catch((error: unknown) => { failed('[integrations] a site\'s own integration could not be ended after an install:', error) }) })
     // A declaration Orivon's list turns off, or that a check refuses for another reason, stops running with its site still open.
-    integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { console.error('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
+    integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { failed('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
     publishOnTheFly(ctx, onTheFly)
     // The pages a site's own protocol serves: a scheme is the site's for as long as it is open, and the person is asked once.
-    installProtocolScopes(ctx, () => ctx.onTheFly, pageTracker)
+    installProtocolScopes(ctx, () => ctx.onTheFly, pageTracker, failed)
   },
   // The pool shuts the hosts down; the files they ran from go with the process.
   beforeQuit: async () => { await leave?.() }

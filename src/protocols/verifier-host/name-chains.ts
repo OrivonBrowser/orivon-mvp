@@ -26,7 +26,7 @@ import type { ListWalk, WalkListing } from './walk-listing.js'
 export interface IntegrationNamesRoute {
   /** The tunnel whose profile the websites these protocols serve live in; absent for the direct route's. */
   readonly tunnel?: TunnelRoute
-  /** A test build's fixture names, asked ahead of the rows of a group for the names they map (`fixture-resolver.ts`). Absent in every other build. */
+  /** A test build's fixture names, answered in place of one row of a group for the names they map (`fixture-resolver.ts`). Absent in every other build. */
   readonly fixtures?: FixtureSeam
   readonly allowLoopback: boolean
   /** How long a name may take in all on this route. */
@@ -173,23 +173,29 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   const fresh = (held: Kept): boolean => Date.now() - held.at < (held.end.kind === 'stop' ? FAILED_OUTCOME_TTL_MS : OUTCOME_TTL_MS)
 
   /**
-   * The row of a test build's fixture seam, for a name its map holds: it ends the chain whatever rows the group has above it, and asks nothing of them.
-   * It stands in for the host's own resolvers, which answered fixture names before the seam, so it takes the handle of the group's own row when the group has one:
-   * a page a fixture name loaded is held to the rating of the row it was held to.
+   * Where a test build's fixture seam takes its turn in a group: the place of the host's own row, which the seam stands in for since the host's own resolvers need a chain
+   * a test build lacks; a group with no row of the host's own gives it the place of its last resolver row. Never ahead of a row above that place, so what the person
+   * ordered above it answers first, and a row below it is never asked for a name the seam holds, as the host's own resolvers would have ended the chain there.
    */
-  const fixtureRowFor = (name: string, rows: readonly ChainRow[]): ChainRow | undefined => {
-    const seam = route.fixtures
-    if (seam?.holds(name) !== true) return undefined
-    const ask: AskRow = async (asked, signal) => ({ kind: 'records', records: await seam.resolve(asked, signal), answeredBy: FIXTURE_RESOLVER_ID })
-    const handle = rows.find((row) => row.kind === 'integration' && row.own === true)
-    return { kind: 'integration', state: 'on', name: FIXTURE_RESOLVER_ID, own: true, ask, ...(handle?.kind === 'integration' && handle.handle !== undefined ? { handle: handle.handle } : {}) }
+  const standInAt = (rows: readonly ChainRow[]): number => {
+    const own = rows.findIndex((row) => row.kind === 'integration' && row.own === true)
+    return own >= 0 ? own : rows.findLastIndex((row) => row.kind === 'integration')
   }
 
-  /** The rows `name`'s chain walks: the fixture seam's row when the map holds the name and the group has rows to be ahead of, else the group's. */
+  /**
+   * The rows `name`'s chain walks: the group's, with the seam answering in place of one of them when the map holds the name. The row keeps its place, state and title, and
+   * its handle when it is the host's own, so a page a fixture name loaded is held to the rating of the row it was held to. A group with no row to stand in for is the group's.
+   */
   function rowsFor (name: string, namespace: Namespace): ChainRow[] {
     const rows = rowsOf(namespace)
-    const fixture = rows.length === 0 ? undefined : fixtureRowFor(name, rows)
-    return fixture === undefined ? rows : [fixture]
+    const seam = route.fixtures
+    if (seam?.holds(name) !== true) return rows
+    const at = standInAt(rows)
+    const row = rows[at]
+    if (row?.kind !== 'integration') return rows
+    const ask: AskRow = async (asked, signal) => ({ kind: 'records', records: await seam.resolve(asked, signal), answeredBy: FIXTURE_RESOLVER_ID })
+    const { handle, ...rest } = row
+    return rows.map((one, index) => index === at ? { ...rest, ask, ...(row.own === true && handle !== undefined ? { handle } : {}) } : one)
   }
 
   function rowsOf (namespace: Namespace): ChainRow[] {

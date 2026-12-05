@@ -12,6 +12,7 @@ import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { judgeUses, refusedWholeWords } from './left-off-uses.js'
 import { installReachRefusals } from './reach-checks.js'
+import type { ReachView } from './reach-checks.js'
 
 /** One group of a code the integration uses. */
 export interface UseGroupRow {
@@ -35,15 +36,15 @@ export interface UseGroupRow {
  * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them, and a use no rule is about reads as refused with its integration. A built-in
  * row came in through no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
  */
-export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean): ReadonlyMap<string, readonly UseGroupRow[]> {
-  const refusalsOf = (considered: readonly PlannedUse[]): ReturnType<typeof installReachRefusals> => installReachRefusals(declaration, considered)
+export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean, view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
+  const refusalsOf = (considered: readonly PlannedUse[]): ReturnType<typeof installReachRefusals> => installReachRefusals(declaration, considered, view)
   const judged = builtIn ? undefined : judgeUses(declaration, planned, refusalsOf)
   const refused = judged === undefined ? [] : judged.refusals.length > 0 ? refusedWholeWords(declaration, planned, judged.refusals, refusalsOf) : judged.leftOff
   const leftOff = new Map<string, string>(refused.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // A use alone that an install would refuse cannot be turned on either.
     const words = leftOff.get(use.code)
-    const reachable = words === undefined && installReachRefusals(declaration, [use]).length === 0
+    const reachable = words === undefined && installReachRefusals(declaration, [use], view).length === 0
     const held = granted.find((each) => each.code === use.code)?.groups ?? []
     const rows = use.groups.map((group): UseGroupRow => {
       const on = held.includes(group.id)
@@ -80,6 +81,8 @@ export interface UseGroupChange {
 
 /** What the entry's switches read of the browser and ask of it. */
 export interface UseGroupSettings {
+  /** The standards the reach checks read what the declaration provides against. */
+  readonly view: ReachView
   /** The uses of `declaration` as the install question would offer them now. */
   readonly plan: (declaration: Integration) => readonly PlannedUse[]
   /** Gives the integration the group, or takes it away, and nothing else it holds. Throws when the broker cannot. */
@@ -89,6 +92,7 @@ export interface UseGroupSettings {
 /** The settings over the standards and the broker. The broker is read at each call, because it is published after the pages start. */
 export function useGroupSettings (standards: StandardsRead, broker: () => { readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'revokePrincipal'> } | undefined): UseGroupSettings {
   return {
+    view: standards.view,
     plan: (declaration) => plannedUses(declaration, standards),
     apply: ({ principal, origin, code, group, on, uses }) => {
       const use = broker()?.use

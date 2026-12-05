@@ -23,8 +23,8 @@ export type PublisherRead =
 /** `same`: nothing changed. `changed`: another account or key. `unrecorded`: the integration was added with no baseline. `unread`: no proven read could be taken, which says nothing either way. */
 export type PublisherVerdict = 'same' | 'changed' | 'unrecorded' | 'unread'
 
-/** Why an integration was stopped. */
-export type StopReason = 'new-publisher' | 'not-recorded'
+/** Why an integration was stopped. `update-undone`: an update that failed could not put the earlier rows back, so the rows and the record say different things and nothing runs until the person decides. */
+export type StopReason = 'new-publisher' | 'not-recorded' | 'update-undone'
 
 /** An integration that waits for the person: when it was stopped, and what the read that stopped it saw. */
 export interface PublisherStop {
@@ -37,7 +37,8 @@ export interface PublisherStop {
 /** What the health card says of a stopped integration, after "Needs your OK: ". */
 export const STOP_WORDS: Readonly<Record<StopReason, string>> = {
   'new-publisher': 'new publisher',
-  'not-recorded': 'publisher not recorded'
+  'not-recorded': 'publisher not recorded',
+  'update-undone': 'update not applied'
 }
 
 /** The longest account `NAMES_OWNER_0_1` answers: the bound its `owner` field declares. A record is read back from disk, so the bound is kept here too; a unit holds the two together. */

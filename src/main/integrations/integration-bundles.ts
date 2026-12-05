@@ -60,6 +60,8 @@ export interface IntegrationBundlesOptions {
   readonly now: () => number
   /** The hashes of the bundles the records name now. Read at each pin and prune, never kept. */
   readonly named: () => ReadonlySet<string>
+  /** Where a line the bundles say goes (a site's address is in it): the console's warnings when absent. A part that serves a private session gives the sink that hides the site. */
+  readonly log?: (message: string) => void
 }
 
 /** The hashes of the bundles the records name, those this build cannot read included: what `IntegrationBundlesOptions.named` is made of. */
@@ -99,6 +101,7 @@ function entryOf (bundle: FetchedBundle, declaredPath: string): FetchedBundle['e
 
 export function createIntegrationBundles (options: IntegrationBundlesOptions): IntegrationBundles {
   const root = options.root ?? bundlesRoot(options.userData)
+  const log = options.log ?? ((message: string) => { console.warn(message) })
   const storage = nodeLoaderStorageIn(root)
   // The kept trees sit beside the pin, so they follow the store's root: a store with a root of its own never reaches the profile's.
   const folderOf = (origin: string): string => join(root, originHash(origin))
@@ -141,7 +144,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
           if (keeping && replaced !== undefined) await unshelve(folder, replaced)
           return { ok: false, reason: installed.reason }
         }
-        await prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
+        await prune(origin).catch((error: unknown) => { log(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
         return { ok: true, bundleHash: installed.pin.bundleHash }
       } catch (error) {
         if (toKeep !== undefined) await (keeping ? unshelve(folder, toKeep) : mendShelved(folder, toKeep)).catch(() => false)

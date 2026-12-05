@@ -35,6 +35,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly beforeLoad?: (contents: WebContents) => void
   /** What a component's host document runs; the preload reads it from a launch argument. */
   readonly component?: ComponentLaunch
+  /** Written over every line the page's console is relayed as: a private session's host takes the site's addresses out of what a page quotes (a stack names its own script). */
+  readonly hide?: (text: string) => string
 }
 
 export interface HostView {
@@ -65,14 +67,15 @@ export function markIntegrationHost (contents: WebContents): void {
   hostContents.add(contents)
 }
 
-function reportFailures (label: string, contents: WebContents): void {
+function reportFailures (label: string, contents: WebContents, hide: (text: string) => string = (text) => text): void {
   const say = createHostConsoleLimit((text, level) => { console[level](`[orivon][integration-host ${label}] ${text}`) })
   contents.on('console-message', (details) => {
     const level = relayedLevel(details)
-    if (level !== null) say(details.message, level)
+    // Hidden before the line is cut to its length, so an address the cut falls in is not left half-written.
+    if (level !== null) say(hide(details.message), level)
   })
   contents.on('render-process-gone', (_event, details) => {
-    console.error(`[orivon][integration-host ${label}] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
+    console.error(`[orivon][integration-host ${label}] ${hide(`the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)}`)
   })
 }
 
@@ -137,7 +140,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     // Before the first load: no popup, and no navigation away from the document it is loaded with.
     lockNavigation(webContents)
-    reportFailures(spec.declarationId, webContents)
+    reportFailures(spec.declarationId, webContents, spec.hide)
     spec.beforeLoad?.(webContents)
     const whenReady = spec.preload === undefined ? undefined : watchReady(webContents)
     await assertHostConfined(hostSession, spec.tunnelOf)

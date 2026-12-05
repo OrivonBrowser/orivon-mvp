@@ -7,7 +7,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ASK_CODE, MODEL_CODE, MODEL_SITE, scriptedModelBundle } from '../apps/integrations/scripted-model/site.mjs'
@@ -77,6 +77,7 @@ export async function launchModels (options: LaunchOptions = {}): Promise<ModelR
   try {
     app = await launchPhase(rig, {
       names: { [MODEL_SITE]: 'v1' },
+      owners: ownedByPublisher(MODEL_SITE),
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.args === undefined ? {} : { args: options.args }),
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),

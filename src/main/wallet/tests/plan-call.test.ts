@@ -2,12 +2,14 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { parseTransaction, serializeTransaction } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
 import type { TransactionSerializableEIP1559 } from 'viem'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite } from '../../../protocols/ethfs/write.js'
 import type { CryptoProvider, FinishResult, PrepareResult } from '../../../wallet/crypto.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createConnections } from '../connections.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
@@ -15,6 +17,8 @@ import { PHRASE_A } from './phrases.js'
 import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf } from './series-support.js'
 import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
+
+afterEach(() => { setProblemNoter(() => undefined) })
 
 interface Step { to: string, data: Uint8Array, gas: number }
 
@@ -140,14 +144,34 @@ describe('a plan of storage asked for by an integration', () => {
     expect(integrations.ok && signers.some((line) => line.includes(integrations.address.path))).toBe(false)
   })
 
-  it('pays from its own address when it works for no site, asking on the wallet\'s page and naming itself', async () => {
-    const fixture = await walletFixture()
+  it('is refused before any sheet when the integration asks on its own behalf: the plan pays only for a site that started the call', async () => {
+    const notes: NewProblem[] = []
+    setProblemNoter((problem) => { notes.push(problem); return undefined })
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     watched(fixture)
-    const progress = await fixture.call('ETH_0_1', 'sendPlan', [planOf(await storage(1))], { caller: INTEGRATION }) as SeriesProgress
-    const ended = await untilEnds(fixture, progress.id, `${INTEGRATION}\n${INTEGRATION}`)
-    expect(ended.state).toBe('done')
-    expect(fixture.sheets[0]?.anchored).toEqual({ kind: 'integration', principal: INTEGRATION })
+    expect(await codeOf(fixture.call('ETH_0_1', 'sendPlan', [planOf(await storage(1))], { caller: INTEGRATION }))).toBe('denied')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.netCalls.filter((entry) => entry.fn === 'sendRawTransaction')).toEqual([])
+    expect(door.claims).toEqual([])
+    expect(fixture.series?.kept(`${INTEGRATION}\n${INTEGRATION}`)).toBe(0)
+    expect(notes).toMatchObject([{ area: 'wallet', code: 'plan-without-site', detail: `principal ${INTEGRATION}` }])
+  })
+
+  it('is refused before any sheet when the call is nested under another integration: its root is no site', async () => {
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    watched(fixture)
+    const parent = 'integration:https://other.example#scores'
+    expect(await codeOf(askFor(fixture, planOf(await storage(1)), { onBehalfOf: parent }))).toBe('denied')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(door.claims).toEqual([])
+    expect(fixture.series?.kept(`${INTEGRATION}\n${parent}`)).toBe(0)
   })
 
   it('is asked of a site as it is of an integration: the site\'s own storage is named by the site', async () => {

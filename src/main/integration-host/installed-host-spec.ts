@@ -10,6 +10,7 @@ import { declaredIdOf, libraryRefOf } from '../../integrations/library-ref.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { STOP_WORDS } from '../../integrations/publisher.js'
 import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { hostHasNet } from '../integrations/declared-sockets.js'
@@ -76,8 +77,8 @@ export const addedLibraries = (integrations: Pick<IntegrationsService, 'entries'
 
 /**
  * What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has
- * none. `egress` is whether the host is for a type that reaches the network, which an install's test host never is; `background` is
- * whether the person's Background execution switch is on, which an install's test host never has.
+ * none. `egress` is whether the host is for a type that reaches the network, which an install's test host of a component never is (a page under test is given it when its declaration declares a socket
+ * kind, and its net is then one that refuses every open: `install-check-net.ts`); `background` is whether the person's Background execution switch is on, which an install's test host never has.
  */
 function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean, libraries: LibraryLinks['launch']): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
@@ -98,25 +99,65 @@ function componentHost (origin: string, declaration: Integration, functionsOf: F
   return component === null ? null : { entryUrl: `${origin}${COMPONENT_DOCUMENT_PATH}`, component, module: { module: declaration.module, hash: declaration.hash, ...(libraries.sources.length === 0 ? {} : { libraries: libraries.sources }) } }
 }
 
+/** Whether a row of `principal` and its record of what was accepted hold different declarations: the files the record pins were made for its declaration, so a host over the pair would run another one. */
+function rowsSplitFromRecord (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): boolean {
+  const grant = integrations.grants.get(principal)
+  return grant !== undefined && integrations.entries().some((row) => !row.builtIn && row.principal === principal && row.declarationHash !== grant.declarationHash)
+}
+
+/** Why a start that read no spec for `principal` read none, when its row and its record hold different declarations: the words name no principal and no site, since a private session's line says them. */
+export function whyHostsSplit (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): string | undefined {
+  return rowsSplitFromRecord(integrations, principal) ? 'its row and its record of what was accepted hold different declarations, so it stays off until it is removed and added again' : undefined
+}
+
+/** What `installedHostSpec` is told of a row and a record that hold different declarations: one line for each principal for the run, however often its spec is read. */
+export function sayHostsSplitOnce (say: (message: string) => void): (principal: Principal) => void {
+  const told = new Set<Principal>()
+  return (principal) => {
+    if (told.has(principal)) return
+    told.add(principal)
+    say(`[integration-host] ${principal} does not start: its row and its record of what was accepted hold different declarations`)
+  }
+}
+
+/** What a read of the registry and the record came to: the spec a host starts from, or the words for the check that gave none. */
+export type HostSpecRead = { readonly spec: HostSpec } | { readonly none: string }
+
+const none = (why: string): HostSpecRead => ({ none: why })
+
 /**
- * The spec of the host `principal` runs in, or null when it has none: not an installed integration, no row of it lets it run
- * (`runsHost`, which takes the switch for AI agents), it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
- * what the registry held earlier.
+ * The spec of the host `principal` runs in, or the reason it has none: not an installed integration, no row of it lets it run
+ * (`runsHost`, which takes the switch for AI agents), it runs no page of its own, the record holds no bundle hash, or a row and the record hold different declarations (`mixed` is told which principal,
+ * so a part that reads this often can say it once). Read fresh at each start, never kept, so a host never runs from what the registry held earlier.
  */
-export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean): HostSpec | null {
+export function readInstalledHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean, mixed: (principal: Principal) => void = () => {}): HostSpecRead {
   const parsed = parsePrincipal(principal)
-  if (parsed?.kind !== 'integration') return null
+  if (parsed?.kind !== 'integration') return none('the address is not an installed integration\'s')
   const rows = integrations.entries().filter((entry) => !entry.builtIn && entry.principal === principal)
   const first = rows[0]
   const declaration = first?.declaration
-  if (first === undefined || declaration === undefined || rows.every((row) => !runsHost(row, agentsOn))) return null
-  if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return null
+  if (first === undefined) return none('no installed row of the registry holds this address')
+  if (declaration === undefined) return none('its row holds no declaration')
+  if (rows.every((row) => !runsHost(row, agentsOn))) {
+    const stop = integrations.grants.get(principal)?.stopped
+    if (stop !== undefined) return none(`its rows are off while it waits for the person to accept who publishes it (${STOP_WORDS[stop.reason]})`)
+    return none(`no row of it lets a host run (${rows.map((row) => `${row.type} ${row.state}`).join(', ')}${agentsOn ? '' : '; AI agents are switched off'})`)
+  }
+  if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return none('its row names another origin or declaration than its address does')
   // A dashboard's page is shown in a tab of its own (src/main/newtab/), never run hidden.
-  if (first.type === 'dashboard') return null
+  if (first.type === 'dashboard') return none('a dashboard runs no host')
   const hosting = effectiveHosting(declaration)
-  if (hosting !== 'page' && hosting !== 'component') return null
+  if (hosting !== 'page' && hosting !== 'component') return none(`its declaration is hosted as ${hosting ?? 'nothing'}, which runs no page`)
   const grant = integrations.grants.get(principal)
-  if (grant?.bundleHash === undefined) return null
+  if (grant === undefined) return none('the record of what was accepted holds none for it')
+  if (grant.bundleHash === undefined) return none('the record holds no bundle hash, so nothing was pinned to serve')
+  // The files the record pins were made for its declaration: a row that holds another one (an update taken back that left the rows or the records as it wrote them) would run that declaration over them.
+  // The same test as `gateways-in-force.ts` makes of a record before it takes the grant on, so no write of the record or start after a stop can run the pair.
+  const split = whyHostsSplit(integrations, principal)
+  if (split !== undefined) {
+    mixed(principal)
+    return none(split)
+  }
   const egress = hostHasNet(integrations, principal)
   const common = {
     principal,
@@ -131,14 +172,20 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   }
   if (hosting === 'component') {
     const host = componentHost(parsed.origin, declaration, functionsOf, declaresSocketKind(declaration), common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))
-    if (host === null) return null
-    return { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash: grant.bundleHash, component: host.module }, component: host.component }
+    if (host === null) return none('its component names no module this origin can serve, or provides a code the browser knows no function of')
+    return { spec: { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash: grant.bundleHash, component: host.module }, component: host.component } }
   }
-  if (declaration.entry === undefined) return null
+  if (declaration.entry === undefined) return none('its declaration names no entry page')
   const path = entryCanonicalPath(parsed.origin, declaration.entry)
-  if (path === null) return null
+  if (path === null) return none('its entry page is not an address of its origin')
   const offer = hostOfferOf(principal)
-  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }) } }
+  return { spec: { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }) } } }
+}
+
+/** The spec of the host `principal` runs in, or null when it has none (`readInstalledHostSpec` says why). */
+export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean, mixed: (principal: Principal) => void = () => {}): HostSpec | null {
+  const read = readInstalledHostSpec(integrations, bundles, principal, functionsOf, agentsOn, mixed)
+  return 'spec' in read ? read.spec : null
 }
 
 const TEST_ID_SUFFIX = '.under-test'
@@ -149,8 +196,9 @@ const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.leng
 /**
  * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
- * It has no network and no reach of its own: a component's Worker may name sockets in its glue, and every one it opens is refused. It
- * is not the host a later start of the installed integration makes.
+ * A page is given `net` when its declaration declares a socket kind, as the host of the installed integration is, so a page that holds the network to run starts; the net it is answered by refuses
+ * every socket it opens and every question it asks the network (`netForHost`), whatever the broker holds for its principal. It has no reach of its own.
+ * A component's Worker may name sockets in its glue, and every one it opens is refused. It is not the host a later start of the installed integration makes.
  * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
  * can serve or provides a code the browser knows no function of.
  */
@@ -165,15 +213,14 @@ export function checkedHostSpec (origin: string, declaration: PageIntegration, b
     kind: 'install-check' as const,
     allowedInPrivate: false,
     background: false,
-    egress: false,
     tunnel: false
   }
   if (effectiveHosting(declaration) === 'component') {
     const host = componentHost(origin, declaration, functionsOf, false, false, libraries)
-    return host === null ? null : { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
+    return host === null ? null : { ...common, egress: false, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
   }
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)
   if (path === null) return null
-  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
+  return { ...common, egress: declaresSocketKind(declaration), provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
 }

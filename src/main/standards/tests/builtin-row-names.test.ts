@@ -33,6 +33,9 @@ function otherProviders (): readonly CodeProvider[] {
 
 const rows = describeBuiltins({ modules: OFFICIAL_MODULES })
 
+/** The providers the browser ships that answer for no row of the build's own: the IPFS node is an installed integration's page, so its row is the installed one and core holds none. */
+const WITHOUT_A_BUILTIN_ROW: readonly string[] = [IPFS_PROVIDER_ID]
+
 describe('the name of a built-in row and of the provider that answers for it', () => {
   it('is one name: the row the person reads is the provider a question names', () => {
     const providers = rowProviders()
@@ -49,6 +52,10 @@ describe('the name of a built-in row and of the provider that answers for it', (
 
   it('binds every provider the browser ships for a row, so a new one cannot skip the check above', () => {
     expect(rowProviders().map((provider) => provider.id).sort()).toEqual(Object.values(BUILTIN_ROW_PROVIDERS).sort())
+  })
+
+  it('names as answering for an installed row no provider the build binds to a row of its own', () => {
+    for (const providerId of WITHOUT_A_BUILTIN_ROW) expect(Object.values(BUILTIN_ROW_PROVIDERS), providerId).not.toContain(providerId)
   })
 
   it('names every provider that answers for no row too: the wallet\'s by the code it answers, the IPFS and Swarm ones by the rating they carry', () => {

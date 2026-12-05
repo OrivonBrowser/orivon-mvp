@@ -47,6 +47,7 @@ import type { PlannedGrant } from './planned-grants.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachRefusals } from './reach-checks.js'
+import type { ReachView } from './reach-checks.js'
 
 export type { Refusal, RefusalCode } from './install-refusals.js'
 export type { LeftOffUse } from './left-off-uses.js'
@@ -204,15 +205,15 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
  */
 export function checkDeclaration (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
   const uses = plannedUses(declaration, context.standards)
-  return checksOf(declaration, context, uses, installReachRefusals(declaration, uses))
+  return checksOf(declaration, context, uses, installReachRefusals(declaration, uses, context.standards.view))
 }
 
 /**
  * The uses of `declaration` the reach rules leave it, and the optional ones they refuse, which are left off. An integration is added with the first and never given the second; a declaration
  * a site runs for itself is refused whole (`checkDeclaration`), since there is no question for it to say what was left off in.
  */
-export function judgedUses (declaration: Integration, uses: readonly PlannedUse[]): JudgedUses {
-  return judgeUses(declaration, uses, (considered) => installReachRefusals(declaration, considered))
+export function judgedUses (declaration: Integration, uses: readonly PlannedUse[], view: ReachView): JudgedUses {
+  return judgeUses(declaration, uses, (considered) => installReachRefusals(declaration, considered, view))
 }
 
 export interface PlanItem {
@@ -324,7 +325,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
   const declared = plannedUses(declaration, deps.standards)
-  const judged = judgedUses(declaration, declared)
+  const judged = judgedUses(declaration, declared, deps.standards.view)
   const entries = deps.integrations.entries()
   const id = registryIdOf(origin, declaration)
   const refusals = [

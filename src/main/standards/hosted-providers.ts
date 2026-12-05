@@ -14,6 +14,7 @@ import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import type { HostLogSink } from '../integration-host/channel.js'
+import { hostLabel, labelledSink } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -189,7 +190,9 @@ function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, sink: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }): HostedProviders {
+  // The hub, its failure logs and the strikes say their lines through this: a private session's carry the host's label, never the site that offered it.
+  const log = labelledSink(sink, ctx.privateSession)
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -218,7 +221,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     log(line, 'log')
   }
   const hub = createChannelHub({
-    start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),
+    start: async (principal, route) => {
+      if (ctx.integrationHost !== undefined) return await ctx.integrationHost.start(principal, route)
+      // No pool to decide and log: the refusal is told here.
+      log(`[integration-host] ${hostLabel(principal, ctx.privateSession)}: its host was not started (unknown): the pool of hosts is not published yet`)
+      return { ok: false, reason: 'unknown' }
+    },
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
     routeOfPort: (port) => ctx.integrationHost?.routeOfPort(port),
     broker: () => ctx.broker?.use,
