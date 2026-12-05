@@ -263,6 +263,19 @@ describe('depth and deadline', () => {
   })
 })
 
+describe('a call that names its provider, in a test build with a stand-in in the row\'s place', () => {
+  it('asks the row it names, though the stand-in takes its turn in a walk, and walks to the stand-in otherwise', async () => {
+    const row = provider('row', () => 'row answer', { codes: [NAMES], keys: ['.fixturens', '.eth'] })
+    const standIn = provider('stand-in', () => 'stand-in answer', { codes: [NAMES], keys: ['.eth'] })
+    const { router } = build(table({ [NAMES]: [row] }, {}, { [NAMES]: [standIn] }), [moduleJson() as StandardModule, byName()])
+    expect(await router.callInternal(BROWSER, NAMES, 'resolve', ['site.fixturens'], { provider: 'row' })).toBe('row answer')
+    expect(row.calls).toHaveLength(1)
+    expect(await router.callInternal(BROWSER, NAMES, 'resolve', ['a.eth'], { provider: 'stand-in' })).toBe('stand-in answer')
+    expect(await router.callInternal(BROWSER, NAMES, 'resolve', ['a.eth'], {})).toBe('stand-in answer')
+    expect(row.calls).toHaveLength(1)
+  })
+})
+
 describe('keyed routing', () => {
   const withNames = (providers: ProviderTable) => build(providers, [moduleJson() as StandardModule, byName()])
   const resolve = (name: string) => useCall(NAMES, 'resolve', [name])
