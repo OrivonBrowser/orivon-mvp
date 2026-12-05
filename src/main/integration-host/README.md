@@ -105,6 +105,13 @@ what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget** (every route's instance with it), and the integration's removal refuses every start until its row is gone: [DESIGN.md](DESIGN.md).
 
+**What the sender keeps (`forget-sender.ts`).** Each space handed to an integration is either a read or a keep (the integration may hold data under it). A keep is counted for the top-level site it
+was handed for (its registrable domain, so a page's own subdomains are one site): past `MAX_KEPT` for a site, or `MAX_KEPT_TOTAL` for the integration, the new keep is refused `unavailable` before the
+integration sees the space, and nothing is let go of, so no site's activity makes a Delete miss a space another site kept data under. An integration that holds a keep is never let go of for
+`MAX_LEDGER_PRINCIPALS`; one that only read is, oldest first. Only reads keep a global bound (`MAX_HANDED`, oldest let go), and that is sound because what a read leaves is a cache the integration's
+own store ages out: the IPFS node's block store is capped (`STORE_CAP_BYTES`, `packages/ipfs/node/config.ts`) and the Swarm reader's kept chunks go oldest first past `MAX_KEPT_CHUNKS`
+(`packages/swarm/reader/kept-chunks.ts`). The ledger names no site: a keep's site is a salted tag, and the salt is in the file only while a tag is. [DESIGN.md](DESIGN.md).
+
 **A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
 the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`
 is what other code asks, and it never decides by a partition name. The view is `offscreen`, so `getType()` is not `window`:

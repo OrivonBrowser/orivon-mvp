@@ -68,17 +68,20 @@ rather than started beside an old one. `clearHostPartition` makes no session for
 
 A host keeps things under the stamps the browser hands its calls and its protocol mounts, and is told only of the stamps it was handed. A sender that remembered that in memory alone told nothing of a space handed in an
 earlier run, so what an integration's page kept in its own storage (the Swarm reader's verified chunks) outlived the Delete or the clear that was to drop it. The ledger (`forget-ledger.ts`) keeps what each integration
-was handed and what it is still owed in `handed-spaces.json` of the profile: only the salted stamps, never an origin, bounded (4,096 stamps that only read and 4,096 that may hold data for each of 1,024 integrations). A stamp handed for the first time is one
+was handed and what it is still owed in `handed-spaces.json` of the profile: only the salted stamps and, for a keep, a salted tag of its site, never an origin, bounded (4,096 stamps that only read, 4,096 that may hold data for each site and 65,536 for every site together, for each of 1,024 integrations). A stamp handed for the first time is one
 line appended inside the call that hands it, before the integration can see it, so a quit at once loses nothing and a site that makes the browser hand stamps never makes it rewrite the file: the whole state is written after a retirement, a settled retirement and
 every 4,096 stamps, which folds the lines in. The other ways to close the quit window were a write a second later, which was lost when the browser quit within that second, and treating on start every space the integration kept that the ledger lacks as retired, which needs the integration to
 list what it kept, a new member of the host contract.
 
 A stamp is handed for a call that only reads or for one that may leave data under it (a write through a module that reaches a store of files, a page load through a reader). A page that frames thousands of its own subdomains and reads through an integration pushes out only
-the stamps of calls that only read, which leave a cache the integration's own store ages out; a stamp it may hold data under is let go of only for 4,096 newer ones of its own kind, and each of those needed a grant from the person or a page load. A retirement is owed to
+the stamps of calls that only read, which leave a cache the integration's own store ages out. A keep is never let go of for anything: it is counted for the top-level site it was handed for, and past that site's share (4,096), or the integration's (65,536), the site's new keep is refused
+`unavailable` before the integration sees the space. Letting the oldest keep go would let one site's subdomains push out another site's stamp, so that site's Delete would miss the files it had kept; a refusal costs the abusing site its own keeps and no one else's, and each keep
+needs a grant from the person or a page load. The same holds for the integrations the ledger names: one that holds a keep is never let go of, and past 1,024 of them a new integration's keep is refused. The site is the registrable domain of the origin (`mirrorSiteOf`), hashed with a salt of the ledger's own
+so that the file names no site; the salt is in the file only while it holds a tag, and a keep with no site counts in a share of its own. A retirement is owed to
 an integration from the moment it is made, written down before anything is sent, and stops being owed only when each live host's page says its handler received it (`forgot`): the preload holds a `forget` until the page registers `onForget`, and a host that exits first, never
 registers, or is not running hears it at its next start. A space an integration still has to be told is retired is not handed to a site again, so an origin whose record of retired generations was let go of never gets a name an integration still holds files under.
 Clearing cached data replaces the salt every stamp is made with, so it retires every space ever handed (`retiredAll`) and then the ledger holds none; it does not wipe an integration page's own storage, so this tell is how an integration's pins and chunks go. A private session writes no ledger: its pages and their
-storage go with it. A stamp that only read, handed past the bound, is not told of.
+storage go with it. A stamp that only read, handed past the bound, is not told of: its data is a cache that the integration's store ages out (the IPFS node's capped block store, the Swarm reader's `MAX_KEPT_CHUNKS`).
 
 ## A host per route
 

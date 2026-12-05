@@ -7,6 +7,7 @@
 
 import { fail } from '../../broker/errors.js'
 import { isStorageModule } from '../consent/code-grant-facts.js'
+import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import { originOf, routeOriginOf } from './builtin-providers/environment.js'
 import type { ServedParties } from './router-types.js'
 
@@ -22,6 +23,17 @@ const isBrowsers = (principal: string): boolean => principal.startsWith('interna
 export function spaceOwnerOf (parties: ServedParties): string | undefined {
   const owner = parties.caller.startsWith('integration:') ? parties.root : parties.caller
   return owner === undefined || isBrowsers(owner) ? undefined : owner
+}
+
+/**
+ * The top-level site whose space `parties` serve: the registrable domain of the site's origin (the whole host for an address Orivon serves), so a page's own subdomains are one site, and the
+ * site itself for a principal that has no origin. Undefined for a call that serves no space. The sender counts the keeps of an integration for it (`../integration-host/forget-sender.ts`).
+ */
+export function hostedSiteOf (parties: ServedParties): string | undefined {
+  const owner = spaceOwnerOf(parties)
+  if (owner === undefined) return undefined
+  const origin = originOf(owner)
+  return (origin === undefined ? undefined : mirrorSiteOf(origin)) ?? owner
 }
 
 /** The most of a reason the report keeps. */

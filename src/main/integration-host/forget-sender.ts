@@ -3,21 +3,29 @@
 // from the moment it is made, and stops being owed only when each host that runs says its page's handler received it (the send returns true or settles true): a host that is starting, that
 // was asleep, that exits first or whose page registers no handler hears it at its next start. What a host does with the stamps is its own: it is never told which site a stamp was. When a
 // ledger is given, what was handed and what is owed is kept between runs, so a space handed in an earlier run is told of when it is retired later and Clearing cached data reaches every
-// space ever handed. No Electron.
+// space ever handed. A space an integration may hold data under (a keep) is counted for the top-level site it was handed for and is never let go of to make room: past a site's share, or
+// the integration's, a new keep is refused before the integration sees the space. No Electron.
+import { createHash, randomBytes } from 'node:crypto'
+import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
 
 /**
  * The most spaces remembered as handed to one integration for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
- * the integration's own store to age out. A space the integration may hold data under (`MAX_KEPT`) is never let go of for one of these.
+ * the integration's own store to age out (`README.md` section What the sender keeps names the bound that does it). A space the integration may hold data under is never let go of for one of these.
  */
 export const MAX_HANDED = 4096
-/** The most spaces remembered as handed to one integration for a call that may leave data under it (a write through a module that reaches a store of files, a page load): the oldest is let go of past it. */
+/**
+ * The most spaces one top-level site may have an integration hold data under (a write through a module that reaches a store of files, a page load): past it the site's new keep is refused and
+ * nothing is let go of, so no site's activity makes the sender forget a space another site kept data under.
+ */
 export const MAX_KEPT = 4096
-/** The most spaces held for one integration whose host has not heard them. */
-export const MAX_OWED = 4096
+/** The most spaces one integration may hold data under for every site together: past it a new keep is refused, whichever site asks. */
+export const MAX_KEPT_TOTAL = 65_536
+/** The most spaces held for one integration whose host has not heard them: room for everything it may be handed, so retiring all of it at once loses none. */
+export const MAX_OWED = MAX_HANDED + MAX_KEPT_TOTAL
 
-/** The most integrations whose handed spaces are kept: the one handed to least recently is let go of past it. */
+/** The most integrations whose handed spaces are kept. An integration that may hold data under a space is never let go of: past it, the one that only read and was handed to least recently is, and when none is, a new integration's keep is refused. */
 export const MAX_LEDGER_PRINCIPALS = 1024
 
 /** Stamps handed since the ledger was last written whole, past which the next hand writes it whole again and so folds its lines in. */
@@ -34,6 +42,10 @@ export interface LedgerState {
   readonly handed: Readonly<Record<string, readonly string[]>>
   /** The stamps of `handed` the integration may hold data under; none when the ledger has no such stamp. */
   readonly kept?: Readonly<Record<string, readonly string[]>>
+  /** For a stamp of `kept`, the tag of the top-level site it was handed for; a stamp with none was handed for no site this ledger knows. Tags are made with `salt`, so the file names no site. */
+  readonly sites?: Readonly<Record<string, Readonly<Record<string, string>>>>
+  /** What the tags of `sites` are made with; held for as long as the ledger holds a tag. */
+  readonly salt?: string
   readonly owed: Readonly<Record<string, readonly string[]>>
 }
 
@@ -42,6 +54,8 @@ export interface LedgerNote {
   readonly principal: string
   readonly space: string
   readonly keeping: boolean
+  /** The tag of the site a keep was handed for. */
+  readonly site?: string
 }
 
 /** Where a sender writes down what it would otherwise lose when the browser quits. `load` never throws; `save` and `note` may, and a failure of either is never the caller's. */
@@ -53,12 +67,19 @@ export interface ForgetLedger {
   readonly note?: (note: LedgerNote) => void
 }
 
+/** What a space was handed for: `keeping` when the integration may hold data under it, and the top-level `site` whose space it is (the sender keeps a tag of it, never the text). */
+export interface HandedFor {
+  readonly keeping?: boolean
+  readonly site?: string
+}
+
 export interface ForgetSender {
   /**
-   * `space` was handed to `principal` in a call's context, `keeping` when the integration may hold data under it: a space not handed to it before is written down in the ledger before this returns,
-   * so before the integration can see it. A space the integration may hold data under is never let go of for a call that only read.
+   * `space` was handed to `principal` in a call's context: a space not handed to it before is written down in the ledger before this returns, so before the integration can see it. A space the
+   * integration may hold data under is never let go of for a call that only read, nor for another site's. Throws `unavailable`, with nothing recorded, for a new keep that `site` has no share left
+   * for, or the integration none (`MAX_KEPT`, `MAX_KEPT_TOTAL`, `MAX_LEDGER_PRINCIPALS`): no keep starts that a Delete could not find.
    */
-  readonly handed: (principal: Principal, space: string, keeping?: boolean) => void
+  readonly handed: (principal: Principal, space: string, handedFor?: HandedFor) => void
   /** A host of `principal` is live: it is sent what it missed, then every retirement. Returns the call that ends it, for the host that exits. */
   readonly attach: (principal: Principal, send: ForgetSend) => () => void
   /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. */
@@ -69,17 +90,45 @@ export interface ForgetSender {
   readonly owes: (space: string) => boolean
 }
 
-/** The spaces handed to one integration, the oldest first, and the ones among them it may hold data under. */
+/** The tag of a keep handed for no site: those count together, in a share of their own. */
+const NO_SITE = ''
+
+/** The spaces handed to one integration, the oldest first: the ones it only read through, and the ones it may hold data under, each with the tag of the site it was handed for. */
 interface Held {
   readonly reads: Set<string>
-  readonly keeps: Set<string>
+  readonly keeps: Map<string, string>
+  /** How many of `keeps` each site tag holds. */
+  readonly perSite: Map<string, number>
 }
 
-function held (records: Readonly<Record<string, readonly string[]>>, keeps: Readonly<Record<string, readonly string[]>> = {}): Map<Principal, Held> {
+function addKeep (spacesOf: Held, space: string, tag: string): void {
+  spacesOf.keeps.set(space, tag)
+  spacesOf.perSite.set(tag, (spacesOf.perSite.get(tag) ?? 0) + 1)
+}
+
+function dropKeep (spacesOf: Held, space: string): boolean {
+  const tag = spacesOf.keeps.get(space)
+  if (tag === undefined) return false
+  spacesOf.keeps.delete(space)
+  const left = (spacesOf.perSite.get(tag) ?? 1) - 1
+  if (left > 0) spacesOf.perSite.set(tag, left)
+  else spacesOf.perSite.delete(tag)
+  return true
+}
+
+function held (state: LedgerState | undefined): Map<Principal, Held> {
   const into = new Map<Principal, Held>()
-  for (const [principal, spaces] of Object.entries(records)) {
-    const kept = new Set(keeps[principal] ?? [])
-    into.set(principal as Principal, { reads: new Set(spaces.filter((space) => !kept.has(space))), keeps: new Set(spaces.filter((space) => kept.has(space))) })
+  for (const [principal, spaces] of Object.entries(state?.handed ?? {})) {
+    const kept = new Set(state?.kept?.[principal] ?? [])
+    const spacesOf: Held = { reads: new Set(spaces.filter((space) => !kept.has(space))), keeps: new Map(), perSite: new Map() }
+    for (const space of kept) addKeep(spacesOf, space, state?.sites?.[principal]?.[space] ?? NO_SITE)
+    into.set(principal as Principal, spacesOf)
+  }
+  // An integration that holds a keep the handed list lost is still told of it.
+  for (const [principal, kept] of Object.entries(state?.kept ?? {})) {
+    const spacesOf = into.get(principal as Principal) ?? { reads: new Set<string>(), keeps: new Map<string, string>(), perSite: new Map<string, number>() }
+    for (const space of kept) if (!spacesOf.keeps.has(space)) addKeep(spacesOf, space, state?.sites?.[principal]?.[space] ?? NO_SITE)
+    into.set(principal as Principal, spacesOf)
   }
   return into
 }
@@ -96,11 +145,14 @@ function dropOldest (spaces: Set<string>, max: number): void {
 
 export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const loaded = ledger?.load()
-  const handedTo = held(loaded?.handed ?? {}, loaded?.kept)
+  const handedTo = held(loaded)
   const owed = owedFrom(loaded?.owed ?? {})
-  while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
   const live = new Map<Principal, Set<ForgetSend>>()
   let sinceWhole = 0
+  // What a site's tag is made with: kept in the ledger for as long as it holds a tag, so a site's count is the same after a restart.
+  const salt = loaded?.salt ?? randomBytes(16).toString('hex')
+  let saltWritten = loaded?.salt !== undefined
+  const tagOf = (site: string): string => createHash('sha256').update(salt).update('\0').update(site).digest('base64url').slice(0, 22)
 
   /** Writes what is held down whole; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
   function write (): void {
@@ -108,25 +160,32 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     sinceWhole = 0
     const handed: Record<string, string[]> = {}
     const kept: Record<string, string[]> = {}
+    const sites: Record<string, Record<string, string>> = {}
     const owing: Record<string, string[]> = {}
     for (const [principal, spaces] of handedTo) {
-      handed[principal] = [...spaces.reads, ...spaces.keeps]
-      if (spaces.keeps.size > 0) kept[principal] = [...spaces.keeps]
+      handed[principal] = [...spaces.reads, ...spaces.keeps.keys()]
+      if (spaces.keeps.size === 0) continue
+      kept[principal] = [...spaces.keeps.keys()]
+      const named = [...spaces.keeps].filter(([, tag]) => tag !== NO_SITE)
+      if (named.length > 0) sites[principal] = Object.fromEntries(named)
     }
     for (const [principal, spaces] of owed) owing[principal] = [...spaces]
+    const hasTags = Object.keys(sites).length > 0
     try {
-      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing })
+      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), ...(hasTags ? { sites, salt } : {}), owed: owing })
+      saltWritten = hasTags
     } catch {
       // Told of at this run's retirements all the same.
     }
   }
 
   /** One stamp handed is one line written; the whole state is written again only after `COMPACT_AFTER` of them, so a site never makes the browser rewrite the file for each stamp. */
-  function note (principal: Principal, space: string, keeping: boolean): void {
+  function note (principal: Principal, space: string, keeping: boolean, tag: string): void {
     if (ledger === undefined) return
-    if (ledger.note === undefined || ++sinceWhole > COMPACT_AFTER) { write(); return }
+    // The salt a tag is made with is on disk before the first tag is, so a restart counts a site's keeps as this run did.
+    if (ledger.note === undefined || ++sinceWhole > COMPACT_AFTER || (tag !== NO_SITE && !saltWritten)) { write(); return }
     try {
-      ledger.note({ principal, space, keeping })
+      ledger.note({ principal, space, keeping, ...(tag === NO_SITE ? {} : { site: tag }) })
     } catch {
       write()
     }
@@ -177,7 +236,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
 
   function retire (spaces: readonly string[]): void {
     for (const [principal, spacesOf] of [...handedTo]) {
-      const told = spaces.filter((space) => spacesOf.reads.delete(space) || spacesOf.keeps.delete(space))
+      const told = spaces.filter((space) => spacesOf.reads.delete(space) || dropKeep(spacesOf, space))
       if (told.length === 0) continue
       if (spacesOf.reads.size === 0 && spacesOf.keeps.size === 0) handedTo.delete(principal)
       // Owed first, and written down with the rest: a host that has not handled it yet when the browser quits, or at all, is told at its next start.
@@ -188,15 +247,27 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   }
 
   return {
-    handed (principal, space, keeping = false) {
-      const spacesOf = handedTo.get(principal) ?? { reads: new Set<string>(), keeps: new Set<string>() }
-      const wasKept = spacesOf.keeps.has(space)
-      const known = wasKept || spacesOf.reads.has(space)
+    handed (principal, space, { keeping = false, site } = {}) {
+      const existing = handedTo.get(principal)
+      const wasKept = existing?.keeps.has(space) === true
+      const known = wasKept || existing?.reads.has(space) === true
+      const tag = site === undefined ? NO_SITE : tagOf(site)
+      // Everything that can refuse is asked before anything is recorded: a refused keep leaves the sender as it was.
+      if (keeping && !wasKept) {
+        if ((existing?.perSite.get(tag) ?? 0) >= MAX_KEPT) throw fail('unavailable', 'the integration holds as much for this site as it may')
+        if ((existing?.keeps.size ?? 0) >= MAX_KEPT_TOTAL) throw fail('unavailable', 'the integration holds as much as it may')
+      }
+      if (existing === undefined && handedTo.size >= MAX_LEDGER_PRINCIPALS) {
+        // An integration that holds no keep is let go of, the one handed to least recently first: what it only read is a cache its store ages out. One that holds a keep never is.
+        const idle = [...handedTo].find(([, spacesOf]) => spacesOf.keeps.size === 0)?.[0]
+        if (idle !== undefined) handedTo.delete(idle)
+        else if (keeping) throw fail('unavailable', 'the browser holds as many integrations as it may')
+        else return
+      }
+      const spacesOf = existing ?? { reads: new Set<string>(), keeps: new Map<string, string>(), perSite: new Map<string, number>() }
       if (keeping) {
         spacesOf.reads.delete(space)
-        spacesOf.keeps.delete(space)
-        spacesOf.keeps.add(space)
-        dropOldest(spacesOf.keeps, MAX_KEPT)
+        if (!wasKept) addKeep(spacesOf, space, tag)
       } else if (!wasKept) {
         spacesOf.reads.delete(space)
         spacesOf.reads.add(space)
@@ -204,8 +275,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       }
       handedTo.delete(principal)
       handedTo.set(principal, spacesOf)
-      while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
-      if (!known || (keeping && !wasKept)) note(principal, space, keeping)
+      if (!known || (keeping && !wasKept)) note(principal, space, keeping, tag)
     },
     attach (principal, send) {
       const senders = live.get(principal) ?? new Set<ForgetSend>()
@@ -223,7 +293,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       retire(spaces)
     },
     retiredAll () {
-      retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
+      retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps.keys()]))])
     },
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true

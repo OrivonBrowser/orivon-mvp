@@ -94,8 +94,8 @@ describe('what the sender remembers of the stamps handed', () => {
   it('keeps the stamp of an earlier site through 4,096 more of a page\'s own, each only read, and its Delete reaches both integrations', () => {
     const sender = createForgetSender()
     // The earlier site kept files through one integration and had a page loaded through the other.
-    sender.handed(IPFS, stamp(0), true)
-    sender.handed(SWARM, stamp(0), true)
+    sender.handed(IPFS, stamp(0), { keeping: true })
+    sender.handed(SWARM, stamp(0), { keeping: true })
     // A page that frames 4,096 of its own subdomains, each reading through both.
     for (let at = 1; at <= MAX_HANDED + 1; at++) { sender.handed(IPFS, stamp(at)); sender.handed(SWARM, stamp(at)) }
     const ipfs: string[][] = []
@@ -132,7 +132,7 @@ describe('writing the stamps down', () => {
     const counting: ForgetLedger = { load: inner.load, save: (state: LedgerState) => { wholes++; inner.save(state) }, note: (note) => { lines++; inner.note?.(note) } }
     const sender = createForgetSender(counting)
     for (let at = 0; at < 50; at++) {
-      sender.handed(IPFS, stamp(at), at % 2 === 0)
+      sender.handed(IPFS, stamp(at), { keeping: at % 2 === 0 })
       // A quit here has the stamp: a fresh sender over the same file is told of it.
       const quit = createForgetSender(fileLedger(path))
       const heard: string[][] = []
@@ -140,7 +140,7 @@ describe('writing the stamps down', () => {
       quit.retired([stamp(at)])
       expect(heard).toEqual([[stamp(at)]])
     }
-    sender.handed(IPFS, stamp(0), true)
+    sender.handed(IPFS, stamp(0), { keeping: true })
     expect(wholes).toBe(0)
     expect(lines).toBe(50)
   })
@@ -169,9 +169,9 @@ describe('clearing cached data', () => {
   it('tells every integration all the stamps it was handed, then holds none', () => {
     const path = fresh()
     const sender = createForgetSender(fileLedger(path))
-    sender.handed(IPFS, stamp(1), true)
+    sender.handed(IPFS, stamp(1), { keeping: true })
     sender.handed(IPFS, stamp(2))
-    sender.handed(SWARM, stamp(3), true)
+    sender.handed(SWARM, stamp(3), { keeping: true })
     const ipfs: string[][] = []
     const swarm: string[][] = []
     sender.attach(IPFS, (spaces) => { ipfs.push([...spaces]); return true })
