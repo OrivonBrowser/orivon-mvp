@@ -100,7 +100,7 @@ export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'ar
       }
     })
     await run.app.evaluate((_electron, relay) => {
-      (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (key: string, value: unknown) => void } }).__orivonDevSidePanel.setSetting('web3.ipfsPublishRelay', relay)
+      (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (setting: string, value: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting('relay', relay)
     }, RELAY)
   } catch (error) {
     await run?.close().catch(() => {})

@@ -58,7 +58,9 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
+import { nodeSettings } from './announce/node-settings-hook.js'
 import { preinstalledOrigins } from './preinstalled/listed.js'
+import type { SettingKey } from './settings/schema.js'
 import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
@@ -312,6 +314,8 @@ export function boot (runtime: Runtime): void {
     // empty tree the file then replaces.
     await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     markStartup('storesLoaded')
+    // What an earlier version kept in these settings for a package that holds it now moves once the file is read: before this line every setting reads as its default.
+    nodeSettings().carryEarlier({ get: (key) => shell.settings.get(key as SettingKey), reset: (key) => { shell.settings.reset(key) } })
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
     const seeded = seedClosedStack(shell.closedTabs, shell.session.previous())
@@ -362,9 +366,9 @@ export function boot (runtime: Runtime): void {
       protocolRowOf: (handle, scheme, call) => ctx.integrations === undefined ? undefined : protocolRowOf([ctx.integrations], handle, scheme, call === undefined ? undefined : rowEndpoints(call)),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries(), (origin) => fromTheBuild.has(origin)),
       integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
-      ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
-      ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
-      ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
+      ipfsLookupService: () => nodeSettings().lookupService(),
+      ipfsPublishRelay: () => nodeSettings().publishRelay(),
+      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
       ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
@@ -381,11 +385,14 @@ export function boot (runtime: Runtime): void {
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
     const watched = ctx.integrations
     if (watched !== undefined) watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle))
+    // The node's own settings belong to the package that holds them: what the person changes there applies at once, as a change in the browser's settings does.
+    nodeSettings().onChange((setting) => {
+      if (setting === 'lookupService') ipfsSettingsChanged('lookupService')
+      else if (setting === 'relay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
+      else { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
+    })
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
-      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
-      else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
+      if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }

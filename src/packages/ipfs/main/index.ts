@@ -14,6 +14,9 @@ import { pinningDomain } from './pinning/pinning-domain.js'
 import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { lendPreviousNode } from './move/install-move.js'
+import { installNodeSettings } from './node-settings/install-node-settings.js'
+import { nodeSettingsDomain } from './node-settings/node-settings-domain.js'
+import { installedNodeSettingsSlot, publishInstalledNodeSettings } from './node-settings/node-settings-slot.js'
 
 export { IPFS_PACKET }
 
@@ -28,6 +31,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
   // An earlier version's node folder and key are lent to the node's page once, when its host starts.
   lendPreviousNode({ folder: inputs.folder, isPrivate: inputs.isPrivate, origin: originOf(IPFS_PACKET), broker: () => ctx.broker })
+  // The node's own settings are the package's: core reads them through the hook this fills.
+  publishInstalledNodeSettings(ctx, installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate }))
   return pinning
 }
 
@@ -37,6 +42,9 @@ export interface IpfsPackageDeps {
 }
 
 /** The internal domains the package answers, by the name the page asks them under. */
-export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain } {
-  return { pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }) }
+export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain, readonly nodeSettings: InternalDomain } {
+  return {
+    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }),
+    nodeSettings: nodeSettingsDomain({ settings: () => installedNodeSettingsSlot.get(ctx), changed: (view) => { publish('nodeSettings.changed', view, PAGES) } })
+  }
 }
