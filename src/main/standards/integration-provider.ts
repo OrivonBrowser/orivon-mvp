@@ -154,6 +154,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
+        // The host that answers is known: a stamp this call hands is recorded for it, and for no other host.
+        context.hostAsked?.(route)
         if (partition !== undefined) options.handed?.(principal, partition, { code, writes: writes(options.registry, code, fn) }, route)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.

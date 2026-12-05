@@ -7,6 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { isTunnelKind } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 
@@ -36,8 +37,9 @@ export interface ProtocolAnswererDeps {
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
   /**
-   * Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it, and of the tunnel the load is on: the space is the one
-   * of that route's instance, and only that instance is told it is retired.
+   * Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it, and of the route of the host that answers the mount: its
+   * instance on a tunnel, or none for its own host. The provider says which host it asked (`InternalCallOptions.hostAsked`), which is not always the route of the load (a host that leaves by the tunnel the
+   * load is on answers it itself), and only that host is told the space is retired.
    */
   readonly handed?: (provider: string, space: string, route?: TunnelKind) => void
 }
@@ -116,11 +118,13 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
       if (provider === undefined) return { ok: false, code: 'denied' }
       const { call: asked, scheme } = message
       let args: readonly unknown[]
+      let hostAsked: InternalCallOptions['hostAsked']
       if (asked.fn === 'canonical') {
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        if (asked.partition !== '') handed?.(provider, asked.partition, message.route)
+        const stamp = asked.partition
+        if (stamp !== '' && handed !== undefined) hostAsked = (route) => { if (route === undefined || isTunnelKind(route)) handed(provider, stamp, route) }
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
@@ -144,7 +148,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }), ...(hostAsked === undefined ? {} : { hostAsked }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.

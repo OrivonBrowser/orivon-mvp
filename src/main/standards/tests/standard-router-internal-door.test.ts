@@ -64,6 +64,23 @@ describe('what a provider can learn of the door a call came through', () => {
   })
 })
 
+describe('the way a provider says which host answered', () => {
+  it('is handed to the provider of a call the internal door was given one for, and to none made inside it', async () => {
+    const only = recording()
+    const router = routerOver(only)
+    const heard: Array<string | undefined> = []
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { hostAsked: (route) => { heard.push(route) } })
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], {})
+    const first = only.contexts[0] as ProviderContext
+    expect(first.hostAsked).toBeTypeOf('function')
+    first.hostAsked?.('nym')
+    expect(heard).toEqual(['nym'])
+    expect((only.contexts[1] as ProviderContext).hostAsked).toBeUndefined()
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { parent: first, hostAsked: () => { heard.push('nested') } })
+    expect((only.contexts[2] as ProviderContext).hostAsked).toBeUndefined()
+  })
+})
+
 describe('the bucket of the browser\'s own reads of the Bitcoin node', () => {
   const frozen = () => {
     const registry = createStandardRegistry([moduleJson() as StandardModule])

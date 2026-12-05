@@ -321,6 +321,23 @@ describe('a code a site defines, with a function that writes', () => {
     expect(handed).toEqual([[NODE, 'stamp-nym', 'nym'], [NODE, 'stamp-undefined', undefined]])
   })
 
+  it('says which host it asked once the host is started and before the call is sent, and says nothing when no host could be started', async () => {
+    const order: string[] = []
+    const make = (started: boolean) => createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [MINE],
+      channelFor: async (_principal, route) => {
+        if (!started) throw fail('unavailable', 'no host')
+        order.push(`host ${String(route)}`)
+        return { call: async () => { order.push('sent'); throw fail('unavailable', 'gone') } } as unknown as Awaited<ReturnType<Parameters<typeof createIntegrationProvider>[0]['channelFor']>>
+      },
+      partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {}, serves: () => 'nym'
+    })
+    const asked = { ...context, hostAsked: (route: string | undefined) => { order.push(`asked ${String(route)}`) } }
+    await expect(make(true).call(MINE, 'getBlockHeight', [], asked)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(make(false).call(MINE, 'getBlockHeight', [], asked)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(order).toEqual(['host nym', 'asked nym', 'sent'])
+  })
+
   it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
     for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
       await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })

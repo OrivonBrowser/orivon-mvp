@@ -348,7 +348,7 @@ describe('the spaces a mount hands a provider', () => {
   it('are told to the sender with the provider that was handed them, and an empty space is not one', async () => {
     const handed: string[] = []
     const answerer = createProtocolAnswerer({
-      call: async () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }),
+      call: async (_principal, _code, _fn, _args, options) => { options.hostAsked?.(undefined); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       handed: (provider, space) => { handed.push(`${provider} ${space}`) }
     })
@@ -358,15 +358,33 @@ describe('the spaces a mount hands a provider', () => {
     expect(handed).toEqual([`${PRINCIPAL} space-a`])
   })
 
-  it('are told with the tunnel the load is on, so only that tunnel\'s instance is told when the space is retired, and with none for a load on no tunnel', async () => {
+  it('are told with the route of the host the provider says it asked, which is the load\'s tunnel only when the provider asked the instance on it', async () => {
     const handed: Array<[string, string | undefined]> = []
+    let asks: 'nym' | undefined
     const answerer = createProtocolAnswerer({
-      call: async () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }),
+      call: async (_principal, _code, _fn, _args, options) => { options.hostAsked?.(asks); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       handed: (_provider, space, route) => { handed.push([space, route]) }
     })
+    asks = 'nym'
     await answerer.answer(mount({ route: 'nym' }), 1)
-    await answerer.answer(mount({ id: 6, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)
-    expect(handed).toEqual([['space-a', 'nym'], ['space-b', undefined]])
+    asks = undefined
+    await answerer.answer(mount({ id: 6, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' }, route: 'nym' }), 1)
+    await answerer.answer(mount({ id: 7, partition: 'space-c', call: { fn: 'mount', name: 'hello', partition: 'space-c' } }), 1)
+    expect(handed).toEqual([['space-a', 'nym'], ['space-b', undefined], ['space-c', undefined]])
+  })
+
+  it('are told to no host when the provider asked none, and a call that hands no space is given no way to say one', async () => {
+    const handed: string[] = []
+    const seen: Array<boolean> = []
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, _fn, _args, options) => { seen.push(options.hostAsked !== undefined); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
+      handed: (_provider, space) => { handed.push(space) }
+    })
+    await answerer.answer(mount({ route: 'nym' }), 1)
+    await answerer.answer(read(), 1)
+    expect(handed).toEqual([])
+    expect(seen).toEqual([true, false])
   })
 })

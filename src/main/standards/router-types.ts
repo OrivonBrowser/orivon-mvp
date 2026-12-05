@@ -42,6 +42,8 @@ export interface ProviderContext {
   readonly proof?: 'with' | 'only'
   /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
   readonly row?: CallRow
+  /** Where a provider that answers in a host of its own says which host it asked (`CallContext.hostAsked`); never set on a call made inside another. */
+  readonly hostAsked?: CallContext['hostAsked']
 }
 
 /**
@@ -141,6 +143,8 @@ export interface InternalCallOptions {
    * it (a `parent` is given) serves the same step: its own provider's lines reach it under that provider's name (`nestedLines`), and this option is ignored.
    */
   readonly progress?: LineSink
+  /** Told by the provider that answers in a host of its own which host it asked, as `CallContext.hostAsked` says; ignored when a `parent` is given. */
+  readonly hostAsked?: CallContext['hostAsked']
 }
 
 /** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
