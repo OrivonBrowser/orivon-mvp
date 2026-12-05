@@ -98,7 +98,7 @@ describe('the tests of an installed Crypto', () => {
 
   it('is refused as not tested when the build cannot start a host, and as not started when the host does not come up', async () => {
     expect(await checkWalletCode(nostr, depsOf('none'))).toMatchObject({ refusal: { code: 'node-unchecked' } })
-    expect(await checkWalletCode(nostr, depsOf('unstarted'))).toMatchObject({ refusal: { code: 'node-not-started' } })
+    expect(await checkWalletCode(nostr, depsOf('unstarted'))).toMatchObject({ refusal: { code: 'node-not-started', detail: 'down' } })
   })
 
   it('is refused when its host does not leave after the tests', async () => {

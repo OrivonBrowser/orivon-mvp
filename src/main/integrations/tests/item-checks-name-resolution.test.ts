@@ -64,7 +64,7 @@ describe('checkItem for a name resolver run as a page or a component', () => {
 
   it('refuses a resolver whose host cannot be started as not started, and one in a build with no way to start it as not tested', async () => {
     const notStarted = await checkItem(resolver(), ordinaryBuild({ startNode: async () => ({ ok: false, reason: 'no host' }) }))
-    expect(notStarted).toMatchObject({ ok: false, refusal: { code: 'node-not-started' } })
+    expect(notStarted).toMatchObject({ ok: false, refusal: { code: 'node-not-started', detail: 'no host' } })
     const noHost = await checkItem(resolver(), ordinaryBuild({}))
     expect(noHost).toMatchObject({ ok: false, refusal: { code: 'node-unchecked' } })
   })

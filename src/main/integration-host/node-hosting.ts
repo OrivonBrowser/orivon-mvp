@@ -39,7 +39,9 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       const host = deps.host()
       const hub = deps.hub()
       const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]), underTest)
-      if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
+      if (host === undefined) return { ok: false, reason: 'the pool of hosts is not up' }
+      if (hub === undefined) return { ok: false, reason: 'the channels of the hosts are not up' }
+      if (spec === null) return { ok: false, reason: 'its declaration gives no page or component to start' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
       const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
