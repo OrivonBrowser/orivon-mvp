@@ -19,7 +19,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { launchPhase, profileOf } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -59,7 +59,7 @@ it('[app:ai-agent-modes-answer-the-agents-questions-as-the-person-chose] [app:ai
       const tree = await withDeclaredTree(agentSiteFiles({ appId: 'agent.modes.example', agentId: 'actor', agentName: NAME, acting: true }))
       node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, f: tree }, { features: 'add,pin' })
       rig = await startRig({ f: tree }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'f' }, env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'f' }, owners: ownedByPublisher(SITE), env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

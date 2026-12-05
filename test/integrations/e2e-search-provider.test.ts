@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { delay, findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 
@@ -88,7 +88,7 @@ it('adds a search engine from a site, lists it with its site, searches with it a
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: site }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
@@ -126,7 +126,7 @@ it('adds a search engine from a site, lists it with its site, searches with it a
 
       // Kept across a restart: the choice is read before the registry is up, and it is open once it is.
       await closeElectron(app, { keepProfile: true })
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE), reuse: userData })
       await stubNativeDialogs(app)
       settings = await openSettings(app)
       check('after the restart it is still the default', (await itemNamed(settings, 'Site search').locator('.badge.ok').count()) === 1 && (await settings.locator('#row-search-engine select').inputValue()) === ENGINE_ID)
