@@ -144,6 +144,16 @@ describe('the rows of a code in an integration\'s entry', () => {
     expect(switchOf(row as FakeNode)?.getAttribute('aria-checked')).toBe('true')
   })
 
+  it('says on that switch, to a screen reader and on hover, that a rule left the group off and it cannot be given back once it is taken away', () => {
+    const words = 'A rule of this version refuses TOKENS_0_1@tokens.eth to a name resolution.'
+    const [row] = draw(use([group('sign', { on: true, switchable: true, leftOff: words })]))
+    const toggle = switchOf(row as FakeNode)
+    expect(toggle?.getAttribute('title')).toBe(`${words} Once it is off it cannot be turned on again.`)
+    expect(toggle?.getAttribute('aria-label')).toContain(`${words} Once it is off it cannot be turned on again.`)
+    const [plain] = draw(use([group('sign', { on: true, switchable: true })]))
+    expect(switchOf(plain as FakeNode)?.getAttribute('title')).toBeNull()
+  })
+
   it('draws no switch at all for an integration Orivon turned off, only what each group is now', () => {
     const rows = draw(use([group('spend', { on: true }), group('publish')]), false)
     expect(rows.map(switchOf)).toEqual([null, null])

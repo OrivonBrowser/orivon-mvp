@@ -82,7 +82,7 @@ describe('a resolver that declares the signing and the broadcast of Ethereum as 
     await run()
     const record = made.integrations.grants.get(PRINCIPAL)
     if (record === undefined) throw new Error('the install kept no record')
-    // A record can hold a use an install would leave off (an update of an earlier version kept it): holding it does not make it the person's to turn on.
+    // A record can hold a use an install would leave off: holding it does not make it the person's to turn on.
     made.integrations.grants.put({ ...record, uses: [...record.uses, { code: KEYS, groups: [] }] })
     const commands = commandsOf(made)
     for (const group of groupsOf(made, KEYS)) expect(commands.setUseGroup(ID, KEYS, group, true), group).toMatchObject({ ok: false })
