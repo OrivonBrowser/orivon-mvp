@@ -18,6 +18,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { savedLoadOrder, setLoadRowMode, SWARM_WORDS } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 const ROWS = '.load-order .lo-row'
 const RETRY_WAIT_MS = 1_000
@@ -128,14 +129,14 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       running = undefined
 
       // With the Swarm node row set to Ask, a name whose only record is on Swarm stops the walk at that row: the page offers it once, and the press loads from it for that load only.
-      started = await launch(names(), encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask')))
+      started = await launch(names(), encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, SWARM_ROW, 'ask')))
       running = started.app
       const swarmBefore = swarm.requests.length
       const asked = await open(started.chrome, 'Cannot check this site right now', 'ask.eth')
       check(`the error page appears (${JSON.stringify(asked.info)})`, asked.ok)
       const errorView = findViewShowing(running, started.chrome, 'https://ask.eth/')
       if (errorView === undefined) throw new Error('no view shows the error page')
-      const button = errorView.locator('#load-through-swarm-node')
+      const button = errorView.locator(`[id="load-through-${SWARM_ROW}"]`)
       const offered = await button.textContent({ timeout: 10_000 }).catch(() => null)
       const text = await evaluateRetrying(errorView, () => document.body.innerText)
       check(`it offers "${SWARM_WORDS.offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === SWARM_WORDS.offer)

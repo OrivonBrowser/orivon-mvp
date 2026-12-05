@@ -25,6 +25,7 @@ import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { feedCid, feedText } from './catalogue-support.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 const ENTRY = 'arweavegw.eth'
 const OTHER = 'bitcoinnode.eth'
@@ -34,7 +35,7 @@ const EMPTY = '.load-order .lo-empty'
 const SOURCES = '.load-order .lo-row'
 const PLACES = '.load-order .lo-list > li'
 const ARW = 'builtin:no-source-arw'
-const NEW_PROFILE = ['owner', 'ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'gap:arw', 'gap:magnet', 'https', 'http']
+const NEW_PROFILE = ['owner', 'ipfs-node', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'gap:arw', 'gap:magnet', 'https', 'http']
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -205,7 +206,7 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
     await dragAbove(page, ARW, WEB3_ROW)
     expect(await waitFor(async () => await page.locator(`${PLACES}.drag-lifted`).count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1)).toBe(true)
     await page.mouse.up()
-    const dragged = ['owner', 'ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'gap:magnet', 'https', 'http']
+    const dragged = ['owner', 'ipfs-node', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'gap:magnet', 'https', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the Web3 row: ${(await placesOf(page)).join()}`).toBe(true)
     expect(keptOrder(profileDirOf(app) as string)).toEqual(dragged)
     expect(await page.locator(`${SOURCES}`).count()).toBe(8)
@@ -213,18 +214,18 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
     // Alt+Down on the Torrent row's grip moves it below HTTPS, and says so.
     await page.locator(`${EMPTY}[data-record-type="magnet"] .drag-grip`).focus()
     await page.keyboard.press('Alt+ArrowDown')
-    const nudged = ['owner', 'ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http']
+    const nudged = ['owner', 'ipfs-node', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went below HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 9 of 10')).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Move Torrent, no source yet')
 
     // The first source installed for Arweave lands where its row stood: the row is replaced by the source, with its mode control.
     await installRow(app, installedRow(arweave, 'arw'))
-    const installed = ['owner', 'ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'https://site.example#arweave-gateway', WEB3_ROW, 'https', 'gap:magnet', 'http']
+    const installed = ['owner', 'ipfs-node', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', 'https://site.example#arweave-gateway', WEB3_ROW, 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await loadRowMode(page, 'https://site.example#arweave-gateway')).toBe('on')
     expect(await gaps(page)).toEqual(['magnet'])
-    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http'])
+    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http'])
   } finally {
     await closeElectron(app)
   }
