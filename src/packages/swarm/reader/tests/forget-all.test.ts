@@ -98,7 +98,7 @@ describe('the feed floors the reader kept', () => {
 
 describe('a reader told by the sender that every stamp is retired', () => {
   const FILES = { 'index.html': '<h1>home</h1>' }
-  const context = (partition: string | undefined): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, progress: () => {}, ...(partition === undefined ? {} : { partition }) })
+  const context = (partition: string | undefined): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, progress: () => {}, ...(partition === undefined ? {} : { partition }) }) as unknown as IntegrationCallContext
 
   function world () {
     const store = new Map<string, Uint8Array>()
