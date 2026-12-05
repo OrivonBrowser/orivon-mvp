@@ -12,8 +12,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { RESOLVER, V2_RESOLVER, startEnsChain } from '../support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../support/ens-chain-fixture.js'
-import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { packetRowIds } from '../support/preinstalled-packets.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { openPackagePage } from '../support/package-gui-support.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -51,26 +50,22 @@ beforeAll(async () => {
     'declined.eth': { owner: ME, resolver: RESOLVER, contenthash: OLD_HEX },
     'garden.eth': { owner: ME, resolver: V2_RESOLVER, contenthash: '0x', v2: { roles: [ME], fallback: OLD_HEX } }
   })
-  const env = {
-    ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-    ORIVON_TEST_ETH_RPC: chain.url,
-    ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
-    ORIVON_TEST_DOH: `${gateway.url}/dns-query`
-  }
-  // The packages a build carries are added before the standards are wired, and the wallet's Ethereum row is tested then: with a phrase to sign with, its vectors reach for a node nothing answers yet.
-  // The first start adds them with no phrase, so the row passes; the second holds the profile of the first and gives the wallet the published test phrase.
-  const first = await launchShell({ env: { ...env, ORIVON_TEST_WALLET_MNEMONIC: '' } })
-  const profile = profileDirOf(first.app) as string
-  console.log('FIRST', JSON.stringify(packetRowIds(profile).filter((id) => /wallet|ens/.test(id))))
-  await closeElectron(first.app, { keepProfile: true })
-  const launched = await launchShell({ reuseProfile: profile, env: { ...env, ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ORIVON_TEST_ETH_RPC: chain.url,
+      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
+      ORIVON_TEST_PASSWORD_KEYRING: '1'
+    }
+  })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
   expect(await verifierListening(app)).toBe(true)
-  console.log('SECOND', JSON.stringify(packetRowIds(profile).filter((id) => /wallet|ens/.test(id))))
   for (const { code, groups } of GRANTS) await grantCode(app, ENS_ORIGIN, code, groups)
-}, 300_000)
+}, 120_000)
 
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
@@ -93,18 +88,20 @@ async function changing (name: string, address: string, answer: 'reject'): Promi
   return { sheet, said: (await records.locator('#result').textContent()) ?? '' }
 }
 
-it('[app:names-record-page-opens-from-its-package-page] opens the record page of the ENS package as a tab of its own from the package page, and Change draws the sheet of the change on that tab, with Not now signing and sending nothing', async () => {
-  const mined = chain.mined.length
-  const sends = chain.sends.length
+it('[app:names-record-page-opens-from-its-package-page] opens the record page of the ENS package as one tab of its own from the package page, which says so, and the page runs as its site', async () => {
   const page = await openPackagePage(app, chrome, 'orivon.ens')
   expect(await waitFor(() => recordsPage() !== undefined, 60_000), 'the record page opened').toBe(true)
   records = recordsPage() as Page
-  await records.waitForLoadState('load').catch(() => {})
-  console.log('RECORDS-PAGE', records.url(), JSON.stringify(await records.evaluate(() => `${document.title}|${document.documentElement.outerHTML.slice(0, 700)}|orivon:${typeof (window as unknown as { orivon?: unknown }).orivon}`).catch((error: unknown) => String(error))), JSON.stringify(app.windows().map((each) => each.url())))
   expect(await records.locator('h1').textContent({ timeout: 20_000 })).toBe('Orivon\'s ENS record page')
+  expect(await records.evaluate(() => typeof (window as unknown as { orivon?: unknown }).orivon)).toBe('object')
   expect(await page.locator('.gui-slot').textContent()).toContain('open in a tab of its own')
+  expect(app.windows().filter((each) => each.url() === RECORDS_URL)).toHaveLength(1)
+}, QA_TEST_TIMEOUT_MS)
 
-  const { sheet, said } = await changing('site.eth', FOREIGN, 'reject').catch(async (error: unknown) => { console.log('CHANGE-FAILED', await records.locator('#result').textContent().catch(() => 'no result'), String(error)); throw error })
+it('[app:names-record-page-opens-from-its-package-page] draws the sheet of the change on the record page\'s tab, with the name, what it points at now, the new address, the fee and the network, and Not now signs and sends nothing', async () => {
+  const mined = chain.mined.length
+  const sends = chain.sends.length
+  const { sheet, said } = await changing('site.eth', FOREIGN, 'reject')
   expect(sheet.asker).toContain('ens.orivon.eth')
   const rows = sheet.payloadRows.join('\n')
   expect(rows).toContain(`New: ${FOREIGN}`)
