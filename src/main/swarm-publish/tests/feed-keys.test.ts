@@ -1,9 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { feedOwnerOf } from '../../../protocols/swarm/feed-update.js'
-import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
 import { forgetNodeData } from '../../verifier/forget-node-data.js'
 import { SESSION_ONLY_STORAGE } from '../../keyring/seed-store.js'
 import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
@@ -278,13 +277,11 @@ describe('forgetting the feeds of a site', () => {
     expect(vault.has(stuck)).toBe(true)
   })
 
-  it('is not done by Clear cached data: the node\'s data goes, the chunks it kept with it, and every feed key stays and still signs', async () => {
+  it('is not done by Clear cached data: the node\'s data goes, and every feed key stays and still signs', async () => {
     const keys = createFeedKeys(sealedVault())
     const made = await keys.create(SITE, 'site')
     await keys.advance(SITE, 'site', 2n)
-    writeFileSync(join(dir, swarmChunkFile('ab'.repeat(32))), 'chunks')
-    await forgetNodeData({ forgetIpfsNode: async () => {}, replaceSalt: () => {}, currentSalt: () => 'cd'.repeat(32), sleepHost: () => {}, hostGone: async () => {}, directory: () => dir })
-    expect(readdirSync(dir).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([])
+    await forgetNodeData({ forgetIpfsNode: async () => {}, replaceSalt: () => {}, sleepHost: () => {}, hostGone: async () => {} })
     const after = createFeedKeys(sealedVault())
     const found = await after.find(SITE, 'site')
     expect(found.state === 'ok' && found.record.owner).toBe(made.state === 'ok' ? made.record.owner : undefined)

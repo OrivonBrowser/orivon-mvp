@@ -1,61 +1,25 @@
-// Forgetting what the nodes and the verifier host kept about the sites visited: the IPFS node's store and the
-// Swarm chunk files an earlier build kept in the profile (`protocols/verifier-host/swarm-chunk-files.ts`). A decision file: no
-// Electron, so a test drives it over a real directory.
+// Forgetting what the node and the verifier host kept about the sites visited: the IPFS node's store, and the partition salt every key of what the host held in memory was made with. A decision
+// file: no Electron, so a test drives it over fakes.
 
-import { readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { swarmChunkFilesIn } from '../../protocols/verifier-host/swarm-chunk-files.js'
-
-/** How long forgetting waits for the host's process to exit before it deletes the files the process keeps open. */
+/** How long forgetting waits for the host's process to exit, which takes what it held in memory about the sites visited with it. */
 export const HOST_EXIT_WAIT_MS = 10_000
-
-/**
- * Deletes every Swarm chunk file an earlier build kept in `dir` (each database with its `-wal`, `-shm` and `-journal`)
- * except those of `exceptSalt`'s database. Every file is tried before a failure is thrown, so one locked file does
- * not keep the others.
- */
-export async function removeSwarmChunkFiles (dir: string, exceptSalt?: string): Promise<void> {
-  let names: string[]
-  try {
-    names = await readdir(dir)
-  } catch (error) {
-    if ((error as { code?: unknown }).code === 'ENOENT') return
-    throw error
-  }
-  let failure: unknown
-  for (const name of swarmChunkFilesIn(names, exceptSalt)) {
-    try {
-      await rm(join(dir, name), { force: true })
-    } catch (error) {
-      failure ??= error
-    }
-  }
-  if (failure !== undefined) throw failure
-}
 
 export interface ForgetDeps {
   /** Stops the IPFS node and deletes its store. */
   readonly forgetIpfsNode: () => Promise<void>
   /** Replaces the partition salt. */
   readonly replaceSalt: () => void
-  /** The salt in force now: a host started since the replacement, or a second clear, may have made it newer than the one this call set. */
-  readonly currentSalt: () => string
   /** Puts the verifier host to sleep, so its process exits; it holds the old salt from its start, and its next start is given the new one. */
   readonly sleepHost: () => void
   /** Resolves once a process told to leave has exited. */
   readonly hostGone: () => Promise<void>
-  /** The verifier's directory in the profile. */
-  readonly directory: () => string
   /** Told once the forget is over, whether or not a step failed: whatever was announced from the node's store is gone with it, or may be. */
   readonly cleared?: () => void
 }
 
 /**
- * The salt is replaced, so nothing kept can be asked for again; then the host exits, and the chunk files go. An exit
- * that does not come in `HOST_EXIT_WAIT_MS` is not waited for any longer. A step that fails does not stop the others,
- * so a store the IPFS node could not delete does not keep the chunk files; the first failure is thrown at the end.
- * When the salt could not be replaced, the host still exits and every chunk file goes, the file of the salt still in
- * force too: nothing may keep serving what the person asked to forget.
+ * The salt is replaced, so nothing kept can be asked for again; then the host exits, and with it what it held in memory under the old salt. An exit that does not come in `HOST_EXIT_WAIT_MS`
+ * is not waited for any longer. A step that fails does not stop the others; the first failure is thrown at the end.
  */
 export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   let failure: unknown
@@ -64,11 +28,9 @@ export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   } catch (error) {
     failure = error
   }
-  let replaced = true
   try {
     deps.replaceSalt()
   } catch (error) {
-    replaced = false
     failure ??= error
   }
   deps.sleepHost()
@@ -78,11 +40,6 @@ export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
     await Promise.race([deps.hostGone(), limit])
   } finally {
     clearTimeout(timer)
-  }
-  try {
-    await removeSwarmChunkFiles(deps.directory(), replaced ? deps.currentSalt() : undefined)
-  } catch (error) {
-    failure ??= error
   }
   deps.cleared?.()
   if (failure !== undefined) throw failure

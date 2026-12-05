@@ -42,7 +42,7 @@ the exception, because main and the host must apply one rule: `chain-params.ts` 
 the checkpoint here and the chain check there both read; it imports only the types of `protocol.ts`), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files hold the Swarm chunks an earlier build kept, so that main deletes exactly those files
-when data is cleared; it imports only `node:crypto`). The two after `chain-params.ts` import
+when the verifier starts; it imports only `node:crypto`). The two after `chain-params.ts` import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
@@ -356,8 +356,8 @@ the person accepts for one load, and the page then says which served it; Setting
 is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
 `forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
-exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
-seconds at most), deletes the Swarm chunk files an earlier build kept (`forget-node-data.ts`) except those of the salt in force then. Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
+exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and waits for its process to exit (ten
+seconds at most), which takes what it held in memory with it (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
 data was cleared, which the announcer side answers by forgetting the answers it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,

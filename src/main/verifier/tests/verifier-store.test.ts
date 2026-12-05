@@ -325,16 +325,14 @@ describe('the key scope salt', () => {
     expect(kept.keyScopeSalt()).toBe(salt)
   })
 
-  it('is left by forgetting what the nodes kept, which deletes the node\'s store, replaces the partition salt and removes the Swarm chunk files', async () => {
+  it('is left by forgetting what the nodes kept, which deletes the node\'s store and replaces the partition salt', async () => {
     const { store: kept, dir } = store()
     const salt = kept.keyScopeSalt()
     await forgetNodeData({
       forgetIpfsNode: async () => {},
       replaceSalt: () => { kept.rotatePartitionSalt() },
-      currentSalt: () => kept.partitionSalt(),
       sleepHost: () => {},
-      hostGone: async () => {},
-      directory: () => dir
+      hostGone: async () => {}
     })
     expect(readFileSync(join(dir, 'key-scope-salt'), 'utf8').trim()).toBe(salt)
     expect(new VerifierStore(dir).keyScopeSalt()).toBe(salt)

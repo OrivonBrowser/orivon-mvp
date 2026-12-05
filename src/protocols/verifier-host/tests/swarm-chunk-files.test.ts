@@ -17,10 +17,4 @@ describe('the names of kept Swarm chunk files', () => {
     const names = [own, `${own}-wal`, `${own}-shm`, `${own}-journal`, 'swarm-chunks-xyz.db', 'swarm-chunks-0123456789abcdef.db.bak', 'checkpoint.json', 'blocks.db']
     expect(swarmChunkFilesIn(names)).toEqual([own, `${own}-wal`, `${own}-shm`, `${own}-journal`])
   })
-
-  it('leaves out the files of the salt it is told to keep', () => {
-    const own = swarmChunkFile(SALT)
-    const old = swarmChunkFile(OTHER)
-    expect(swarmChunkFilesIn([own, `${own}-wal`, old, `${old}-wal`], SALT)).toEqual([old, `${old}-wal`])
-  })
 })

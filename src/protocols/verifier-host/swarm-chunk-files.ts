@@ -1,5 +1,5 @@
-// The files in the verifier's directory that hold Swarm chunks an earlier build kept: nothing writes or opens them now, and main deletes them
-// when data is cleared (`forget-node-data.ts`). One database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
+// The files in the verifier's directory that hold Swarm chunks an earlier build kept: nothing writes or opens them now, and main deletes every one
+// when it starts (`main/verifier/swarm-chunk-sweep.ts`). One database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
 // leaves files that nothing opens and anything can find.
 
 import { createHash } from 'node:crypto'
@@ -18,11 +18,7 @@ export function swarmChunkFile (saltHex: string): string {
   return `swarm-chunks-${swarmChunkId(saltHex)}.db`
 }
 
-/** Of `names`, the files that hold kept chunks (a database and its side files), other than those of `exceptSalt`'s database. */
-export function swarmChunkFilesIn (names: readonly string[], exceptSalt?: string): string[] {
-  const kept = exceptSalt === undefined ? undefined : swarmChunkId(exceptSalt)
-  return names.filter((name) => {
-    const id = NAME.exec(name)?.[1]
-    return id !== undefined && id !== kept
-  })
+/** Of `names`, the files that hold kept chunks: a database and its side files. */
+export function swarmChunkFilesIn (names: readonly string[]): string[] {
+  return names.filter((name) => NAME.test(name))
 }

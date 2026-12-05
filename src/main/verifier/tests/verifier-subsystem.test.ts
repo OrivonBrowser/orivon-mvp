@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -292,20 +292,13 @@ describe('the verifier subsystem', () => {
       expect(next).not.toBe(salt)
     })
 
-    it('deletes the Swarm chunk files of the old salt once the host has exited when the nodes\' data is forgotten, and leaves every other file', async () => {
-      const { request, forgetNodeData } = await launchWith(() => 'node')
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
-      forks()[0]?.listens()
+    it('deletes every Swarm chunk file an earlier build kept when the verifier starts, whatever salt named it, and leaves every other file', async () => {
       const directory = join(electron.userData, 'verifier')
-      const old = swarmChunkFile(started(0)?.config?.ipfsNode?.partitionSalt ?? '')
-      for (const name of [old, `${old}-wal`, 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
-      const forgotten = forgetNodeData()
-      await vi.waitFor(() => { expect(forks()[0]?.killed).toBe(true) })
-      expect(existsSync(join(directory, old))).toBe(true)
-      forks()[0]?.emit('exit', 0)
-      await forgotten
-      expect(readdirSync(directory).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([])
+      mkdirSync(directory, { recursive: true })
+      const earlier = [swarmChunkFile('ab'.repeat(32)), swarmChunkFile('cd'.repeat(32))]
+      for (const name of [...earlier, ...earlier.map((file) => `${file}-wal`), 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
+      await launchWith(() => 'node')
+      await vi.waitFor(() => { expect(readdirSync(directory).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([]) })
       expect(existsSync(join(directory, 'checkpoint.json'))).toBe(true)
     })
 
