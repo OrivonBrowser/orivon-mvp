@@ -18,9 +18,20 @@ type SystemProxyProbe = (url: string) => Promise<string>
 
 let probe: SystemProxyProbe | undefined
 
+/** The last answer to "does a proxy of the system's own apply?" for an ordinary host (`systemProxyAppliesNow`). */
+interface Snapshot { readonly applies: boolean, readonly at: number }
+const UNKNOWN: Snapshot = { applies: true, at: Number.NEGATIVE_INFINITY }
+/** An ordinary host stands for this computer's own connections. */
+const SNAPSHOT_URL = 'https://example.com/'
+/** As long as the broker keeps its own answer for one URL (`broker/transport/proxy-probe.ts`). */
+const SNAPSHOT_TTL_MS = 5_000
+let snapshot: Snapshot = UNKNOWN
+let asking = false
+
 /** Called once at start by whoever owns the routes: `next` answers for ordinary hosts. */
 export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
   probe = next
+  snapshot = UNKNOWN
 }
 
 /** Whether `url` names a host the table puts on the integration path, in any spelling of the name. A URL that does not parse names none, and the question for it is asked as before, which fails on it. */
@@ -69,4 +80,24 @@ const PLACEHOLDER_ADDRESS = '192.0.2.1'
  */
 export async function systemProxyForApp (url: string): Promise<string> {
   return await systemProxyFor(namesIntegrationHost(url) || namesFoundHost(url) ? urlAboutAddress(url, PLACEHOLDER_ADDRESS) : url)
+}
+
+/**
+ * Whether a proxy of the system's own applies to this computer's connections, as of the last answer, for a reader that cannot wait: the route a network node's host
+ * leaves by is read on every connect (`RouteHub.hostKindOf`). It is the question T20 asks, so it fails closed as that one does: before the first answer, and when the
+ * question fails, a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read.
+ */
+export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
+  if (!asking && now() - snapshot.at >= SNAPSHOT_TTL_MS) {
+    asking = true
+    const ask = async (): Promise<boolean> => {
+      try {
+        return (await systemProxyFor(SNAPSHOT_URL)).trim() !== 'DIRECT'
+      } catch {
+        return true
+      }
+    }
+    void ask().then((applies) => { snapshot = { applies, at: now() } }).finally(() => { asking = false })
+  }
+  return snapshot.applies
 }

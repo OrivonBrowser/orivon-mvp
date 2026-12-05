@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setOwnRequests } from '../../route/own-requests.js'
 import type { OwnRequests } from '../../route/own-requests.js'
-import { configureNodeRoute, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../node-route.js'
+import { configureNodeRoute, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel, routesLine } from '../node-route.js'
 
 function routes (everywhere: boolean): OwnRequests {
   return { everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) }
@@ -51,6 +51,30 @@ describe('where the local nodes leave', () => {
   it('runs direct until the setting is read, whatever the tunnel does', () => {
     setOwnRequests(routes(true))
     expect(nodesRunThroughTunnel()).toBe(false)
+  })
+})
+
+describe('a proxy of the system\'s own, which the nodes have no other way out of', () => {
+  it('puts the nodes on the tunnel the whole browser is on while it applies, whatever the setting says, and leaves them direct when none does or the browser is not on a tunnel', () => {
+    for (const [everywhere, proxied, through] of [[true, true, true], [true, false, false], [false, true, false], [false, false, false]] as const) {
+      setOwnRequests(routes(everywhere))
+      configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => proxied })
+      expect(nodesRunThroughTunnel(), `browser on a tunnel ${String(everywhere)}, proxy ${String(proxied)}`).toBe(through)
+      expect(nodesMayServeTunnelSites('nym'), 'a tunnelled website may read a node that runs through its own tunnel').toBe(through)
+    }
+  })
+
+  it('is told in the log as the route the nodes get, with what decided it, and never as through the tunnel while the whole browser is not on one', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => true })
+    expect(routesLine(true)).toBe('[verifier] routes: whole browser on the tunnel, nodes through it (a proxy of the system)')
+    configureNodeRoute({ followTunnel: () => true, systemProxyApplies: () => true })
+    expect(routesLine(true)).toBe('[verifier] routes: whole browser on the tunnel, nodes through it (the nodes setting)')
+    configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => false })
+    expect(routesLine(true)).toBe('[verifier] routes: whole browser on the tunnel, nodes direct')
+    setOwnRequests(routes(false))
+    configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => true })
+    expect(routesLine(false)).toBe('[verifier] routes: whole browser off the tunnel, nodes direct')
   })
 })
 

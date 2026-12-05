@@ -106,6 +106,43 @@ describe('the person\'s setting for nodes decides the route of a network node\'s
     expect(hub.hostKindOf(NODE)).toBeUndefined()
   })
 
+  it('follows the default tunnel while a proxy of the system applies, whatever the nodes setting says: it has no other way out (T20), and leaves directly when none applies', () => {
+    let proxied = true
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => true, systemProxyApplies: () => proxied })
+    expect(hub.hostKindOf(NODE)).toBe('socks5')
+    expect(hub.routeFor(NODE)).toBeDefined()
+    proxied = false
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+  })
+
+  it('does not follow a tunnel the whole browser is not on because a proxy applies, and a host that is not a node is not moved by it', () => {
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => false, systemProxyApplies: () => true })
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.hostKindOf(SIBLING), 'a host that is not a node follows its site, not the proxy').toBeUndefined()
+  })
+
+  it('says where the host leaves and what decided it, each time that changes and not at every read', () => {
+    const said: string[] = []
+    let nodes = false
+    let proxied = false
+    let everywhere = true
+    const { hub } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => everywhere, systemProxyApplies: () => proxied, note: (line) => { said.push(line) } })
+    hub.hostKindOf(NODE)
+    hub.hostKindOf(NODE)
+    expect(said).toEqual([`[route] the host of the network node ${NODE} leaves directly (the nodes setting is off and no proxy of the system applies)`])
+    proxied = true
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves by the socks5 tunnel (a proxy of the system)`)
+    nodes = true
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves by the socks5 tunnel (the nodes setting)`)
+    everywhere = false
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves directly (the whole browser is not on a tunnel)`)
+    expect(said).toHaveLength(4)
+  })
+
   it('follows the default tunnel the setting names, as the built-in nodes did, and its tunnel integration when that is the default', () => {
     const { hub, built } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true, defaultKind: () => 'nym' })
     expect(hub.hostKindOf(NODE)).toBe('nym')

@@ -9,11 +9,17 @@ import { systemProxyFor } from '../route/system-proxy.js'
 
 let followTunnel: () => boolean = () => false
 let nodesTunnel: () => TunnelKind = () => 'nym'
+let systemProxyApplies: () => boolean = () => false
 
-/** `nodesTunnel` is the tunnel the nodes run through when they do: the default one. */
-export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind }): void {
+/**
+ * `nodesTunnel` is the tunnel the nodes run through when they do: the default one. `systemProxyApplies` says whether a proxy of the system's own applies now, which
+ * the nodes follow the tunnel for as the route hub's rule for a network node's host does (`RouteHubOptions.systemProxyApplies`); a node that follows no tunnel then has no
+ * way out (T20).
+ */
+export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind, systemProxyApplies?: () => boolean }): void {
   followTunnel = options.followTunnel
   nodesTunnel = options.nodesTunnel ?? (() => 'nym')
+  systemProxyApplies = options.systemProxyApplies ?? (() => false)
 }
 
 /** Whether the person asked the nodes to go through the tunnel when the browser does. */
@@ -21,9 +27,16 @@ export function nodesFollowTunnel (): boolean {
   return followTunnel()
 }
 
+/** What puts a node on the tunnel now: the person's setting, or a proxy of the system's own that applies while the whole browser is on the tunnel. Undefined while it runs direct. */
+function nodesTunnelCause (): 'the nodes setting' | 'a proxy of the system' | undefined {
+  if (!ownRequestsTunnelled()) return undefined
+  if (followTunnel()) return 'the nodes setting'
+  return systemProxyApplies() ? 'a proxy of the system' : undefined
+}
+
 /** Whether a node must run through the tunnel now. */
 export function nodesRunThroughTunnel (): boolean {
-  return ownRequestsTunnelled() && followTunnel()
+  return nodesTunnelCause() !== undefined
 }
 
 /**
@@ -51,8 +64,14 @@ export function integrationsMayServeTunnelSites (tunnel: TunnelKind): boolean {
  */
 export async function ethereumOutsideTunnel (tunnelled: boolean): Promise<boolean> {
   const outside = await lightClientOutside(tunnelled)
-  console.error(`[verifier] routes: whole browser ${tunnelled ? 'on' : 'off'} the tunnel, light client ${tunnelled ? (outside ? 'outside it' : 'through it') : 'direct'}, nodes ${nodesRunThroughTunnel() ? 'through it' : 'direct'}`)
+  console.error(routesLine(tunnelled))
   return outside
+}
+
+/** The line the host's start logs of where the whole browser and the nodes leave (Rule 19): the nodes' route is named with what decided it. */
+export function routesLine (tunnelled: boolean): string {
+  const cause = nodesTunnelCause()
+  return `[verifier] routes: whole browser ${tunnelled ? 'on' : 'off'} the tunnel, nodes ${cause === undefined ? 'direct' : `through it (${cause})`}`
 }
 
 async function lightClientOutside (tunnelled: boolean): Promise<boolean> {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { setSystemProxyProbe, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -156,5 +156,52 @@ describe('the question about a name under a found domain', () => {
     setSystemProxyProbe(ordinary)
     await systemProxyForApp('https://shop.tunnelled/')
     expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://shop.tunnelled/')
+  })
+})
+
+// A reader that cannot wait (the route a network node's host leaves by, read on every connect) reads the last answer to the question T20 asks.
+describe('the last answer to whether a proxy applies', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+  it('says a proxy applies until the first answer, as T20 does, then what the session said, asking once for an answer that is still fresh', async () => {
+    let clock = 1_000
+    const asked = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(asked)
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    expect(asked).toHaveBeenCalledTimes(1)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the old answer while an older one is asked again, then the new one: a proxy switched on is seen within the broker\'s own time', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    setSystemProxyProbe(async () => answer)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    expect(systemProxyAppliesNow(() => clock), 'the answer that is being replaced').toBe(false)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+
+  it('fails closed: a question that fails, or cannot be asked yet, says a proxy applies', async () => {
+    let clock = 1_000
+    setSystemProxyProbe(async () => { throw new Error('the session is gone') })
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    setSystemProxyProbe(undefined)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
   })
 })
