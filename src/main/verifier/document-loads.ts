@@ -28,14 +28,23 @@ export interface ShownDocument {
   readonly origin: string
   readonly under: LoadedUnder
   readonly servedBy?: ServingIntegration
+  /**
+   * Whether the integration that served the document was free of the cap its rating puts on a page, asked once, when the answer that began the load arrived, and never again for this
+   * document: a rating that moves afterwards changes nothing a shown document records. Present only for a document of an unchecked HTTPS answer that a claimed scheme's integration served.
+   */
+  readonly uncappedAtLoad?: Promise<boolean>
 }
 
 interface Answer {
   readonly url: string
   readonly under: LoadedUnder | undefined
   readonly servedBy: ServingIntegration | undefined
+  readonly uncappedAtLoad: Promise<boolean> | undefined
   readonly decided: HostAnswer | undefined
 }
+
+/** Whether the integration `row` is free of the cap its rating puts on the page of `origin` it serves, as its providers say now, after the wait for a verdict still arriving. Never rejects. */
+export type UncappedAt = (origin: string, row: string) => Promise<boolean>
 
 interface TabLoads {
   /** The latest answer to a main-frame request of the navigation under way. */
@@ -58,15 +67,23 @@ export class DocumentLoads<T extends LoadingTab & object> {
   /**
    * `sessionOf` names the session a tab belongs to: tabs of one session share the storage and the grants of an origin. `servingOf` names the integration serving the
    * address `url` of a claimed scheme at this moment, which is read as the answer arrives and kept with the document, since the scheme can be served by another row later.
+   * `uncappedAt`, when given, is asked of that integration at the same moment, for an unchecked HTTPS answer, and its answer is kept with the document the same way.
    */
-  constructor (private readonly sessionOf: (tab: T) => object, private readonly servingOf: (url: string) => ServingIntegration | undefined = () => undefined) {}
+  constructor (
+    private readonly sessionOf: (tab: T) => object,
+    private readonly servingOf: (url: string) => ServingIntegration | undefined = () => undefined,
+    private readonly uncappedAt?: UncappedAt
+  ) {}
 
   /**
    * A main-frame answer for `url`, with the word the verifier's header gave (none, when it gave none) and what the name router answered for its host just then (`decided`, when
    * the host is on the integration path). It describes the tab's document only once that navigation commits.
    */
   received (tab: T, url: string, under: LoadedUnder | undefined, decided?: HostAnswer): void {
-    this.recordOf(tab).pending = { url: withoutFragment(url), under, servedBy: under === undefined ? undefined : this.servingOf(url), decided }
+    const servedBy = under === undefined ? undefined : this.servingOf(url)
+    const origin = originFromUrl(url)
+    const uncappedAtLoad = under === 'unchecked-https' && servedBy !== undefined && origin !== null ? this.uncappedAt?.(origin, servedBy.row) : undefined
+    this.recordOf(tab).pending = { url: withoutFragment(url), under, servedBy, uncappedAtLoad, decided }
   }
 
   /** A file of `origin` that an unprotected mount answered for `tab`: the document the tab shows at that origin was not wholly checked, whatever its own answer said. */
@@ -121,7 +138,7 @@ export class DocumentLoads<T extends LoadingTab & object> {
       const origin = originFromUrl(url)
       const committed = answer !== undefined && origin !== null && answer.url === withoutFragment(url)
       own.decided = committed && answer.decided !== undefined ? { origin, answer: answer.decided } : undefined
-      this.show(own, committed && answer.under !== undefined ? { origin, under: answer.under, ...(answer.servedBy === undefined ? {} : { servedBy: answer.servedBy }) } : undefined)
+      this.show(own, committed && answer.under !== undefined ? { origin, under: answer.under, ...(answer.servedBy === undefined ? {} : { servedBy: answer.servedBy }), ...(answer.uncappedAtLoad === undefined ? {} : { uncappedAtLoad: answer.uncappedAtLoad }) } : undefined)
     })
     tab.on('destroyed', () => {
       own.decided = undefined

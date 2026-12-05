@@ -51,7 +51,7 @@ import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
-import { documentServedBy } from './document-loads-store.js'
+import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
@@ -272,6 +272,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
  */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
+  askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */

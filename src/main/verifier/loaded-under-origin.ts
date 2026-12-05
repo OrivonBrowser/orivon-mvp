@@ -18,11 +18,16 @@ function documentShownBy (id: number, origin: string): ShownDocument | undefined
 }
 
 /**
- * What a page of a claimed scheme is recorded as: an integration judged Web3 vouches for what it serves, so a grant given then is given under a checked load, and the
- * hold asks about it once an integration the cap binds serves the page, whether the person switched rows or the row updated. `served` is the integration that served the
- * document, which is not always the one the scheme names now. Any other load is as it was said.
+ * What a document the tab shows is recorded as: the word it loaded under, with one rule on top. An integration judged Web3 vouches for what it serves, so a grant given while a page of a claimed
+ * scheme is shown is given under a checked load when the integration that served it was free of the cap its rating puts on a page when the document loaded (`uncappedAtLoad`, asked once, at the load), and the hold
+ * asks about it once an integration the cap binds serves the page, whether the person switched rows or the row updated. A rating that moves after the load changes nothing here; the next load takes it. Any other load is as it was said.
  */
-async function recordedUnder (origin: string, under: GivenUnder, served: string | undefined): Promise<GivenUnder> {
+async function recordedUnder (document: ShownDocument): Promise<GivenUnder> {
+  return document.under === 'unchecked-https' && document.uncappedAtLoad !== undefined && await document.uncappedAtLoad ? 'checked' : document.under
+}
+
+/** What a page of a claimed scheme is recorded as when no document of a tab is known: as the mount that serves it says now, since no load recorded anything. `served` is the integration that served it. */
+async function recordedUnderNow (origin: string, under: GivenUnder, served: string | undefined): Promise<GivenUnder> {
   if (under !== 'unchecked-https' || served === undefined) return under
   return await uncheckedSourceNow()?.lowers(origin, served) === false ? 'checked' : under
 }
@@ -54,7 +59,7 @@ async function underOf (provenance: SiteProvenance): Promise<GivenUnder> {
 export async function loadedUnderOrigin (origin: string, tab?: number): Promise<GivenUnder | undefined> {
   if (!servedByVerifier(origin)) return undefined
   const shown = tab === undefined ? undefined : documentShownBy(tab, origin)
-  if (shown !== undefined) return await recordedUnder(origin, shown.under, shown.servedBy?.row)
+  if (shown !== undefined) return await recordedUnder(shown)
   const provenance = await siteProvenance(origin, undefined, tab)
-  return provenance === null ? undefined : await recordedUnder(origin, await underOf(provenance), provenance.servedFrom?.source)
+  return provenance === null ? undefined : await recordedUnderNow(origin, await underOf(provenance), provenance.servedFrom?.source)
 }
