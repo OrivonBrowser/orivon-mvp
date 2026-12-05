@@ -8,6 +8,7 @@ import { pageStorage } from './page-storage.test-helpers.js'
 
 const OWNER = 'a'.repeat(40)
 const TOPIC = 'b'.repeat(64)
+const topicOf = (n: number): string => n.toString(16).padStart(64, '0')
 
 let made = 0
 const freshName = (): string => `swarm-floors-test-${String(++made)}`
@@ -82,26 +83,68 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     for (const space of ['space-1', 'space-2', 'space-3', 'space-4', 'space-5', 'space-6']) indexes.of(space).record(OWNER, TOPIC, 1n)
     await indexes.settled()
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatch(/past the bound of 3 spaces and 131072 floors, 1 spaces written longest ago were let go with 1 floors; 3 spaces and 3 floors are held/)
+    expect(lines[0]).toMatch(/past the bound of 3 spaces and 131072 floors, 1 spaces written longest ago and 1 floors in all were let go, the fullest rows first; 3 spaces and 3 floors are held/)
     expect(lines[0]).not.toContain('space-')
     expect(lines[0]).not.toContain(OWNER)
     expect(lines[0]).not.toContain(TOPIC)
   })
 
-  it('holds the floors in all rows to a bound as well, and never lets go of the row it has just written', async () => {
+  it('holds the floors in all rows to a bound as well, taking the oldest floors of the fullest rows first', async () => {
     const name = freshName()
     const lines: string[] = []
     const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { floors: 4 }, log: (line) => { lines.push(line) } })
-    for (const n of [1, 2, 3]) indexes.of('space-1').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
-    for (const n of [4, 5, 6]) indexes.of('space-2').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
+    for (const n of [1, 2, 3]) indexes.of('space-1').record(OWNER, topicOf(n), 1n)
+    for (const n of [4, 5, 6]) indexes.of('space-2').record(OWNER, topicOf(n), 1n)
     await indexes.settled()
-    expect(await spacesIn(name)).toEqual(['space-2'])
+    const rows = await rowsIn(name)
+    expect(rows.map((row) => [row.space, Object.keys(row.feeds).map((feed) => feed.slice(41))])).toEqual([
+      ['space-1', [topicOf(2), topicOf(3)]],
+      ['space-2', [topicOf(5), topicOf(6)]]
+    ])
     expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('0 spaces written longest ago and 1 floors in all were let go')
+    // The row just written is the fullest alone: it loses its own oldest floor, and keeps the one it was written for.
     const alone = freshName()
     const only = partitionedFeedIndexes(pageStorage(), { name: alone, bounds: { floors: 2 } })
-    for (const n of [1, 2, 3]) only.of('space-1').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
+    for (const n of [1, 2, 3]) only.of('space-1').record(OWNER, topicOf(n), 1n)
     await only.settled()
-    expect(Object.keys((await rowsIn(alone))[0]!.feeds)).toHaveLength(3)
+    expect(Object.keys((await rowsIn(alone))[0]!.feeds).map((feed) => feed.slice(41))).toEqual([topicOf(2), topicOf(3)])
+    expect(await only.of('space-1').highest(OWNER, topicOf(3))).toBe(1n)
+    expect(await only.of('space-1').highest(OWNER, topicOf(1))).toBeUndefined()
+  })
+
+  it('never takes a floor from a site that follows few feeds while a fuller site holds more, however many feeds the fuller one follows', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { floors: 12 } })
+    indexes.of('quiet').record(OWNER, topicOf(0), 7n)
+    // Two sites that follow many feeds each: the floors pass the bound many times over, and each time the fuller of them loses.
+    for (let n = 1; n <= 10; n++) {
+      indexes.of('busy-1').record(OWNER, topicOf(n), 1n)
+      indexes.of('busy-2').record(OWNER, topicOf(100 + n), 1n)
+    }
+    await indexes.settled()
+    const rows = await rowsIn(name)
+    expect(rows.map((row) => row.space).sort()).toEqual(['busy-1', 'busy-2', 'quiet'])
+    expect(rows.find((row) => row.space === 'quiet')!.feeds).toEqual({ [`${OWNER}/${topicOf(0)}`]: '7' })
+    expect(rows.reduce((sum, row) => sum + Object.keys(row.feeds).length, 0)).toBe(12)
+    expect(await partitionedFeedIndexes(pageStorage(), { name }).of('quiet').highest(OWNER, topicOf(0))).toBe(7n)
+  })
+
+  it('holds one bound between the reader\'s page and the node\'s page, which share the database, and writes each row at the newest moment', async () => {
+    const name = freshName()
+    const reader = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
+    const node = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
+    reader.of('space-1').record(OWNER, TOPIC, 1n)
+    await reader.settled()
+    node.of('space-2').record(OWNER, TOPIC, 1n)
+    await node.settled()
+    reader.of('space-3').record(OWNER, TOPIC, 1n)
+    await reader.settled()
+    node.of('space-4').record(OWNER, TOPIC, 1n)
+    await node.settled()
+    reader.of('space-5').record(OWNER, TOPIC, 1n)
+    await reader.settled()
+    expect(await spacesIn(name)).toEqual(['space-3', 'space-4', 'space-5'])
   })
 
   it('counts a write as the newest, and a record that changes nothing as no write', async () => {
