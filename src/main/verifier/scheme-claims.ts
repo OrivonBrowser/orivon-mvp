@@ -18,6 +18,7 @@ import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/proto
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import { reachesNode } from '../integrations/declared-sockets.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import type { ChosenRow } from './chosen-for-call.js'
 import type { ClaimSource } from './claim-source.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 
@@ -150,9 +151,6 @@ function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme:
 export function protocolEntryOf (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
   return registryRowOf(sources, handle, scheme).entry
 }
-
-/** Whether the person chose the row `row` for a site, as main's own store holds it: never a word of the host's. */
-export type ChosenRow = (row: string) => boolean
 
 /**
  * The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it, the protocol that reads it is on and not revoked, and the row is tried: the mode the person has for it now,

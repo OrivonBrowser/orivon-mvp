@@ -58,7 +58,7 @@ import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import type { CallRow } from '../../contracts/index.js'
 import { createHostAsks, type SourceOf } from './host-asks.js'
-import type { ChosenRow } from './scheme-claims.js'
+import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
@@ -164,11 +164,11 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.protocolRows !== undefined) protocolRowsChoice = options.protocolRows
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
-  // A row the person set Off is answered only for a row they chose for a site, which main reads from its own store and never from the host's call.
-  const chosenRow: ChosenRow = (row) => loadChoices().isChosen(row)
+  // A row the person set Off is answered only for the site they chose it for: main matches the call's key against the keys of the sites its own store holds, never a word of the host's.
+  const chosenFor = (key: CallKey) => chosenForCall((row) => loadChoices().choosingOrigins(row), () => verifierStore().partitionSalt(), key)
   const providerOf = options.protocolProviderOf
   const rowOf = options.protocolRowOf
-  if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope) => providerOf(handle, scheme, scope, chosenRow), rowOf === undefined ? undefined : (handle, scheme) => rowOf(handle, scheme, chosenRow))
+  if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key) => rowOf(handle, scheme, chosenFor(key)))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService

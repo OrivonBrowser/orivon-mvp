@@ -1,6 +1,7 @@
 // A load row the person switched Off is asked for nothing, whatever the verifier host believes: its handle is answered by nobody in main, so a mount for it is denied before the row's provider is called.
 // The one exception is the row the person chose for a site, which main reads from its own store of choices and never from the host's message; the walk and main read the same rule (`modeWithSay`), so what
 // the plan tries main answers, and a row that is revoked, or whose protocol is off or idle, is never answered, chosen or not.
+import { randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
@@ -8,10 +9,13 @@ import { add, setState } from '../../../integrations/registry-edit.js'
 import type { NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
+import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { modeWithSay } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../protocols/resolution/load-order.js'
 import { planWalk } from '../../../protocols/resolution/walk.js'
-import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost } from '../../../protocols/verifier-host/protocol.js'
+import type { CallKey } from '../chosen-for-call.js'
+import { chosenForCall } from '../chosen-for-call.js'
 import { LoadChoicesStore } from '../load-choices.js'
 import { createProtocolAnswerer } from '../protocol-answerer.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from '../scheme-claims.js'
@@ -30,9 +34,9 @@ const entriesOf = (): readonly IntegrationEntry[] => [
 
 const sourceOf = (entries: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined = () => undefined) => ({ entries: () => entries, revocationOf, onChange: () => () => {} })
 
-const mount = (handle: string): Message => ({
-  type: 'protocol-call', id: 1, row: handle, scheme: 'mynet', onBehalfOf: 'load of mynet://hello', partition: 'space-a', deadlineMs: 1000,
-  call: { fn: 'mount', name: 'hello', partition: 'space-a' }
+const mount = (handle: string, partition = 'space-a', route?: Exclude<FetchRoute, 'direct'>): Message => ({
+  type: 'protocol-call', id: 1, row: handle, scheme: 'mynet', onBehalfOf: 'load of mynet://hello', partition, deadlineMs: 1000,
+  call: { fn: 'mount', name: 'hello', partition }, ...(route === undefined ? {} : { route })
 })
 
 const readOf = (handle: string): Message => ({
@@ -40,27 +44,28 @@ const readOf = (handle: string): Message => ({
   call: { fn: 'read', mountId: 'm1', path: '/a', query: '', offset: 0, length: 16 }
 })
 
-describe('a mount for a row the person switched Off', () => {
-  /** The host's view of the rows, taken while the row was On, and the registry the answerer then reads, with the row's state as the person has it now. */
-  function rig (state: 'on' | 'ask' | 'off', chosen: (row: string) => boolean = () => false, revoked = false, protocolState?: 'off' | 'idle') {
-    const first = entriesOf()
-    const protocol = first.find((entry) => entry.type === 'protocol')
-    const entries = protocolState === undefined || protocol === undefined ? first : accepted(setState(first, { id: protocol.id, key: protocol.key }, protocolState))
-    const row = entries.find((entry) => entry.type === 'data-gathering')
-    if (row === undefined) throw new Error('the declaration brought no row')
-    const handle = rowSourcesOf(sourceOf(first)).find((each) => each.row === row.id)?.handle ?? ''
-    expect(handle).not.toBe('')
-    const now = state === 'on' ? entries : accepted(setState(entries, { id: row.id, key: row.key }, state))
-    const sources = [sourceOf(now, revoked ? () => 'revoked' : undefined)]
-    const call = vi.fn(async () => ({ mountId: 'm1', identity: 'mynet:hello', problem: null, detail: null }))
-    const answerer = createProtocolAnswerer({
-      call,
-      providerOf: (given, scheme, scope) => protocolProviderOf(sources, given, scheme, scope, undefined, chosen),
-      rowOf: (given, scheme) => protocolRowOf(sources, given, scheme, undefined, chosen)
-    })
-    return { handle, answerer, call, sources, rowId: row.id }
-  }
+/** The host's view of the rows, taken while the row was On, and the registry the answerer then reads, with the row's state as the person has it now. */
+function rig (state: 'on' | 'ask' | 'off', chosen: (row: string, key: CallKey) => boolean = () => false, revoked = false, protocolState?: 'off' | 'idle') {
+  const first = entriesOf()
+  const protocol = first.find((entry) => entry.type === 'protocol')
+  const entries = protocolState === undefined || protocol === undefined ? first : accepted(setState(first, { id: protocol.id, key: protocol.key }, protocolState))
+  const row = entries.find((entry) => entry.type === 'data-gathering')
+  if (row === undefined) throw new Error('the declaration brought no row')
+  const handle = rowSourcesOf(sourceOf(first)).find((each) => each.row === row.id)?.handle ?? ''
+  expect(handle).not.toBe('')
+  const now = state === 'on' ? entries : accepted(setState(entries, { id: row.id, key: row.key }, state))
+  const sources = [sourceOf(now, revoked ? () => 'revoked' : undefined)]
+  let mounts = 0
+  const call = vi.fn(async () => ({ mountId: `m${String(++mounts)}`, identity: 'mynet:hello', problem: null, detail: null }))
+  const answerer = createProtocolAnswerer({
+    call,
+    providerOf: (given, scheme, scope, key) => protocolProviderOf(sources, given, scheme, scope, undefined, (row) => chosen(row, key)),
+    rowOf: (given, scheme, key) => protocolRowOf(sources, given, scheme, undefined, (row) => chosen(row, key))
+  })
+  return { handle, answerer, call, sources, rowId: row.id }
+}
 
+describe('a mount for a row the person switched Off', () => {
   it('is denied in main before the provider is called, though the host asks with the handle it was told while the row was On', async () => {
     const { handle, answerer, call } = rig('off')
     expect(await answerer.answer(mount(handle), 1)).toEqual({ ok: false, code: 'denied' })
@@ -97,17 +102,6 @@ describe('a mount for a row the person switched Off', () => {
     expect(call).not.toHaveBeenCalled()
   })
 
-  it('follows the store of choices: the row is answered while a site is on it and denied once the person takes the choice back', async () => {
-    const store = new LoadChoicesStore(null, () => true)
-    const { handle, answerer, call, rowId } = rig('off', (row) => store.isChosen(row))
-    expect(await answerer.answer(mount(handle), 1)).toEqual({ ok: false, code: 'denied' })
-    expect(store.setFrom('https://chosen.example', rowId)).toBe(true)
-    expect(await answerer.answer(mount(handle), 1)).toMatchObject({ ok: true })
-    expect(store.setFrom('https://chosen.example', undefined)).toBe(true)
-    expect(await answerer.answer(mount(handle), 1)).toEqual({ ok: false, code: 'denied' })
-    expect(call).toHaveBeenCalledTimes(1)
-  })
-
   it('never runs a revoked row, or one whose protocol is off or idle, whatever the person chose', async () => {
     for (const [name, rigged] of [['revoked', rig('off', () => true, true)], ['protocol off', rig('off', () => true, false, 'off')], ['protocol idle', rig('off', () => true, false, 'idle')]] as const) {
       const { handle, answerer, call, sources } = rigged
@@ -141,5 +135,65 @@ describe('a mount for a row the person switched Off', () => {
     expect((await answerer.answer(mount(handle), 1)).ok).toBe(true)
     expect(modeWithSay('off', true)).toBe('on')
     expect(modeWithSay('off', false)).toBe('off')
+  })
+})
+
+describe('the choice that runs an Off row is the site\'s own', () => {
+  const SALT = '0123456789abcdef'.repeat(2)
+  const SITE_A = 'https://a.example'
+  const SITE_B = 'https://b.example'
+  const keyOf = (origin: string, route: FetchRoute = 'direct'): string => partitionStoreKey(SALT, partitionOnRoute(route, origin))
+
+  /** An Off row, and the store of choices main reads: only a call whose key is one of the sites that chose the row runs it. */
+  function choosing () {
+    const store = new LoadChoicesStore(null, () => true)
+    const rigged = rig('off', (row, key) => chosenForCall((of) => store.choosingOrigins(of), () => SALT, key)(row))
+    return { ...rigged, store }
+  }
+
+  it('does not run the row for the load of site B when only site A chose it', async () => {
+    const { handle, answerer, call, store, rowId } = choosing()
+    expect(store.setFrom(SITE_A, rowId)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_B)), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('runs the row for the load of the site that chose it, and for no one once the choice is taken back', async () => {
+    const { handle, answerer, call, store, rowId } = choosing()
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A)), 1), 'before the choice').toEqual({ ok: false, code: 'denied' })
+    expect(store.setFrom(SITE_A, rowId)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A)), 1)).toMatchObject({ ok: true })
+    expect(store.setFrom(SITE_A, undefined)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A)), 1), 'after the choice is taken back').toEqual({ ok: false, code: 'denied' })
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not run the row for a key that names no site: a key made at random, as a spelling asked before a mount carries, or one that is not a key', async () => {
+    const { handle, answerer, call, store, rowId } = choosing()
+    expect(store.setFrom(SITE_A, rowId)).toBe(true)
+    for (const partition of [randomBytes(32).toString('base64url'), '', SITE_A, 'space-a']) {
+      expect(await answerer.answer(mount(handle, partition), 1), partition).toEqual({ ok: false, code: 'denied' })
+    }
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('does not run the row for the same site on another route, unless that route\'s own key is the one the call carries', async () => {
+    const { handle, answerer, call, store, rowId } = choosing()
+    expect(store.setFrom(SITE_A, rowId)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A), 'nym'), 1), 'the direct key on a tunnel').toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A, 'nym')), 1), 'the tunnel key on the direct route').toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A, 'socks5'), 'nym'), 1), 'the key of another tunnel').toEqual({ ok: false, code: 'denied' })
+    expect(call).not.toHaveBeenCalled()
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A, 'nym'), 'nym'), 1), 'the key of that tunnel').toMatchObject({ ok: true })
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the origins from the store at each call, so a second site that chooses the row is answered and the first still is', async () => {
+    const { handle, answerer, store, rowId } = choosing()
+    expect(store.setFrom(SITE_A, rowId)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_B)), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(store.setFrom(SITE_B, rowId)).toBe(true)
+    expect(await answerer.answer(mount(handle, keyOf(SITE_B)), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount(handle, keyOf(SITE_A)), 1)).toMatchObject({ ok: true })
   })
 })

@@ -239,8 +239,8 @@ export class LoadChoicesStore {
     return { ...(stored.from !== undefined && this.knownRow(stored.from) && { from: stored.from }), crossCheck: crossChecked(stored) }
   }
 
-  /** Whether the person chose `row` for some site: the one fact main reads, here and never from the host's message, before it answers a call for a row the table has Off. */
-  isChosen (row: string): boolean { this.load(); return !this.blocked && this.knownRow(row) && [...this.sites.values()].some((stored) => stored.from === row) }
+  /** The sites the person chose `row` for: main reads them here, never from the host's message, before it answers a call for a row the table has Off. None for a store this build cannot read. */
+  choosingOrigins (row: string): string[] { this.load(); return this.blocked || !this.knownRow(row) ? [] : [...this.sites].filter(([, stored]) => stored.from === row).map(([origin]) => origin) }
 
   /** Loads the site from `row` rather than by the person's order; undefined goes back to the order. A row that is not one of the table's is refused, and so is any choice while the file cannot be written over or holds an entry for the site that this build cannot read: it would act for this run only, or erase that entry. */
   setFrom (origin: string, row: string | undefined): boolean {
