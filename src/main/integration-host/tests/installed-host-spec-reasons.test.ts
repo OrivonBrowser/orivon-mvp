@@ -45,6 +45,11 @@ describe('readInstalledHostSpec says why a host has no spec', () => {
     expect(why(read([{ ...row!, state: 'off' }]))).toBe('no row of it lets a host run (network-node off)')
   })
 
+  it('says a row is off because the person has yet to accept who publishes it, when the record is stopped', () => {
+    const stopped = grantFor(node, ORIGIN, { bundleHash: HASH, stopped: { reason: 'not-recorded', at: 1 } })
+    expect(why(read([{ ...row!, state: 'off' }], stopped))).toBe('its rows are off while it waits for the person to accept who publishes it (publisher not recorded)')
+  })
+
   it('names a declaration hosted as data, which runs no page, and one with no entry page', () => {
     const data: Integration = { type: 'search', id: 'node', name: 'Search', url: 'https://s.example/?q=%s' }
     expect(why(read(seeded(installed(data, 'search')), grantFor(data, ORIGIN, { bundleHash: HASH })))).toBe('its declaration is hosted as data, which runs no page')

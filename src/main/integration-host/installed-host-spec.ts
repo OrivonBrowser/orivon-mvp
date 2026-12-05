@@ -10,6 +10,7 @@ import { declaredIdOf, libraryRefOf } from '../../integrations/library-ref.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { STOP_WORDS } from '../../integrations/publisher.js'
 import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { hostHasNet } from '../integrations/declared-sockets.js'
@@ -116,7 +117,11 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
   const declaration = first?.declaration
   if (first === undefined) return none('no installed row of the registry holds this address')
   if (declaration === undefined) return none('its row holds no declaration')
-  if (rows.every((row) => !runsHost(row, agentsOn))) return none(`no row of it lets a host run (${rows.map((row) => `${row.type} ${row.state}`).join(', ')}${agentsOn ? '' : '; AI agents are switched off'})`)
+  if (rows.every((row) => !runsHost(row, agentsOn))) {
+    const stop = integrations.grants.get(principal)?.stopped
+    if (stop !== undefined) return none(`its rows are off while it waits for the person to accept who publishes it (${STOP_WORDS[stop.reason]})`)
+    return none(`no row of it lets a host run (${rows.map((row) => `${row.type} ${row.state}`).join(', ')}${agentsOn ? '' : '; AI agents are switched off'})`)
+  }
   if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return none('its row names another origin or declaration than its address does')
   // A dashboard's page is shown in a tab of its own (src/main/newtab/), never run hidden.
   if (first.type === 'dashboard') return none('a dashboard runs no host')
