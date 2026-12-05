@@ -17,7 +17,7 @@ const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 const ROW = 'https://reader.example#reader@ipfs'
 const SECOND = 'https://reader.example#reader@ipfs-second'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
-const source = (row: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle: `p${row.length.toString().padStart(11, '0')}`, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
+const source = (row: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle: `p${row.length.toString().padStart(11, '0')}`, claim: CLAIM.by.row, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
 const order = (...ids: readonly string[]): LoadRow[] => ids.map((id) => ({ id, mode: 'on' as const }))
 const walkOf = (rows: readonly LoadRow[], extra: Partial<SchemeWalk> = {}): SchemeWalk => ({ order: rows, deadlineAt: Date.now() + 10_000, consent: () => false, ...extra })
 
@@ -59,11 +59,22 @@ describe('a typed address read through a row that checks the identity of its con
     expect(site.servedFrom?.checkedBy).toBeUndefined()
   })
 
-  it('is not checked when the row reported the identity of other content than the address names', async () => {
-    const { through } = rig([[ROW, true]], () => `cid:${OTHER}`)
-    const site = await through(CID, walkOf(order(ROW)))
-    expect(site.servedFrom?.checks).not.toBe('verified')
-    expect(site.servedFrom?.checkedBy).toBeUndefined()
+  it('is refused, as a source that sent what failed its check, when the row reported the identity of other content than the address names', async () => {
+    const { through, asked } = rig([[ROW, true]], () => `cid:${OTHER}`)
+    await expect(through(CID, walkOf(order(ROW)))).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true, message: expect.stringContaining('its report of what it loaded was refused') })
+    expect(asked).toEqual([ROW])
+  })
+
+  it('goes on to the next row when a row reported another identity, and the next one that reports the right one is checked by itself', async () => {
+    const { through, asked } = rig([[ROW, true], [SECOND, true]], (row) => row === ROW ? `cid:${OTHER}` : `cid:${CID}`)
+    const site = await through(CID, walkOf(order(ROW, SECOND)))
+    expect(asked).toEqual([ROW, SECOND])
+    expect(site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: SECOND } })
+  })
+
+  it('is refused for a row that does not say it checks, as a name\'s walk refuses every source that reports an identity the record does not allow', async () => {
+    const { through } = rig([[ROW, false]], () => `cid:${OTHER}`)
+    await expect(through(CID, walkOf(order(ROW)))).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
 
   it('is not checked when the address is not the identity itself, whatever the row reports', async () => {
@@ -80,6 +91,32 @@ describe('a typed address read through a row that does not say it checks the ide
     const site = await through(CID, walkOf(order(ROW)))
     expect(site.servedFrom?.checks).not.toBe('verified')
     expect(site.servedFrom?.checkedBy).toBeUndefined()
+  })
+})
+
+describe('a site\'s own choice of a row, for a typed address', () => {
+  const askRow = (...ids: ReadonlyArray<readonly [string, 'on' | 'ask' | 'off']>): LoadRow[] => ids.map(([id, mode]) => ({ id, mode }))
+
+  it('asks first, and reads nothing before the person\'s yes, when the row it picked is on Ask and another row is On', async () => {
+    const { through, asked } = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`)
+    await expect(through(CID, walkOf(askRow([ROW, 'on'], [SECOND, 'ask']), { prefer: SECOND }))).rejects.toMatchObject({ row: SECOND })
+    expect(asked).toEqual([])
+  })
+
+  it('reads through the row it picked on Ask once the person said yes, before the other rows', async () => {
+    const { through, asked } = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`)
+    const site = await through(CID, walkOf(askRow([ROW, 'on'], [SECOND, 'ask']), { prefer: SECOND, consent: (row) => row === SECOND }))
+    expect(asked).toEqual([SECOND])
+    expect(site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: SECOND } })
+  })
+
+  it('reads a row it picked that the person has On first, and never one the person has Off', async () => {
+    const on = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`)
+    await on.through(CID, walkOf(askRow([ROW, 'on'], [SECOND, 'on']), { prefer: SECOND }))
+    expect(on.asked).toEqual([SECOND])
+    const off = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`)
+    await off.through(CID, walkOf(askRow([ROW, 'on'], [SECOND, 'off']), { prefer: SECOND }))
+    expect(off.asked).toEqual([ROW])
   })
 })
 
