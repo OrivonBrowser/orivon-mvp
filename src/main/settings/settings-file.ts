@@ -74,7 +74,7 @@ const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off swarm-node:on ipfs-gateway
  * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.
  * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as the load order it meant: a file that chose the gateways and holds no
  * order holds the default order with the gateways On and the node Off as its `web3.loadOrder`; the node was the default, so any other file changes nothing. The
- * order is written back in its place and `web3.ipfsSource` is not, because kept, it would read as the gateways again once the person had moved the order back to the default.
+ * order is written back in its place and the earlier key is not, because kept, it would read as the gateways again once the person had moved the order back to the default.
  */
 export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
   const kept = new Map<KeptRetiredKey, unknown>()

@@ -107,7 +107,7 @@ describe('what a surface summarises', () => {
   it('says which rows reach a node from their declarations alone, and the Settings page and the host agree on whether the node is in use', () => {
     const made = withPackage()
     const facts = (): ReturnType<typeof loadOrderFacts> => loadOrderFacts(made.entries(), made.revocationOf)
-    expect(facts().filter((fact) => fact.reachesNode === true).map((fact) => [fact.id, fact.record])).toEqual([[NODE, 'ipfs']])
+    expect(facts().filter((fact) => fact.reachesNode === true).map((fact) => fact.id)).toEqual([NODE])
     const hostSays = (): boolean => ipfsNodeRowUsed(loadOrderOf(made.entries()), rowSourcesOf(made))
     for (const mode of ['on', 'ask', 'off'] as const) {
       expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), NODE, mode))).ok).toBe(true)

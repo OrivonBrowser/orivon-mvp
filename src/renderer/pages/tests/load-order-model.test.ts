@@ -32,12 +32,12 @@ describe('whether the IPFS node is in use', () => {
   const NODE = 'https://reader.example#ipfs@ipfs.node'
   const GATEWAYS = 'https://reader.example#ipfs@ipfs.gateways'
   /** The rows of an IPFS reader as main summarises them: the node row reaches a node, the gateways row reads only the network. */
-  const rows = (node: SummaryRow['mode'], gateways: SummaryRow['mode']): SummaryRow[] => [fact('owner', 'on'), fact(NODE, node, { record: 'ipfs', reachesNode: true }), fact(GATEWAYS, gateways, { record: 'ipfs' }), fact('https', 'on')]
+  const rows = (node: SummaryRow['mode'], gateways: SummaryRow['mode']): SummaryRow[] => [fact('owner', 'on'), fact(NODE, node, { reachesNode: true }), fact(GATEWAYS, gateways), fact('https', 'on')]
 
   it('is in use while a row that reaches a node is On or Ask, whatever its id', () => {
     expect(ipfsNodeInUse(rows('on', 'ask'))).toBe(true)
     expect(ipfsNodeInUse(rows('ask', 'on'))).toBe(true)
-    expect(ipfsNodeInUse([fact('https://another.example#ipfs@node-only', 'on', { record: 'ipfs', reachesNode: true })])).toBe(true)
+    expect(ipfsNodeInUse([fact('https://another.example#reader@node-only', 'on', { reachesNode: true })])).toBe(true)
   })
 
   it('is not in use with the node row Off, the gateways On or not', () => {
@@ -48,12 +48,8 @@ describe('whether the IPFS node is in use', () => {
   it('is not in use when no row reaches a node: the package is removed or its row is not in the registry yet, and a row that only reads the network is no node', () => {
     expect(ipfsNodeInUse([])).toBe(false)
     expect(ipfsNodeInUse([fact('owner', 'on'), fact('swarm-node', 'on'), fact('https', 'on')])).toBe(false)
-    expect(ipfsNodeInUse([fact(GATEWAYS, 'on', { record: 'ipfs' })])).toBe(false)
+    expect(ipfsNodeInUse([fact(GATEWAYS, 'on')])).toBe(false)
     expect(ipfsNodeInUse([fact('ipfs-node', 'on')]), 'a word of an earlier build says nothing of the rows now').toBe(false)
-  })
-
-  it('is not the IPFS node when the row that reaches a node loads another kind of record', () => {
-    expect(ipfsNodeInUse([fact('https://reader.example#bzz', 'on', { record: 'bzz', reachesNode: true })])).toBe(false)
   })
 })
 
