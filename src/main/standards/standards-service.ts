@@ -145,7 +145,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
   let noOffchain: ((party: string) => boolean) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain })
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, say: (line) => { console.warn(line) } })
   return {
     registry,
     view: registry.view,

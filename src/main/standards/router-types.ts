@@ -231,4 +231,6 @@ export interface StandardRouterOptions {
    * registry that knows what a principal is starts after the router; absent, no chain is one.
    */
   readonly followsNoOffchain?: (() => ((party: string) => boolean) | undefined) | undefined
+  /** Where the router says why a call could not be answered (Rule 19): a line that names a code and a tunnel, never a site or a party. Absent, none is said. */
+  readonly say?: ((line: string) => void) | undefined
 }

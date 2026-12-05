@@ -29,6 +29,7 @@ import { openStream, replayFirst } from './stream-session.js'
 import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 import { isTunnelKind } from '../route/route-state.js'
+import { createTunnelLackLine } from './tunnel-lack-line.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
@@ -86,10 +87,11 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
+  const lackingTunnel = createTunnelLackLine(say)
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
@@ -186,7 +188,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const asked = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     // A chain that serves the load of a website in a tunnel's profile is asked only of the providers that hold such a call to the tunnel.
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
-    if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
+    if (list.length === 0) {
+      if (asked.length > 0 && context.tunnel !== undefined) lackingTunnel(found.moduleCode, context.tunnel)
+      throw fail('unavailable', wordsFor('unavailable'))
+    }
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
