@@ -58,9 +58,8 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
-import { nodeSettings } from './announce/node-settings-hook.js'
+import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
 import { preinstalledOrigins } from './preinstalled/listed.js'
-import type { SettingKey } from './settings/schema.js'
 import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
@@ -271,8 +270,7 @@ export function boot (runtime: Runtime): void {
       mark: markStartup
     })
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
-    // Wires every window's tab lifecycle into the extensions library
-    // (extensionsSubsystem.afterReady already constructed it, above) and
+    // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
     // Published here, not by a subsystem: every subsystem's afterReady ran
@@ -308,14 +306,12 @@ export function boot (runtime: Runtime): void {
     installSchemeRouting(ctx, shell, { paymentSheet })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
-    // Before the first window, so it opens in the chosen theme with the chosen
-    // bookmarks bar rather than changing after it is on screen, and so a page
-    // starred in the first moments is added to the bookmarks on disk, not to an
-    // empty tree the file then replaces.
+    // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
+    // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
     await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     markStartup('storesLoaded')
-    // What an earlier version kept in these settings for a package that holds it now moves once the file is read: before this line every setting reads as its default.
-    nodeSettings().carryEarlier({ get: (key) => shell.settings.get(key as SettingKey), reset: (key) => { shell.settings.reset(key) } })
+    // The node's settings belong to the package that holds them: what an earlier version kept moves once the file is read (before this line every setting reads as its default), and a change applies at once.
+    watchNodeSettings(shell.settings, { publishingChanged: () => publishing?.settingsChanged(), portChanged: ipfsPublishPort.changed, nodeChanged: ipfsSettingsChanged })
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
     const seeded = seedClosedStack(shell.closedTabs, shell.session.previous())
@@ -385,12 +381,6 @@ export function boot (runtime: Runtime): void {
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
     const watched = ctx.integrations
     if (watched !== undefined) watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle))
-    // The node's own settings belong to the package that holds them: what the person changes there applies at once, as a change in the browser's settings does.
-    nodeSettings().onChange((setting) => {
-      if (setting === 'lookupService') ipfsSettingsChanged('lookupService')
-      else if (setting === 'relay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
-      else { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
-    })
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
@@ -406,8 +396,7 @@ export function boot (runtime: Runtime): void {
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
     const registeredAt = ctx.broker?.app
     if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
-    // Another profile's own process can rename, add, remove or start one --
-    // profiles-watcher.ts's own header on why this is the one store the
+    // Another profile's own process can rename, add, remove or start one -- profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.
     shell.profiles.startWatching()
     app.once('will-quit', () => { shell.profiles.stopWatching() })

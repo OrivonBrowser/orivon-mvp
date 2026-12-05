@@ -2,6 +2,8 @@
 // standards are installed. Until then, and in a unit test, the defaults answer and nothing is carried. Core names no setting: the package decides what the earlier
 // version kept in the browser's own settings and what of it moves.
 
+import type { SettingKey } from '../settings/schema.js'
+
 /** The settings the package keeps, as core names them in a change: the lookup service the node may ask, the relay a site is published through, and whether published sites stay announced. */
 export type NodeSetting = 'lookupService' | 'relay' | 'announce'
 
@@ -50,4 +52,24 @@ export function nodeSettings (): NodeSettingsPort {
 /** Takes the package's settings away; for a test. */
 export function clearNodeSettings (): void {
   current = NONE
+}
+
+/** What a change of a setting starts in core: the holds of the published sites, the router's port, and the node itself. */
+export interface NodeSettingEffects {
+  readonly publishingChanged: () => void
+  readonly portChanged: () => void
+  readonly nodeChanged: (setting: NodeSetting) => void
+}
+
+/**
+ * Takes in what an earlier version kept in the browser's `settings` once they are read, and applies each change the person makes in the package at once, as a change in the
+ * browser's own settings does. The carry notifies nobody: a value that moves starts nothing.
+ */
+export function watchNodeSettings (settings: { readonly get: (key: SettingKey) => unknown, readonly reset: (key: SettingKey) => void }, effects: NodeSettingEffects): void {
+  current.carryEarlier({ get: (key) => settings.get(key as SettingKey), reset: (key) => { settings.reset(key as SettingKey) } })
+  current.onChange((setting) => {
+    if (setting !== 'lookupService') effects.publishingChanged()
+    if (setting === 'announce') effects.portChanged()
+    effects.nodeChanged(setting)
+  })
 }
