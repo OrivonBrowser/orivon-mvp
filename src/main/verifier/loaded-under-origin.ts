@@ -5,7 +5,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { documentLoads } from './document-loads-store.js'
 import type { ShownDocument } from './document-loads.js'
 import { loadedUnder } from './name-evidence.js'
-import { readerWordNow } from './reader-word.js'
+import { checkerWordCounts } from './reader-word.js'
 import { siteProvenance, uncheckedSourceNow } from './verifier-subsystem.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
@@ -18,11 +18,27 @@ function documentShownBy (id: number, origin: string): ShownDocument | undefined
 }
 
 /**
- * What a page of a claimed scheme is recorded as: an integration judged Web3 vouches for what it serves, so a grant given then is given under a checked load, and the
- * hold asks about it once an integration the cap binds serves the page, whether the person switched rows or the row updated. `served` is the integration that served the
- * document, which is not always the one the scheme names now. Any other load is as it was said.
+ * What a document the tab shows is recorded as: the word it loaded under, with one rule on top. `checked` is the strict record: a grant recorded `checked` is asked about again on every later load nobody checked, and one
+ * recorded `unchecked-https` is waived over https (`held-code-grants.ts`'s `seenUnchecked`, `held-account-specific.ts`); the record gates nothing on the page that is showing. So a grant given while a document that loaded
+ * under `unchecked-https` is shown is recorded `checked` whenever something vouches for its bytes at the grant. For a page of a claimed scheme, that is the integration that served it being free of the cap its rating puts on a
+ * page when the document loaded (`uncappedAtLoad`, asked once, at the load) or now. For any other page, it is the reader that checked its bytes counting now (`underOf` of the mount's provenance): a reader rated Level 1 when
+ * the page loaded and higher at the grant records `checked`. Only a grant given while nothing vouched for the bytes, at the load and at the grant, is waived. Any other load is as it was said.
  */
-async function recordedUnder (origin: string, under: GivenUnder, served: string | undefined): Promise<GivenUnder> {
+async function recordedUnder (document: ShownDocument, tab: number | undefined): Promise<GivenUnder> {
+  if (document.under !== 'unchecked-https') return document.under
+  if (document.uncappedAtLoad !== undefined && await document.uncappedAtLoad) return 'checked'
+  if (document.servedBy === undefined && await readNow(document.origin, tab) === 'checked') return 'checked'
+  return await recordedUnderNow(document.origin, document.under, document.servedBy?.row)
+}
+
+/** What the mount `origin` holds now says its load was (`underOf`: the reader's word counting at this moment), read for the tab that asked; undefined when the site holds none. */
+async function readNow (origin: string, tab: number | undefined): Promise<GivenUnder | undefined> {
+  const provenance = await siteProvenance(origin, undefined, tab)
+  return provenance === null ? undefined : await underOf(provenance)
+}
+
+/** What a page of a claimed scheme is recorded as when no document of a tab is known: as the mount that serves it says now, since no load recorded anything. `served` is the integration that served it. */
+async function recordedUnderNow (origin: string, under: GivenUnder, served: string | undefined): Promise<GivenUnder> {
   if (under !== 'unchecked-https' || served === undefined) return under
   return await uncheckedSourceNow()?.lowers(origin, served) === false ? 'checked' : under
 }
@@ -43,8 +59,7 @@ export function onPlainHttp (origin: string, id: number | undefined): boolean {
  */
 async function underOf (provenance: SiteProvenance): Promise<GivenUnder> {
   const under = loadedUnder(provenance)
-  const checker = provenance.servedFrom?.checkedBy
-  return under === 'checked' && checker !== undefined && !(await readerWordNow(checker.id)) ? 'unchecked-https' : under
+  return under === 'checked' && !(await checkerWordCounts(provenance)) ? 'unchecked-https' : under
 }
 
 /**
@@ -55,7 +70,7 @@ async function underOf (provenance: SiteProvenance): Promise<GivenUnder> {
 export async function loadedUnderOrigin (origin: string, tab?: number): Promise<GivenUnder | undefined> {
   if (!servedByVerifier(origin)) return undefined
   const shown = tab === undefined ? undefined : documentShownBy(tab, origin)
-  if (shown !== undefined) return await recordedUnder(origin, shown.under, shown.servedBy?.row)
+  if (shown !== undefined) return await recordedUnder(shown, tab)
   const provenance = await siteProvenance(origin, undefined, tab)
-  return provenance === null ? undefined : await recordedUnder(origin, await underOf(provenance), provenance.servedFrom?.source)
+  return provenance === null ? undefined : await recordedUnderNow(origin, await underOf(provenance), provenance.servedFrom?.source)
 }

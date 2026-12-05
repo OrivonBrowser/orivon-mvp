@@ -5,7 +5,7 @@
 import type { SourceLevelFor } from '../browsing/site-trust.js'
 import { protocolRowsOfContext } from './protocol-trust.js'
 import { sourceLevelOf } from './source-level.js'
-import type { ReaderWordAnswer } from '../../protocols/verifier-host/protocol.js'
+import type { ReaderWordAnswer, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /** How long a read waits for the providers' word on its reader before it goes by what they last said: as long as a page's trust waits for the rating of its source (`site-trust-reader.ts`). */
 export const READER_RATING_WAIT_MS = 3_000
@@ -21,13 +21,13 @@ export async function readerWordCounts (row: string, levelFor: SourceLevelFor | 
   return rating === 'not rated' || rating === 'pending' || rating.level > 1
 }
 
-/** The answer to `reader-word` `id` of the verifier host: whether the word of the reader behind `row` counts. An ask that fails is a word that does not count, so a failure never lets a read through. */
+/** The answer to `reader-word` `id` of the verifier host, naming `row`: whether the word of the reader behind `row` counts. An ask that fails is a word that does not count, so a failure never lets a read through. */
 export async function answerReaderWord (counts: ((row: string) => Promise<boolean>) | undefined, id: number, row: string): Promise<ReaderWordAnswer> {
-  if (counts === undefined) return { type: 'reader-word-answer', id, counts: false }
+  if (counts === undefined) return { type: 'reader-word-answer', id, row, counts: false }
   try {
-    return { type: 'reader-word-answer', id, counts: await counts(row) }
+    return { type: 'reader-word-answer', id, row, counts: await counts(row) }
   } catch {
-    return { type: 'reader-word-answer', id, counts: false }
+    return { type: 'reader-word-answer', id, row, counts: false }
   }
 }
 
@@ -39,6 +39,19 @@ export function useReaderWordRule (counts: (row: string) => Promise<boolean>): v
 /** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`), asked as each question needs it. */
 export async function readerWordNow (row: string): Promise<boolean> {
   return rule !== undefined && await rule(row)
+}
+
+/**
+ * Whether the word of the reader that checked the bytes behind `provenance` counts now: true when no reader's word is what checked them (a page nothing named a reader for is judged by
+ * the rest of its load), else `readerWordNow`. Asked at each question by Site info's words (`site-evidence.ts`), which therefore follow the rating now, and by the grant record for a page no tab shows a document of. The host's
+ * header is the same rule asked of main through the host's own question (`answerReaderWord`): afresh for a document, a frame, a service worker's script and a principal's code, and answered from the last few seconds for
+ * the other files of a page. A tab that shows a document records its grants under the word it loaded under (`loaded-under-origin.ts`) until it loads again; that word gates nothing on the page shown, it picks which grants a
+ * later load nobody checked asks about again, and `checked` is the strict one. So a grant given while a document that loaded under `unchecked-https` is shown is recorded `checked` when something vouches for its bytes at the
+ * grant: the reader's word counting now, or, for a claimed scheme's page, the integration that served it being uncapped at the load or at the grant. A document that loaded `checked` stays recorded `checked` when the rating
+ * falls. Site info is the one surface that says what the rating is now, and it can differ from the load's word until the tab loads again. */
+export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
+  const checker = provenance.servedFrom?.checkedBy
+  return checker === undefined || await readerWordNow(checker.id)
 }
 
 /** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */

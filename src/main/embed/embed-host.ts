@@ -175,8 +175,9 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    // An embed does not follow the person's choice of where a site loads from, which a page could otherwise make for itself: both headers of that choice are stripped.
-    callback({ requestHeaders: withLoadChoice(withPartition(details.requestHeaders, PARTITION_HEADER, partition), { crossCheck: false }) })
+    // Every mark a shown page set is dropped before the stamp, so none reaches the verifier unless this stamp set it: the verifier trusts the fetch-read mark, the navigation mark and the
+    // fetch partition alone, and a page's own `fetch()` could otherwise forge them. An embed does not follow the person's choice of where a site loads from, which a page could otherwise make for itself.
+    callback({ requestHeaders: withLoadChoice(withPartition(withoutVerifierMarks(details.requestHeaders), PARTITION_HEADER, partition), { crossCheck: false }) })
   })
 }
 

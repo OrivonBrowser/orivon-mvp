@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { errorPageHeaders, renderErrorPage } from '../error-pages.js'
 import type { SourceOffer, VerifierPage } from '../error-pages.js'
 
@@ -249,5 +249,11 @@ describe('the headers of a page the verifier writes itself', () => {
     expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot', checkedBy: 'https://r.example#d@ipfs' })[CHECKED_BY_HEADER]).toBe(encodeURIComponent('https://r.example#d@ipfs'))
     expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot' })[CHECKED_BY_HEADER]).toBeUndefined()
     expect(errorPageHeaders('not-found', { checkedBy: 'https://r.example#d@ipfs' })[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('says how the root was loaded only beside the root', () => {
+    expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot', loadedUnder: 'unchecked-https' })[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+    expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot' })[LOADED_UNDER_HEADER]).toBeUndefined()
+    expect(errorPageHeaders('not-found', { loadedUnder: 'checked' })[LOADED_UNDER_HEADER]).toBeUndefined()
   })
 })

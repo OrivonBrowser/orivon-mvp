@@ -151,7 +151,7 @@ describe('a name the verifier answers', () => {
   })
 
   it('answers a path the found content does not hold as a 404 that was checked, and a name with no content as unavailable', async () => {
-    const held = world(() => new Response('gone', { status: 404, headers: errorPageHeaders('not-found', { servedRoot: CID }) }))
+    const held = world(() => new Response('gone', { status: 404, headers: errorPageHeaders('not-found', { servedRoot: CID, loadedUnder: 'checked' }) }))
     const result = await held.pageFetch({ input: 'vitalik.eth/missing' })
     expect(result.head).toMatchObject({ status: 404, checked: true })
     expect(result.body).toBeNull()

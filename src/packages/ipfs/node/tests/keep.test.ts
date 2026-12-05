@@ -93,6 +93,12 @@ describe('adding bytes to the node', () => {
     expect(down.reason.startsWith(NODE_DOWN_WORDS)).toBe(true)
   })
 
+  it('says why when the node is off: the reason the page was given follows the words of a node that is down, and the node is sent no request', async () => {
+    const { keeps, node } = await started({ features: 'add,pin', intercept: async (url) => { if (url.pathname === '/health') throw new Error('a proxy is configured'); return undefined } })
+    expect(failure(await keeps.add(SPACE, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: `${NODE_DOWN_WORDS}: a proxy is configured` })
+    expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
+  })
+
   it('reads the added bytes back from the node alone: no other origin is asked, and what the node returns is compared with what was sent', async () => {
     const outside: string[] = []
     const { keeps } = await started({ features: 'add,pin', outside })
@@ -201,6 +207,21 @@ describe('importing a folder as a CAR', () => {
     expect(node.pinsOf(SPACE)).toEqual([dag.root.toString()])
     expect(node.pinsOf(OTHER)).toEqual([])
     expect(outside).toEqual([])
+  })
+
+  it('ends an import the shell cancels, and sends the node none cancelled before it began', async () => {
+    const { keeps, hung } = await started({ features: 'add,pin,car', hangOn: '/orivon/import' })
+    const shell = new AbortController()
+    const asked = keeps.importCar(SPACE, carOfDag(await folder()), shell.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    shell.abort()
+    expect(hung[0]?.aborted).toBe(true)
+    expect(failure(await asked)).toMatchObject({ failure: 'unavailable' })
+    const before = await started({ features: 'add,pin,car' })
+    const gone = new AbortController()
+    gone.abort()
+    expect((await before.keeps.importCar(SPACE, carOfDag(await folder()), gone.signal)).ok).toBe(false)
+    expect(before.node.requests).toEqual([])
   })
 
   it('refuses what is not one CAR within the bound, without asking the node', async () => {

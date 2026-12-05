@@ -32,6 +32,21 @@ describe('the evidence of a typed address the walk says a row checked', () => {
   })
 })
 
+describe('the evidence of a typed address a reader checked whose word does not count (the person\'s providers rate it Level 1)', () => {
+  const held = protocolNameEvidence(mount({ source: CLAIM, checks: 'verified', checkedBy: READER }), page, NOW, false, false)
+
+  it('says the page was not checked, as a page nothing checked is, and not that the reader checked every byte', () => {
+    expect(held.loadedFrom).toMatchObject({ tone: 'warn', text: 'Mynet reader · not checked' })
+    expect(held.line).toContain('nothing checks what it sent')
+    expect(held.line).not.toContain('says it checked every byte')
+    expect(held.rows.find((row) => row.term === 'Checked')?.value).not.toContain(READER.name)
+  })
+
+  it('still names the reader, so that what it is rated at limits the page', () => {
+    expect(held.loadedFrom?.checkedBy).toEqual({ row: READER.id, name: READER.name })
+  })
+})
+
 describe('the evidence of a typed address nothing named a checking row for', () => {
   it('says not checked, with no row to limit it, when the walk said nothing', () => {
     const evidence = protocolNameEvidence(mount({ source: CLAIM, checks: 'unchecked' }), page, NOW, false)

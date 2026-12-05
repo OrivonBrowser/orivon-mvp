@@ -4,6 +4,7 @@ import type { StandardsService } from '../../standards/standards-service.js'
 import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createHostAsks } from '../host-asks.js'
 import { askNameOutcome, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
+import { useReaderWordRule } from '../reader-word.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
 type GatherCall = Extract<FromHost, { type: 'gather-call' }>
@@ -286,5 +287,66 @@ describe('a test network\'s light client asking for a checkpoint', () => {
     asks.hostStarting()
     asks.events(() => { throw new Error('the host is gone') }).checkpointWanted(wanted(2))
     await vi.waitFor(() => { expect(logged).toHaveBeenCalled() })
+  })
+})
+
+describe('a reader\'s word the host asks for', () => {
+  const READER_ROW = 'https://reader.example#ipfs@ipfs'
+
+  it('answers the host that asked, naming the row it answers for', async () => {
+    useReaderWordRule(async () => true)
+    const asks = createHostAsks()
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).readerWord(1, READER_ROW)
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'reader-word-answer', id: 1, row: READER_ROW, counts: true })
+  })
+
+  it('drops the answer to a host that has been replaced meanwhile, so an ask of the new host (its ids start from 1 again) is never answered with the old one\'s word', async () => {
+    let rating: () => void = () => undefined
+    const waiting = new Promise<void>((resolve) => { rating = resolve })
+    useReaderWordRule(async () => { await waiting; return true })
+    const asks = createHostAsks()
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).readerWord(1, READER_ROW)
+    asks.hostStarting()
+    rating()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(replies).toEqual([])
+  })
+})
+
+describe('the addresses of a name the host asks for', () => {
+  it('answers the host that asked, naming the name it answers for', async () => {
+    const asks = createHostAsks({ relayLookup: () => async () => ['93.184.216.40'] })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(1, 'gateway.example')
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'address-answer', id: 1, host: 'gateway.example', kind: 'addresses', addresses: ['93.184.216.40'] })
+  })
+
+  it('drops the answer to a host that has been replaced meanwhile, so a lookup of the new host (its ids start from 1 again) never gets the addresses of the old one\'s name', async () => {
+    let found: () => void = () => undefined
+    const waiting = new Promise<void>((resolve) => { found = resolve })
+    const asks = createHostAsks({ relayLookup: () => async () => { await waiting; return ['93.184.216.40'] } })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(1, 'old-name.example')
+    asks.hostStarting()
+    found()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(replies).toEqual([])
+  })
+
+  it('says there is no relay while none runs', async () => {
+    const asks = createHostAsks()
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(2, 'gateway.example')
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'address-answer', id: 2, host: 'gateway.example', kind: 'none' })
   })
 })

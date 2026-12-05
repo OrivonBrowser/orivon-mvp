@@ -263,7 +263,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       /** A file read to its end and checked against its leaf, held in memory: only a file that survives is served. */
       const readChecked = async (found: { asked: string, canonical: string }, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<{ file: Chunk, bytes: Uint8Array, release: () => void }> => {
         const first = await read(found.asked, 0, MAX_GATHER_READ_BYTES, signal, report)
-        if (!first.found) throw new ResolutionError('not-found', clipMessage(`${found.asked} is not on the source`))
+        // The tree names this file, so a source that says it has none holds it back: no absence anything vouched for, and never a not-found a page's 404 could be called checked on.
+        if (!first.found) throw unavailable(`${found.asked} is in the site's hash tree and the source does not give it`)
         const sameFile = (served: string): boolean => canonicalAssetPath(`https://site.invalid${served}`) === found.canonical
         if (!sameFile(first.servedPath)) throw fault(`${first.servedPath} was served for ${found.asked}, and is not the file the site's hash tree names for it`)
         if (first.size > wholeMax) throw unavailable(`${first.servedPath} is larger than the ${String(wholeMax)} bytes a file is held to when its hash is checked`)

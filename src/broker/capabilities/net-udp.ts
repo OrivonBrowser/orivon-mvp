@@ -12,9 +12,10 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
+import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -96,7 +97,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    if (!decision.allowed) return { sent: false, code: 'denied' }
+    // The loopback listeners Orivon runs, and the ports another integration's declaration holds, are no destination of a datagram a loopback grant covers, as they are none of a connection (./net.ts).
+    if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, datagram.port, deps.ownLoopbackPort, key)) return { sent: false, code: 'denied' }
 
     // The FIRST checked literal, not the address the app named. checkConnect
     // requires EVERY answer to pass, so any of them is safe to use, and
@@ -124,6 +126,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
+    // A port held for another principal is not bound here, so a socket cannot take the place of the listener it was declared for. Port 0 asks for any free one.
+    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw heldPortRefusal()
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket

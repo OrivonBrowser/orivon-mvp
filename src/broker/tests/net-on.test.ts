@@ -116,6 +116,38 @@ describe('the loopback rule of a host instance', () => {
     expect(deps.dialSecure).not.toHaveBeenCalled()
   })
 
+  it('refuses a listener Orivon runs itself (the verifier\'s ports, a node\'s) to an instance on a route as to the broker\'s own net, whatever its gate says, for a raw and a secure connection', async () => {
+    const OWN_PORT = 23456
+    const echo = await target()
+    const route = recordedRoute({ target: echo.port })
+    const deps = { ...dialing(), ownLoopbackPort: (port: number) => port === OWN_PORT }
+    const broker = routedBroker(undefined, deps)
+    const hosts = ['127.0.0.1', 'localhost', '[::1]']
+    await registerAndGrant(broker, { net: { tcp: { connect: hosts.map((host) => `${host}:20000-32767`) } } }, [['tcp.connect', hosts.map((host) => `${host}:20000-32767`)], ['https.connect', ['localhost:20000-32767', '127.0.0.1:20000-32767']]])
+    for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => route.route, loopbackGate: () => true })]) {
+      for (const host of hosts) expect((await rejection(instance.connect(APP, { host: host.replace(/[[\]]/g, ''), port: OWN_PORT }))).code, host).toBe('denied')
+      for (const host of ['127.0.0.1', 'localhost']) expect((await rejection(instance.connectSecure(APP, { host, port: OWN_PORT, rejectUnauthorized: false }))).code, host).toBe('denied')
+    }
+    expect(deps.dial).not.toHaveBeenCalled()
+    expect(deps.dialSecure).not.toHaveBeenCalled()
+    expect(route.connects).toEqual([])
+  })
+
+  it('refuses a datagram to a listener Orivon runs itself, and a bind of a port held for another principal, to an instance on a route as to the broker\'s own net', async () => {
+    const OWN_PORT = 23456
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const bind = vi.fn(async () => okUdpSocket({ send }))
+    const broker = routedBroker(undefined, { bind, ownLoopbackPort: (port: number) => port === OWN_PORT })
+    const hosts = ['127.0.0.1', 'localhost']
+    await registerAndGrant(broker, { net: { udp: { bind: { local: ['20000-32767'] }, send: hosts.map((host) => `${host}:20000-32767`) } } }, [['udp.bind.local', ['20000-32767']], ['udp.send', hosts.map((host) => `${host}:20000-32767`)]])
+    for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => undefined, loopbackGate: () => true })]) {
+      const socket = await instance.udpBind(APP, { port: 0, scope: 'local' })
+      for (const address of hosts) expect(await socket.send({ data: new Uint8Array([1]), address, port: OWN_PORT, family: 'IPv4' }), address).toEqual({ sent: false, code: 'denied' })
+      expect((await rejection(instance.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('limit')
+    }
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('does not look at a port of any other host: a gate never refuses a name that is no address of this machine', async () => {
     const echo = await target()
     const route = recordedRoute({ target: echo.port })

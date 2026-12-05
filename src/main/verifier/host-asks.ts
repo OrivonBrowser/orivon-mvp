@@ -21,9 +21,11 @@ import { nameGroupsOf } from './name-router-feed.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
+import { answerAddressLookup } from './address-lookup.js'
 import type { RowCall } from './row-endpoints.js'
 import { retiredSpaces } from './retired-spaces.js'
 import { answerReaderWord, readerWordNow } from './reader-word.js'
+import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -43,6 +45,8 @@ export interface HostAsksOptions {
   readonly send?: (message: ToHost) => void
   /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
   readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
+  /** The name relay's lookup while it runs, read at each ask; none while no relay does, and the host then looks the name up itself. */
+  readonly relayLookup?: () => RelayHostLookup | undefined
 }
 
 export interface HostAsks {
@@ -58,6 +62,7 @@ export interface HostAsks {
     protocolCancel: (id: number) => void
     checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
     readerWord: (id: number, row: string) => void
+    addressLookup: (id: number, host: string) => void
   }
   /** The Ethereum nodes the host reads names through, in the person's order. */
   readonly ethereumNodes: EthereumNodes
@@ -149,7 +154,20 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       },
       protocolCancel: (id) => { protocols.cancel(id) },
       // Whether the word of the reader behind a row counts, as a page's `fetch` is held to it: a read of a principal's code goes through a row only while main says so.
-      readerWord: (id, row) => { void answerReaderWord(readerWordNow, id, row).then(reply).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') }) },
+      // A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one: it is dropped, as every other answer here is.
+      readerWord: (id, row) => {
+        const asked = generation
+        answerReaderWord(readerWordNow, id, row).then((answer) => {
+          if (asked === generation) reply(answer)
+        }).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') })
+      },
+      // The addresses of a name as the name relay finds them. A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one for another name: it is dropped.
+      addressLookup: (id, host) => {
+        const asked = generation
+        answerAddressLookup(options.relayLookup?.(), id, host).then((answer) => {
+          if (asked === generation) reply(answer)
+        }).catch(() => { console.error('[verifier] an address answer could not be sent to the host') })
+      },
       checkpointWanted: (message) => {
         const asked = generation
         checkpoints.fresh(message.network).then((root) => {

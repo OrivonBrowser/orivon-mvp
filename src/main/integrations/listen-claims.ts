@@ -45,18 +45,15 @@ export function installedListenClaims (entries: readonly IntegrationEntry[]): re
   })
 }
 
-const portsOf = (lo: number, hi: number): string => lo === hi ? `port ${String(lo)}` : `ports ${String(lo)}-${String(hi)}`
-/** The range a sentence's subject names: one range, so the verb after it is singular. */
-const rangeOf = (lo: number, hi: number): string => lo === hi ? `port ${String(lo)}` : `range ${String(lo)}-${String(hi)}`
-
 /**
  * Why the first range of `declaration`, offered by `origin`, that may not be declared is refused, or undefined when each may be: none overlaps a range in `claimed` that another origin's declaration lists.
- * What the same origin lists is no claim against it.
+ * What the same origin lists is no claim against it. The words name the first port both ranges hold and say that another integration installed here holds it: neither that integration's name nor the extent of its
+ * range, so a refusal tells no more than the person's Integrations page already shows.
  */
 export function listenRefusalOf (declaration: Integration, origin: string, claimed: readonly ClaimedListen[]): RunRefusal | undefined {
   for (const { lo, hi } of listenClaimsOf(declaration, origin)) {
     const other = claimed.find((each) => each.origin !== origin && each.lo <= hi && lo <= each.hi)
-    if (other !== undefined) return listenDeclarationRefused(declaration.name, `Its listening ${rangeOf(lo, hi)}`, `${other.by} declares ${portsOf(other.lo, other.hi)}, which overlap${other.lo === other.hi ? 's' : ''} it`)
+    if (other !== undefined) return listenDeclarationRefused(declaration.name, `Its listener on port ${String(Math.max(lo, other.lo))}`, 'another integration installed here holds that port')
   }
   return undefined
 }

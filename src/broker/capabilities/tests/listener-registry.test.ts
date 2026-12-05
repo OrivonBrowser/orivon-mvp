@@ -120,5 +120,24 @@ describe('createListenerRegistry: TLS listeners for orivon://report', () => {
   it('never throws, whatever the origin string', () => {
     expect(createListenerRegistry().secureOf('not an origin')).toEqual([])
   })
+
+  it('ends the listeners recorded with an end that the question holds, each once, and skips one that is forgotten or that throws', () => {
+    const registry = createListenerRegistry()
+    const first = vi.fn()
+    const second = vi.fn()
+    const throwing = vi.fn(() => { throw new Error('cannot end') })
+    const forgotten = vi.fn()
+    registry.add(APP, 9000, first)
+    registry.add('https://other.example', 9000, second)
+    registry.add(APP, 9001, vi.fn())
+    registry.add(APP, 9000, throwing)
+    registry.add(APP, 9000, forgotten)()
+    registry.add(APP, 9000)
+    expect(registry.endWhere((origin, port) => port === 9000 && origin === APP)).toBe(2)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(throwing).toHaveBeenCalledTimes(1)
+    expect(second).not.toHaveBeenCalled()
+    expect(forgotten).not.toHaveBeenCalled()
+  })
 })
 

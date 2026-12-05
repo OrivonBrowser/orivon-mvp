@@ -20,7 +20,7 @@ let hold: { readonly lowers: (origin: string, row: string) => Promise<boolean | 
 vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin), uncheckedSourceNow: () => hold }))
 
 const { loadedUnderOrigin } = await import('../loaded-under-origin.js')
-const { documentLoads } = await import('../document-loads-store.js')
+const { askLoadsAbout, documentLoads } = await import('../document-loads-store.js')
 const { createUncheckedSource } = await import('../unchecked-source.js')
 
 const PAGE = 'https://shop.web3.orivon'
@@ -40,7 +40,7 @@ function opened (url: string, word: 'checked' | 'unchecked-https'): Page {
   return page
 }
 
-beforeEach(() => { provenance.mockReset(); hold = undefined })
+beforeEach(() => { provenance.mockReset(); hold = undefined; askLoadsAbout(async (origin, row) => await hold?.lowers(origin, row)) })
 afterEach(() => {
   for (const page of live.values()) page.emit('destroyed')
   live.clear()
@@ -128,5 +128,76 @@ describe('a code grant given while the serving integration was judged Web3', () 
     const page = opened(`${PAGE}/`, 'unchecked-https')
     grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: await loadedUnderOrigin(PAGE, page.id) } as CodeGrant)
     expect(source.holds(PAGE), 'seen over https; a weaker transport and a node are still asked about').toEqual(['http', 'node'])
+  })
+
+  it('is recorded checked for a grant given after the integration was judged though the page loaded capped, so a later load nobody checked asks about it', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const grants: CodeGrant[] = []
+    const { source, judge } = holdWith(grants)
+    judge(undefined)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    await new Promise((resolve) => setTimeout(resolve, 0)) // the question the load asked is answered, capped, before the verdict comes
+    judge({ level: 4, by: 'Attila' })
+    const under = await loadedUnderOrigin(PAGE, page.id)
+    expect(under, 'capped at the load, uncapped at the grant').toBe('checked')
+    grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: under } as CodeGrant)
+    expect(source.holds(PAGE), 'while it is judged Web3 nothing is held').toEqual([])
+    judge(undefined)
+    expect(source.holds(PAGE), 'a silent update the provider has not judged serves the page over https').toEqual(['https', 'http', 'node'])
+  })
+})
+
+// A document is recorded checked when its integration was uncapped when the document loaded or is at the grant: checked is the record a later load nobody checked asks about again, so a rating that moves is never read toward the waiver.
+describe('a claimed scheme\'s page keeps what its load recorded when the rating moves', () => {
+  /** A hold whose answer for the row is `capped` now, and the `capped` the test changes. */
+  function rated (capped: boolean) {
+    const state = { capped }
+    const lowers = vi.fn(async (): Promise<boolean> => state.capped)
+    hold = { lowers }
+    return { state, lowers }
+  }
+
+  it('is unchecked-https while the integration is capped at the load and at the grant, and checked once the rating has risen by the grant, as a load after the rise is', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const { state } = rated(true)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    expect(await loadedUnderOrigin(PAGE, page.id), 'capped at the load and still capped at the grant').toBe('unchecked-https')
+    state.capped = false
+    expect(await loadedUnderOrigin(PAGE, page.id), 'the same document, after the rating rose').toBe('checked')
+
+    documentLoads.received(page as never, `${PAGE}/other`, 'unchecked-https')
+    page.emit('did-navigate', {}, `${PAGE}/other`)
+    expect(await loadedUnderOrigin(PAGE, page.id), 'a load that started after the rise').toBe('checked')
+  })
+
+  it('stays checked when the rating falls after the document loaded: the record is never moved toward the waiver', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const { state } = rated(false)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    state.capped = true
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('checked')
+  })
+
+  it('asks the integration that served the document once, when the document loads, and not again for a grant given while it was uncapped then', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const { lowers } = rated(false)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    BUILTIN_ADDRESSES.claimSchemes([claim(NEW_ROW)])
+    await loadedUnderOrigin(PAGE, page.id)
+    await loadedUnderOrigin(PAGE, page.id)
+    expect(lowers.mock.calls).toEqual([[PAGE, OLD_ROW]])
+  })
+
+  it('lifts nothing for a document no claimed scheme served, and for one a checked reader or a plain HTTP server answered', async () => {
+    const { lowers } = rated(false)
+    const checked = opened(`${PAGE}/`, 'checked')
+    expect(await loadedUnderOrigin(PAGE, checked.id)).toBe('checked')
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const plain = Object.assign(new EventEmitter(), { session: SESSION, id: nextId++, isDestroyed: () => false }) as Page
+    live.set(plain.id, plain)
+    documentLoads.received(plain as never, `${PAGE}/`, 'unchecked-http' as never)
+    plain.emit('did-navigate', {}, `${PAGE}/`)
+    expect(await loadedUnderOrigin(PAGE, plain.id)).toBe('unchecked-http')
+    expect(lowers).not.toHaveBeenCalled()
   })
 })

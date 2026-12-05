@@ -121,9 +121,16 @@ describe('a page the verifier wrote in place of content', () => {
 
 describe('a path that is not there', () => {
   it('is an answer when the name resolved to content that holds no such path: status 404, checked, no body', () => {
-    const answer = readAnswer(head({ status: 404, statusText: 'Not Found', headers: verifierPage('not-found', { servedRoot: CID }) }), 'content')
+    const answer = readAnswer(head({ status: 404, statusText: 'Not Found', headers: verifierPage('not-found', { servedRoot: CID, loadedUnder: 'checked' }) }), 'content')
     expect(answer).toMatchObject({ kind: 'response', status: 404, statusText: 'Not Found', checked: true, hasBody: false, url: 'https://vitalik.eth/x' })
     expect(answer.kind === 'response' && answer.headers.map(([name]) => name)).not.toContain(CONTENT_ROOT_HEADER)
+  })
+
+  it('is checked only as the root was: a 404 that says its root was not checked, or says nothing of it, is an answer that is not checked', () => {
+    for (const loadedUnder of ['unchecked-https', 'unchecked-http', undefined] as const) {
+      const answer = readAnswer(head({ status: 404, statusText: 'Not Found', headers: verifierPage('not-found', { servedRoot: CID, ...(loadedUnder === undefined ? {} : { loadedUnder }) }) }), 'content')
+      expect(answer, String(loadedUnder)).toMatchObject({ kind: 'response', status: 404, checked: false, hasBody: false })
+    }
   })
 
   it('is unavailable with the platform code not-found when the name has no content at all, which the same page says without the root', () => {
@@ -143,6 +150,6 @@ describe('a path that is not there', () => {
   })
 
   it('has no body for a HEAD read of a path that is not there, and the same answer', () => {
-    expect(readAnswer(head({ status: 404, method: 'HEAD', headers: verifierPage('not-found', { servedRoot: CID }) }), 'content')).toMatchObject({ kind: 'response', status: 404, checked: true, hasBody: false })
+    expect(readAnswer(head({ status: 404, method: 'HEAD', headers: verifierPage('not-found', { servedRoot: CID, loadedUnder: 'checked' }) }), 'content')).toMatchObject({ kind: 'response', status: 404, checked: true, hasBody: false })
   })
 })

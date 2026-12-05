@@ -46,13 +46,12 @@ import { createLightClientSwitches } from './light-client-switches.js'
 import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
-import { answerAddressLookup } from './address-lookup.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
-import { documentServedBy } from './document-loads-store.js'
+import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
@@ -110,7 +109,8 @@ const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff()
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
-  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
+  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) },
+  relayLookup
 })
 
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
@@ -270,6 +270,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
  */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
+  askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
@@ -457,7 +458,6 @@ export const verifierSubsystem: Subsystem = {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
         relay: (message) => { responder.receive(message) },
-        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },
         nodeWanted: (name) => { asks.wanted(name) }

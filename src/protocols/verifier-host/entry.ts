@@ -82,6 +82,7 @@ function main (): void {
         resolveForCheck: relayed.resolve,
         // Whether the word of the reader behind a row counts as the check of what it serves is main's to say: ratings live there.
         readerCounts: readers.counts,
+        readerCountsNow: readers.countsNow,
         post,
         startLightClient: startHeliosLightClient,
         fixturesAllowed: FIXTURES_ALLOWED,
@@ -116,6 +117,7 @@ function main (): void {
       return
     }
     if (message.type === 'load-order') {
+      readers?.forget()
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
@@ -145,6 +147,7 @@ function main (): void {
       return
     }
     if (message.type === 'protocol-schemes') {
+      readers?.forget()
       host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
       return
     }

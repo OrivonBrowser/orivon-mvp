@@ -45,6 +45,22 @@ describe('TunnelLatch', () => {
     expect(told).toEqual(['asked', 'answered'])
   })
 
+  it('tells the watcher of a load of a request someone else carries, and of its answer, as it does for a request it watches', () => {
+    const latch = new TunnelLatch()
+    const load = {}
+    const other = {}
+    const { told } = watched(latch, load)
+    const otherTold = watched(latch, other)
+    latch.leaving(load)
+    expect(latch.hasAnswered()).toBe(false)
+    latch.returned()
+    expect(latch.hasAnswered()).toBe(true)
+    expect(told).toEqual(['asked', 'answered'])
+    expect(otherTold.told).toEqual(['answered'])
+    latch.leaving(load)
+    expect(told).toEqual(['asked', 'answered'])
+  })
+
   it('tells only the watcher of the load a request is for, and every watcher of the first answer', async () => {
     const latch = new TunnelLatch()
     const mine = {}

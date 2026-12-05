@@ -66,16 +66,28 @@ export class TunnelLatch {
     }
   }
 
+  /**
+   * A request is going out through the tunnel for `load` (the load whose work is running, when none is given): its watchers are told while none has been answered. For a request this host does not
+   * send itself but asks main to carry, which `returned` ends when its answer is in.
+   */
+  leaving (load: object | undefined = running.getStore()): void {
+    if (!this.answeredYet) this.ask(load)
+  }
+
+  /** A request through the tunnel has been answered: the first one opens the tunnel for every load, whichever load's it was. */
+  returned (): void {
+    if (this.answeredYet) return
+    this.answeredYet = true
+    this.answer()
+  }
+
   /** `fetch` as it was, telling the load a request is for, and every watcher of the first answer it brings. A watcher's failure never reaches a request. */
   watching (fetch: WebFetch): WebFetch {
     return async (url, init) => {
       const carried = !onThisComputer(url)
-      if (carried && !this.answeredYet) this.ask(running.getStore())
+      if (carried) this.leaving()
       const response = await fetch(url, init)
-      if (carried && !this.answeredYet) {
-        this.answeredYet = true
-        this.answer()
-      }
+      if (carried) this.returned()
       return response
     }
   }

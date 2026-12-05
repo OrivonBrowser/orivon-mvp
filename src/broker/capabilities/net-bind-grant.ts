@@ -4,7 +4,7 @@
 
 import type { BindScope, Grant } from '../../contracts/index.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
-import { fail } from '../errors.js'
+import { fail, noFreePort } from '../errors.js'
 import { bindCapabilitiesFor, chooseBindGrant, isBindScope } from '../policy/bind-scope.js'
 import type { BindFamily, ChosenBind } from '../policy/bind-scope.js'
 
@@ -18,6 +18,16 @@ export function requestedScope (scope: unknown, method: string): BindScope {
   if (!isBindScope(scope)) throw fail('invalid', `${method}: scope must be 'local' or 'network'`)
   return scope
 }
+
+/** The refusal of a bind the grant does not authorise, whatever the reason: a port it does not cover, or none of the kind held. A new call site that refuses a bind for the grant uses this and no words of its own. */
+export const bindRefusal = (): ReturnType<typeof fail> => fail('denied', 'the bind was not authorised')
+
+/**
+ * The refusal of a bind on a port held for another principal: the answer of a port a program on this machine listens on (`noFreePort`, the adapters' own), never `bindRefusal`'s. A denied
+ * bind inside a range the caller holds could then only mean the port is held, so a caller with a wide range could read which integrations are installed from it; this one is the same
+ * for a port held and for a port something else has taken.
+ */
+export const heldPortRefusal = (): ReturnType<typeof fail> => noFreePort('EADDRINUSE')
 
 /**
  * The live grant that authorises binding `port` at `scope`, and the ranges it
@@ -39,6 +49,6 @@ export function bindGrantFor (
   }
   if (held.length === 0) throw fail('denied', `no ${family}.${scope === 'network' ? 'network' : 'local or network'} grant is held by this origin`)
   const chosen = chooseBindGrant(held, port)
-  if (chosen === undefined) throw fail('denied', 'the bind was not authorised')
+  if (chosen === undefined) throw bindRefusal()
   return chosen
 }

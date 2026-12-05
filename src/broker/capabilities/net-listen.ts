@@ -15,7 +15,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, heldPortRefusal, requestedScope } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
@@ -81,6 +81,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
+    // A port held for another principal is not listened on here, so a listener cannot take the place of the one it was declared for, which main and the
+    // declaring integration's own page reach. Port 0 names none, so it is checked again at the port the listener got, below.
+    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw heldPortRefusal()
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -106,6 +109,13 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
       }
 
+      // Port 0 is any port in the granted ranges, picked at random, so a caller that asks for it and closes the listener can go on until the pick lands on a held port. A listener
+      // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
+      if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {
+        await listened.destroy('failed')
+        throw heldPortRefusal()
+      }
+
       // Forgotten from the resource's own teardown, which every close path
       // reaches (`close`, a revoked or narrowed grant, `fail`), so no path
       // can leave a port registered that nothing holds.
@@ -121,7 +131,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed
       })
-      forgets.push(listeners.add(key, listened.localPort))
+      forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }))
       if (track !== undefined) forgets.push(track(listened, scope))
 
       // `highWaterMark: 0`: handle-contracts.md's "TcpServer" section --

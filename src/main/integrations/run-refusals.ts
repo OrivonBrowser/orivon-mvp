@@ -122,7 +122,7 @@ export const contractDeclarationRefused = (name: string, subject: string, why: s
 export const gatewayDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('gateway-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
-/** `subject` is the listening range refused ("Its listening port 1633"), and `why` finishes the sentence with the range another origin's integration declares. */
+/** `subject` is the listener refused ("Its listener on port 1633"), and `why` finishes the sentence. */
 export const listenDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('listen-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 

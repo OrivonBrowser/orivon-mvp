@@ -4,7 +4,8 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import type { SourceLevelFor, SourceRating } from '../../browsing/site-trust.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { answerReaderWord, readerCountsOf, readerWordCounts } from '../reader-word.js'
+import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { answerReaderWord, checkerWordCounts, readerCountsOf, readerWordCounts, useReaderWordRule } from '../reader-word.js'
 
 const ROW = 'https://reader.example#ipfs@ipfs'
 const ratedAs = (rating: SourceRating): SourceLevelFor => async () => rating
@@ -42,14 +43,14 @@ describe('whether a reader\'s word counts as the check of the bytes it served', 
 describe('the answer main gives the host when it asks whether a reader\'s word counts', () => {
   it('says what the rule says, for the id and the row asked', async () => {
     const counts = vi.fn(async (row: string) => row === ROW)
-    expect(await answerReaderWord(counts, 4, ROW)).toEqual({ type: 'reader-word-answer', id: 4, counts: true })
-    expect(await answerReaderWord(counts, 5, 'another-row')).toEqual({ type: 'reader-word-answer', id: 5, counts: false })
+    expect(await answerReaderWord(counts, 4, ROW)).toEqual({ type: 'reader-word-answer', id: 4, row: ROW, counts: true })
+    expect(await answerReaderWord(counts, 5, 'another-row')).toEqual({ type: 'reader-word-answer', id: 5, row: 'another-row', counts: false })
     expect(counts.mock.calls).toEqual([[ROW], ['another-row']])
   })
 
   it('says it does not count when no rule was given or the rule failed', async () => {
-    expect(await answerReaderWord(undefined, 1, ROW)).toEqual({ type: 'reader-word-answer', id: 1, counts: false })
-    expect(await answerReaderWord(async () => { throw new Error('the registry is gone') }, 2, ROW)).toEqual({ type: 'reader-word-answer', id: 2, counts: false })
+    expect(await answerReaderWord(undefined, 1, ROW)).toEqual({ type: 'reader-word-answer', id: 1, row: ROW, counts: false })
+    expect(await answerReaderWord(async () => { throw new Error('the registry is gone') }, 2, ROW)).toEqual({ type: 'reader-word-answer', id: 2, row: ROW, counts: false })
   })
 })
 
@@ -73,5 +74,19 @@ describe('a third-party reader of Swarm content, the only fence being its rating
     for (const level of [2, 3, 4]) expect(await readerCountsOf(world({ level, by: 'Attila' }).ctx, world({ level, by: 'Attila' }).scores)(BZZ_ROW), `Level ${String(level)}`).toBe(true)
     const { ctx, scores } = world(undefined)
     expect(await readerCountsOf(ctx, scores)(BZZ_ROW)).toBe(true)
+  })
+})
+
+describe('whether the word of the reader behind a page counts, asked of the page\'s own load', () => {
+  const served = (checkedBy: { id: string, name: string } | undefined): SiteProvenance => ({
+    host: 'x.ipfs.orivon', resolver: 'pclaim000001', pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1,
+    servedFrom: { source: 'pclaim000001', checks: checkedBy === undefined ? 'unchecked' : 'verified', ...(checkedBy === undefined ? {} : { checkedBy }) }
+  })
+
+  it('asks the rule for the reader that checked the bytes, and counts a page no reader\'s word was relied on for', async () => {
+    useReaderWordRule(async (row) => row !== ROW)
+    expect(await checkerWordCounts(served({ id: ROW, name: 'Reader' }))).toBe(false)
+    expect(await checkerWordCounts(served({ id: 'another-row', name: 'Other' }))).toBe(true)
+    expect(await checkerWordCounts(served(undefined))).toBe(true)
   })
 })

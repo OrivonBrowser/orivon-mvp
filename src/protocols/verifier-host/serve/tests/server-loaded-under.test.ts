@@ -2,12 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
+import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { CHECKED_BY_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -27,6 +28,8 @@ const mount = (over: Partial<MountedSite>): MountedSite => ({
   ddoc: () => ({ status: 'met', refusals: [] }),
   ...over
 })
+/** A mount whose content holds no file at any path: the verifier answers its not-found page, which says the root has no such path. */
+const lacking = (over: Partial<MountedSite>): MountedSite => mount({ ...over, open: async () => { throw new ResolutionError('not-found', 'no such path in this content') } })
 const record = (site: MountedSite): SiteRecord => ({ site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
 
 /** By host: a site its node checked, a site a plain HTTP server served, and a site some other server served. */
@@ -34,6 +37,9 @@ const READER = 'https://reader.example#ipfs@ipfs'
 const mounted: Record<string, SiteRecord> = {
   'checked.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
   'reader.eth': record(mount({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
+  'reader-lacking.eth': record(lacking({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
+  'checked-lacking.eth': record(lacking({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
+  'secure-lacking.eth': record(lacking({ servedFrom: { source: 'https', checks: 'unchecked' } })),
   'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
   'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
 }
@@ -49,10 +55,12 @@ let server: Server
 let port: number
 /** Main's answer to "does this reader's word count": every reader's does, as a reader nobody has rated lends Level 2, until a test says another reader is rated Level 1. */
 let rated: (row: string) => boolean = () => true
-afterEach(() => { rated = () => true })
+/** Main's answer asked afresh, for what outlives the answer; while a test sets none, it is the answer `rated` gives. */
+let ratedNow: ((row: string) => boolean) | undefined
+afterEach(() => { rated = () => true; ratedNow = undefined })
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (row) => rated(row))
+  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (row) => rated(row), async (row) => (ratedNow ?? rated)(row))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -146,6 +154,49 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(current.status).toBe(304)
     expect(current.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('says on the not-found page of a read made for a page how the root was checked, so a path a Level-1 reader\'s root lacks, or one an unchecked mount lacks, is not told as checked', async () => {
+    const read = { ...DOCUMENT, [FETCH_READ_HEADER]: '1' }
+    const counted = await get('reader-lacking.eth', read, '/missing')
+    expect(counted).toMatchObject({ status: 404 })
+    expect(counted.headers[VERIFIER_PAGE_HEADER]).toBe('not-found')
+    expect(counted.headers[CONTENT_ROOT_HEADER]).toBe(ROOT)
+    expect(counted.headers[LOADED_UNDER_HEADER]).toBe('checked')
+    expect(counted.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
+    expect((await get('checked-lacking.eth', read, '/missing')).headers[LOADED_UNDER_HEADER]).toBe('checked')
+    rated = (row) => row !== READER
+    const level1 = await get('reader-lacking.eth', read, '/missing')
+    expect(level1.headers[CONTENT_ROOT_HEADER]).toBe(ROOT)
+    expect(level1.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+    expect(level1.headers[CHECKED_BY_HEADER]).toBeUndefined()
+    const unchecked = await get('secure-lacking.eth', read, '/missing')
+    expect(unchecked.headers[CONTENT_ROOT_HEADER]).toBe(ROOT)
+    expect(unchecked.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+  })
+
+  it('says nothing of how the root was checked on the not-found page of a request a page made itself, which the shell does not record a grant from', async () => {
+    const own = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
+    const reply = await get('reader-lacking.eth', own, '/missing')
+    expect(reply.headers[VERIFIER_PAGE_HEADER]).toBe('not-found')
+    expect(reply.headers[LOADED_UNDER_HEADER]).toBeUndefined()
+    expect(reply.headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('asks main afresh for the word of what outlives the answer, a document, a frame and a service worker\'s script, and takes the kept answer for the files of a page: a reader rated Level 1 a moment ago is not checked for a tab', async () => {
+    // What the host kept for the files of a page says the word counts; the rating moved after it.
+    rated = () => true
+    ratedNow = (row) => row !== READER
+    const read = { [FETCH_READ_HEADER]: '1' }
+    for (const dest of ['document', 'iframe']) {
+      const whole = await get('reader.eth', { ...DOCUMENT, 'sec-fetch-dest': dest, ...read })
+      expect(whole.headers[LOADED_UNDER_HEADER], dest).toBe('unchecked-https')
+      expect(whole.headers[CHECKED_BY_HEADER], dest).toBeUndefined()
+    }
+    const worker = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }, '/sw.js')
+    expect(worker.status).toBe(403)
+    const file = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', ...read }, '/app.js')
+    expect(file.headers[LOADED_UNDER_HEADER]).toBe('checked')
   })
 
   it('takes the reader from the load and never from the request', async () => {

@@ -4,5 +4,8 @@
 /** The host asks whether the word of the installed reader behind row `row` counts now. Main answers with `reader-word-answer` of the same `id`. */
 export interface ReaderWordAsk { readonly type: 'reader-word', readonly id: number, readonly row: string }
 
-/** Whether the word of the reader behind the row of `reader-word` `id` counts: the rule `orivon.fetch` is held to (`readerWordCounts`), asked at each read. */
-export interface ReaderWordAnswer { readonly type: 'reader-word-answer', readonly id: number, readonly counts: boolean }
+/**
+ * Whether the word of the reader behind the row of `reader-word` `id` counts: the rule `orivon.fetch` is held to (`readerWordCounts`), asked afresh for what outlives a read (a document, a frame, a service worker's script, a principal's code) and kept a few seconds for a page's other files (`reader-word-asker.ts`). It names the row it answers for,
+ * so an answer that reaches a host whose ask `id` was for another row is never taken as that ask's.
+ */
+export interface ReaderWordAnswer { readonly type: 'reader-word-answer', readonly id: number, readonly row: string, readonly counts: boolean }

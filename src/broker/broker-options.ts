@@ -29,6 +29,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    */
   readonly ownLoopbackPort?: (port: number, caller: string) => boolean
   /**
+   * Subscribes `listener` to the moment `ownLoopbackPort` may say yes where it said no: an integration installed or updated to declare a port. The broker then ends every listener another
+   * principal already has on a port that is held for someone else. Returns the unsubscribe. Without it a listener opened before its port was held stays open.
+   */
+  readonly heldPortsChanged?: (listener: () => void) => () => void
+  /**
    * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` pattern for, or undefined for one that has none.
    * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name. It is asked
    * only after the name's own pattern check and never widens it: a name no held pattern names is refused before this is read.
