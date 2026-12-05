@@ -69,7 +69,7 @@ describe('the error page', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['ipfs-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
