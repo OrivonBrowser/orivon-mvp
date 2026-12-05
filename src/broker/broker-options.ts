@@ -34,6 +34,12 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    * only after the name's own pattern check and never widens it: a name no held pattern names is refused before this is read.
    */
   readonly testServer?: (server: string) => number | undefined
+  /**
+   * Only a host instance's net carries it (`Broker.netOn`). A `connectSecure` whose handshake binds the name to the peer dials whatever the name resolves to, which is how a site is
+   * served (A245); with this set, the name is resolved once and every answer must pass the grant as `connect`'s do, so a name must answer public addresses, or an address a pattern names
+   * (`localhost` included). A name on a route is the route's to resolve, and an address literal is its own answer.
+   */
+  readonly checkResolvedAnswers?: boolean
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
