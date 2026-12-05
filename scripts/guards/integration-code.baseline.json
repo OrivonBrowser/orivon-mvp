@@ -479,7 +479,7 @@
     "src/renderer/pages/settings/web3sites/web3sites-part.ts": 2,
     "src/renderer/pages/shared/controls.css": 5,
     "src/renderer/pages/shared/grant-rows.ts": 2,
-    "src/renderer/pages/shared/load-order-model.ts": 21,
+    "src/renderer/pages/shared/load-order-model.ts": 20,
     "src/renderer/pages/shared/load-order-view.ts": 6,
     "src/renderer/pages/shared/nym-words.ts": 33,
     "src/renderer/pages/shared/proxy-words.ts": 15,
