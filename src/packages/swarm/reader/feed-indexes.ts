@@ -18,8 +18,10 @@ export type { IndexStorage } from './legacy-feed-indexes.js'
 const DATABASE = 'swarm-feed-floors'
 /** The feeds remembered by the store of mounts that have no space: the oldest are forgotten past it. */
 const MAX_FEEDS = 4096
-/** The spaces whose floors are held open in memory at once: another is read from storage again when it is asked for. */
+/** The spaces whose floors are held open in memory at once: another is read from storage again when it is asked for. A space whose raised floors are not written yet is held open beyond this, as far as the next bound allows. */
 const MAX_OPEN_SPACES = 256
+/** The spaces whose raised floors are not written yet at most: past it a space that is not held open is not read, so what memory holds of floors the database lacks is never let go of. */
+const MAX_UNWRITTEN_SPACES = MAX_OPEN_SPACES
 /** The spaces that hold a row at most, the one written longest ago going first: main's bound on the keeps of one integration, which the sender counts in stamps. */
 export const MAX_INDEXED_SPACES = 65_536
 /**
@@ -32,7 +34,8 @@ export const MAX_INDEXED_FLOORS = 131_072
 const TROUBLE = {
   opened: 'the database could not be opened, so a feed whose floor is not held in memory is not read (unavailable) until it can be',
   read: 'a row could not be read, so a feed of that space is not read (unavailable) until it can be',
-  written: 'a row could not be written, so the floors raised since are held in memory for the run only'
+  written: 'a row could not be written, so the floors raised since are held in memory for the run only',
+  unwritten: 'the floors raised in as many spaces as are held could not be written, so a space that is not held open is not read (unavailable) until they are'
 } as const
 /** The failure of an operation that found no database; the failure of opening it has been said already. */
 const UNOPENED = new Error('the feed floors cannot be opened')
@@ -99,6 +102,9 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   let generation = 0
   /** The floors of the spaces held open, each complete: a space that is not here is read from its row before it answers. Oldest touched first. */
   const open = new Map<string, Map<string, bigint>>()
+  /** The spaces held open whose latest raised floors no committed write holds, each with the number of its latest write: such a space is never let go of, so its floors are never read as the older row. */
+  const unwritten = new Map<string, number>()
+  let writes = 0
   let saidBound = false
   /** What went wrong at least once in this run, each said once, in words alone. */
   const troubles = new Set<keyof typeof TROUBLE>()
@@ -124,7 +130,10 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
 
   /** What a trim let go of is no longer a floor the stores held open may answer with. */
   const dropFromOpen = (dropped: Dropped): void => {
-    for (const space of dropped.spaces) open.delete(space)
+    for (const space of dropped.spaces) {
+      open.delete(space)
+      unwritten.delete(space)
+    }
     for (const [space, feed] of dropped.feeds) open.get(space)?.delete(feed)
   }
 
@@ -171,17 +180,27 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     return next
   }
 
-  /** `space` was touched: it is now the one held open longest from being let go, and the spaces held open past the bound are let go of. */
+  /** `space` was touched: it is now the one held open longest from being let go, and the spaces held open past the bound are let go of, the ones whose raised floors are not written yet never. */
   const touched = (space: string, floors: Map<string, bigint>): void => {
     open.delete(space)
     open.set(space, floors)
-    while (open.size > MAX_OPEN_SPACES) open.delete(open.keys().next().value as string)
+    for (const held of open.keys()) {
+      if (open.size <= MAX_OPEN_SPACES) break
+      if (!unwritten.has(held)) open.delete(held)
+    }
   }
 
   /** The floors of `space`, held open: read from its row when they are not in memory. A row that cannot be read throws, and nothing is held open for it: the next read tries again. */
   const floorsOf = async (space: string, found: IDBDatabase): Promise<Map<string, bigint>> => {
     const floors = open.get(space)
     if (floors !== undefined) return floors
+    if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
+      await writeAgain(found)
+      if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
+        trouble('unwritten')
+        throw new Error('the floors raised in the spaces held are not written')
+      }
+    }
     const born = generation
     let row: ReturnType<typeof rowOf>
     try {
@@ -217,19 +236,42 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   }
 
   /**
-   * Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. When `held` is the floors
-   * of the space held open, the row the write leaves is taken into them in the same transaction. A failure is said once and loses these floors only.
+   * Writes `snapshot` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. When `held` is the floors
+   * of the space held open, the row the write leaves is taken into them in the same transaction. Rejects when the transaction does not commit.
    */
+  const store = async (found: IDBDatabase, space: string, snapshot: ReadonlyMap<string, bigint>, held?: Map<string, bigint>): Promise<void> => {
+    const done = await transact(found, bounds, async (changes) => await changes.write(space, snapshot), space)
+    if (held !== undefined && open.get(space) === held) takeIn(held, done.result)
+    dropFromOpen(done.dropped)
+    announce(done.dropped, done.held)
+  }
+
+  /** Writes `floors` as the row of `space`. A failure is said once and loses these floors only, unless `held` is the floors of the space held open: they stay in memory, and the space is held open until a write commits. */
   const write = (space: string, floors: ReadonlyMap<string, bigint>, held?: Map<string, bigint>): void => {
     const snapshot = new Map(floors)
     const born = generation
+    const mark = ++writes
+    if (held !== undefined) unwritten.set(space, mark)
     void committed(async (found) => {
       if (retired.has(space) || born !== generation) return
-      const done = await transact(found, bounds, async (changes) => await changes.write(space, snapshot), space)
-      if (held !== undefined && open.get(space) === held) takeIn(held, done.result)
-      dropFromOpen(done.dropped)
-      announce(done.dropped, done.held)
+      await store(found, space, snapshot, held)
+      if (unwritten.get(space) === mark) unwritten.delete(space)
     })
+  }
+
+  /** Writes the floors of each space held open whose latest raise no write committed, until one does not commit: for the read that finds as many spaces unwritten as are held. */
+  const writeAgain = async (found: IDBDatabase): Promise<void> => {
+    for (const [space, mark] of [...unwritten]) {
+      const held = open.get(space)
+      if (held !== undefined) {
+        try {
+          await store(found, space, new Map(held), held)
+        } catch {
+          return
+        }
+      }
+      if (unwritten.get(space) === mark) unwritten.delete(space)
+    }
   }
 
   /** Raises the floor of `feed` in `space` to `index`, when it is higher, and writes the row. */
@@ -270,6 +312,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       const gone = [...new Set(spaces)].filter((space) => space !== '')
       for (const space of gone) {
         open.delete(space)
+        unwritten.delete(space)
         retired.delete(space)
         retired.add(space)
         while (retired.size > MAX_RETIRED_SPACES) retired.delete(retired.keys().next().value as string)
@@ -282,6 +325,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       // At once, so nothing a store of an earlier generation holds can write a row back, and no old key is taken in after the clearing.
       generation++
       open.clear()
+      unwritten.clear()
       removeLegacyFloors(legacy)
       return committed(async (found) => { await transact(found, bounds, async (changes) => { changes.clear() }) })
     },

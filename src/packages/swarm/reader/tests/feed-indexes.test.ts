@@ -364,6 +364,58 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(await store.highest(OWNER, TOPIC)).toBe(6n)
   })
 
+  it('keeps a floor whose write failed in memory when other spaces are read, and answers it, never the older row', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    const store = indexes.of('space-1')
+    store.record(OWNER, TOPIC, 3n)
+    await indexes.settled()
+    expect(await store.highest(OWNER, TOPIC)).toBe(3n)
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      store.record(OWNER, TOPIC, 5n)
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    // Spaces enough to let go of the one held open longest.
+    for (let n = 0; n < 300; n++) await indexes.of(`other-${String(n)}`).highest(OWNER, TOPIC)
+    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
+    expect(lines.filter((line) => line.includes('could not be written'))).toHaveLength(1)
+    // Written once the database takes it, and then held like any other space.
+    store.record(OWNER, TOPIC, 6n)
+    await indexes.settled()
+    expect((await rowsIn(name)).find((row) => row.space === 'space-1')!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '6' })
+  })
+
+  it('answers unavailable for a space not held open while the floors of as many spaces as are held are unwritten, writes them again at that read, and reads once they are written', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    // Opens the database first, so the failure below is the writes alone.
+    await indexes.of('first').highest(OWNER, TOPIC)
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      for (let n = 0; n < 256; n++) {
+        const store = indexes.of(`space-${String(n)}`)
+        await store.highest(OWNER, TOPIC)
+        store.record(OWNER, TOPIC, 2n)
+      }
+      await indexes.settled()
+      await expect(indexes.of('late').highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
+    } finally {
+      writing.mockRestore()
+    }
+    expect(lines.filter((line) => line.includes('as many spaces as are held'))).toHaveLength(1)
+    expect(lines.join('\n')).not.toMatch(/space-|late|[ab]{40}/)
+    // The database takes writes again: the read that found them unwritten writes them, and then reads.
+    expect(await indexes.of('late').highest(OWNER, TOPIC)).toBeUndefined()
+    await indexes.settled()
+    expect((await spacesIn(name)).length).toBe(256)
+    expect(await partitionedFeedIndexes(pageStorage(), { name }).of('space-200').highest(OWNER, TOPIC)).toBe(2n)
+  })
+
   it('clears every row and every old key at once, and a store made before the clearing writes nothing after it', async () => {
     const name = freshName()
     const page = pageStorage()
