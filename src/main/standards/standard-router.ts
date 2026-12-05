@@ -32,9 +32,7 @@ import { isTunnelKind } from '../route/route-state.js'
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
 
-export type {
-  CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter
-} from './router-types.js'
+export type { CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000

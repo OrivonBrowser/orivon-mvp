@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { nested, topLevel } from '../../../standards/call-context.js'
+import type { CallContext } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
@@ -89,8 +90,8 @@ describe('a call an integration makes inside a site\'s call', () => {
     router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
     return { router, handed, started }
   }
-  const request = (context: object) => ({ ...context, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })
-  const second = (parent: ReturnType<typeof topLevel>, caller: string) => {
+  const request = (context: CallContext) => ({ ...context, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })
+  const second = (parent: CallContext, caller: string): CallContext => {
     const next = nested(parent, caller, 0)
     if (!next.ok) throw new Error('nested')
     return next.context
