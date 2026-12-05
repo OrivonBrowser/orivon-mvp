@@ -1,11 +1,11 @@
 // Clearing cached data replaces what every stamp is made with, so every stamp is dead for every site: each integration that was ever handed one, or whose host runs, is told so apart from the stamps the
 // sender holds a record of, and is owed that until its host's page received it, asleep or not.
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { fileLedger } from '../forget-ledger.js'
+import { clearMarkOf, fileLedger } from '../forget-ledger.js'
 import { MAX_HANDED, MAX_OWED, createForgetSender } from '../forget-sender.js'
 import type { ForgetSend } from '../forget-sender.js'
 
@@ -176,5 +176,61 @@ describe('a host whose page ends after its handler returned and before the delet
     const next = host()
     sender.attach(SWARM, next.send)
     expect(next.told).toEqual([[stamp(1)]])
+  })
+})
+
+describe('a clear whose whole write of the ledger failed', () => {
+  /** The ledger of `path`, whose whole write throws while `failing` is set. */
+  function breaking (path: string): { readonly ledger: ReturnType<typeof fileLedger>, failing: boolean } {
+    const real = fileLedger(path)
+    const state = { failing: true, ledger: { ...real, save: (next: Parameters<typeof real.save>[0]) => { if (state.failing) throw new Error('the disk refused it'); real.save(next) } } }
+    return state
+  }
+
+  it('is owed at the next start to a host that was asleep, which is told it and then owed nothing', () => {
+    const path = fresh()
+    const failing = breaking(path)
+    const sender = createForgetSender(failing.ledger)
+    sender.handed(SWARM, stamp(1), true)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    // The browser quit: what it knows of is the state from before the clear, which holds the stamp as handed and nothing as owed.
+    expect(fileLedger(path).load().owedAll).toBeUndefined()
+    const restarted = createForgetSender(fileLedger(path))
+    const woken = host()
+    restarted.attach(SWARM, woken.send)
+    expect(woken.told).toEqual(['all'])
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    const later = host()
+    createForgetSender(fileLedger(path)).attach(SWARM, later.send)
+    expect(later.told).toEqual([])
+  })
+
+  it('keeps the mark while the whole write still fails, so every start owes the clear until one is written', () => {
+    const path = fresh()
+    const failing = breaking(path)
+    const sender = createForgetSender(failing.ledger)
+    sender.handed(IPFS, stamp(1), true)
+    sender.handed(SWARM, stamp(2), true)
+    sender.retiredAll()
+    const stillFailing = breaking(path)
+    const second = createForgetSender(stillFailing.ledger)
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const ipfs = host()
+    second.attach(IPFS, ipfs.send)
+    expect(ipfs.told).toEqual(['all'])
+    const third = createForgetSender(fileLedger(path))
+    const swarm = host()
+    third.attach(SWARM, swarm.send)
+    expect(swarm.told).toEqual(['all'])
+  })
+
+  it('writes no mark for a clear whose whole write was made, and none stays after one', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(SWARM, stamp(1), true)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    expect(fileLedger(path).load().owedAll).toEqual([SWARM])
   })
 })

@@ -3,7 +3,7 @@
 // them and empties it. The first line is the whole state; a stamp handed after it is one line appended, so a site never makes the browser rewrite the file, and the lines are folded into a
 // new first line when the sender next writes it down whole. A line the quit cut short is not read. A file that cannot be read holds nothing, and one that cannot be written leaves the
 // sender as it was. No Electron.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPartition } from '../../integrations/host-protocol.js'
 import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
@@ -59,26 +59,36 @@ function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState 
   return { handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: state.owed, ...(state.owedAll === undefined ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined ? {} : { instances: state.instances }) }
 }
 
+/** The file beside the ledger at `path` that says a clear is owed to every host and no whole write has been made since. */
+export const clearMarkOf = (path: string): string => `${path}.clear`
+
 /** The ledger kept in the file at `path`. */
 export function fileLedger (path: string): ForgetLedger {
   const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined || Object.keys(state.instances).length === 0 ? {} : { instances: state.instances }) })
+  const mark = clearMarkOf(path)
+  const marked = (): { readonly clearMarked?: true } => existsSync(mark) ? { clearMarked: true } : {}
   return {
     load: (): LedgerState => {
       try {
         const [first, ...later] = readFileSync(path, 'utf8').split('\n')
         const parsed: unknown = JSON.parse(first ?? '')
-        if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
+        if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {}, ...marked() }
         const { handed, kept, owed, owedAll, instances } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown, owedAll?: unknown, instances?: unknown }
         const keptRecords = recordsOf(kept, MAX_KEPT, MAX_HOST)
         const clears = namesOf(owedAll)
         const instanceRecords = recordsOf(instances, MAX_INSTANCES, MAX_PRINCIPAL, isHost)
         const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
-        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT, MAX_HOST), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes)
+        return { ...folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT, MAX_HOST), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes), ...marked() }
       } catch {
-        return { handed: {}, owed: {} }
+        return { handed: {}, owed: {}, ...marked() }
       }
     },
-    save: (state) => { writeFileAtomic(path, `${whole(state)}\n`) },
+    markClear: () => { writeFileAtomic(mark, '1\n') },
+    save: (state) => {
+      writeFileAtomic(path, `${whole(state)}\n`)
+      // The state written holds what the mark stood for, so a start after this one needs no mark.
+      try { rmSync(mark, { force: true }) } catch { /* a mark left over only owes the clear once more */ }
+    },
     note: ({ principal, space, keeping }) => {
       // A first stamp writes the file whole, so every later line has a first line to follow.
       if (!existsSync(path)) writeFileAtomic(path, `${whole({ handed: {}, owed: {} })}\n`)
