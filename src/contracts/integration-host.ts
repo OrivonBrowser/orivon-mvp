@@ -87,9 +87,8 @@ export interface IntegrationCallContext {
    */
   readonly row?: CallRow
   /**
-   * The opaque stamp of the site a call serves, for an integration that keeps something for each site (a cache, a key, a folder): the same value `PROTOCOL_0_1.mount`
-   * is given as its `partition`, so what an integration keeps under it for a page load and for a call of the same site is one space. The rules bind every browser that hands out
-   * a context, and an integration may rely on each:
+   * The opaque stamp of the space the browser keeps for the site a call serves, for an integration that keeps something for each site (a cache, a key, a folder): what it keeps
+   * under the stamp is that site's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
    * - Present only on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` for it; left out on a call the browser made for
    *   itself, on a call of an integration's own (`OrivonIntegrationHost.use`) and where the site is kept in no space.
    * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two sites, and the same for one site until its data is cleared (`OrivonIntegrationHost.onForget`).

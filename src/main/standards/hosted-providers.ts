@@ -96,7 +96,7 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf']): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -177,6 +177,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
+        ...(partitionOf === undefined ? {} : { partitionOf }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

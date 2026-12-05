@@ -70,7 +70,7 @@ export function declaredProvides (argv: readonly string[], prefix: string): Host
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
-export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk) => Promise<unknown>
+export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk, partition?: string) => Promise<unknown>
 /** The next read of the async iterable call `id` returned, in the main world: `{ ok: true, done, value }` or the code it threw. */
 export type HostPull = (id: number) => Promise<unknown>
 
@@ -105,6 +105,8 @@ export interface HostBridge {
    * characters, and the browser judges the id itself.
    */
   readonly condition: (id: unknown, words: unknown) => void
+  /** Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped. */
+  readonly onForget: (handler: (partitions: readonly string[]) => void) => void
 }
 
 export interface HostRuntime {
@@ -254,7 +256,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
@@ -344,6 +346,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         for (const target of provided.values()) target.abort(message.id)
         return
       case 'pull': void answerPull(message.id); return
+      case 'forget':
+        try { forgetting?.(Object.freeze([...message.partitions])) } catch { /* a handler that throws is not the browser's to hear of */ }
+        return
       case 'step': settleRead(message); return
       case 'answer': reply(message); return
       case 'tunnel-open':
@@ -353,7 +358,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     }
   }
 
+  let forgetting: ((partitions: readonly string[]) => void) | undefined
   const bridge: HostBridge = {
+    onForget: (handler) => {
+      if (typeof handler !== 'function') throw refusal('invalid', 'onForget takes a function')
+      if (forgetting !== undefined) throw refusal('invalid', 'onForget was called already')
+      forgetting = handler
+    },
     provide: (code, names, dispatch, abort, pull) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')
       if (!isStandardCode(code)) throw refusal('invalid', 'provide takes a standard code')

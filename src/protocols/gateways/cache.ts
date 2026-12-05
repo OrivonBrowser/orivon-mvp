@@ -139,6 +139,16 @@ export class BlockCache implements BlockMemory {
     return block
   }
 
+  /** Drops every block kept for `partition`: a site's data was cleared, so nothing it fetched can answer a later request. */
+  forget (partition: string): void {
+    const prefix = `${partition}\n`
+    for (const [id, block] of this.blocks) {
+      if (!id.startsWith(prefix)) continue
+      this.blocks.delete(id)
+      this.bytes -= block.length
+    }
+  }
+
   share (partition: string, key: string, start: StartFetch): SharedFetch {
     const id = `${partition}\n${key}`
     const existing = this.inFlight.get(id)

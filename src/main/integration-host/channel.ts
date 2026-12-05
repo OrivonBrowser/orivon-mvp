@@ -189,7 +189,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         turn.start(() => {
           id = nextId++
           pending.set(id, held)
-          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: request.row }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: request.row }), ...(request.partition === undefined ? {} : { partition: request.partition }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }, (error) => { finish({ ok: false, error }) })
       })
     })()
