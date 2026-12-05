@@ -127,3 +127,40 @@ describe('the sockets of an integration end when its route moves', () => {
     expect(routes.hub).toBeDefined()
   })
 })
+
+// A network node's host leaves by the route the answer to "does a proxy of the system apply?" decides, and each of its sockets keeps the route it was opened on.
+describe('the sockets of the network nodes end when the answer about the system\'s proxy moves', () => {
+  const NODE_HOST = 'integration:https://nodes.example#btc'
+  const NOT_A_NODE = 'integration:https://nodes.example#shop'
+
+  function nodeWorld () {
+    const asked: Matcher[] = []
+    const heard = new Set<() => void>()
+    const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean) => { asked.push(match) })
+    createRouteService({
+      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, nym: FAKE_NYM,
+      integrationBroker: () => ({ revokeIntegrations }),
+      nodeHost: (principal) => principal === NODE_HOST,
+      onSystemProxyChange: (listener) => { heard.add(listener); return () => { heard.delete(listener) } },
+      electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
+    })
+    return { asked, revokeIntegrations, flip: () => { for (const listener of [...heard]) listener() } }
+  }
+
+  it('ends those of every network node\'s host, and of no other integration', () => {
+    const { asked, revokeIntegrations, flip } = nodeWorld()
+    expect(revokeIntegrations).not.toHaveBeenCalled()
+
+    flip()
+
+    expect(revokeIntegrations).toHaveBeenCalledTimes(1)
+    expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => asked[0]?.(principal) === true)).toEqual([NODE_HOST])
+  })
+
+  it('ends them at each change', () => {
+    const { revokeIntegrations, flip } = nodeWorld()
+    flip()
+    flip()
+    expect(revokeIntegrations).toHaveBeenCalledTimes(2)
+  })
+})

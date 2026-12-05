@@ -9,7 +9,7 @@ import type { ServedParties } from './standard-router.js'
 export interface ServeCheckDeps extends Pick<BuiltinEnvironment, 'routedApp'> {
   /** The tunnel the website at `origin` has of its own, if it has one. */
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
-  /** The tunnel the integration's own host leaves by now, or undefined when it leaves directly (`RouteHub.hostKindOf`). */
+  /** The tunnel the integration's own host leaves by on the person's setting alone, or undefined when it leaves directly (`RouteHub.hostKindBySetting`): a route that a proxy of the system moves is never counted on. */
   readonly ownTunnel: () => TunnelKind | undefined
 }
 

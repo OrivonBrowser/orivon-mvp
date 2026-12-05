@@ -68,7 +68,7 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
 }
 
 /**
- * Which host of a hosted integration answers a call, and whom it may answer. Its own host's requests leave by its own route (`RouteHub.hostKindOf`), so a website on
+ * Which host of a hosted integration answers a call, and whom it may answer. Its own host's requests leave by its own route (`RouteHub.hostKindBySetting`: the person's setting, never a proxy that comes and goes), so a website on
  * a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when its own route is another, and a routed
  * app is not served at all. An integration that
  * opens no connection of its own (`opensConnection`) has no request of its own to route: what it reads it reads through the providers of the codes it uses,
@@ -84,7 +84,8 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
   if (ANSWERS_ON_CALL_ROUTE.has(entry.type) ? !opens && !calls : !opens || (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && !calls)) return {}
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
-    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal)
+    // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
+    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindBySetting(entry.principal)
   }
   const who = entry.principal ?? entry.id
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.

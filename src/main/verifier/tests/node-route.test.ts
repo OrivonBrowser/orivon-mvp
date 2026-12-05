@@ -60,7 +60,27 @@ describe('a proxy of the system\'s own, which the nodes have no other way out of
       setOwnRequests(routes(everywhere))
       configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => proxied })
       expect(nodesRunThroughTunnel(), `browser on a tunnel ${String(everywhere)}, proxy ${String(proxied)}`).toBe(through)
-      expect(nodesMayServeTunnelSites('nym'), 'a tunnelled website may read a node that runs through its own tunnel').toBe(through)
+      expect(nodesMayServeTunnelSites('nym'), 'a node that is on the tunnel only because of a proxy serves no tunnelled website').toBe(false)
+    }
+  })
+
+  it('serves no tunnelled website through a node, whatever the proxy answers when the host is built and whatever it answers when the node starts', () => {
+    let proxied = true
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => proxied })
+    // The host is built while the answer says a proxy applies: the node would start through the tunnel.
+    expect(nodesMayServeTunnelSites('nym'), 'the answer when the host is built').toBe(false)
+    // The answer moves before the node starts: the node starts direct, and a website that read it would show this computer's address.
+    proxied = false
+    expect(nodesRunThroughTunnel(), 'the node starts direct').toBe(false)
+    expect(nodesMayServeTunnelSites('nym'), 'the answer when the node starts').toBe(false)
+  })
+
+  it('serves a tunnelled website through a node the setting puts on the tunnel, whatever the proxy answers', () => {
+    setOwnRequests(routes(true))
+    for (const proxied of [true, false]) {
+      configureNodeRoute({ followTunnel: () => true, systemProxyApplies: () => proxied })
+      expect(nodesMayServeTunnelSites('nym'), `proxy ${String(proxied)}`).toBe(true)
     }
   })
 

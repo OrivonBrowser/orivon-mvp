@@ -22,7 +22,7 @@ import { followsSystem, hasOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
-import { setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
+import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
@@ -189,6 +189,7 @@ export const routeSubsystem: Subsystem = {
       // A network node is what the registry says an integration is (its declared type); the person's setting for nodes decides the route of its host.
       nodeHost: (principal) => ctx.integrations?.entries().some((entry) => entry.principal === principal && entry.type === 'network-node') === true,
       systemProxyApplies: () => systemProxyAppliesNow(),
+      onSystemProxyChange: onSystemProxyAppliesChanged,
       electron: {
         // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
         isApp: hasOwnPartition,
