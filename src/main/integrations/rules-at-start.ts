@@ -268,7 +268,7 @@ export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'
   const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
   const log = rules.log ?? ((message: string) => { console.warn(message) })
   let waiting = false
-  const atOnce = new Map<string, 'revoked' | 'unrevoked'>()
+  const atOnce = new Map<string, TakenAtOnce>()
   return onChange(() => {
     // A call that comes before the pass below must not be allowed a grant the rules refuse of a code that just got its definition: the groups go from the ledger now, and the record, the rows and the report wait for the pass.
     try {
