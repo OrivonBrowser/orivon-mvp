@@ -112,16 +112,32 @@ describe('the loads main has in flight', () => {
     expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
   })
 
-  it('ends a request that is redirected off the integration path, whose completion no handler of the integration path sees, and keeps one redirected to another host of it', async () => {
+  it('ends a request that is redirected, whether off the integration path (whose completion no handler of the integration path sees) or to another host of it', async () => {
     installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
     await stampedRequest(51, `${page}a.js`, page)
-    captured.redirected?.({ id: 51, redirectURL: 'https://other.fixproto.orivon/a.js' })
-    expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(true)
     captured.redirected?.({ id: 51, redirectURL: 'https://elsewhere.example/a.js' })
     expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
     await stampedRequest(52, `${page}b.js`, page)
     captured.redirected?.({ id: 52, redirectURL: 'http://inflight.fixproto.orivon/b.js' })
     expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
+  })
+
+  it('holds a page load that is redirected from one page of the integration path to another under the page it reached, and never under the one it left', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    const first = 'https://endpoint.fixproto.orivon/'
+    const second = 'https://named.endpoint.fixproto.orivon/'
+    const mainFrame = async (url: string): Promise<void> => {
+      decidedContent(url)
+      await captured.handler?.({ id: 61, url, resourceType: 'mainFrame' }, { requestHeaders: {} })
+    }
+    await mainFrame(first)
+    expect(loadsInFlight.has('https://endpoint.fixproto.orivon', 'direct')).toBe(true)
+    captured.redirected?.({ id: 61, redirectURL: second })
+    await mainFrame(second)
+    expect(loadsInFlight.has('https://named.endpoint.fixproto.orivon', 'direct')).toBe(true)
+    expect(loadsInFlight.has('https://endpoint.fixproto.orivon', 'direct')).toBe(false)
+    captured.completed?.({ id: 61 })
+    expect(loadsInFlight.has('https://named.endpoint.fixproto.orivon', 'direct')).toBe(false)
   })
 
   it('notes nothing for a request that is not stamped, which no mount can be for', async () => {
