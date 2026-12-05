@@ -81,6 +81,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
+    // A port held for another principal is not listened on here, so a listener cannot take the place of the one it was declared for, which main and the
+    // declaring integration's own page reach. Port 0 asks for any free one.
+    if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the listener was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
