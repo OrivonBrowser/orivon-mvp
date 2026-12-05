@@ -33,7 +33,7 @@ export function declaredLoopbackPort (entry: Pick<IntegrationEntry, 'declaration
 
 /** A range of loopback ports one installed integration's declaration says its page listens on. */
 export interface DeclaredListen {
-  /** The integration's principal: the only caller of `orivon.net` that may reach the range. */
+  /** The integration's principal, which declared the range: it and the other integrations of its origin (its package) may reach it through `orivon.net`, and no other caller (`broker/transport/own-loopback-ports.ts`). */
   readonly principal: string
   readonly lo: number
   readonly hi: number
