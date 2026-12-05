@@ -15,7 +15,7 @@ import type { AskSpentSite } from './router-types.js'
 export interface ProviderBook extends ProviderTable {
   /**
    * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `ahead` is for a test build's stand-in for a node: the router
-   * asks it before every row of its codes (`ProviderTable.aheadFor`), and it is in no table anyone else reads. Throws on a second provider
+   * asks it before every row of its codes (`ProviderTable.aheadFor`) and counts it when it checks whether anything answers one, and it is in no table anyone else reads. Throws on a second provider
    * with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
    * module that has no leading dot (`.eth`), which the router would never match.
    */
@@ -25,7 +25,7 @@ export interface ProviderBook extends ProviderTable {
   order (code: string, ids: readonly string[]): void
   /** The providers added for a module code, in the order `order` gave them, whatever table is in charge of `providersFor`. */
   held (code: string): readonly CodeProvider[]
-  /** The providers added with `ahead`, which the router asks before every row of the module code and no one else reads. */
+  /** The providers added with `ahead`, which the router asks before every row of the module code and counts as a provider of it; no other reader sees them. */
   aheadFor (code: string): readonly CodeProvider[]
   /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
   govern (table: ProviderTable | undefined): void

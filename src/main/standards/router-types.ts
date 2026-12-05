@@ -95,8 +95,8 @@ export interface ProviderTable {
   /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
   coreFor (code: string): readonly CodeProvider[]
   /**
-   * The providers a test build stands in front of every row of the module code: the router asks them before the table's own, for a call that walks the table, and no other
-   * reader of the table sees them. Absent, none.
+   * The providers a test build stands in front of every row of the module code: the router asks them before the table's own, for a call that walks the table, and the router's check of
+   * whether anything answers a code counts them as it counts the rows; no other reader of the table sees them. Absent, none.
    */
   aheadFor? (code: string): readonly CodeProvider[]
 }
