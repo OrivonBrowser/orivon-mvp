@@ -293,8 +293,8 @@ describe('the namespaces of the resolvers a build is still adding', () => {
   })
 
   it('send nothing to DNS when the second resolver is switched off, or does not hold the name', () => {
-    const [second] = installedRows(seeded(resolver('names', '.eth')))
-    const entries = seeded(engineRowOf('*'), engineRowOf('.eth'), second as IntegrationEntry)
+    const entries = seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth'))
+    const [second] = installedRows(entries)
     const feed = source(entries)
     const pending = createPendingResolvers()
     pending.set([waiting('.eth')])
