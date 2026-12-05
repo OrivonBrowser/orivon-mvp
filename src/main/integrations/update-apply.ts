@@ -36,6 +36,7 @@ import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import { keptInRecord } from './planned-grants.js'
 import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { leftOutWords, putBackAnswer, readHeldBudgets, refusedLeftWords } from './update-put-back.js'
 import { filesNeededBy } from './update-plan.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
@@ -380,9 +381,16 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
     for (const restore of putBack.reverse()) await restore().catch((restoring: unknown) => { console.warn(`[integrations] the capability grants of ${origin} were not put back: ${String(restoring)}`) })
     // The rows go back to what they were, and each principal the ledger was changed for holds the uses its record listed before.
+    // A change the registry could not keep leaves the rows as the update wrote them: the person is told, and the report says it, so what the list shows is never taken for the version that stayed.
+    let rowsStayed: string | undefined
     if (rowsBefore !== undefined) {
       const earlier = rowsBefore
-      deps.integrations.change(() => ({ ok: true, entries: earlier }))
+      const back = deps.integrations.change(() => ({ ok: true, entries: earlier }))
+      if (!back.ok) {
+        rowsStayed = back.reason
+        console.warn(`[integrations] the rows of ${origin} were not put back, so they still show the update that was undone: ${back.reason}`)
+        noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier rows of an integration back, so the list may show the version that was not installed.', code: 'update-rows-not-put-back', detail: `reason ${back.reason}` })
+      }
     }
     // The standards go back before the code grants: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed.
     putStandardsBack()
@@ -407,7 +415,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     }
     keepBefore(before.map((record) => putBackRecords.get(record.principal) ?? record))
     if (refusedLeft.size > 0) console.warn(refusedLeftWords(refusedLeft))
-    const left = leftOutWords(notPutBack)
+    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed.'}`
     return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }
   // No record names the files that were replaced now.

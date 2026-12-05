@@ -1,6 +1,8 @@
 // An update that fails puts back only what the rules allow as they stand then: a group of a use the rules refuse now, which the record the update undoes still lists, is not given
 // back live, and the record the undo writes does not list it either, so the entry never shows on a group the ledger lacks.
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
@@ -16,7 +18,10 @@ import type { Rig } from './install-rig.js'
 import { MODULES } from './plan-support.js'
 
 const rigs: Rig[] = []
-afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+afterEach(() => {
+  for (const made of rigs.splice(0)) made.dispose()
+  setProblemNoter(() => undefined)
+})
 
 // The plan allows both uses: PAY_0_1@bisq.eth is no code the browser holds, so it reaches no keys beside IPFS_0_1. A standard that defines it makes it one that reaches payments,
 // and the rules refuse a code that can send data out beside it: from then on the declaration as installed is refused its use of IPFS_0_1.
@@ -85,5 +90,39 @@ describe('an update that fails and is undone, over a use the rules refuse by the
     expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
     expect(made.ledger.granted(principal).filter((row) => row.code === 'IPFS_0_1').map((row) => row.group)).toEqual(held)
     expect(made.integrations.grants.get(principal)).toEqual(record)
+  })
+})
+
+describe('an update that fails and whose rows cannot be put back', () => {
+  it('says so in the words of the refusal, in the log and in the report, and still puts the records and the grants back', async () => {
+    const { made, update, deps } = await setUp()
+    const record = made.integrations.grants.get(principal)
+    const real = made.integrations.change.bind(made.integrations)
+    let changes = 0
+    // The first change is the update's own; the one that puts the earlier rows back is refused.
+    made.integrations.change = (edit) => { changes += 1; return changes === 1 ? real(edit) : { ok: false, reason: 'not-saved' } }
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    const written: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { written.push(String(line)) })
+    let result: Awaited<ReturnType<typeof applyUpdate>>
+    try {
+      result = await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    expect(result.ok ? '' : result.refusal.words).toContain('The earlier rows could not be put back')
+    expect(written.some((line) => line.includes('were not put back, so they still show the update that was undone: not-saved'))).toBe(true)
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'update-rows-not-put-back' })
+    expect(made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'IPFS_0_1')?.groups ?? []).toEqual([])
+    expect(made.integrations.grants.get(principal)).toMatchObject({ declarationHash: record?.declarationHash })
+  })
+
+  it('says nothing of the rows when they were put back', async () => {
+    const { update, deps } = await setUp()
+    const result = await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)
+    expect(result.ok ? '' : result.refusal.words).not.toContain('could not be put back')
   })
 })
