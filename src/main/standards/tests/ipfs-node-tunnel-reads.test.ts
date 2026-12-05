@@ -35,7 +35,7 @@ interface Settings {
 }
 
 /** The router's walk over the node page's provider, with the real route hub deciding where the node's host leaves: what the page is told, and whether the host was asked or started. */
-async function read (settings: Settings, caller: string, onBehalfOf?: string) {
+async function read (settings: Settings, caller: string, onBehalfOf?: string, asked: { readonly fn: string, readonly args: unknown[] } = { fn: 'get', args: [CID] }) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   expect(service.install(installed(IPFS_NODE_DECLARATION, 'IPFS_0_2', NODE_ORIGIN)).ok).toBe(true)
   const standards = createStandardsService({ now: Date.now })
@@ -86,8 +86,8 @@ async function read (settings: Settings, caller: string, onBehalfOf?: string) {
   observers[0]?.(NODE, adapter)
   for (const listener of messages) listener({ type: 'ready', provides: ['IPFS_0_1', 'IPFS_0_2'] })
   const walk = onBehalfOf === undefined
-    ? standards.router.forBroker.call({ caller, depth: 1, deadlineAt: Date.now() + 5_000, code: 'IPFS_0_2', fn: 'get', args: [CID] }, never)
-    : standards.router.callInternal(caller, 'IPFS_0_2', 'get', [CID], { onBehalfOf })
+    ? standards.router.forBroker.call({ caller, depth: 1, deadlineAt: Date.now() + 5_000, code: 'IPFS_0_2', fn: asked.fn, args: asked.args }, never)
+    : standards.router.callInternal(caller, 'IPFS_0_2', asked.fn, asked.args, { onBehalfOf })
   const outcome = walk.then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
   await new Promise((resolve) => setTimeout(resolve, 20))
   const calls = sent.filter((message) => (message as { type?: string }).type === 'call')
@@ -113,6 +113,10 @@ describe('a website on a tunnel reads through the node page', () => {
   it('is answered by the node\'s own host while the nodes follow that tunnel', async () => {
     expect(await read({ everywhere: true, nodesFollow: true }, SHOP)).toEqual({ reached: true, started: [undefined], outcome: 'answered' })
     expect(await read({ everywhere: true, nodesFollow: true }, 'internal:verifier', SHOP)).toEqual({ reached: true, started: [undefined], outcome: 'answered' })
+  })
+
+  it.each([['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]], ['pins', []], ['importBegin', ['folder', 1]]] as const)('is refused a keep (%s) as a read, while the nodes run direct: the host is neither asked nor started', async (fn, args) => {
+    expect(await read({ everywhere: true, nodesFollow: false }, SHOP, undefined, { fn, args: [...args] })).toEqual({ reached: false, started: [], outcome: 'unavailable' })
   })
 
   it('leaves a website on no tunnel to the node whatever the nodes do', async () => {
