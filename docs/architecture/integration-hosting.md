@@ -379,8 +379,11 @@ is dropped and its ports are closed. The types and their validators are in
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, what its caller asked of the proof when it asked, and no party.
 - **A nested call is made inside the call it serves, or it is not nested.** `serving` is honoured only for a call this channel is
-  answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
-  own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  answering now; any other value, one that ended, one never sent or one another host is answering, is refused `'closed'` (and
+  struck when the id was never issued to this host), never made on the integration's own behalf, whose route is the instance's and
+  not the route of the call it meant to serve. A request with no `serving` is on the integration's own behalf: depth 1, a fresh
+  deadline, no party; a host of a type in `ANSWERS_ON_CALL_ROUTE` that makes one while it answers a call in a tunnel it is not an instance on is refused
+  `'closed'` and the log says so (an instance on that tunnel makes it as any host does, with the tunnel on the call; the own host is never handed a call in a tunnel). A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
   one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
   Inside a call that has no deadline it has the deadline of its own function, and none when its function declares none.
 - **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is

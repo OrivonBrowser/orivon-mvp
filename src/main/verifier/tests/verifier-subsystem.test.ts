@@ -276,6 +276,35 @@ describe('the verifier subsystem', () => {
       setOwnRequests(undefined)
     })
 
+    it('stops the nodes and the host when the answer about a proxy of the system moves, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
+      const launched = await launchWith(() => 'node')
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      const { ipfsNode } = await import('../ipfs-node.js')
+      const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      let answer = 'DIRECT'
+      const ask = async (at: number): Promise<void> => {
+        systemProxyAppliesNow(() => at)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      setSystemProxyProbe(async () => answer)
+      void launched.request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      try {
+        await ask(0)
+        expect(recycled, 'a proxy was taken to apply until the first answer, which says none does').toHaveBeenCalledTimes(1)
+        expect(forks()[0]?.killed, 'the host that was started on the unknown answer sleeps').toBe(true)
+        await ask(10_000)
+        expect(recycled, 'the same answer again').toHaveBeenCalledTimes(1)
+        answer = 'PROXY corp.example:3128'
+        await ask(20_000)
+        expect(recycled, 'a proxy appeared').toHaveBeenCalledTimes(2)
+      } finally {
+        setSystemProxyProbe(undefined)
+      }
+    })
+
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')

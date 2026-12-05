@@ -18,9 +18,50 @@ type SystemProxyProbe = (url: string) => Promise<string>
 
 let probe: SystemProxyProbe | undefined
 
+/** The last answer to "does a proxy of the system's own apply?" for an ordinary host (`systemProxyAppliesNow`). */
+interface Snapshot { readonly applies: boolean, readonly at: number }
+const UNKNOWN: Snapshot = { applies: true, at: Number.NEGATIVE_INFINITY }
+/** An ordinary host stands for this computer's own connections. */
+const SNAPSHOT_URL = 'https://example.com/'
+/** As long as the broker keeps its own answer for one URL (`broker/transport/proxy-probe.ts`). */
+const SNAPSHOT_TTL_MS = 5_000
+/** How long the question may take: a probe that never settles counts as a question that failed, so a proxy applies (`systemProxyAppliesNow`). */
+export const SNAPSHOT_ASK_TIMEOUT_MS = 10_000
+const TIMED_OUT = Symbol('timed out')
+/** Whether the last question timed out, so that a question that keeps not answering is said once and not at every try. */
+let unanswered = false
+let snapshot: Snapshot = UNKNOWN
+let asking = false
+const moved = new Set<() => void>()
+
+/** Keeps `next` as the answer, and tells the listeners when what it says is not what the last one said: every route that read the old answer has moved. */
+function keep (next: Snapshot): void {
+  const changed = next.applies !== snapshot.applies
+  snapshot = next
+  if (!changed) return
+  for (const listener of [...moved]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[route] a listener of the system proxy answer failed:', error instanceof Error ? error.message : 'unexpected error')
+    }
+  }
+}
+
+/**
+ * Called whenever the answer `systemProxyAppliesNow` gives changes, the first answer after the unknown one included: a route that was decided by it (a network node's host, a local node's start) is
+ * on the old answer until it is moved. Returns the unsubscribe.
+ */
+export function onSystemProxyAppliesChanged (listener: () => void): () => void {
+  moved.add(listener)
+  return () => { moved.delete(listener) }
+}
+
 /** Called once at start by whoever owns the routes: `next` answers for ordinary hosts. */
 export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
   probe = next
+  unanswered = false
+  keep(UNKNOWN)
 }
 
 /** Whether `url` names a host the table puts on the integration path, in any spelling of the name. A URL that does not parse names none, and the question for it is asked as before, which fails on it. */
@@ -69,4 +110,40 @@ const PLACEHOLDER_ADDRESS = '192.0.2.1'
  */
 export async function systemProxyForApp (url: string): Promise<string> {
   return await systemProxyFor(namesIntegrationHost(url) || namesFoundHost(url) ? urlAboutAddress(url, PLACEHOLDER_ADDRESS) : url)
+}
+
+/**
+ * Whether a proxy of the system's own applies to this computer's connections, as of the last answer, for a reader that cannot wait: the route a network node's host
+ * leaves by is read on every connect (`RouteHub.hostKindOf`). It is the question T20 asks, so it fails closed as that one does: before the first answer, and when the
+ * question fails or does not answer within `SNAPSHOT_ASK_TIMEOUT_MS` (said once in the log), a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read, and a new answer that differs from the old
+ * one is told to `onSystemProxyAppliesChanged`.
+ */
+export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
+  if (!asking && now() - snapshot.at >= SNAPSHOT_TTL_MS) {
+    asking = true
+    const ask = async (): Promise<boolean> => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const answer = await Promise.race([
+          systemProxyFor(SNAPSHOT_URL),
+          new Promise<typeof TIMED_OUT>((resolve) => { timer = setTimeout(() => { resolve(TIMED_OUT) }, SNAPSHOT_ASK_TIMEOUT_MS) })
+        ])
+        if (answer === TIMED_OUT) {
+          // Closed: a question that never settles would otherwise keep the answer it had, and never ask again.
+          if (!unanswered) console.error(`[route] the question whether a proxy of the system applies did not answer within ${String(SNAPSHOT_ASK_TIMEOUT_MS / 1000)} s: a proxy is taken to apply until it does (T20)`)
+          unanswered = true
+          return true
+        }
+        unanswered = false
+        return answer.trim() !== 'DIRECT'
+      } catch {
+        unanswered = false
+        return true
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    void ask().then((applies) => { keep({ applies, at: now() }) }).finally(() => { asking = false })
+  }
+  return snapshot.applies
 }

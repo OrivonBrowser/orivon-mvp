@@ -15,7 +15,7 @@ import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
-import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { hostShell } from './shell-serves.js'
 import { gnosisConfig } from './gnosis-config.js'
@@ -88,7 +88,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
-  const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
+  logRoutes(front !== undefined)
   const gnosis = await gnosisConfig({ switchedOff: inputs.lightClientSwitchedOff(), servers: inputs.gnosis.servers.forHost(), artifact: inputs.gnosis.artifact, files: inputs.gnosis.files })
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
@@ -127,7 +127,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam === undefined && { swarmNode: true }),
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
-    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     nameSchemes: stored.allNameSchemes(),

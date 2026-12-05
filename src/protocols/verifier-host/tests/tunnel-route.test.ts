@@ -432,34 +432,17 @@ describe('the light client of a tunnel-profile website', () => {
     expect(waits).toEqual([{ route: undefined, wait: TUNNEL_PACE.syncWaitMs, startAfter: TUNNEL_PACE.lightClientStartAfterMs, hedge: TUNNEL_PACE.rpcHedgeMs }])
   })
 
-  describe('when the light client runs outside the tunnel', () => {
+  describe('a tunnel-profile website\'s name, and the light client while the whole browser is on the tunnel', () => {
     const FRONT = { port: 1 }
     const quiet = (): LightClient => unsynced()
 
-    it('leaves through the outside fetch while the whole browser is on the tunnel, never the front, and syncs at the direct pace', async () => {
-      const starts: Array<{ fetch: HostDeps['fetch'], pace: { syncWaitMs: number, startAfterMs: number } | undefined }> = []
-      const outside: string[] = []
-      const spied = deps({
-        startLightClient: (_config, fetch, _report, _route, pace) => { starts.push({ fetch, pace }); return quiet() },
-        outside: { send: async (url) => { outside.push(url); return new Response('{}') }, resolveHost: async () => ['93.184.216.34'] }
-      })
-      const host = await startHost(config({ lightClient: CONFIG, front: FRONT, ethereumOutside: true }), spied)
-      running.push(host)
-      expect(starts).toHaveLength(1)
-      expect(starts[0]?.pace).toEqual({ syncWaitMs: DIRECT_PACE.syncWaitMs, startAfterMs: 0, rpcHedgeMs: DIRECT_PACE.rpcHedgeMs, rpcAttemptTimeoutMs: DIRECT_PACE.rpcAttemptTimeoutMs })
-      await starts[0]?.fetch('https://rpc.example/', { method: 'POST', body: '{}' })
-      expect(outside).toEqual(['https://rpc.example/'])
-      expect(spied.direct).toEqual([])
-      expect(spied.routed).toEqual([])
-    })
-
-    // A tunnel-profile website's name is asked of its row on its tunnel's route, whatever the person chose for Ethereum, and never proved by the shared client or by a client of this
-    // host; `service-eth-nodes.test.ts` holds the same claim for every tunnel and for a row of an older main's marking.
+    // A tunnel-profile website's name is asked of its row on its tunnel's route, and never proved by the shared client or by a client of this host; `service-eth-nodes.test.ts` holds
+    // the same claim for every tunnel and for a row of an older main's marking.
     it('has a tunnel-profile website\'s name asked of its row on its tunnel\'s route, never proved by the shared client, and starts no client of its own for it', async () => {
       for (const front of [undefined, FRONT]) {
         const routes: Array<ClientLane | undefined> = []
-        const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() }, outside: { send: async () => new Response('{}'), resolveHost: async () => ['93.184.216.34'] } })
-        const host = await startHost(config({ lightClient: CONFIG, ethereumOutside: true, ...(front === undefined ? {} : { front }) }), spied)
+        const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() } })
+        const host = await startHost(config({ lightClient: CONFIG, ...(front === undefined ? {} : { front }) }), spied)
         running.push(host)
         const loading = get(host, 'unknown.eth', true)
         await vi.waitFor(() => { expect(spied.posted.some((message) => message.type === 'code-call')).toBe(true) })
@@ -471,11 +454,11 @@ describe('the light client of a tunnel-profile website', () => {
       }
     })
 
-    it('follows the front when the host has no way outside the tunnel', async () => {
+    it('leaves by the front, the only way the host has while the whole browser is on the tunnel', async () => {
       const fetched: string[] = []
       const starts: Array<HostDeps['fetch']> = []
       const spied = deps({ fetch: async (url) => { fetched.push(url); return new Response('{}') }, startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() } })
-      const host = await startHost(config({ lightClient: CONFIG, front: FRONT, ethereumOutside: true }), spied)
+      const host = await startHost(config({ lightClient: CONFIG, front: FRONT }), spied)
       running.push(host)
       await starts[0]?.('https://rpc.example/', { method: 'POST', body: '{}' })
       expect(fetched).toEqual(['https://rpc.example/'])
@@ -515,25 +498,15 @@ describe('the light client of a tunnel-profile website', () => {
       expect(spied.direct).toEqual([])
     })
 
-    it('is never sent through the front while the whole browser is on the tunnel, nor through the outside fetch', async () => {
+    it('is never sent through the front while the whole browser is on the tunnel', async () => {
       const starts: Array<HostDeps['fetch']> = []
-      const outside: string[] = []
-      const spied = deps({
-        localFetch,
-        startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() },
-        outside: { send: async (url) => { outside.push(url); return new Response('{}') }, resolveHost: async () => ['93.184.216.34'] }
-      })
-      for (const ethereumOutside of [false, true]) {
-        local.length = 0
-        starts.length = 0
-        const host = await startHost(config({ lightClient: OWN, front: FRONT, ...(ethereumOutside && { ethereumOutside }) }), spied)
-        running.push(host)
-        await asked(starts[0])
-        expect(local, `outside ${String(ethereumOutside)}`).toEqual(LOCAL_ASKED)
-        expect(spied.direct).toEqual([])
-        expect(spied.routed).toEqual([])
-        expect(outside).toEqual([])
-      }
+      const spied = deps({ localFetch, startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() } })
+      const host = await startHost(config({ lightClient: OWN, front: FRONT }), spied)
+      running.push(host)
+      await asked(starts[0])
+      expect(local).toEqual(LOCAL_ASKED)
+      expect(spied.direct).toEqual([])
+      expect(spied.routed).toEqual([])
     })
 
     it('is never sent through the net fetch of a direct connection either', async () => {

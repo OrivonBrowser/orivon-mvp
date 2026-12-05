@@ -531,8 +531,8 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen[0]?.parties).toEqual({ caller: NODE })
   })
 
-  it('is a top-level call when it names a call it is not serving: one that ended, one never sent, and one another host is serving', async () => {
-    const r = rig()
+  it('is refused when it names a call it is not serving, and reaches no provider: a call that ended, one never sent, and one another host is serving', async () => {
+    const r = rig({ route: 'socks5' })
     const ended = await ask(r)
     r.channel.receive({ type: 'reply', id: ended.id, ok: true, value: 1 })
     await ended.settled
@@ -540,10 +540,71 @@ describe('a request the integration makes while it answers', () => {
     const theirs = await ask(other)
     for (const [index, serving] of [ended.id, 999, theirs.id].entries()) {
       await request(r, { id: 10 + index, serving })
-      expect(r.seen[index]?.context.depth).toBe(1)
-      expect(r.seen[index]?.parties).toEqual({ caller: NODE })
+      expect(answersOf(r.sent).at(-1), `serving ${String(serving)}`).toMatchObject({ id: 10 + index, ok: false, code: 'closed' })
     }
+    expect(r.seen, 'a call that serves no live call is not made on the integration\'s own route').toEqual([])
+  })
+
+  it('strikes a request that names a call this host was never asked, as it strikes a reply to one, and not one that merely ended', async () => {
+    const r = rig()
+    const ended = await ask(r)
+    r.channel.receive({ type: 'reply', id: ended.id, ok: true, value: 1 })
+    await ended.settled
+    await request(r, { id: 2, serving: ended.id })
     expect(r.strikes).toEqual([])
+    await request(r, { id: 3, serving: 999 })
+    expect(r.strikes).toHaveLength(1)
+  })
+
+  describe('on the integration\'s own behalf while a name resolver answers a call in a tunnel', () => {
+    const IN_TUNNEL = { serves: { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } } as const
+
+    it('is refused, and reaches no provider, when the host is not an instance on that tunnel; the same request inside the call is made', async () => {
+      const r = rig({ answersOnCallRoute: true })
+      const walk = await ask(r, IN_TUNNEL)
+      await request(r, { id: 5 })
+      expect(answersOf(r.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(r.seen, 'nothing is made on the integration\'s own route while it answers a call in a tunnel').toEqual([])
+      expect(r.logged.join('\n')).toContain('on its own behalf')
+      await request(r, { id: 6, serving: walk.id })
+      expect(r.seen).toHaveLength(1)
+      expect(r.seen[0]?.parties).toMatchObject({ onBehalfOf: 'load of shop.sol', tunnel: 'nym' })
+    })
+
+    it('is made by an instance on that tunnel, and refused for an instance on another tunnel and for the own host, whatever route that leaves by: its own requests carry no tunnel', async () => {
+      const own = rig({ answersOnCallRoute: true })
+      await ask(own, IN_TUNNEL)
+      await request(own, { id: 5 })
+      expect(answersOf(own.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(own.seen).toEqual([])
+      const instance = rig({ answersOnCallRoute: true, route: 'nym' })
+      await ask(instance, IN_TUNNEL)
+      await request(instance, { id: 5 })
+      expect(instance.seen[0]?.parties).toMatchObject({ caller: NODE, tunnel: 'nym' })
+      const other = rig({ answersOnCallRoute: true, route: 'socks5' })
+      await ask(other, IN_TUNNEL)
+      await request(other, { id: 5 })
+      expect(answersOf(other.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(other.seen).toEqual([])
+    })
+
+    it('is made when no call in a tunnel is being answered, and by a host that answers no names', async () => {
+      const r = rig({ answersOnCallRoute: true })
+      const plain = await ask(r)
+      await request(r, { id: 5 })
+      expect(r.seen).toHaveLength(1)
+      r.channel.receive({ type: 'reply', id: plain.id, ok: true, value: 1 })
+      await plain.settled
+      const walk = await ask(r, IN_TUNNEL)
+      r.channel.receive({ type: 'reply', id: walk.id, ok: true, value: 1 })
+      await walk.settled
+      await request(r, { id: 6 })
+      expect(r.seen).toHaveLength(2)
+      const other = rig()
+      await ask(other, IN_TUNNEL)
+      await request(other, { id: 5 })
+      expect(other.seen).toHaveLength(1)
+    })
   })
 
   it('is made as the integration whatever the message says: it cannot name a caller, an origin, a declaration, a depth, a deadline or a party', async () => {

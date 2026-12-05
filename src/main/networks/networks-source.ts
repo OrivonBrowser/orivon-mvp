@@ -88,6 +88,8 @@ export interface NetworksEnv {
     readonly list: () => readonly IntegrationFacts[]
     readonly onChange: (listener: () => void) => () => void
   }
+  /** Whether the local nodes leave through the tunnel now, whatever puts them there: the person's setting, or a proxy of the system's own that applies while the whole browser is on the tunnel. A change redraws through the nodes' own changes. */
+  readonly nodesThroughTunnel: () => boolean
   /** Reads `app.getAppMetrics()`; asked only when a popup is drawn. */
   readonly metrics: () => readonly ProcessMetric[]
 }
@@ -163,10 +165,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   const now = env.now ?? Date.now
 
   function facts (metrics: readonly ProcessMetric[]): NetworkFacts {
-    // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087); the card says which.
+    // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087), or a proxy of the system's own applies; the card says the route they have, whatever put them there.
     const integration = env.tunnel?.integrationName()
     const kind = env.tunnel?.defaultKind() ?? savedKind(env.settings.get('network.route.kind'))
-    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? throughOf(kind, integration) : undefined
+    const through = env.nodesThroughTunnel() ? throughOf(kind, integration) : undefined
     const node = (source: LocalNodeSource, traffic: 'ipfs-node' | 'swarm-node', serviceName: string): NodeFacts => {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }

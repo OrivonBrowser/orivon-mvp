@@ -77,6 +77,8 @@ export interface RigOptions {
   readonly groups?: true
   /** The route of the instance the host is: its calls on its own behalf carry it as their tunnel. */
   readonly route?: ChannelDeps['route']
+  /** The host answers names (`ChannelDeps.answersOnCallRoute`). */
+  readonly answersOnCallRoute?: true
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -112,6 +114,7 @@ export function rig (options: RigOptions = {}): Rig {
   const channel = createChannel({
     principal,
     ...(options.route === undefined ? {} : { route: options.route }),
+    ...(options.answersOnCallRoute === true ? { answersOnCallRoute: true as const } : {}),
     send: options.send ?? ((message) => { sent.push(message) }),
     router: router.forBroker,
     doors: {

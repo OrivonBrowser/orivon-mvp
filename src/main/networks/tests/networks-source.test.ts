@@ -25,6 +25,8 @@ interface Rig {
   nymState: NymState
   metrics: ProcessMetric[]
   forced: boolean
+  /** Whether a proxy of the system's own applies now, which puts the nodes on the tunnel the whole browser is on whatever the nodes setting says. */
+  proxied: boolean
 }
 
 function rig (): Rig {
@@ -33,7 +35,7 @@ function rig (): Rig {
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
   const orderListeners = new Set<() => void>()
-  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false, proxied: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
@@ -50,6 +52,7 @@ function rig (): Rig {
     lightClient: { view: () => r.light, forcedOff: () => r.forced, onChange: subscribe(nodeListeners) },
     ipfs: { state: () => r.ipfsState, processInfo: () => ({ pid: undefined, startedAt: 4_500_000 }), onChange: subscribe(nodeListeners) },
     swarm: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
+    nodesThroughTunnel: () => values['network.tunnel.everywhere'] === true && (values['network.tunnel.nodes'] === true || r.proxied),
     traffic: (node) => node === 'ipfs-node' ? { active: 1, bytes: 2048 } : { active: 0, bytes: 0 },
     nym: { state: () => r.nymState, tunnels: () => ({ connecting: 0, ready: 2 }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
     metrics: () => r.metrics
@@ -237,6 +240,19 @@ describe('moving a card\'s switch', () => {
     redraw.mockClear()
     r.emit.setting('network.tunnel.nodes')
     expect(redraw).toHaveBeenCalled()
+  })
+
+  it('tells the nodes\' cards which tunnel carries them when a proxy of the system puts them there with the nodes setting off, and nothing while no route puts them there', () => {
+    const r = rig()
+    r.ipfsState = { state: 'ready', peers: 0 }
+    const source = createNetworksSource(r.env)
+    r.values['network.tunnel.everywhere'] = true
+    expect(source.view().cards[0]?.note, 'the nodes setting is off and no proxy applies: the nodes run direct').toBeUndefined()
+    r.proxied = true
+    expect(source.view().cards[0]?.note, 'a proxy of the system applies: the nodes run through the tunnel').toMatch(/^Connected through Nym/)
+    r.values['network.tunnel.everywhere'] = false
+    r.values['network.tunnel.nodes'] = true
+    expect(source.view().cards[0]?.note, 'the whole browser is not on a tunnel: the nodes run direct whatever the setting and the proxy say').toBeUndefined()
   })
 
   describe('with a tunnel integration the person installed', () => {

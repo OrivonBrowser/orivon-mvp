@@ -15,7 +15,7 @@ import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel } from '../../s
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
-import { withoutCcipRead } from './channel-ccip.js'
+import { tunnelNotLeftBy, withoutCcipRead } from './channel-ccip.js'
 import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
@@ -254,6 +254,25 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     passLine(held.lines, now(), message.detail, message.fraction)
   }
 
+  /**
+   * The call this host is answering that a request says it is made inside, or undefined when it names none (a call on the integration's own behalf). A request that names a call
+   * this host is not answering (one that ended, or one it was never asked) is refused, never made on the integration's own behalf: its own route is the instance's, which is not the
+   * route of the call it meant to serve, so a name a tunnelled website asked would leave from this computer. An id it was never given is a strike, as a reply to one is.
+   */
+  function servedBy (serving: number | undefined): Pending | undefined {
+    if (serving === undefined) return undefined
+    const held = pending.get(serving)
+    if (held !== undefined) return held
+    if (serving >= nextId) deps.strike('a request inside a call the browser never made')
+    throw fail('closed', 'the call this request was made inside is no longer answered')
+  }
+
+  /** A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel other than the one it is an instance on (`tunnelNotLeftBy`): it would leave from this computer. Refused, and logged. */
+  function refuseOwnBehalfInTunnel (message: Extract<FromIntegration, { type: 'call-code' }>): void {
+    const tunnel = deps.answersOnCallRoute === true ? tunnelNotLeftBy([...pending.values()].map((held) => held.serves), deps.route) : undefined
+    if (tunnel !== undefined) throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which this host is not an instance on`, 'this request is not made inside the call being answered')
+  }
+
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
   const accountFunctions = (code: string): readonly string[] | null => moduleCodeOf(code) === ACCOUNT_CODE ? deps.account?.offers() ?? null : null
 
@@ -274,7 +293,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
 
   /** A call of the Account, answered by the door and by nothing else; what it serves is the chain of the call the host is answering, never the host's own say. */
   async function callAccount (message: Extract<FromIntegration, { type: 'call-code' }>, door: ChannelAccountDoor): Promise<unknown> {
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    const parent = servedBy(message.serving)
     const started = now()
     let serves: CallContext | undefined
     if (parent !== undefined) {
@@ -296,8 +315,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
   function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number, readonly chainRoot: string | undefined } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
-    // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    // A request is nested only inside a call this host is answering now; one that names no call is on the integration's own behalf, and one that names a call that is over is refused.
+    const parent = servedBy(message.serving)
+    if (parent === undefined) refuseOwnBehalfInTunnel(message)
     const started = now()
     let inside: CallContext | undefined
     let chainRoot: string | undefined

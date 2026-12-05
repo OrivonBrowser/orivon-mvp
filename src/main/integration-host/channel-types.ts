@@ -40,6 +40,11 @@ export interface ChannelDeps extends ChannelAgentDeps {
    * as the call's tunnel, so the router answers them on that route: what an instance asks leaves by the route it runs on, never by the own host's, which may be direct.
    */
   readonly route?: TunnelKind
+  /**
+   * The host answers names a website asked (a name resolver, `ANSWERS_ON_CALL_ROUTE`): only an instance on a tunnel answers a call in it, so a request this host makes on its own behalf while it answers a call
+   * in a tunnel its `route` is not is refused with `closed`. The own host, which has no `route`, is never handed such a call; the refusal is what keeps a wrong handing out from sending a name from this computer.
+   */
+  readonly answersOnCallRoute?: true
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
   /** The broker's router: it holds `hasProvider` and `call` and cannot make an internal call. */

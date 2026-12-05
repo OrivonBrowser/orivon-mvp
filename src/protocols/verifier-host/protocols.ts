@@ -26,7 +26,6 @@ import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
-import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
@@ -38,7 +37,7 @@ import type { GatherAsker } from './gather-asker.js'
 import { gatherRows } from './integration-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
-import type { HostConfig, LightClientConfig } from './protocol.js'
+import type { HostConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
@@ -59,7 +58,7 @@ export interface RunningProtocols {
   /** In the order their providers are tried. */
   readonly protocols: readonly Protocol[]
   readonly lightClient: LightClient | undefined
-  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
+  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's. */
   readonly eth: EthSource
   readonly stores: SharedStores
   /** The IPFS node's row alone, on the direct route: what reads back the bytes an add stored, so the read-back never walks the person's load order. Absent when the person reads IPFS from gateways. */
@@ -240,53 +239,28 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
 }
 
 /**
- * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
- * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
- */
-export function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
-  const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
-  if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
-  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
-}
-
-/**
- * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
- * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be, and its name
- * is judged by the lookup of the check (`checkLookup`), so the one the proxy resolves is the one the fence saw.
+ * The route of a CCIP-Read request a website's page caused, and of the light client's own: the browser's, so through the tunnel while the whole browser is on it. A URL a
+ * page's contract chose is fetched from where the page itself would be, and its name is judged by the lookup of the check (`checkLookup`), so the one the proxy resolves is
+ * the one the fence saw.
  */
 export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
-/**
- * What answers a page's read while the shared client proves names outside the tunnel: a client of its own, started at the first read,
- * whose requests leave by the front like any other of the whole browser's. A name's proof may show this computer's address (the setting
- * says so); the addresses and contracts a page asks about must not, and nor must the URLs its calls' offchain lookups name.
- */
-function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
-  const reach = lightClientFetch(light, deps.fetch, deps.localFetch, 'the light client')
-  if ('off' in reach) return offEthSource(`the Ethereum servers set in Settings cannot be used: ${reach.off}`)
-  const { provider, servers, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { ...lightClientPace(paceOn(tunnel)), startAfterMs: 0 }))
-  const ccip = pageCcipDeps(config, deps)
-  return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios', servers }
-}
-
 /** The light client this host runs, and the source of the reads a page makes of Ethereum: that client's, or the reason there is none. The names of `.eth` are read by the resolver an installed integration provides, through the Ethereum code. */
 function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { lightClient: LightClient | undefined, eth: EthSource } {
-  const route = ethereumRoute(config, deps, tunnel)
-  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+  const ccip = pageCcipDeps(config, deps)
+  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   if (config.lightClient === undefined) return { lightClient: undefined, eth: offEthSource(config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING) }
-  const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
+  const reach = lightClientFetch(config.lightClient, deps.fetch, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
     return { lightClient: undefined, eth: offEthSource(why) }
   }
-  const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
-  // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
-  const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios', servers: lightClient.serverReads }
-  return { lightClient, eth }
+  const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(tunnel)))
+  return { lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios', servers: lightClient.serverReads } }
 }
 
 /** `protocol` with the rows of the sources installed integrations brought that run as pages: the protocol of the rows every name loads from serves them, as it does the rows of a website's own server. */

@@ -43,6 +43,14 @@ export function opensConnection (row: { readonly type: IntegrationType, readonly
   return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && declaresSocketKind(row.declaration))
 }
 
+/**
+ * The types whose call carries what a website's person looked up: a name resolver is asked for the name a tunnelled website opens, a protocol for the address the person opened. A socket such a host opens
+ * leaves by its host's route, but a call of a code it makes on its own behalf is not nested in the call it was asked, and the callee picks the route of that call from the caller's own site. So a call in a
+ * tunnel is answered by the host's instance on that tunnel, whose own calls carry the tunnel, never by its own host (`hosted-providers.ts`), and an own host or an instance on another tunnel refuses to make a
+ * request on its own behalf meanwhile (`channel.ts`). It is decided by the type, never by which integration it is.
+ */
+export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['name-resolution', 'protocol'])
+
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
 

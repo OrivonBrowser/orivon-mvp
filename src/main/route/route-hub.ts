@@ -120,6 +120,14 @@ export interface RouteHubOptions {
   readonly nodeHost?: (principal: string) => boolean
   /** Whether the person asked the network nodes to follow the tunnel the whole browser is on (`network.tunnel.nodes`), read on every use. Off when left out. */
   readonly nodesFollow?: () => boolean
+  /**
+   * Whether a proxy of the system's own applies to this computer's connections, read on every use and never waited for. A network node's host leaves by the
+   * tunnel the whole browser is on while one does, whatever `nodesFollow` says: the broker refuses a connection that would go around the proxy (T20), so a host
+   * with no route could reach nothing. Off when left out.
+   */
+  readonly systemProxyApplies?: () => boolean
+  /** Where a network node's host leaves by, and why, said each time it changes: what a report shows of a node that reaches nothing (Rule 19). Silent when left out. */
+  readonly note?: (line: string) => void
 }
 
 export interface RouteHub {
@@ -132,10 +140,16 @@ export interface RouteHub {
   kindOf: (origin: string) => TunnelKind | undefined
   /**
    * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
-   * setting for nodes alone (the default tunnel while the whole browser is on it and the nodes follow it, else direct); any other integration goes where its
-   * offering origin goes (`kindOf`).
+   * setting for nodes, or a proxy of the system's own that applies (the default tunnel while the whole browser is on it and the nodes follow it or a proxy applies, else
+   * direct); any other integration goes where its offering origin goes (`kindOf`).
    */
   hostKindOf: (principal: string) => TunnelKind | undefined
+  /**
+   * The tunnel the host of the integration `principal` leaves by on the person's settings alone: `hostKindOf` for any integration but a network node that leaves by the tunnel only
+   * because a proxy of the system applies, which this says leaves directly. The answer about the proxy comes and goes, and a call that serves a website on a tunnel of its own
+   * must not count on a route it moves: it is answered by an instance on that tunnel's route (`routeVia`) unless this says the own host leaves by that tunnel.
+   */
+  hostKindBySetting: (principal: string) => TunnelKind | undefined
   /**
    * For `CreateBrokerOptions.routeFor` of a host instance that runs on the route of `kind`: the integration it runs for goes through that tunnel, whatever route its
    * offering site has, signing in as itself. Refuses for anything but an integration principal, and never falls back to a direct route: a tunnel with no address refuses.
@@ -274,13 +288,38 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       return tracked(identity, build(identity, target))
     }
   })
+  const noted = new Map<string, string>()
+  /** Says where the host of a network node leaves, when that is not what was last said of it: `why` names what decided it. */
+  const noteNodeRoute = (principal: string, kind: TunnelKind | undefined, why: string): void => {
+    if (options.note === undefined) return
+    const line = `[route] the host of the network node ${principal} leaves ${kind === undefined ? 'directly' : `by the ${kind} tunnel`} (${why})`
+    if (noted.get(principal) === line) return
+    noted.set(principal, line)
+    options.note(line)
+  }
+  /** The tunnel the person's setting alone puts a network node's host on: the default one while the whole browser is on it and the nodes were asked to follow it. */
+  const nodeKindBySetting = (): TunnelKind | undefined => everywhere() && options.nodesFollow?.() === true ? present(defaultKind()) : undefined
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
     if (integration === undefined) return undefined
     // The person's setting decides a node, as it decided the built-in nodes: the default tunnel while the whole browser is on it and the nodes were asked to follow, else direct.
-    if (options.nodeHost?.(principal) === true) return everywhere() && options.nodesFollow?.() === true ? present(defaultKind()) : undefined
+    // A proxy of the system's own that applies carries what leaves (T20), so a node then follows the tunnel the whole browser is on as well, and is not left with no way out.
+    if (options.nodeHost?.(principal) === true) {
+      const follows = options.nodesFollow?.() === true
+      const proxied = options.systemProxyApplies?.() === true
+      const on = everywhere()
+      const kind = on && (follows || proxied) ? present(defaultKind()) : undefined
+      noteNodeRoute(principal, kind, !on ? 'the whole browser is not on a tunnel' : follows ? 'the nodes setting' : proxied ? 'a proxy of the system' : 'the nodes setting is off and no proxy of the system applies')
+      return kind
+    }
     return kindOf(integration.origin)
+  }
+  /** The tunnel an integration's own host leaves by on the person's setting alone, whatever proxy applies (`RouteHub.hostKindBySetting`): a host that is not a node leaves where its offering origin does. */
+  const hostKindBySetting = (principal: string): TunnelKind | undefined => {
+    const integration = integrationOf(principal)
+    if (integration === undefined) return undefined
+    return options.nodeHost?.(principal) === true ? nodeKindBySetting() : kindOf(integration.origin)
   }
   const integrationTable = hostTable((principal) => {
     const kind = hostKindOf(principal)
@@ -336,6 +375,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isApp,
     kindOf,
     hostKindOf,
+    hostKindBySetting,
     routeVia,
     askRouteOf: (origin) => askRouteOfIdentity(identityOf(origin)),
     kindsInUse: () => {
