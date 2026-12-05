@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { describeBuiltins } from '../../../../main/integrations/builtins/index.js'
 import { BUILTIN_PACKAGES } from '../../../../main/integrations/builtins/packages.js'
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
+import type { PacketContent } from '../../../../main/shipped-bundle/packet.js'
 import { MODEL_KIND_MARKS } from '../../../../main/standards/models-view.js'
 import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
 
@@ -16,6 +17,16 @@ const named = new Set([
   ...BUILTIN_PACKAGES.flatMap((each) => each.mark === undefined ? [] : [each.mark]),
   ...Object.values(MODEL_KIND_MARKS)
 ])
+
+/** The words of every name the packages the build ships declare (the manifest's and each integration's): a mark whose id is one of them stands for a service the build ships. */
+const shippedWords = new Set(Object.values(import.meta.glob<{ readonly packet: PacketContent }>('../../../../packages/*/packet.ts', { eager: true })).flatMap(({ packet }) => {
+  const paths = [...Object.keys(packet.pages), ...Object.keys(packet.scripts), ...Object.keys(packet.files ?? {})].map((path) => path.replace(/^\//, ''))
+  const manifest = JSON.parse(packet.manifest(paths)) as { readonly name?: string, readonly integrations?: ReadonlyArray<{ readonly name?: string }> }
+  return [manifest.name, ...(manifest.integrations ?? []).map((each) => each.name)].flatMap((name) => (name ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u))
+}))
+
+/** The marks the Featured tiles draw by their file, which a tile names and no integration does. */
+const featured = new Set((JSON.parse(readFileSync(new URL('../../../newtab/featured/featured.json', import.meta.url), 'utf8')) as ReadonlyArray<{ readonly icon?: string }>).flatMap((tile) => tile.icon === undefined ? [] : [tile.icon]))
 
 describe('serviceMark', () => {
   it('is nothing for a row that names no mark, so the letter tile is drawn', () => {
@@ -37,8 +48,13 @@ describe('the bundled marks', () => {
     expect([...named].filter((id) => serviceMark(id) === undefined || !existsSync(fileOf(id)))).toEqual([])
   })
 
-  it('are each named by a built-in, so none is bundled for nothing', () => {
-    expect(Object.keys(SERVICE_MARKS).filter((id) => !named.has(id))).toEqual([])
+  it('are each named by a built-in, by a service a package the build ships declares, or by a Featured tile, so none is bundled for nothing', () => {
+    expect(Object.keys(SERVICE_MARKS).filter((id) => !named.has(id) && !shippedWords.has(id) && !featured.has(basename(fileOf(id))))).toEqual([])
+  })
+
+  it('are not all excused by what the build ships: a mark nothing names is still found', () => {
+    const none = Object.keys({ ...SERVICE_MARKS, 'nothing-names-this': 'x' }).filter((id) => !named.has(id) && !shippedWords.has(id) && !featured.has(id))
+    expect(none).toContain('nothing-names-this')
   })
 
   it('leave no file in the folder that no id points at', () => {

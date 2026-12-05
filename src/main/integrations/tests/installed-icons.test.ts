@@ -6,6 +6,9 @@ import { digestOf } from '../icon-vetting.js'
 import { createInstalledIcons } from '../installed-icons.js'
 import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
 import type { PackageNames } from '../package-names.js'
+import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
+import { listSites, pairedNamesOf } from '../../preinstalled/listed.js'
+import { originOf } from '../../preinstalled/snapshot.js'
 import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, seeded, installed } from './support.js'
 
@@ -259,7 +262,7 @@ describe('an icon against the packages the build ships', () => {
 
   it('draws no mark one byte from a shipped package\'s beside the whole of its name in lookalike letters, and none that is the mark itself', async () => {
     const icons = createInstalledIcons(bundlesOver(files), names, shipped)
-    for (const name of ['Ledg\u0435r', 'Bitco\u0456n', 'Bitcoin', 'LEDGER']) expect((await icons.urlsFor(rows(withIcon('a', name, 'changed.png')))).size, name).toBe(0)
+    for (const name of ['Ledg\u0435r', 'Bitco\u0456n', 'Bitcoin', 'LEDGER', 'N0str', 'Bltcoin']) expect((await icons.urlsFor(rows(withIcon('a', name, 'changed.png')))).size, name).toBe(0)
     expect((await icons.urlsFor(rows(withIcon('a', 'Acme feed', 'mark.png')))).size).toBe(0)
     expect(await icons.fromFetched(fetched, withIcon('a', 'Ledg\u0435r', 'changed.png'), entries)).toBeUndefined()
     expect(await icons.fromFetched(fetched, withIcon('a', 'Acme feed', 'mark.png'), entries)).toBeUndefined()
@@ -271,6 +274,19 @@ describe('an icon against the packages the build ships', () => {
     for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Acme feed']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
     expect(await icons.fromFetched(fetched, withIcon('a', 'Bitcoin Price Feed', 'icon.png'), entries)).toMatch(/^data:image\/png;base64,/)
     expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Bitcoin Price Feed', path: 'icon.png' }], entries)).size).toBe(1)
+  })
+
+  it('keeps every package the build lists, whatever name and mark it carries, and refuses the same row from an origin the list does not pair', async () => {
+    const listed = listSites(PREINSTALLED_PACKETS, [], [], '').packets.map(({ site }) => ({ origin: originOf(site), name: `orivon.${site.folder}` }))
+    expect(listed.length).toBe(PREINSTALLED_PACKETS.length)
+    const held = new Map(listed.map(({ origin, name }) => [origin, name]))
+    const all: Pick<PackageNames, 'of' | 'paired'> = {
+      of: (origin) => held.has(origin) ? { origin, name: held.get(origin) as string, title: 'Package' } : undefined,
+      paired: pairedNamesOf(listSites(PREINSTALLED_PACKETS, [], [], '').packets)
+    }
+    const icons = createInstalledIcons(bundlesOver(files), all, shipped)
+    const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...listed.map(({ origin }) => installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', origin)), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
+    expect([...urls.keys()].sort()).toEqual(listed.map(({ origin }) => `${origin}#a`).sort())
   })
 
   it('keeps the package the list pairs with its origin: its own name and its own mark are drawn there, and refused from another origin', async () => {

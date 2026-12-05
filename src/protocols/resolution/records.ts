@@ -2,7 +2,7 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
-import { skeletonOf } from './confusables.js'
+import { lookalikeKey } from './lookalike.js'
 import { MAX_STEP_BY } from './progress.js'
 
 /**
@@ -55,12 +55,13 @@ export const MAX_NODE_NAME = 64
 
 /**
  * The ways `name` reads as letters and digits alone: folded for compatibility (a full-width letter is the plain one), then read as Unicode's table of look-alikes
- * reads it, as typed and in lower case because the table is case-sensitive (a capital I reads as an l). Spacing, punctuation, accents and the letters of another
- * script that draw the same make no second name; a name matches when any of its readings does.
+ * reads it, as typed and in lower case because the table is case-sensitive (a capital I reads as an l), then as plain ASCII that a font draws alike is read (`lookalike.ts`:
+ * l, i and 1; 0 and o; rn and m; vv and w). Spacing, punctuation, accents and the letters of another script that draw the same make no second name; a name matches when
+ * any of its readings does.
  */
 const comparable = (name: string): string[] => {
   const folded = name.normalize('NFKC')
-  return [folded, folded.toLowerCase()].map((text) => skeletonOf(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+  return [folded, folded.toLowerCase()].map(lookalikeKey)
 }
 
 /** Every reading of each of `names`, for `readsAs` to compare a name's readings with. */

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { skeletonOf } from '../../protocols/resolution/confusables.js'
+import { asciiLookalikeFold } from '../../protocols/resolution/lookalike.js'
 import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
 import type { SniffedImageType } from '../browsing/favicon-format.js'
 import { BUILTIN_MARK_DIGESTS } from './builtins/mark-digests.js'
@@ -228,7 +229,7 @@ export interface BuiltInNames {
   readonly marks: ReadonlySet<string>
 }
 
-const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== '')
+const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => asciiLookalikeFold(words.join('')))).filter((key) => key !== '')
 
 /**
  * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
@@ -251,7 +252,7 @@ export function builtInNamesOf (builtIns: readonly { readonly name: string }[], 
  */
 export function takesBuiltInPlace (name: string, digest: string, builtIn: BuiltInNames): boolean {
   if (BUILTIN_MARK_DIGESTS.has(digest) || builtIn.marks.has(digest)) return true
-  const named = (key: string): boolean => builtIn.words.has(key) || isBuiltinSourceName(key)
+  const named = (key: string): boolean => builtIn.words.has(asciiLookalikeFold(key)) || isBuiltinSourceName(key)
   if (keysOf([name]).some((key) => builtIn.whole.has(key) || named(key))) return true
   for (const key of namesWithin(name)) {
     if (named(key)) return true

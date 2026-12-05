@@ -310,6 +310,15 @@ describe('takesBuiltInPlace against the packages the build ships', () => {
     for (const name of ['Bitcoin', 'BITCOIN', ' B i t c o i n ', 'Ledg\u0435r', 'Bitco\u0456n', 'L\u0435dger\u2122', 'Wallet account', 'W\u0430llet Account']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(true)
   })
 
+  it('refuses a whole name in the ASCII lookalikes of a shipped one, and of the browser\'s own: l, i and 1, 0 and o, rn and m, vv and w', () => {
+    for (const name of ['N0str', 'Bltcoin', 'B1tcoin', 'Vvallet account', 'Orlvon', 'ORIVON', 'Or1von']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(true)
+    expect(takesBuiltInPlace('rnaker', own, builtInNamesOf([], [], { names: ['Maker'], marks: [] }))).toBe(true)
+  })
+
+  it('never refuses a name that only holds a shipped name or its lookalike', () => {
+    for (const name of ['N0str Relay Picker', 'Bltcoin Price Feed', 'Wallet accounts']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(false)
+  })
+
   it('never refuses a name that only holds a shipped package\'s, or one that is another word', () => {
     for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Bitcoins', 'Acme wallet']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(false)
   })
