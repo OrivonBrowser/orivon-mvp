@@ -501,11 +501,19 @@ describe('a record source with a DDOC record', () => {
     expect(site.ddoc().status).toBe('met')
   })
 
-  it('maps a missing or failing file to not-found or unavailable, which do not fail DDOC', async () => {
+  it('maps a failing file, and a file the tree lists that the server says it has not, to unavailable, which does not fail DDOC: a server that holds a listed file back is no absence anything vouched for', async () => {
     const { site } = await mountChecked(files, { 'https://site.example/app.js': new Response('', { status: 503 }), 'https://site.example/index.html': new Response('', { status: 404 }) })
     expect((await rejection(site.open('/app.js'))).failure).toBe('unavailable')
-    expect((await rejection(site.open('/index.html'))).failure).toBe('not-found')
+    const withheld = await rejection(site.open('/index.html'))
+    expect(withheld.failure).toBe('unavailable')
+    expect(withheld.message).toContain("hash tree")
+    expect((await rejection(site.open('/not-in-the-tree.js'))).failure).toBe('not-found')
     expect(site.ddoc().status).toBe('met')
+  })
+
+  it('maps a 410 of a file the tree lists to unavailable too', async () => {
+    const { site } = await mountChecked(files, { 'https://site.example/app.js': new Response('', { status: 410 }) })
+    expect((await rejection(site.open('/app.js'))).failure).toBe('unavailable')
   })
 
   it('refuses a file over the cap', async () => {

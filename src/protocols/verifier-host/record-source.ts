@@ -380,7 +380,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
           const failure = failureOf(answer, served)
           if (failure !== undefined) {
             await answer.response.body?.cancel()
-            throw failure
+            // The tree names this file, so a server that says it is not there holds it back: that is no absence anything vouched for, and never a not-found a page's 404 could be called checked on.
+            throw failure.failure === 'not-found' ? unavailable(`${served} is in the site's hash tree and the server does not give it`) : failure
           }
           contentType = answer.response.headers.get('content-type')
           held = await readHeld(answer, served, partition)

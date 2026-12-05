@@ -442,6 +442,12 @@ describe('a name whose DDOC record anchors the tree', () => {
     expect(await failure(site.open('/other.html'))).toMatchObject({ failure: 'not-found' })
   })
 
+  it('answers unavailable, never not found, for a file the tree lists and the source does not give: no absence was vouched for', async () => {
+    const { site } = await checked({}, { '/index.html': 'hello' })
+    expect(await failure(site.open('/'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('hash tree') })
+    expect(site.ddoc().status).toBe('met')
+  })
+
   it('refuses a source that publishes a tree that is not the one the record names', async () => {
     const { declaration } = await publish({ '/index.html': 'hello' })
     const test = rig(holding({ files: { [DDOC_PATH]: TEXT.encode(JSON.stringify(declaration)) } }))
