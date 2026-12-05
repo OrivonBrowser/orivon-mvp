@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
 import { FETCH_PARTITION_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
-import { MAX_UNSIZED_BYTES, canonicalOf, headOf, mountOf, readOf, sameHead } from '../protocol-answer.js'
+import { MAX_UNSIZED_BYTES, canonicalOf, entryOf, headOf, mountOf, readOf, sameHead } from '../protocol-answer.js'
 
 const served = (address: string): string | undefined => address.startsWith('ipfs://') ? `https://ipfs.orivon/${address.slice('ipfs://'.length)}` : undefined
 
@@ -52,12 +52,13 @@ describe('the answer of mount', () => {
     expect(mountOf({ mountId: 'm1', identity: null, problem: null, detail: null })).toEqual({ mountId: 'm1', identity: undefined })
     expect(mountOf({ mountId: null, identity: null, problem: 'not-found', detail: 'No such name.' })).toEqual({ problem: 'not-found', detail: 'No such name.' })
     expect(mountOf({ mountId: null, identity: null, problem: 'unsupported', detail: null })).toEqual({ problem: 'unsupported', detail: undefined })
+    expect(mountOf({ mountId: null, identity: null, problem: 'unverifiable', detail: 'The block does not hash.' })).toEqual({ problem: 'unverifiable', detail: 'The block does not hash.' })
     expectFault(() => mountOf({ mountId: 'm1', identity: null, problem: 'refused', detail: null }))
     expectFault(() => mountOf({ mountId: null, identity: null, problem: null, detail: null }))
     expectFault(() => mountOf(null))
   })
 
-  it('refuses a problem that is not one of the four, and a detail that cannot be shown', () => {
+  it('refuses a problem that is not one of the five, and a detail that cannot be shown', () => {
     expectFault(() => mountOf({ mountId: null, identity: null, problem: 'broken', detail: null }))
     expectFault(() => mountOf({ mountId: null, identity: null, problem: 'refused', detail: 'x'.repeat(141) }))
     expectFault(() => mountOf({ mountId: null, identity: null, problem: 'refused', detail: 'a\u0000b' }))
@@ -122,6 +123,71 @@ describe('the answer of read: shape and bounds', () => {
     expect(readOf(read({ size: 512 * 1024 * 1024, bytes: new Uint8Array(0), end: false }), asked).size).toBe(512 * 1024 * 1024)
     expectFault(() => readOf(read({ size: 512 * 1024 * 1024 + 1, bytes: new Uint8Array(0), end: false }), asked))
     expectFault(() => readOf(read({ size: 100, bytes: new Uint8Array(10), end: true }), { offset: 0, length: 10 }), /end/)
+  })
+})
+
+describe('the answer of read: what a path is, a folder\'s page, and bytes that fail their check', () => {
+  const stat = { offset: 0, length: 0, form: 'stat' as const }
+  const list = { offset: 0, length: 0, form: 'list' as const }
+  const bare = (over: Record<string, unknown> = {}): unknown => read({ size: null, bytes: new Uint8Array(0), ...over })
+
+  it('says whether the bytes are the page that lists a folder, false when the answer leaves it out', () => {
+    expect(readOf(read(), asked).listing).toBe(false)
+    expect(readOf(read({ listing: true }), asked).listing).toBe(true)
+    expect(readOf(read({ listing: false }), asked).listing).toBe(false)
+    expectFault(() => readOf(read({ listing: 'yes' }), asked))
+  })
+
+  it('takes what a path is only from a read that asked a form, and never reads one it did not ask for', () => {
+    expect(readOf(bare({ entry: { kind: 'file', size: 5 } }), stat).entry).toEqual({ kind: 'file', size: 5, entries: undefined, more: undefined })
+    expect(readOf(bare({ entry: { kind: 'file', size: 5 } }), asked).entry).toBeUndefined()
+    expect(readOf(bare({ entry: 'not even an entry' }), asked).entry).toBeUndefined()
+    expect(readOf(bare(), stat).entry).toBeUndefined()
+  })
+
+  it('holds the entries of a folder to 1000, a name to 1024 characters, a kind of file, folder or other, and a size that is a whole number of bytes', () => {
+    const entry = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ name: 'a.txt', kind: 'file', size: 3, ...over })
+    expect(entryOf({ kind: 'folder', entries: [entry(), entry({ name: 'docs', kind: 'folder', size: 0 }), entry({ kind: 'other' })], more: true })).toEqual({
+      kind: 'folder', size: undefined, more: true, entries: [{ name: 'a.txt', kind: 'file', size: 3 }, { name: 'docs', kind: 'folder', size: 0 }, { name: 'a.txt', kind: 'other', size: 3 }]
+    })
+    expect(entryOf({ kind: 'folder', entries: Array.from({ length: 1000 }, () => entry()), more: false }).entries).toHaveLength(1000)
+    expectFault(() => entryOf({ kind: 'folder', entries: Array.from({ length: 1001 }, () => entry()), more: false }))
+    expectFault(() => entryOf({ kind: 'folder', entries: [entry({ name: 'x'.repeat(1025) })], more: false }))
+    expect(entryOf({ kind: 'folder', entries: [entry({ name: 'x'.repeat(1024) })], more: false }).entries).toHaveLength(1)
+    for (const bad of [{ name: '' }, { name: 5 }, { kind: 'symlink' }, { size: -1 }, { size: 1.5 }, { size: '3' }, { extra: 1 }]) expectFault(() => entryOf({ kind: 'folder', entries: [entry(bad)], more: false }))
+    expectFault(() => entryOf({ kind: 'folder', entries: [null], more: false }))
+  })
+
+  it('refuses an entry whose kind, size, more or fields are not what the contract names', () => {
+    expectFault(() => entryOf(null))
+    expectFault(() => entryOf('folder'))
+    expectFault(() => entryOf({ kind: 'link' }))
+    expectFault(() => entryOf({ kind: 'file', size: -1 }))
+    expectFault(() => entryOf({ kind: 'file', size: Number.MAX_SAFE_INTEGER + 1 }))
+    expectFault(() => entryOf({ kind: 'folder', entries: [], more: 'no' }))
+    expectFault(() => entryOf({ kind: 'folder', entries: 'a.txt' }))
+    expectFault(() => entryOf({ kind: 'file', size: 1, mode: 0o644 }))
+    expect(entryOf({ kind: 'file', size: Number.MAX_SAFE_INTEGER }).size).toBe(Number.MAX_SAFE_INTEGER)
+  })
+
+  it('gives no byte with a form: a read that asked for no bytes is not handed any', () => {
+    expectFault(() => readOf(read({ entry: { kind: 'file', size: 5 } }), list))
+  })
+
+  it('throws unverifiable, a fault of the source with its words, when the answer says its bytes fail their check, whatever else it holds', () => {
+    const lied = fault(() => readOf({ status: 502, headers: [], size: null, bytes: new Uint8Array(0), end: true, problem: 'unverifiable', detail: 'The block 3 does not hash.' }, asked))
+    expect(lied.failure).toBe('unverifiable')
+    expect(lied.sourceFault).toBe(true)
+    expect(lied.said).toBe('The block 3 does not hash.')
+    expectFault(() => readOf({ problem: 'unverifiable' }, asked))
+    expectFault(() => readOf(read({ problem: 'unverifiable' }), asked))
+    expect(fault(() => readOf(read({ problem: 'unverifiable' }), asked)).said).toBeUndefined()
+  })
+
+  it('refuses a problem that is not unverifiable, and a detail that cannot be shown', () => {
+    expectFault(() => readOf(read({ problem: 'refused' }), asked), /not one/)
+    expectFault(() => readOf(read({ problem: 'unverifiable', detail: 'x'.repeat(141) }), asked))
+    expectFault(() => readOf(read({ problem: 'unverifiable', detail: 'a\u0000b' }), asked))
   })
 })
 
