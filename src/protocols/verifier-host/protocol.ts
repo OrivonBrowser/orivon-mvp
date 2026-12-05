@@ -202,14 +202,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly dnsOverHttps: readonly string[]
   /** Highest IPNS sequence seen per key, as decimal strings, from earlier runs. */
   readonly ipnsSequences: Readonly<Record<string, string>>
-  /** Swarm endpoints asked for `/chunks`, in order of preference. Empty means no Swarm content can be opened. */
-  readonly swarmEndpoints: readonly string[]
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
-  readonly swarmNode?: boolean
-  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
-  readonly swarmSwitchedOff?: boolean
   /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
   readonly ipfsNode?: {
     readonly endpoint: string

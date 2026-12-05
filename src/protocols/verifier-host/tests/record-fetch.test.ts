@@ -65,8 +65,7 @@ const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [ENDPOINT],
-    loadOrder: orderWith({ id: ROW, mode: 'on' }),
+    port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over
   }

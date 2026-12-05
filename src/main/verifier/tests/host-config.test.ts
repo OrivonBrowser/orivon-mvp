@@ -25,7 +25,7 @@ vi.mock('../host-proxy.js', () => ({
 }))
 vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
-const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
+const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, dnsOverHttps: undefined, ...extra })
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
   const nodeOrder: typeof DEFAULT_LOAD_ORDER = withIpfsSource(DEFAULT_LOAD_ORDER, 'node')
@@ -63,8 +63,7 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
 })
 
 describe('swarmEndpoints', () => {
-  it('lists the endpoints a test seam names, or none', () => {
-    expect(swarmEndpoints(seam({ swarmEndpoints: ['http://127.0.0.1:1633'] }))).toEqual(['http://127.0.0.1:1633'])
+  it('lists none in a test build, which runs no node', () => {
     expect(swarmEndpoints(seam())).toEqual([])
   })
 
@@ -196,7 +195,7 @@ describe('buildHostConfig', () => {
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.ipfsNode).toBeDefined()
-    expect(config.swarmEndpoints).toEqual([swarmNodeEndpoint()])
+    expect(config).not.toHaveProperty('swarmEndpoints')
   })
 
   it('gives the host the key scope salt beside the partition salt, each its own, so a replaced partition salt does not move the keys', async () => {

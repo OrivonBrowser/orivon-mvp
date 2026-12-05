@@ -36,16 +36,10 @@ and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
 **Gnosis Chain is read by a light client that runs only while something reads it.** [`gnosis-source.ts`](gnosis-source.ts) answers a read of the chain (`eth-rpc` with `network: 'gnosis'`): the first read starts the client from `HostConfig.gnosis` and waits for its sync within the read's own deadline, a read in flight keeps it, and after `GNOSIS_IDLE_MS` without one it is stopped and main is told it is off (`gnosis-status`; the config, the state and these bounds are in [`light-client-protocol.ts`](light-client-protocol.ts)). It asks main for the checkpoint it starts from each time (`checkpoint-wanted`, network `gnosis`), and a host given no client, or one switched off, answers every read `unavailable` with why. A website in a tunnel's profile is answered that Gnosis Chain is read outside a tunnel.
 
 **A local node is asked for as each mount that reads from it begins.** [`node-link.ts`](node-link.ts) serves any
-kind of node by its name (`NodeLinks.to`). When `HostConfig.swarmNode` is set, the Swarm endpoint is the node
-Orivon runs ([`../swarm-node/`](../swarm-node/)): the link posts `node-wanted` to main on every mount (which
+kind of node by its name (`NodeLinks.to`): the link posts `node-wanted` to main on every mount that reads from the node (which
 keeps the node's ten-minute idle wait from running out under use). A state other than ready is main's answer to
 this ask, never an earlier one: a wait lasts up to twenty seconds for main's `node` notice, then ends `unavailable` in
-plain words, off or failed with the reason, or still finding peers. A Swarm mount does not wait for that answer: its
-reads wait for it only where a chunk has to come from the node, so a site whose every chunk is in memory or on disk
-opens while the node is starting, slow or failed ([`../swarm/README.md`](../swarm/README.md) section Design notes). The one
-exception is `HostConfig.swarmSwitchedOff`, set when the person has switched Swarm off: the Swarm gatherer then holds each mount for
-the answer first, which is the refusal, so a site on disk does not open against the switch. Any other reason the node is off
-(a proxy, a tunnel that cannot carry it, files that are missing) stops only a read that needs the node.
+plain words, off or failed with the reason, or still finding peers. The host holds no Swarm node: the Swarm package's own reader asks it (`src/packages/swarm/`).
 
 **A row set to Ask is read only with the person's yes for this load.** Any row of the load order (`../resolution/load-order.ts`) may be set to Ask: the walk (`../registry.ts`) then stops with a `SourceOffered` for that row, and the error page ([`serve/error-pages.ts`](serve/error-pages.ts)) offers it in the row's own words (`ROW_WORDS` in
 `../resolution/load-order.ts`: the button, the sentences, and the hint that says where to set the row to On, which names the table through

@@ -7,7 +7,7 @@ import { ethTestnetsConfig } from '../testnet-config.js'
 import type { EthTestSeam } from '../test-seam.js'
 
 const DAY = 86_400
-const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
+const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, dnsOverHttps: undefined, ...extra })
 
 describe('the checkpoints a release ships for the test networks', () => {
   it.each([['sepolia', sepoliaShipped], ['hoodi', hoodiShipped]] as const)('%s is a well formed finalized block root with its slot time', (_network, shipped) => {

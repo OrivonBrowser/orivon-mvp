@@ -16,9 +16,9 @@ import { DEFAULT_LOAD_ORDER, setMode } from '../../resolution/load-order.js'
 import type { LoadMode } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { referenceCid } from '../../swarm/reference.js'
-import { TEST_KEY, TOPIC, fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
-import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
+import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
+import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { ETH_OG_PATHS, ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
@@ -27,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -74,150 +74,6 @@ async function get (port: number, host: string, path = '/', partition = `https:/
   })
 }
 
-describe('startHost with Swarm', () => {
-  const ENDPOINT = 'https://swarm.endpoint'
-  const OWNER = ownerOf(TEST_KEY)
-
-  async function swarmWorld () {
-    const chunks = new Map<string, Uint8Array>()
-    const site = buildSite({ 'index.html': '<h1>on swarm</h1>', 'app.js': 'console.log(1)' }, chunks)
-    const next = buildSite({ 'index.html': '<h1>newer</h1>' }, chunks)
-    const feed = buildFeedManifest({ owner: OWNER, topic: TOPIC }, chunks)
-    for (const [index, root] of [site, next].entries()) {
-      const update = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index, wrapped: legacyUpdate(root) })
-      chunks.set(update.address, update.chunk)
-    }
-    const swarm = fakeSwarm(chunks)
-    return { site, next, feed, swarm }
-  }
-
-  it('serves a bzz:// address from its canonical origin, proven by the address, and checks every chunk', async () => {
-    const { site, swarm } = await swarmWorld()
-    const host = await startHost(config({ swarmEndpoints: [ENDPOINT] }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
-    running.push(host)
-    const cid = referenceCid(site)
-    expect(await get(host.port, 'bzz.orivon', `/${site}/`)).toMatchObject({ status: 301, location: `https://${cid}.bzz.orivon/` })
-    expect(await get(host.port, `${cid}.bzz.orivon`)).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-    expect(await get(host.port, `${cid}.bzz.orivon`, '/app.js')).toEqual({ status: 200, body: 'console.log(1)' })
-    const provenance = await host.answer({ kind: 'provenance', host: `${cid}.bzz.orivon`, partition: `https://${cid}.bzz.orivon` })
-    expect(provenance).toMatchObject({ resolver: 'bzz-address', root: { kind: 'swarm', cid }, pointers: [{ step: 'contenthash', provenance: { via: 'address' } }], ddoc: { status: 'met' } })
-  })
-
-  it('serves a fixture name whose contenthash is a feed and shows its newest update', async () => {
-    const { feed, next, swarm } = await swarmWorld()
-    const host = await startHost(
-      config({ swarmEndpoints: [ENDPOINT], fixtures: { 'feed.eth': `bzz://${feed}` } }),
-      deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-    )
-    running.push(host)
-    expect(await get(host.port, 'feed.eth')).toEqual({ status: 200, body: '<h1>newer</h1>' })
-    const provenance = await host.answer({ kind: 'provenance', host: 'feed.eth', partition: 'https://feed.eth' })
-    expect(provenance).toMatchObject({ root: { kind: 'swarm', cid: referenceCid(next) }, pointers: [{ step: 'contenthash' }, { step: 'swarm-feed', index: 1n }] })
-  })
-
-  it('reports a .eth name mounted from Swarm as a bzz name, and an address it serves as nothing', async () => {
-    const { site, swarm } = await swarmWorld()
-    const posted: FromHost[] = []
-    const host = await startHost(
-      config({ swarmEndpoints: [ENDPOINT], fixtures: { 'swarm.eth': `bzz://${site}` } }),
-      { ...deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }), post: (message) => { posted.push(message) } }
-    )
-    running.push(host)
-    const cid = referenceCid(site)
-    expect((await get(host.port, `${cid}.bzz.orivon`)).status).toBe(200)
-    expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([])
-    expect((await get(host.port, 'swarm.eth')).status).toBe(200)
-    expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' }])
-  })
-
-  describe('a name with an owner record on IPFS and a record on Swarm', () => {
-    async function recordsWorld (swarmMode: LoadMode = 'on') {
-      const { site, swarm } = await swarmWorld()
-      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-      // The IPFS node cannot give the content: its port answers every block with not found.
-      const ipfs = fakeGateways(dag.blocks)
-      ipfs.missing.add(NODE)
-      const { host } = await hostOver(ipfs, { swarmEndpoints: [ENDPOINT], fixtures: { 'records.eth': { contenthash: `ipfs://${dag.root.toString()}`, 'content.bzz': `bzz://${site}` } } }, world, ipfsOrder('on', 'ask', swarmMode))
-      return { host, swarm, ipfs, posted: world.posted }
-    }
-
-    it('loads from Swarm when the IPFS node cannot, at the name\'s own origin, and says which rows were tried', async () => {
-      const { host, posted, ipfs } = await recordsWorld()
-      expect(await get(host.port, 'records.eth', '/', undefined, DOCUMENT)).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-      expect(await host.answer({ kind: 'provenance', host: 'records.eth', partition: 'https://records.eth' })).toMatchObject({
-        servedFrom: { source: 'swarm-node', record: 'bzz', failed: [{ source: NODE_ROW_ID, record: 'ipfs' }] }
-      })
-      expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'records.eth', scheme: 'ipfs' }, { type: 'name-scheme', host: 'records.eth', scheme: 'bzz' }])
-      // The node was asked on its own port and no gateway was, though the gateways row was in the order: it is set to Ask.
-      expect(ipfs.requests.length).toBeGreaterThan(0)
-      expect(ipfs.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
-    })
-
-    it('stops at the Swarm row when it asks, and offers it in its own words', async () => {
-      const { host, swarm } = await recordsWorld('ask')
-      const asked = await get(host.port, 'records.eth', '/', undefined, DOCUMENT)
-      expect(asked.status).toBe(502)
-      expect(asked.body).toContain('id="load-through-swarm-node"')
-      expect(swarm.requests).toEqual([])
-    })
-  })
-
-  describe('when the endpoint is the node Orivon runs', () => {
-    it('asks main for the node before it mounts, and serves once main says it is ready', async () => {
-      const { site, swarm } = await swarmWorld()
-      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-      const { posted } = world
-      const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true }), world)
-      running.push(host)
-      const cid = referenceCid(site)
-      const page = get(host.port, `${cid}.bzz.orivon`)
-      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'swarm-node' }) })
-      expect(swarm.requests).toEqual([])
-      host.node({ type: 'node', node: 'swarm-node', state: 'ready' })
-      expect(await page).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-    })
-
-    it('reports a .eth name as a bzz name as soon as Swarm is chosen for it, before the node is ready or any chunk is read', async () => {
-      const { site, swarm } = await swarmWorld()
-      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-      const { posted } = world
-      const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true, fixtures: { 'swarm.eth': `bzz://${site}` } }), world)
-      running.push(host)
-      const page = get(host.port, 'swarm.eth')
-      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' }) })
-      expect(swarm.requests).toEqual([])
-      host.node({ type: 'node', node: 'swarm-node', state: 'ready' })
-      expect(await page).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
-    })
-
-    it('shows the reason in plain words, and asks no endpoint, when main says the node is off', async () => {
-      const { site, swarm } = await swarmWorld()
-      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-      const { posted } = world
-      const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmNode: true }), world)
-      running.push(host)
-      const page = get(host.port, `${referenceCid(site)}.bzz.orivon`)
-      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'swarm-node' }) })
-      host.node({ type: 'node', node: 'swarm-node', state: 'off', reason: 'the Swarm node is not installed' })
-      const answered = await page
-      expect(answered.status).toBe(502)
-      expect(answered.body).toContain('the Swarm node is not installed')
-      expect(swarm.requests).toEqual([])
-    })
-
-    it('never asks main for a node when the endpoint is not one', async () => {
-      const { site, swarm } = await swarmWorld()
-      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
-      const { posted } = world
-      const host = await startHost(config({ swarmEndpoints: [ENDPOINT] }), world)
-      running.push(host)
-      expect((await get(host.port, `${referenceCid(site)}.bzz.orivon`)).status).toBe(200)
-      expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'swarm-node' })
-    })
-  })
-})
-
-/** A page the person is looking at, and a link on it that the person pressed. */
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
 
@@ -596,23 +452,22 @@ describe('what a name with nothing to load says', () => {
 })
 
 describe('a source set to Ask', () => {
-  it('offers the Swarm node once, with its own button, and the press says yes to that row only', async () => {
-    const { site, swarm } = await (async () => {
-      const chunks = new Map<string, Uint8Array>()
-      const built = buildSite({ 'index.html': '<h1>on swarm</h1>' }, chunks)
-      return { site: built, swarm: fakeSwarm(chunks) }
-    })()
-    const order = setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask')
-    const host = await startHost(config({ loadOrder: order, swarmEndpoints: ['https://swarm.endpoint'], swarmNode: true, fixtures: { 'swarm.eth': `bzz://${site}` } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
+  it('offers the Swarm package\'s row once, with its own button, and the press says yes to that row only', async () => {
+    const chunks = new Map<string, Uint8Array>()
+    const site = buildSite({ 'index.html': '<h1>on swarm</h1>' }, chunks)
+    const swarm = fakeSwarm(chunks)
+    const world = swarmWorld({ feedIndexes: { highest: () => undefined, record: () => {} }, wake: async () => {}, fetch: async (url, init) => await swarm.fetch(url, init) }, false, swarmOrder('ask'))
+    const host = await startHost(config({ ...world.config, fixtures: { 'swarm.eth': `bzz://${site}` } }), deps({ post: world.post() }))
+    world.attach(host)
     running.push(host)
     const asked = await get(host.port, 'swarm.eth', '/', undefined, DOCUMENT)
     expect(asked.status).toBe(502)
     expect(swarm.requests).toEqual([])
-    expect(asked.body).toContain('id="load-through-swarm-node"')
-    expect(asked.body).toContain('Load from Orivon&#39;s Swarm node once')
-    const href = /id="load-through-swarm-node" href="([^"]+)"/.exec(asked.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
-    expect(href).toMatch(/^\/\.orivon\/load-through\?source=swarm-node&token=/)
+    const anchor = /id="(load-through-[^"]+)" href="([^"]+)"/.exec(asked.body)
+    expect(anchor).not.toBeNull()
+    const href = (anchor?.[2] ?? '').replaceAll('&#38;', '&')
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=[^&]+&token=/)
     // The token is for this row: pressed as another row's source it is refused.
-    expect((await get(host.port, 'swarm.eth', href.replace('source=swarm-node', 'source=ipfs-gateways'), undefined, { ...PRESS })).status).toBe(403)
+    expect((await get(host.port, 'swarm.eth', href.replace(/source=[^&]+/, 'source=ipfs-gateways'), undefined, { ...PRESS })).status).toBe(403)
   })
 })
