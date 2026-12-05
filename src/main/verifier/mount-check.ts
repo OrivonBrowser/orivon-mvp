@@ -8,7 +8,7 @@
 
 import { randomBytes } from 'node:crypto'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
-import { CodeStorageStopped, PartitionUnnamed } from './code-partitions.js'
+import { CodeStorageStopped, KeepingFull, PartitionUnnamed } from './code-partitions.js'
 
 export interface MountCheckDeps {
   /**
@@ -53,6 +53,8 @@ export function createMountCheck ({ spaceOf, keyOf, inFlight, log }: MountCheckD
   let unloaded = 0
   /** The page loads served since the browser could last name a space, each under a key made for it alone and handed to no sender. */
   let without = 0
+  /** The loads served under a key made for them alone because the list of who read had no room for another site, noted at each power of ten with the count, never the site. */
+  let crowded = 0
   const named = (): void => {
     if (without === 0) return
     log?.(`[verifier] the browser can name the space of a page load again; ${String(without)} loads of ${served} went without one and kept nothing`)
@@ -89,7 +91,14 @@ export function createMountCheck ({ spaceOf, keyOf, inFlight, log }: MountCheckD
       named()
       return { ok: true, ...space, stamped: true, keeps: true }
     } catch (error) {
-      // Only a stopped store is served: a refusal for another reason (a list that is full) fails the load, and is not counted as a stopped one. The row may keep under the key made for this load; only a Clear reaches it.
+      // The list of who read having no room for another site is served as a stopped store is, under a key made for this load, and no Delete is owed for what is kept under it: nothing is recorded, so a Delete cannot find
+      // it and only a Clear reaches it. That refusal is the total's; a site that went past its own share, a full list of who kept or announced, or any other failure fails the load.
+      if (error instanceof KeepingFull && error.list === 'read' && error.cap === 'total') {
+        crowded += 1
+        if (/^10*$/.test(String(crowded))) log?.(`[verifier] the list of who read has no room for another site, so loads of ${served} are served with nothing kept for their site (${String(crowded)} so far)`)
+        return alone()
+      }
+      // Only a stopped store is served otherwise. The row may keep under the key made for this load; only a Clear reaches it.
       if (!(error instanceof CodeStorageStopped || error instanceof PartitionUnnamed)) return { ok: false, code: 'unavailable' }
       unnamed(error)
       return alone()

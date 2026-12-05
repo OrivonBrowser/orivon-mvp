@@ -1,0 +1,139 @@
+// The share a record of the list of who read counts in, as the file holds it: a digest made with the partition salt, which a Delete of the site takes away with the records that carry it, so the sites that filled
+// the list can be deleted to give their room back, and a page of a site that finds the list full is served with nothing kept.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, MAX_READ_PER_SITE } from '../code-partitions.js'
+import { createMountCheck } from '../mount-check.js'
+
+const dirs: string[] = []
+setProblemNoter(() => 'note')
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true }) })
+
+const fresh = (): string => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'orivon-code-shares-')), 'verifier')
+  dirs.push(dir)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+const SALT = 'a'.repeat(64)
+const unwritten = (parts: CodePartitions): CodePartitions => { vi.spyOn(parts as unknown as { save: () => void }, 'save').mockImplementation(() => undefined); return parts }
+/** The principals of one page's frames: content origins are each their own site, so by their own origin none would meet a share. */
+const framesOf = (tag: string, count: number): string[] => Array.from({ length: count }, (_, at) => `https://h${tag}-${String(at)}.bzz.orivon`)
+const SITES = 16
+const siteOf = (at: number): string => `site${String(at)}.example`
+/** Sixteen sites each take their share of the list of who read, which is all of it. */
+function filled (parts: CodePartitions): string[][] {
+  const frames = Array.from({ length: SITES }, (_, at) => framesOf(String(at), MAX_READ_PER_SITE))
+  for (const [at, own] of frames.entries()) for (const frame of own) parts.noteRead(frame, siteOf(at))
+  return frames
+}
+
+describe('the sites that filled the list of who read', () => {
+  it('give their room back when one of them is deleted: a seventeenth site\'s pair is recorded', () => {
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    const frames = filled(parts)
+    expect(SITES * MAX_READ_PER_SITE).toBe(MAX_KEEPING_TOTAL)
+    expect(() => { parts.noteRead('https://more.bzz.orivon', 'site16.example') }).toThrow(KeepingFull)
+    // Delete of the first site: the principals it is listed with are retired, the pairs of its pages among them.
+    const listed = parts.principalsOf('https://site0.example')
+    expect(listed).toHaveLength(1 + MAX_READ_PER_SITE)
+    expect(frames[0]?.every((frame) => listed.includes(frame))).toBe(true)
+    for (const principal of listed) parts.retire(principal)
+    expect(() => { parts.noteRead('https://more.bzz.orivon', 'site16.example') }).not.toThrow()
+    expect(parts.hasRead('https://more.bzz.orivon')).toBe(true)
+    // The other sites' pairs are theirs: the Delete found none of them.
+    expect(frames[1]?.every((frame) => parts.hasRead(frame))).toBe(true)
+  }, 60_000)
+
+  it('are listed for the site\'s Delete by the site of the page, and never by the origin a frame runs for', () => {
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    parts.noteRead('https://frame-a.bzz.orivon', 'page.example')
+    parts.noteRead('https://frame-b.bzz.orivon', 'other.example')
+    parts.noteRead('integration:https://page.example#feed')
+    expect(parts.principalsOf('https://page.example')).toEqual(['https://page.example', 'integration:https://page.example#feed', 'https://frame-a.bzz.orivon'])
+    expect(parts.principalsOf('https://frame-a.bzz.orivon')).toEqual(['https://frame-a.bzz.orivon'])
+    expect(parts.principalsOf('https://unrelated.example')).toEqual(['https://unrelated.example'])
+  })
+})
+
+describe('the digest a record carries', () => {
+  const stored = (dir: string): Array<string | { principal: string, site: string }> => (JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { read: Array<string | { principal: string, site: string }> }).read
+
+  it('is made with the partition salt, so it is no hash of the site that a reader of the file can test a name against', () => {
+    const dir = fresh()
+    new CodePartitions(dir, () => SALT).noteRead('https://frame.bzz.orivon', 'page.example')
+    const [record] = stored(dir)
+    const site = typeof record === 'object' ? record.site : ''
+    expect(site).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    expect(site).not.toBe(createHash('sha256').update('page.example').digest('base64url').slice(0, 16))
+  })
+
+  it('differs for the same site after a Clear, which replaces the salt, and the records of the file before it are gone', () => {
+    const dir = fresh()
+    let salt = SALT
+    const parts = new CodePartitions(dir, () => salt)
+    parts.noteRead('https://frame.bzz.orivon', 'page.example')
+    const [before] = stored(dir)
+    parts.clear()
+    salt = 'b'.repeat(64)
+    parts.noteRead('https://frame.bzz.orivon', 'page.example')
+    const [after] = stored(dir)
+    expect(stored(dir)).toHaveLength(1)
+    expect(typeof before === 'object' && typeof after === 'object' && before.site !== after.site).toBe(true)
+  })
+
+  it('is not in the file once the site is deleted: the pairs of its pages are retired with it', () => {
+    const dir = fresh()
+    const parts = new CodePartitions(dir, () => SALT)
+    for (const frame of framesOf('d', 3)) parts.noteRead(frame, 'page.example')
+    parts.noteRead('https://frame.bzz.orivon', 'other.example')
+    const digests = new Set(stored(dir).flatMap((record) => typeof record === 'object' ? [record.site] : []))
+    expect(digests.size).toBe(2)
+    for (const principal of parts.principalsOf('https://page.example')) parts.retire(principal)
+    const left = stored(dir)
+    expect(left).toHaveLength(1)
+    expect(typeof left[0] === 'object' && left[0].principal === 'https://frame.bzz.orivon').toBe(true)
+    // What the file holds after a restart is the same: the other site's digest, and none of the deleted one's.
+    const again = new CodePartitions(dir, () => SALT)
+    expect(again.hasRead('https://frame.bzz.orivon')).toBe(true)
+    expect(framesOf('d', 3).some((frame) => again.hasRead(frame))).toBe(false)
+  })
+})
+
+describe('a page of a site, while the list of who read has no room for another site', () => {
+  const KEY = 'k'.repeat(43)
+  const lines: string[] = []
+
+  it('is served under a key made for the load alone, keeps nothing a Delete is owed, and records nothing', () => {
+    lines.length = 0
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    filled(parts)
+    const check = createMountCheck({
+      spaceOf: (origin) => { parts.noteRead(origin, 'new.example'); return { space: 'the-stamp', site: 'new.example' } },
+      keyOf: () => KEY,
+      inFlight: () => true,
+      log: (line) => { lines.push(line) }
+    }, 'an address scheme')
+    const first = check({ origin: 'https://new.bzz.orivon', partition: KEY })
+    expect(first).toMatchObject({ ok: true, stamped: false, keeps: false })
+    expect(first.ok && first.space).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(first.ok && first.space).not.toBe(KEY)
+    const second = check({ origin: 'https://new.bzz.orivon', partition: KEY })
+    expect(second.ok && second.space).not.toBe(first.ok && first.space)
+    expect(parts.hasRead('https://new.bzz.orivon')).toBe(false)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toContain('new.')
+  }, 60_000)
+
+  it('fails when the site went past its own share of the list, and when the list of who kept has no room: only the total of the list of who read is served', () => {
+    const refusals = [new KeepingFull('a site\'s share', 'read', 'site'), new KeepingFull('a list', 'kept', 'total'), new KeepingFull('a list', 'announced', 'total')]
+    for (const refusal of refusals) {
+      const check = createMountCheck({ spaceOf: () => { throw refusal }, keyOf: () => KEY, inFlight: () => true }, 'an address scheme')
+      expect(check({ origin: 'https://new.bzz.orivon', partition: KEY })).toEqual({ ok: false, code: 'unavailable' })
+    }
+  })
+})

@@ -126,7 +126,7 @@ describe('a gather mount that names a page\'s origin', () => {
     expect(told).toEqual([])
     expect(lines).toHaveLength(1)
     // A list that is full is no stopped store: the load fails as it always did, and no line is added.
-    failure = new KeepingFull('the list is full')
+    failure = new KeepingFull('the list is full', 'kept', 'total')
     answerer.forget()
     expect(await answerer.answer(mount({ id: 3 }), 1)).toEqual({ ok: false, code: 'unavailable' })
     expect(lines).toHaveLength(1)

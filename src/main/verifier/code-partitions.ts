@@ -2,7 +2,7 @@
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
 // the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
-// database. A record made for a page of another top-level site holds a digest of that site, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
+// database. A record made for a page of another top-level site holds a digest of that site made with the partition salt, so each site's share of a list is counted from the file at the next start. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
 // generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
@@ -97,7 +97,9 @@ const generationShape: KeptShape<Generation> = {
 
 /**
  * A principal of the lists of who kept, announced or read. `site` is the digest of the top-level site of the page whose load made the record, set when that is not the site of the principal's own origin: the shares are counted
- * from it after a restart. It names no site, and it is as long for a long site as for a short one, so the size of the file stays bounded by its records.
+ * from it after a restart. The digest is made with the partition salt, so a reader of the file who lacks the salt cannot test a candidate site against it, and a Clear, which replaces the salt, leaves none that names the same site.
+ * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site retires the principals of the list of who read that carry its digest and takes the digest
+ * with them; a record of the lists of who kept or announced keeps its digest until its principal is retired or a Clear (*provisional*: a Delete of a site does not reach what a page's frames kept).
  */
 interface Keeper {
   readonly principal: string
@@ -167,24 +169,12 @@ export function siteOfKeeper (principal: string): string {
   return site
 }
 
-/** The digest of a top-level site that a record is counted by and written under (`Keeper.site`). */
-const digestOf = (site: string): string => createHash('sha256').update(site).digest('base64url').slice(0, 16)
-
-/** The digests of the sites of the principals counted lately, as `SITES` holds the sites. */
-const SHARES = new Map<string, string>()
-
-/** The share a principal's record counts in when its record names none: the digest of the registrable domain of the origin it runs for. */
-function shareOfKeeper (principal: string): string {
-  const known = SHARES.get(principal)
-  if (known !== undefined) return known
-  if (SHARES.size >= 4 * MAX_KEEPING_TOTAL) SHARES.clear()
-  const share = digestOf(siteOfKeeper(principal))
-  SHARES.set(principal, share)
-  return share
+/** Thrown, with nothing recorded, when a list holds as many principals as it may: for the principal's site, or for every site together. Its words hold counts only, never a site. `list` is the list that had no room, and `cap` whether it was the site's share or the total. */
+export class KeepingFull extends Error {
+  constructor (message: string, readonly list: 'kept' | 'announced' | 'read', readonly cap: 'site' | 'total') {
+    super(message)
+  }
 }
-
-/** Thrown, with nothing recorded, when a list holds as many principals as it may: for the principal's site, or for every site together. Its words hold counts only, never a site. */
-export class KeepingFull extends Error {}
 
 /** Thrown when the file as a whole cannot name a partition: a Delete whose forget ends with it has not made the partition unreachable, and is owed. */
 export class CodeStorageStopped extends Error {}
@@ -204,6 +194,8 @@ export class CodePartitions {
   private readonly shares: Readonly<Record<'kept' | 'announced' | 'read', Map<string, string>>> = { kept: new Map(), announced: new Map(), read: new Map() }
   /** The refusals already noted in this run, by list and cap: one note each, so a site that keeps asking cannot fill the notes. */
   private readonly refusals = new Set<string>()
+  /** The digests of the sites of the principals counted lately, as `SITES` holds the sites: made with this instance's salt, and emptied with it by the clear. */
+  private readonly digests = new Map<string, string>()
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
@@ -295,11 +287,17 @@ export class CodePartitions {
     return this.loaded().read.has(principal) || this.inDoubt('read', principal)
   }
 
-  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, or that an item this build cannot read names. */
+  /**
+   * The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content, or that an item this build cannot read
+   * names, and each principal of the list of who read that was recorded for a page of the origin's top-level site (`noteRead`'s `site`), whichever origin it runs for: retiring those gives the room they held back
+   * (*provisional*: a Delete reaches the pairs a page of any origin of the site made).
+   */
   principalsOf (origin: string): string[] {
     const { kept, read } = this.loaded()
     const unread = [...this.unread.layouts.kept.kept, ...this.unread.layouts.read.kept].flatMap((each) => each.record === undefined && each.name !== undefined ? [each.name] : [])
-    return [origin, ...new Set([...kept, ...read, ...unread].filter((principal) => principal !== origin && originOfKeeper(principal) === origin))]
+    const share = this.digestOf(siteOfKeeper(origin))
+    const framed = [...this.shares.read].filter(([principal, tag]) => tag === share && read.has(principal)).map(([principal]) => principal)
+    return [origin, ...new Set([...kept, ...read, ...unread].filter((principal) => principal !== origin && originOfKeeper(principal) === origin).concat(framed.filter((principal) => principal !== origin)))]
   }
 
   /**
@@ -355,6 +353,7 @@ export class CodePartitions {
    */
   clear (): void {
     for (const container of ['kept', 'announced', 'read'] as const) this.shares[container].clear()
+    this.digests.clear()
     this.state = emptyState()
     this.unread = EMPTY_UNREAD
     this.blocked = false
@@ -370,10 +369,10 @@ export class CodePartitions {
    */
   private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topSite?: string): void {
     // A record counts for the top-level site of the page whose load made it when it names one, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
-    const share = topSite === undefined ? shareOfKeeper(principal) : digestOf(topSite)
+    const share = topSite === undefined ? this.shareOf(principal) : this.digestOf(topSite)
     let own = 0
     const shares = this.shares[container]
-    for (const each of items) if ((shares.get(each) ?? shareOfKeeper(each)) === share) own += 1
+    for (const each of items) if ((shares.get(each) ?? this.shareOf(each)) === share) own += 1
     const room = SHARE_OF[container]
     const cap = items.size >= MAX_KEEPING_TOTAL ? 'total' : own >= room ? 'site' : undefined
     if (cap !== undefined) {
@@ -382,10 +381,26 @@ export class CodePartitions {
         this.refusals.add(`${container}:${cap}`)
         noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : container === 'read' ? 'read Swarm content' : 'announced a root'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
       }
-      throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`)
+      throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`, container, cap)
     }
     items.add(principal)
-    if (share !== shareOfKeeper(principal)) shares.set(principal, share)
+    if (share !== this.shareOf(principal)) shares.set(principal, share)
+  }
+
+  /** The digest of a top-level site that a record is counted by and written under (`Keeper.site`): made with the partition salt, so it is the file's own and a Clear changes every one. */
+  private digestOf (site: string): string {
+    this.salted ??= this.salt()
+    return createHash('sha256').update(`orivon-code-share\0${this.salted}\0${site}`).digest('base64url').slice(0, 16)
+  }
+
+  /** The share a principal's record counts in when its record names none: the digest of the registrable domain of the origin it runs for. */
+  private shareOf (principal: string): string {
+    const known = this.digests.get(principal)
+    if (known !== undefined) return known
+    if (this.digests.size >= 4 * MAX_KEEPING_TOTAL) this.digests.clear()
+    const share = this.digestOf(siteOfKeeper(principal))
+    this.digests.set(principal, share)
+    return share
   }
 
   /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */

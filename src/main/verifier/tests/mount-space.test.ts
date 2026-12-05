@@ -209,12 +209,31 @@ describe('a mount that names a page\'s origin', () => {
     expect(lines[0]).toContain('code storage is stopped')
   })
 
-  it('fails the load `unavailable`, and says nothing of a stopped store, when the list of those that read is full', async () => {
+  it('fails the load `unavailable`, and says nothing of a stopped store, when the list of those that kept is full or a site has used its share of the list of those that read', async () => {
     const lines: string[] = []
-    const { answerer, args } = answering(() => { throw new KeepingFull('the list is full') }, () => {}, keyFor, (line) => { lines.push(line) })
+    const refusal = [new KeepingFull('the list is full', 'kept', 'total'), new KeepingFull('the site has used its share', 'read', 'site')]
+    const { answerer, args } = answering(() => { throw refusal[0] }, () => {}, keyFor, (line) => { lines.push(line) })
     for (let at = 1; at <= 3; at++) expect(await answerer.answer(mount({ id: at }), 1)).toEqual({ ok: false, code: 'unavailable' })
-    expect(args).toEqual([])
+    const share = answering(() => { throw refusal[1] }, () => {}, keyFor, (line) => { lines.push(line) })
+    expect(await share.answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect([...args, ...share.args]).toEqual([])
     expect(lines).toEqual([])
+  })
+
+  it('serves the load under a key made for it alone, and tells no sender of it, when the list of those that read has no room for another site', async () => {
+    const told: string[] = []
+    const lines: string[] = []
+    const { answerer, args } = answering(() => { throw new KeepingFull('the list is full', 'read', 'total') }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    answerer.forget()
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    expect(args).toHaveLength(2)
+    expect(args.every((given) => typeof given[2] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(given[2]))).toBe(true)
+    expect(new Set([args[0]?.[2], args[1]?.[2], keyFor(PAGE, 'direct')]).size).toBe(3)
+    expect(told).toEqual([])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toContain('stopped')
+    expect(lines[0]).not.toContain(PAGE)
   })
 
   it('says so once more when the space can be named again, with the loads that went without, and hands that load\'s stamp', async () => {
@@ -244,7 +263,7 @@ describe('a mount that names a page\'s origin', () => {
       answerer.forget()
     }
     expect(args).toHaveLength(50)
-    // The rule is that the host's key is no longer what the row is asked under: each load is handed a key main made, and no two are alike.
+    // The host's key is never what the row is asked under: each load is handed a key main made, and no two are alike.
     const handed = args.map((given) => given[2])
     expect(handed.every((space) => typeof space === 'string' && /^[A-Za-z0-9_-]{43}$/.test(space))).toBe(true)
     expect(handed.some((space, at) => space === `${String(at).padStart(2, '0')}`.repeat(21).concat('k'))).toBe(false)
