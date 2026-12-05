@@ -51,18 +51,47 @@ describe('a private session\'s directory', () => {
     for (const name of ['bookmarks.json', 'history.db', 'zoom.json', 'telemetry.json', 'identity', 'grants', join('verifier', 'ipns-sequences.json')]) expect(existsSync(join(dir, name)), name).toBe(false)
   })
 
-  it('begins with the package preferences of the profile that opened it: its small files, and no folder, link or large file in their place', async () => {
+  it('begins with the package preferences of the profile that opened it: its small files', async () => {
     const kept = join(home, PACKAGE_PREFERENCES_DIR)
-    await mkdir(join(kept, 'nested'), { recursive: true })
+    await mkdir(kept, { recursive: true })
     await writeFile(join(kept, 'a-settings.json'), '{"values":{"x":false}}')
-    await writeFile(join(kept, 'nested', 'deep.json'), 'not copied: a folder is not a preference file')
-    await writeFile(join(kept, 'big.json'), 'x'.repeat(MAX_PREFERENCE_BYTES + 1))
-    await writeFile(join(home, 'identity.json'), 'a secret beside the folder')
-    if (process.platform !== 'win32') await symlink(join(home, 'identity.json'), join(kept, 'link.json'))
+    await writeFile(join(kept, 'b-settings.json'), 'x'.repeat(MAX_PREFERENCE_BYTES))
     const dir = createPrivateDir(home, home, tmp)
     expect(await readFile(join(dir, PACKAGE_PREFERENCES_DIR, 'a-settings.json'), 'utf8')).toBe('{"values":{"x":false}}')
-    expect(await readdir(join(dir, PACKAGE_PREFERENCES_DIR))).toEqual(['a-settings.json'])
+    expect((await readFile(join(dir, PACKAGE_PREFERENCES_DIR, 'b-settings.json'), 'utf8')).length, 'a file at the bound is carried').toBe(MAX_PREFERENCE_BYTES)
     expect(existsSync(join(createPrivateDir(join(root, 'nowhere'), home, tmp), PACKAGE_PREFERENCES_DIR)), 'a profile with none gives none').toBe(false)
+  })
+
+  describe('refuses the private window, rather than start without a preference the profile holds, when', () => {
+    /** The window is refused with a message that names the bound, no private directory is left, and the message holds none of the file's text. */
+    const refused = async (setup: (kept: string) => Promise<void>, bound: RegExp): Promise<void> => {
+      const kept = join(home, PACKAGE_PREFERENCES_DIR)
+      await mkdir(kept, { recursive: true })
+      await setup(kept)
+      let message = ''
+      try { createPrivateDir(home, home, tmp) } catch (error) { message = error instanceof Error ? error.message : String(error) }
+      expect(message).toMatch(bound)
+      expect(message, 'the file\'s contents are never in the message').not.toContain('SECRET-TEXT')
+      expect(await readdir(tmp), 'the half-made directory is removed').toEqual([])
+    }
+
+    it('a preference file is larger than the bound', () => refused(async (kept) => { await writeFile(join(kept, 'big.json'), `SECRET-TEXT${'x'.repeat(MAX_PREFERENCE_BYTES)}`) }, new RegExp(String(MAX_PREFERENCE_BYTES))))
+    it('there are more preference files than the bound', () => refused(async (kept) => { for (let index = 0; index < 33; index += 1) await writeFile(join(kept, `file-${String(index).padStart(2, '0')}.json`), 'SECRET-TEXT') }, /more than 32/))
+    it('a preference is a folder', () => refused(async (kept) => { await mkdir(join(kept, 'nested')) }, /nested.*not a regular file/))
+    it.skipIf(process.platform === 'win32')('a preference file is a link', () => refused(async (kept) => {
+      await writeFile(join(home, 'identity.json'), 'SECRET-TEXT: a secret beside the folder')
+      await symlink(join(home, 'identity.json'), join(kept, 'link.json'))
+    }, /link\.json.*not a regular file/))
+    it.skipIf(process.platform === 'win32')('the folder itself is a link', async () => {
+      const elsewhere = join(root, 'elsewhere')
+      await mkdir(elsewhere)
+      await writeFile(join(elsewhere, 'a.json'), 'SECRET-TEXT')
+      await symlink(elsewhere, join(home, PACKAGE_PREFERENCES_DIR))
+      let message = ''
+      try { createPrivateDir(home, home, tmp) } catch (error) { message = error instanceof Error ? error.message : String(error) }
+      expect(message).toMatch(/is not a folder/)
+      expect(await readdir(tmp)).toEqual([])
+    })
   })
 
   it('begins with the order and state of the built-in integrations, and none of what the person installed or accepted', async () => {
