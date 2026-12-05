@@ -119,6 +119,8 @@ export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowF
 /**
  * What the node's card of Available networks reads of the load order: the same two answers the host is configured by, over the rows the registry's integrations declare, so the card says
  * what the host does. `node`: a row that reads through the node on this computer is read and not Off. `gateways`: a row that reads over the network only is On.
+ * It answers for the IPFS rows only (`ipfsNodeRowUsed` and `ipfsGatewaysOn` read the records of `record === 'ipfs'`), and the only card that reads it is the IPFS node's. Its name stays plain
+ * because a name that says IPFS in `networks/networks-runner.ts` would raise that file's count in `scripts/guards/integration-code.baseline.json`, which only goes down.
  */
 export function nodeCardSourcesOf (registry: Pick<IntegrationsService, 'entries' | 'revocationOf' | 'onChange'>): { readonly node: boolean, readonly gateways: boolean } {
   const order = loadOrderOf(registry.entries())

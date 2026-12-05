@@ -29,7 +29,8 @@ export const GRACE_MS = 10 * 60 * 1000
 /** What a private session starts with, copied from the profile that opened it: its settings,
  * keyboard shortcuts, search engines and the order and state of the built-in integrations -- all preferences -- plus the public seed (./public-seed.ts); the extensions the
  * profile allows in private windows and the new tab's picture come after, asynchronously, from ./private-extensions.ts and ./private-picture.ts, and the
- * integrations it allows from ./private-integrations.ts. Never
+ * integrations it allows from ./private-integrations.ts. The files the packages' listings name as preferences (`package-preferences/`) are copied beside these by
+ * `createPrivateDir`, within the bounds `./package-preferences.ts` holds; a private session changes only its own copy of them, and writes nothing to the profile. Never
  * history, bookmarks, grants, apps, identity, site data, or zoom.json: a list of sites visited,
  * not a preference. */
 export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engines.json', join(INTEGRATIONS_DIR, BUILTINS_FILE)] as const
