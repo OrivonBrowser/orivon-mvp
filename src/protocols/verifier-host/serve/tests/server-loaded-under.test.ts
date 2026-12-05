@@ -8,7 +8,7 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -55,10 +55,12 @@ let server: Server
 let port: number
 /** Main's answer to "does this reader's word count": every reader's does, as a reader nobody has rated lends Level 2, until a test says another reader is rated Level 1. */
 let rated: (row: string) => boolean = () => true
-afterEach(() => { rated = () => true })
+/** Main's answer asked afresh, for what outlives the answer; while a test sets none, it is the answer `rated` gives. */
+let ratedNow: ((row: string) => boolean) | undefined
+afterEach(() => { rated = () => true; ratedNow = undefined })
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (row) => rated(row))
+  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (row) => rated(row), async (row) => (ratedNow ?? rated)(row))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -179,6 +181,22 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(reply.headers[VERIFIER_PAGE_HEADER]).toBe('not-found')
     expect(reply.headers[LOADED_UNDER_HEADER]).toBeUndefined()
     expect(reply.headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('asks main afresh for the word of what outlives the answer, a document, a frame and a service worker\'s script, and takes the kept answer for the files of a page: a reader rated Level 1 a moment ago is not checked for a tab', async () => {
+    // What the host kept for the files of a page says the word counts; the rating moved after it.
+    rated = () => true
+    ratedNow = (row) => row !== READER
+    const read = { [FETCH_READ_HEADER]: '1' }
+    for (const dest of ['document', 'iframe']) {
+      const whole = await get('reader.eth', { ...DOCUMENT, 'sec-fetch-dest': dest, ...read })
+      expect(whole.headers[LOADED_UNDER_HEADER], dest).toBe('unchecked-https')
+      expect(whole.headers[CHECKED_BY_HEADER], dest).toBeUndefined()
+    }
+    const worker = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }, '/sw.js')
+    expect(worker.status).toBe(403)
+    const file = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', ...read }, '/app.js')
+    expect(file.headers[LOADED_UNDER_HEADER]).toBe('checked')
   })
 
   it('takes the reader from the load and never from the request', async () => {

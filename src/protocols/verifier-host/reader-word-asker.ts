@@ -2,6 +2,7 @@
 // with anything but a yes, or that this host cannot hold at once, is a word that does not count: nothing here ever decides a rating, and a missing answer never lets a read through.
 // Every file a page loads asks for its own answer, so main's answer for a row is kept for a few seconds and shared with the asks made while it is awaited: a page of many files
 // costs main one question a row, not one a file. An answer is kept only when main gave it, and only by this asker, which a host makes once per process: a host that restarts starts with none.
+// Nothing tells the host that a rating moved, so what outlives the read it is given for is asked of main afresh (`countsNow`): a document's word, a service worker, a principal's code.
 
 import type { FromHost, ReaderWordAnswer } from './protocol.js'
 
@@ -13,8 +14,13 @@ export const READER_ANSWER_KEEP_MS = 5_000
 export const MAX_KEPT_READERS = 256
 
 export interface ReaderWordAsker {
-  /** Whether the word of the reader behind `row` counts. Never rejects: any failure of the ask is `false`. */
+  /** Whether the word of the reader behind `row` counts, as main said within the last few seconds when it did. Never rejects: any failure of the ask is `false`. For a file of a page, which asks as many times as the page has files. */
   readonly counts: (row: string) => Promise<boolean>
+  /**
+   * Whether it counts now: always a question of its own to main, never an answer kept and never one already on its way, which may be older than a rating that moved. Its answer is then kept
+   * for `counts`. Never rejects. For what outlives the read it answers: the document of a tab, a service worker's script, a principal's code.
+   */
+  readonly countsNow: (row: string) => Promise<boolean>
   /** Main's answer. One for a question that is not waiting (late, repeated, never asked), or that names another row than the one asked about, is dropped: the question stays waiting for its own answer. */
   readonly receive: (answer: ReaderWordAnswer) => void
   /** Drops every answer kept, as the person's rows or readers changed: the next question for a row is asked of main. */
@@ -57,6 +63,15 @@ export function createReaderWordAsker (deps: ReaderWordAskerDeps): ReaderWordAsk
     })
   }
   return {
+    countsNow: async (row) => {
+      const asked = epoch
+      const result = await ask(row)
+      if (result.answered && asked === epoch) {
+        if (kept.size >= MAX_KEPT_READERS) kept.clear()
+        kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS) })
+      }
+      return result.counts
+    },
     counts: async (row) => {
       const held = kept.get(row)
       if (held !== undefined && held.until > now()) return held.counts

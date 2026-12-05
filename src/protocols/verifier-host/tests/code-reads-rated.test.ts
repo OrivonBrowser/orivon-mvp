@@ -25,10 +25,11 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 }
 
 /** Main's answer to "does this row's word count", by row id; every row counts unless `counts` says otherwise. `asked` lists the rows main was asked about, in order. A spec that passes no `counts` function gives the host no way to ask. */
-async function started (order: readonly LoadRow[], counts: ((row: string) => boolean | Promise<boolean>) | undefined, reaches: boolean) {
+async function started (order: readonly LoadRow[], counts: ((row: string) => boolean | Promise<boolean>) | undefined, reaches: boolean, now?: (row: string) => boolean | Promise<boolean>) {
   const gw = fakeGateways(dag.blocks)
   const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order, reaches)
   const asked: string[] = []
+  const askedNow: string[] = []
   const deps: HostDeps = {
     fetch: async () => { throw new Error('the host reads nothing itself in this test') },
     routedFetch: () => async () => { throw new Error('the host reads nothing itself in this test') },
@@ -39,12 +40,13 @@ async function started (order: readonly LoadRow[], counts: ((row: string) => boo
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
-    ...(counts === undefined ? {} : { readerCounts: async (row: string) => { asked.push(row); return await counts(row) } })
+    ...(counts === undefined ? {} : { readerCounts: async (row: string) => { asked.push(row); return await counts(row) } }),
+    ...(now === undefined ? {} : { readerCountsNow: async (row: string) => { askedNow.push(row); return await now(row) } })
   }
   const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT }), deps)
   reader.attach(host)
   running.push(host)
-  return { host, reader, gw, asked }
+  return { host, reader, gw, asked, askedNow }
 }
 
 const REQUESTS: ReadonlyArray<readonly [string, HostRequest]> = [
@@ -103,6 +105,15 @@ describe('a principal\'s code read through a protocol\'s rows, and what main say
     expect(asked).toEqual([NODE_ROW_ID, GATEWAYS_ROW_ID])
     expect(reader.calls).toEqual([])
     expect(toGateway(gw)).toEqual([])
+  })
+
+  it('asks main afresh for each read, never the answer the host kept for a page\'s files, so a reader rated Level 1 a moment ago serves no code', async () => {
+    const { host, reader, gw, asked, askedNow } = await started(ipfsOrder('on', 'off'), () => true, true, () => false)
+    expect(await host.answer(REQUESTS[0]![1])).toMatchObject({ ok: false, failure: 'unverifiable' })
+    expect(askedNow).toEqual([NODE_ROW_ID])
+    expect(asked).toEqual([])
+    expect(reader.calls).toEqual([])
+    expect(gw.requests).toEqual([])
   })
 
   it('asks main about no row the person has Off, and answers unavailable when none is On', async () => {

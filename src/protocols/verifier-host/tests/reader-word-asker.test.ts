@@ -126,6 +126,43 @@ describe('the host keeping main\'s answer for a row, so a page of many files cos
     expect(sent).toHaveLength(4)
   })
 
+  it('asks main afresh for what outlives the read, whatever it kept and whatever is on its way, so a rating moved to Level 1 is seen by the next one', async () => {
+    const { counts, countsNow, sent, answer } = keeping()
+    const first = counts(ROW)
+    answer(1, ROW, true)
+    expect(await first).toBe(true)
+    // Kept for the files of a page: the rating moved after it, and nothing tells this process.
+    expect(await counts(ROW)).toBe(true)
+    const now = countsNow(ROW)
+    expect(sent).toEqual([{ type: 'reader-word', id: 1, row: ROW }, { type: 'reader-word', id: 2, row: ROW }])
+    answer(2, ROW, false)
+    expect(await now).toBe(false)
+    // What main last said is what the files after it take.
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('does not join an ask that was on its way before it, which may be older than a rating that moved', async () => {
+    const { counts, countsNow, sent, answer } = keeping()
+    const underway = counts(ROW)
+    const now = countsNow(ROW)
+    expect(sent).toHaveLength(2)
+    answer(2, ROW, false)
+    answer(1, ROW, true)
+    expect(await now).toBe(false)
+    expect(await underway).toBe(true)
+  })
+
+  it('counts an afresh ask main does not answer, or that cannot be posted, as a word that does not count, and keeps nothing of it', async () => {
+    const { counts, countsNow, sent } = keeping()
+    expect(await countsNow(ROW)).toBe(false)
+    expect(sent).toHaveLength(1)
+    const failing = createReaderWordAsker({ post: () => { throw new Error('the port is closed') }, timeoutMs: 1000 })
+    expect(await failing.countsNow(ROW)).toBe(false)
+    void counts(ROW)
+    expect(sent).toHaveLength(2)
+  })
+
   it('keeps at most as many rows as it can hold', async () => {
     const { counts, sent, answer } = keeping()
     for (let index = 0; index <= MAX_KEPT_READERS; index++) {
