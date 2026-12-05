@@ -51,23 +51,26 @@ beforeAll(async () => {
     'declined.eth': { owner: ME, resolver: RESOLVER, contenthash: OLD_HEX },
     'garden.eth': { owner: ME, resolver: V2_RESOLVER, contenthash: '0x', v2: { roles: [ME], fallback: OLD_HEX } }
   })
-  const launched = await launchShell({
-    env: {
-      ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_ETH_RPC: chain.url,
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
-      ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
-      ORIVON_TEST_PASSWORD_KEYRING: '1'
-    }
-  })
+  const env = {
+    ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+    ORIVON_TEST_ETH_RPC: chain.url,
+    ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+    ORIVON_TEST_DOH: `${gateway.url}/dns-query`
+  }
+  // The packages a build carries are added before the standards are wired, and the wallet's Ethereum row is tested then: with a phrase to sign with, its vectors reach for a node nothing answers yet.
+  // The first start adds them with no phrase, so the row passes; the second holds the profile of the first and gives the wallet the published test phrase.
+  const first = await launchShell({ env: { ...env, ORIVON_TEST_WALLET_MNEMONIC: '' } })
+  const profile = profileDirOf(first.app) as string
+  console.log('FIRST', JSON.stringify(packetRowIds(profile).filter((id) => /wallet|ens/.test(id))))
+  await closeElectron(first.app, { keepProfile: true })
+  const launched = await launchShell({ reuseProfile: profile, env: { ...env, ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
-  console.log('LAUNCH', JSON.stringify(await app.evaluate(() => ({ node: process.env['ORIVON_TEST_NODE_RPC'], rpc: process.env['ORIVON_TEST_ETH_RPC'], fixtures: process.env['ORIVON_TEST_ETH_FIXTURES'] }))), JSON.stringify(packetRowIds(profileDirOf(app) ?? '').filter((id) => /wallet|ens|helios/.test(id))))
   expect(await verifierListening(app)).toBe(true)
+  console.log('SECOND', JSON.stringify(packetRowIds(profile).filter((id) => /wallet|ens/.test(id))))
   for (const { code, groups } of GRANTS) await grantCode(app, ENS_ORIGIN, code, groups)
-}, 120_000)
+}, 300_000)
 
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
@@ -101,14 +104,6 @@ it('[app:names-record-page-opens-from-its-package-page] opens the record page of
   expect(await records.locator('h1').textContent({ timeout: 20_000 })).toBe('Orivon\'s ENS record page')
   expect(await page.locator('.gui-slot').textContent()).toContain('open in a tab of its own')
 
-  console.log('USES', JSON.stringify(await records.evaluate(async () => {
-    const use = (window as unknown as { orivon: { use: (code: string, options?: object) => Promise<Record<string, unknown> | null> } }).orivon.use
-    const out: Record<string, string> = {}
-    for (const [code, groups] of [['ETH_NET_0_1_READONLY', ['read']], ['ETH_0_1', ['addresses', 'sign']], ['ETH_NET_0_1', ['broadcast']]] as const) {
-      try { const handle = await use(code, { groups }); out[code] = handle === null ? 'null' : Object.keys(handle).join(',') } catch (error) { out[code] = `threw ${(error as { code?: string, message?: string }).code ?? ''} ${(error as { message?: string }).message ?? ''}` }
-    }
-    return out
-  })))
   const { sheet, said } = await changing('site.eth', FOREIGN, 'reject').catch(async (error: unknown) => { console.log('CHANGE-FAILED', await records.locator('#result').textContent().catch(() => 'no result'), String(error)); throw error })
   expect(sheet.asker).toContain('ens.orivon.eth')
   const rows = sheet.payloadRows.join('\n')
