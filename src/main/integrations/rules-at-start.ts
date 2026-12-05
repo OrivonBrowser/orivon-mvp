@@ -9,10 +9,12 @@
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import type { GrantedUse, IntegrationGrant } from '../../integrations/grant-record.js'
 import { turnOffWhere } from '../../integrations/revoked-rows.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
+import { hostLabel } from '../integration-host/host-label.js'
 import { ruleOfThisVersion, typeWords } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -169,6 +171,25 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
   return notGivenBack
 }
 
+/**
+ * The groups of `uses` the ledger lacks, by code, with what to say of each principal that has any. The rules have taken what they refuse out of `uses` by now, so a group still listed that the ledger lacks is one a run lost (a quit
+ * inside the hold on the registry, which keeps the pass that gives back what a taken-back change took from running): a call of it is refused as not granted while the entry shows it on. Nothing here gives it back:
+ * the ledger lost the daily limit the person set, and a group that comes back with none is worse than one that has to be given again.
+ */
+function notInLedger (principal: string, uses: readonly GrantedUse[], use: RulesAtStart['use'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<string, number> {
+  const lacking = new Map<string, number>()
+  try {
+    const rows = use.grantedPrincipal(principal)
+    for (const each of uses) {
+      const missing = each.groups.filter((group) => !rows.some((row) => row.code === each.code && row.group === group))
+      if (missing.length > 0) lacking.set(each.code, missing.length)
+    }
+  } catch (error) {
+    log(`[integrations] the permissions of ${hostLabel(principal as Principal, privateSession)} could not be read, so what its record lists that the browser lacks is not known: ${String(error)}`)
+  }
+  return lacking
+}
+
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
   const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
   const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
@@ -188,6 +209,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   const seen = new Set<string>()
+  // What a start finds the record lists and the ledger lacks, by principal and code: said once the pass has judged every integration.
+  const lacking = new Map<string, ReadonlyMap<string, number>>()
   for (const row of integrations.entries()) {
     const { principal, declaration } = row
     if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
@@ -253,6 +276,10 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
           log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
         }
       }
+      if (leftAlone === undefined) {
+        const missing = notInLedger(principal, uses, use, integrations.privateSession, log)
+        if (missing.size > 0) lacking.set(principal, missing)
+      }
       // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
       if (integrations.privateSession && needed) {
         refuseStarts(principal, NOT_TAKEN)
@@ -291,7 +318,20 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
     }
   }
+  if (lacking.size > 0) tellLacking(lacking, integrations.privateSession, log)
   return { refusals: found, notRegistered }
+}
+
+/** The log and the report hear, by integration, of each code whose groups its record lists and the ledger lacks, with how many: nothing of the site, whose address a principal holds. */
+function tellLacking (lacking: ReadonlyMap<string, ReadonlyMap<string, number>>, privateSession: boolean, log: (message: string) => void): void {
+  const lines: string[] = []
+  for (const [principal, codes] of lacking) {
+    const said = [...codes].map(([code, count]) => `${code} (${String(count)})`).join(', ')
+    const label = hostLabel(principal as Principal, privateSession)
+    log(`[integrations] ${label}: its record lists groups the browser does not hold, so a call needing one is refused as not granted until it is given again: ${said}`)
+    lines.push(`principal ${label}`, said)
+  }
+  noteProblem({ area: 'integration', summary: 'An integration you installed lists permissions that the browser no longer holds, so a call that needs one is refused as not granted until you give it again.', code: 'listed-groups-not-held', detail: lines.join('\n') })
 }
 
 /**

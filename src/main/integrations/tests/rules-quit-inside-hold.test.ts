@@ -1,9 +1,12 @@
 // A standard that refuses a use takes the group from the ledger at once, and the give-back waits for the hold on the registry to end. A quit inside the hold loses that pass: what the next start
-// finds is a ledger that lacks a group the record still lists. These say what that start does about it.
+// finds is a ledger that lacks a group the record still lists. These pin a known gap: that start does not give the group back, since the ledger lost the daily limit the person set and a group that comes
+// back with none is worse than one that has to be given again; it says so in the log and the report, by code and count, and a call of the group is refused as not granted until the person gives it again.
+// Giving back what the lost pass took would need the pass to save each group and its limit, and the next start to read them.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../rules-at-start.js'
 import { MODULES, withUses } from './plan-support.js'
@@ -56,5 +59,45 @@ describe('a quit inside the hold on the registry', () => {
     const { made, rules } = quitInsideTheHold()
     recheckInstalledRules({ ...rules })
     expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
+  })
+
+  it('says in the log and the report, by code and count, which group the record lists and the ledger lacks, and the report names the integration as its row does', () => {
+    const { rules } = quitInsideTheHold()
+    const lines: string[] = []
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    recheckInstalledRules({ ...rules, log: (line) => { lines.push(line) } })
+    expect(lines.filter((line) => line.includes('its record lists groups the browser does not hold'))).toEqual([`[integrations] ${PRINCIPAL}: its record lists groups the browser does not hold, so a call needing one is refused as not granted until it is given again: ${LIST} (1)`])
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'listed-groups-not-held', detail: `principal ${PRINCIPAL}\n${LIST} (1)` })
+  })
+
+  it('writes the integration as its kind and a hash of the run in a private session, never the site that offered it', () => {
+    const { rules } = quitInsideTheHold()
+    const lines: string[] = []
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    recheckInstalledRules({ ...rules, integrations: { ...rules.integrations, privateSession: true }, log: (line) => { lines.push(line) } })
+    expect(lines.filter((line) => line.includes('its record lists groups'))).toHaveLength(1)
+    expect(JSON.stringify([lines, noted])).not.toContain('site.example')
+    expect(noted[0]?.detail).toMatch(/^principal integration [0-9a-f]{8}\n/)
+  })
+
+  it('says nothing when the ledger holds every group the record lists', () => {
+    const { made, rules } = quitInsideTheHold()
+    made.ledger.grant(PRINCIPAL, LIST, ['main'], { duration: 'remembered', askedAtInstall: true })
+    const lines: string[] = []
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    recheckInstalledRules({ ...rules, log: (line) => { lines.push(line) } })
+    expect(lines.filter((line) => line.includes('its record lists groups'))).toEqual([])
+    expect(noted.filter((problem) => problem.code === 'listed-groups-not-held')).toEqual([])
+  })
+
+  it('says nothing during the run, where the pass that gives back is still to come', () => {
+    const { rules } = quitInsideTheHold()
+    const lines: string[] = []
+    recheckInstalledRules({ ...rules, leftAlone: new Set(), log: (line) => { lines.push(line) } })
+    expect(lines.filter((line) => line.includes('its record lists groups'))).toEqual([])
   })
 })
