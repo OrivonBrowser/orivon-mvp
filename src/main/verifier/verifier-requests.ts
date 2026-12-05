@@ -65,8 +65,8 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
-  readonly noteRead?: (principal: string, site?: string) => void
+  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions; `topOrigin` is the origin of the page whose load made the record, when it was not the principal's own. Throws when it cannot be recorded. */
+  readonly noteRead?: (principal: string, topOrigin?: string) => void
   /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
   readonly noteKeyed?: (principal: string) => void
   /** Records that the principal is about to ask the node to announce a root, so that a Delete knows to withdraw what it announced. Throws when it cannot be recorded. */

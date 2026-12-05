@@ -54,23 +54,23 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
     noteFor(parts, VICTIM_READER)
     let refused = 0
     for (const frame of frames) {
-      try { noteFor(parts, frame, 'busy.example') } catch (error) { if (error instanceof KeepingFull) refused += 1; else throw error }
+      try { noteFor(parts, frame, 'https://busy.example') } catch (error) { if (error instanceof KeepingFull) refused += 1; else throw error }
     }
     expect(refused).toBe(1)
     expect(has(parts, list, VICTIM_READER)).toBe(true)
     // The list holds room for every other site: its next record is made, and its own share is its own.
-    expect(() => { noteFor(parts, 'https://second.example', 'second.example') }).not.toThrow()
+    expect(() => { noteFor(parts, 'https://second.example', 'https://second.example') }).not.toThrow()
     expect(() => { noteFor(parts, 'https://third.example') }).not.toThrow()
-    expect(() => { noteFor(parts, 'https://h-extra.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
+    expect(() => { noteFor(parts, 'https://h-extra.bzz.orivon', 'https://busy.example') }).toThrow(KeepingFull)
   }, 60_000)
 
   it('gives a retired principal\'s place back to the share it was counted in', () => {
     const parts = unwritten(opened(fresh()))
     const frames = Array.from({ length: share }, (_, at) => `https://h${String(at)}.bzz.orivon`)
-    for (const frame of frames) noteFor(parts, frame, 'busy.example')
-    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
+    for (const frame of frames) noteFor(parts, frame, 'https://busy.example')
+    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'https://busy.example') }).toThrow(KeepingFull)
     parts.retire(frames[0] ?? '')
-    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).not.toThrow()
+    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'https://busy.example') }).not.toThrow()
   }, 60_000)
 
   it('refuses the principal past the share of a page that frames its own subdomains, and the site that recorded first still has its record', () => {
@@ -159,7 +159,7 @@ describe('the shares of the sites after a restart', () => {
   const recorded = (parts: CodePartitions, frames: readonly string[], site: string): number => {
     let made = 0
     for (const frame of frames) {
-      try { parts.noteRead(frame, site); made += 1 } catch (error) { if (!(error instanceof KeepingFull)) throw error }
+      try { parts.noteRead(frame, `https://${site}`); made += 1 } catch (error) { if (!(error instanceof KeepingFull)) throw error }
     }
     return made
   }
@@ -185,7 +185,7 @@ describe('the shares of the sites after a restart', () => {
     const dir = fresh()
     const parts = opened(dir)
     parts.noteRead('https://plain.example')
-    parts.noteRead('https://frame.bzz.orivon', 'page.example')
+    parts.noteRead('https://frame.bzz.orivon', 'https://page.example')
     const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { read: unknown[] }
     expect(stored.read[0]).toBe('https://plain.example')
     expect(stored.read[1]).toMatchObject({ principal: 'https://frame.bzz.orivon' })

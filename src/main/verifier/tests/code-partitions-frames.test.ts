@@ -22,9 +22,9 @@ function framed (): CodePartitions {
   dirs.push(dir)
   const parts = new CodePartitions(dir, () => 'a'.repeat(64))
   parts.noteKept(PAGE)
-  parts.noteKept(FRAME, 'page.example')
-  parts.noteAnnounced(FRAME, 'page.example')
-  parts.noteRead(FRAME, 'page.example')
+  parts.noteKept(FRAME, PAGE)
+  parts.noteAnnounced(FRAME, PAGE)
+  parts.noteRead(FRAME, PAGE)
   return parts
 }
 

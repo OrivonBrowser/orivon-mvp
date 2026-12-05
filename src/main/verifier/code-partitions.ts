@@ -228,29 +228,29 @@ export class CodePartitions {
    * Records that the principal asked the node to keep something, before the ask is sent: an ask that times out can still land
    * in the node. Throws when the record cannot be written or has no room (`KeepingFull`), so a keep that Delete could not find again is never started.
    */
-  noteKept (principal: string, site?: string): void {
+  noteKept (principal: string, topOrigin?: string): void {
     if (!isKeeper(principal)) return
     const { kept } = this.loaded()
     if (kept.has(principal)) return
-    this.admit('kept', kept, principal, site)
+    this.admit('kept', kept, principal, topOrigin)
     this.save()
   }
 
   /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded or has no room (`KeepingFull`). */
-  noteRead (principal: string, site?: string): void {
+  noteRead (principal: string, topOrigin?: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
     if (read.has(principal)) return
-    this.admit('read', read, principal, site)
+    this.admit('read', read, principal, topOrigin)
     this.save()
   }
 
   /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded or has no room (`KeepingFull`). */
-  noteAnnounced (principal: string, site?: string): void {
+  noteAnnounced (principal: string, topOrigin?: string): void {
     if (!isKeeper(principal)) return
     const { announced } = this.loaded()
     if (announced.has(principal)) return
-    this.admit('announced', announced, principal, site)
+    this.admit('announced', announced, principal, topOrigin)
     this.save()
   }
 
@@ -337,7 +337,7 @@ export class CodePartitions {
       kept.delete(principal)
       announced.delete(principal)
       read.delete(principal)
-      const site = originOfKeeper(principal) === principal ? this.digestOf(siteOfKeeper(principal)) : undefined
+      const site = originOfKeeper(principal) === principal ? this.shareOf(principal) : undefined
       for (const container of ['kept', 'announced', 'read'] as const) {
         this.shares[container].delete(principal)
         for (const [each, tag] of this.shares[container]) if (tag === site) this.shares[container].delete(each)
@@ -368,9 +368,10 @@ export class CodePartitions {
    * Adds `principal` to `items`, or throws `KeepingFull` and adds nothing: a site holds at most its share of them (`MAX_KEEPING_PER_SITE`, `MAX_READ_PER_SITE`) and every site together `MAX_KEEPING_TOTAL`. Each refusal is noted once
    * for the list and the cap it met, with counts only, so a report can say why a site's page or keep was refused.
    */
-  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topSite?: string): void {
-    // A record counts for the top-level site of the page whose load made it when it names one, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
-    const share = topSite === undefined ? this.shareOf(principal) : this.digestOf(topSite)
+  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topOrigin?: string): void {
+    // A record counts for the top-level site of the page whose load made it when it names that page's origin, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
+    // The site is derived here as `retire` derives it, so a Delete finds the record whatever origin of the site was given; a text that is no origin a principal runs for names none.
+    const share = this.shareOf(topOrigin !== undefined && originOfKeeper(topOrigin) === topOrigin ? topOrigin : principal)
     let own = 0
     const shares = this.shares[container]
     for (const each of items) if ((shares.get(each) ?? this.shareOf(each)) === share) own += 1
