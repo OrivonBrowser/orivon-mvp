@@ -34,7 +34,7 @@ function sitesOf (value: unknown): Record<string, Record<string, string>> {
   for (const [principal, tags] of Object.entries(value)) {
     if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
     if (principal.length === 0 || principal.length > MAX_PRINCIPAL || typeof tags !== 'object' || tags === null || Array.isArray(tags)) continue
-    records[principal] = Object.fromEntries(Object.entries(tags).filter(([space, tag]) => isPartition(space) && typeof tag === 'string' && TAG.test(tag)).slice(-MAX_KEPT_TOTAL))
+    records[principal] = Object.fromEntries((Object.entries(tags) as Array<[string, unknown]>).filter((entry): entry is [string, string] => isPartition(entry[0]) && typeof entry[1] === 'string' && TAG.test(entry[1])).slice(-MAX_KEPT_TOTAL))
   }
   return records
 }
