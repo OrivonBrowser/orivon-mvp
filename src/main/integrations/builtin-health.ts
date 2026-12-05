@@ -19,10 +19,10 @@ import type { LightClientView } from '../verifier/status-view.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { isModelRowId } from '../standards/model-providers/connection.js'
 import type { RowCondition } from '../standards/model-providers/model-service.js'
-import { GNOSIS_LIGHT_CLIENT_ID } from './builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchRuns } from './builtins/network-nodes.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
-export type HealthSettingKey = 'web3.nodeLightClient' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
+export type HealthSettingKey = 'web3.nodeLightClient' | 'web3.nodeLightClientCarried' | 'web3.lightClient' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
 
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
@@ -105,7 +105,7 @@ export function nounFor (code: string): string {
 
 /** Gnosis Chain's client runs only while something reads the chain, so a client that is off works: it starts at the next read. */
 function gnosisHealth (sources: HealthSources): Own {
-  if (sources.settings.get('web3.nodeLightClient') !== true) return needsSetup(TURNED_OFF)
+  if (!nodeSwitchRuns(sources.settings)) return needsSetup(TURNED_OFF)
   if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
   const client = sources.lightClient.view().gnosis
   switch (client?.state) {

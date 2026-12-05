@@ -7,7 +7,7 @@ import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
-import { nodeSwitchOf } from '../integrations/builtins/network-nodes.js'
+import { nodeSwitchOf, nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
@@ -19,6 +19,9 @@ import type { SettingsStore } from '../settings/settings-store.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { nymSourceFor } from './nym-watch.js'
+
+/** Whether the light client may run: the reading every consumer of the row's switch shares, handed to the boot with the mirror that writes it. */
+export { nodeSwitchRuns }
 
 const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.nodeLightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 

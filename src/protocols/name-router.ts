@@ -370,13 +370,15 @@ export class NameRouter {
     return () => { this.#recordedListeners.delete(listener) }
   }
 
-  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. `provedBy` is held for an `address` decision only. */
+  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. `provedBy` is held for an `address` decision only; an address answer naming none keeps the providers of the address answer that stands for the host on that route (a resolver answering from its own cache reads through no node, so it never lifts the cap of the answer it repeats), and one naming some replaces them. */
   record (host: string, decision: NameDecision, route: DecisionRoute, provedBy: readonly string[] = []): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
+    const earlier = this.#decisions.get(key)
+    const cached = decision === 'address' && provedBy.length === 0 && earlier?.decision === 'address' && this.#now() - earlier.at < DECISION_TTL_MS
     this.#decisions.delete(key)
-    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [], provedBy: decision === 'address' ? [...provedBy] : [] })
+    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [], provedBy: decision !== 'address' ? [] : cached ? [...earlier.provedBy] : [...provedBy] })
     while (this.#decisions.size > MAX_DECISIONS) {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break

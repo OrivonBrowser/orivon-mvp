@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { setState } from '../../integrations/registry-edit.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchOf } from '../../main/integrations/builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchOf, nodeSwitchRuns } from '../../main/integrations/builtins/network-nodes.js'
 import { createIntegrationsService } from '../../main/integrations/integrations-service.js'
 import type { IntegrationsService } from '../../main/integrations/integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../../main/integrations/seed-builtins.js'
@@ -25,7 +26,7 @@ const DEFAULTS: Record<EarlierKey | 'web3.nodeLightClient' | 'web3.nodeLightClie
 function profile (held: Partial<Record<keyof typeof DEFAULTS, string | boolean>>) {
   const values = { ...DEFAULTS, ...held }
   const switches = createLightClientSwitches({ idleHost: () => {}, startHost: () => {}, changed: () => {}, gnosisServers: { changed: () => false } })
-  switches.enableBy(() => values['web3.nodeLightClient'] === true)
+  switches.enableBy(() => nodeSwitchRuns({ get: (key) => values[key] }))
   const gnosis = createGnosisNetProvider({} as never, { lightClientOff: switches.switchedOff } as never)
   const switched: string[] = []
   const inputs: HeliosInputs = {
@@ -48,6 +49,22 @@ describe('carrying the earlier switch of the light clients into the package', ()
     expect(gnosis.switchedOff?.()).toBe(true)
     expect(values['web3.nodeLightClient']).toBe(false)
     expect(values['web3.nodeLightClientCarried']).toBe(false)
+  })
+
+  it('keeps core\'s client of Gnosis Chain off when the earlier switch is off and the row\'s mirror never ran, as when the integrations subsystem failed to start', () => {
+    const { values, gnosis, inputs } = profile({ 'web3.lightClient': false })
+    expect(values['web3.nodeLightClient']).toBe(true)
+    expect(gnosis.switchedOff?.()).toBe(true)
+    carryHeliosSwitch(inputs)
+    expect(gnosis.switchedOff?.()).toBe(true)
+    expect(values['web3.lightClient']).toBe(false)
+  })
+
+  it('gates the verifier\'s light client on the switch\'s own reading, which no setting\'s default can open: the boot reads it, not the setting alone', () => {
+    const boot = readFileSync(new URL('../../main/index.ts', import.meta.url), 'utf8')
+    const line = boot.split('\n').find((each) => each.includes('lightClientEnabled:'))
+    expect(line).toContain('nodeSwitchRuns(')
+    expect(line).not.toContain("'web3.nodeLightClient'")
   })
 
   it('never turns on a light client that was on, and carries nothing while the switch is on', () => {

@@ -552,13 +552,45 @@ describe('the providers an address answer was proven through', () => {
     expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'] })
   })
 
-  it('are replaced when the host is decided again, so a later answer never keeps an earlier one\'s providers', () => {
+  it('are replaced when the host is decided again with providers of its own, and gone when it is decided as anything but an address', () => {
     const { router } = rig(group('.ox', integration('address'), engine()))
     router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'address', undefined, ['nb'])
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['nb'])
+    router.record('shop.ox', 'content', undefined, ['nb'])
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
     router.record('shop.ox', 'address', undefined)
     expect(router.provedByOf('shop.ox', undefined)).toEqual([])
-    router.record('shop.ox', 'address', undefined, ['nb'])
-    router.record('shop.ox', 'content', undefined, ['nb'])
+  })
+
+  it('are kept by an address answer that names none while the answer they were held with stands: a resolver\'s own cache of that answer reads through no node, and never lifts its cap', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na'])
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'], provedBy: ['na'] })
+    // Each answer renews the decision, so a cache that answers again and again goes on holding the providers.
+    advance(DECISION_TTL_MS - 1)
+    router.record('shop.ox', 'address', undefined)
+    advance(DECISION_TTL_MS - 1)
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na'])
+  })
+
+  it('are not kept across a decision that stood for another route, another host, another kind of answer, or that has expired', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', 'nym', ['na'])
+    router.record('shop.ox', 'address', undefined)
+    router.record('page.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    expect(router.provedByOf('page.ox', undefined)).toEqual([])
+    router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'content', undefined)
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    router.record('shop.ox', 'address', undefined, ['na'])
+    advance(DECISION_TTL_MS)
+    router.record('shop.ox', 'address', undefined)
     expect(router.provedByOf('shop.ox', undefined)).toEqual([])
   })
 
