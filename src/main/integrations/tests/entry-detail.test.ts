@@ -293,12 +293,14 @@ describe('Allow in private windows', () => {
     expect(answer.words).toBe('Whether an extension runs in a private window is set on the extensions page, in its details.')
   })
 
-  it('says what an Account keeps there, for the built-in and for one a site offered', () => {
-    const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'))
+  it('says what an Account keeps there: what a built-in row says of itself, and the copy of its own storage for an installed one, the wallet package\'s Account and one a site offered alike', () => {
+    const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'), installed({ type: 'account', id: 'wallet', name: 'Wallet', descriptors: [] }, 'account'))
     const own = detailOf(all, 'builtin:wallet').privateWindows
     expect(own.allowed).toBe(false)
-    expect(own.words).toContain('same keys')
-    expect(own.words).toContain('stays unavailable')
+    expect(own.words).toContain('Orivon runs it there too')
+    const packaged = detailOf(all, `${ORIGIN}#wallet`, grantFor({ type: 'account', id: 'wallet', name: 'Wallet', descriptors: [] })).privateWindows.words
+    expect(packaged).toContain('same keys')
+    expect(packaged).toContain('a key created there is lost')
     const theirs = detailOf(all, `${ORIGIN}#ledger`, grantFor({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] })).privateWindows.words
     expect(theirs).toContain('copy of its own storage')
     expect(theirs).toContain('a key created there is lost')
