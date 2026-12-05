@@ -26,6 +26,8 @@ import type { ListWalk, WalkListing } from './walk-listing.js'
 export interface IntegrationNamesRoute {
   /** The tunnel whose profile the websites these protocols serve live in; absent for the direct route's. */
   readonly tunnel?: TunnelRoute
+  /** The person chose to run Ethereum outside the tunnel: the rows that read their Ethereum nodes are asked for a tunnel-profile website's name on no tunnel's route (`RowAskerOptions.ethereumOutside`). */
+  readonly ethereumOutside?: boolean
   /** A test build's fixture names, asked ahead of the rows of a group for the names they map (`fixture-resolver.ts`). Absent in every other build. */
   readonly fixtures?: FixtureSeam
   readonly allowLoopback: boolean
@@ -139,7 +141,7 @@ function groupOf (entries: readonly NameChainEntry[], namespace: Namespace, hasO
 }
 
 export function createNameChains (protocols: readonly Protocol[], names: IntegrationNames, route: IntegrationNamesRoute): NameChains {
-  const askerOf = createRowAsker({ asker: names.asker, tunnel: route.tunnel, allowLoopback: route.allowLoopback, budgetMs: route.budgetMs, log: route.log })
+  const askerOf = createRowAsker({ asker: names.asker, tunnel: route.tunnel, ...(route.ethereumOutside === true && { ethereumOutside: true }), allowLoopback: route.allowLoopback, budgetMs: route.budgetMs, log: route.log })
   const ownOf = (namespace: Namespace): readonly NameResolver[] => protocols.flatMap((protocol) => protocol.resolvers).filter((resolver) => resolver.namespaces.includes(namespace))
   /** The finished walk of each name (the newest last), the walks under way, and the walks that began and were not forgotten since: only such a walk may leave its end. */
   const kept = new Map<string, Kept>()

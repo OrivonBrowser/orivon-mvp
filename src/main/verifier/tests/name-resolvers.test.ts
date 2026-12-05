@@ -175,6 +175,16 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.reaches)).toEqual([false, false])
   })
 
+  it('marks a row that reads the person\'s Ethereum nodes and opens no connection of its own, and no other: it is what the choice to run Ethereum outside the tunnel applies to', () => {
+    const entries = seeded(
+      resolver('a', '.a'),
+      installed({ ...resolverDeclaration('b', ['.b']), uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'it reads names from Ethereum' }] } as Integration, '.b', 'https://two.example'),
+      installed({ ...resolverDeclaration('c', ['.c']), uses: [{ code: 'BTC_PRICE_0_1', why: 'it reads a price' }] } as Integration, '.c', 'https://three.example'),
+      ensPacketRow()
+    )
+    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.ethereum === true)).toEqual([false, true, false, true])
+  })
+
   it('stops at the most the host takes, saying so once', () => {
     const log = vi.fn()
     const entries = seeded(resolver('a', '.orv'))

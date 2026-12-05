@@ -244,9 +244,10 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly nodesRouted?: boolean
   /**
    * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
-   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
-   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
-   * a client that leaves by the front. Absent: they follow the tunnel.
+   * website's name is asked of a row that reads the person's Ethereum nodes (`NameResolverEntry.ethereum`) as every other website's is,
+   * on no tunnel's route, while its page reads go to its tunnel's own client, and while the whole browser is on the tunnel (`front`) the
+   * shared client's requests leave through `HostDeps.outside` and every other website's reads go to a client that leaves by the front.
+   * Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` and `.og` names mapped to content with no light client: a contenthash, or an object of the name's records. */

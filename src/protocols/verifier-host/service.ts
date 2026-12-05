@@ -217,7 +217,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
   followPaths()
   const fixtures = fixtureSeamOf(config, deps)
-  const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
+  const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(config.ethereumOutside === true && { ethereumOutside: true }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
   const chains = createNameChains(protocols, names, namesOn(route, 'direct'))
   const registry = new ProtocolRegistry(chains.protocols, chains.resolverOf)
   for (const source of acceptedRowSources(config.protocolRows)) registry.readers.add(source.handle)

@@ -453,15 +453,7 @@ describe('the light client of a tunnel-profile website', () => {
       expect(spied.routed).toEqual([])
     })
 
-    it('proves a tunnel-profile website\'s name with the shared client, and starts no client of its own', async () => {
-      const routes: Array<ClientLane | undefined> = []
-      const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() } })
-      const host = await startHost(config({ lightClient: CONFIG, ethereumOutside: true }), spied)
-      running.push(host)
-      await get(host, 'unknown.eth', true)
-      await get(host, 'other.eth', true)
-      expect(routes).toEqual([undefined])
-    })
+    // A tunnel-profile website's name is asked of its row, not proved by a client of this host: service-eth-nodes.test.ts holds that, with this choice, the name goes to the row on no tunnel's route.
 
     it('follows the front when the host has no way outside the tunnel', async () => {
       const fetched: string[] = []

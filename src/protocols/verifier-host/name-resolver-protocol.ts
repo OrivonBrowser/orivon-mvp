@@ -39,6 +39,11 @@ export interface NameResolverEntry {
   readonly own?: true
   /** Main has no provider behind this row that answers a names code (a row of the router that is no installed resolver, or whose resolver provides none): it is still a row of the group, so it takes its place, and asking it fails. */
   readonly unaskable?: true
+  /**
+   * The row reads the person's Ethereum nodes (the standard Ethereum read code is among the codes it uses) and opens no connection of its own: main sets it from the row's declaration. It is what
+   * the person's choice to run Ethereum outside the tunnel (`HostConfig.ethereumOutside`) applies to; a row without it follows the tunnel of the website whatever that choice is.
+   */
+  readonly ethereum?: true
 }
 
 /** The row of a namespace's group for the browser's own engine: Chromium's networking, which takes a name the rows above it left. It is never asked, only reached. */
