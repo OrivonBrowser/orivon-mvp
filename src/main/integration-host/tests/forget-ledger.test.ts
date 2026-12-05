@@ -20,9 +20,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const hears = (): { readonly sent: string[][], readonly send: (spaces: readonly string[]) => boolean } => {
+/** A live host: `sent` is the stamps it was told, one list for each message, and `clears` how many times it was told every stamp is retired. */
+const hears = (): { readonly sent: string[][], readonly clears: { count: number }, readonly send: (spaces: readonly string[], cleared?: true) => boolean } => {
   const sent: string[][] = []
-  return { sent, send: (spaces) => { sent.push([...spaces]); return true } }
+  const clears = { count: 0 }
+  return { sent, clears, send: (spaces, cleared) => { if (cleared === true) clears.count++; else sent.push([...spaces]); return true } }
 }
 
 describe('a clear of cached data', () => {

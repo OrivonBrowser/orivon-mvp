@@ -3,6 +3,7 @@
 // a node that cannot be asked (it is not up yet, or answers badly) leaves them pending and they are let go of when it next can be: after the page's node is held, and after the next health
 // check that passes (`retry`). A page that was closed first reads them at its next start. Nothing here throws: what the handler throws is dropped.
 import type { Keeps } from './keep.js'
+import type { KeptSpaces } from './kept-spaces.js'
 
 /** One list holds at most 1000 pins, so this many rounds let go of far more than a store can hold. */
 const MAX_ROUNDS = 20
@@ -20,14 +21,21 @@ export interface PendingStore {
 
 export interface ForgetDeps {
   readonly keeps: Pick<Keeps, 'pins' | 'pin'>
-  readonly reader: { readonly forget: (space: string) => void }
+  readonly reader: { readonly forget: (space: string) => void, readonly forgetAll: () => void }
   readonly pending: PendingStore
+  /** The spaces this page asked the node to keep something in, which a clear lets go of as it does the ones the browser names. */
+  readonly kept?: KeptSpaces
   readonly log?: (line: string) => void
 }
 
 export interface Forget {
-  /** The function `onForget` is given. */
-  readonly hear: (spaces: readonly string[]) => Promise<void>
+  /** The function `onForget` is given: the spaces retired, or with `cleared` every one, which the page knows as the spaces it asked the node to keep something in. Records them, then lets go of what the node holds. */
+  readonly hear: (spaces: readonly string[], cleared?: boolean) => Promise<void>
+  /**
+   * Writes the spaces down as pending, which is what the browser stops owing once it hears of it: true only when every one is written, and false, with nothing written and nothing listed forgotten, when the
+   * storage could not take them or the list would pass `MAX_PENDING`, so a space is never dropped to make room and the browser keeps owing what was not written.
+   */
+  readonly record: (spaces: readonly string[], cleared?: boolean) => boolean
   /** Lets go again of the spaces still pending, when the node may be able to be asked. */
   readonly retry: () => Promise<void>
 }
@@ -38,8 +46,10 @@ export function createForget (deps: ForgetDeps): Forget {
   const pending = (): string[] => {
     try { return [...new Set(deps.pending.read())] } catch { return [] }
   }
-  const write = (spaces: readonly string[]): void => {
-    try { deps.pending.write(spaces.slice(-MAX_PENDING)) } catch { deps.log?.('[ipfs-node] the retired spaces could not be written down') }
+  /** Whether the spaces were written: a list longer than `MAX_PENDING` is not, as nothing is let go of unlisted. */
+  const write = (spaces: readonly string[]): boolean => {
+    if (spaces.length > MAX_PENDING) { deps.log?.('[ipfs-node] too many retired spaces are still waiting for the node'); return false }
+    try { deps.pending.write(spaces); return true } catch { deps.log?.('[ipfs-node] the retired spaces could not be written down'); return false }
   }
 
   /** Whether nothing remains of the space in the node: false when the node could not be asked or did not let go of a pin, which leaves it pending. */
@@ -76,6 +86,18 @@ export function createForget (deps: ForgetDeps): Forget {
     } while (again)
   }
 
+  function record (named: readonly string[], cleared?: boolean): boolean {
+    // A clear names no space: what the page listed is what it can let go of, and what its reader kept is every block of every space.
+    const spaces = cleared === true ? [...new Set([...named, ...(deps.kept?.all() ?? [])])] : named
+    if (cleared === true) deps.reader.forgetAll()
+    else for (const space of spaces) deps.reader.forget(space)
+    if (!write([...pending().filter((held) => !spaces.includes(held)), ...spaces])) return false
+    // The list is emptied once the spaces are written down as pending, so a quit between the two loses none.
+    if (cleared === true) deps.kept?.clear()
+    else deps.kept?.release(spaces)
+    return true
+  }
+
   const retry = async (): Promise<void> => {
     // A sweep under way asks every pending space itself, so a retry made while it runs (the health check it makes passing) adds nothing.
     if (running !== undefined) { await running; return }
@@ -84,9 +106,9 @@ export function createForget (deps: ForgetDeps): Forget {
   }
 
   return {
-    hear: async (spaces) => {
-      for (const space of spaces) deps.reader.forget(space)
-      write([...pending().filter((held) => !spaces.includes(held)), ...spaces])
+    record,
+    hear: async (named, cleared) => {
+      record(named, cleared)
       await retry()
     },
     retry

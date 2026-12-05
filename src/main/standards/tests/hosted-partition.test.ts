@@ -246,3 +246,92 @@ describe('a space an integration has still to be told is retired', () => {
     expect(stampOfCall({ caller: SITE }, { code: 'IPFS_0_1', writes: false })).toBe('new')
   })
 })
+
+describe('a call that waits for a host that is asleep', () => {
+  /**
+   * A browser that keeps one space per site, whose stamp a Delete of the site and a Clear of every site replace, and an integration whose host starts when `wake` is called. `reached` is
+   * the stamp of each call the channel was handed, `handed` each stamp the sender was told the integration holds.
+   */
+  function asleep () {
+    const generation = new Map<string, number>()
+    let cleared = 0
+    const stamp: PartitionStamp = ({ principal }) => `space:${principal}:${generation.get(principal) ?? 0}:${cleared}`
+    const reached: Array<string | undefined> = []
+    const handed: string[] = []
+    let wake: () => void = () => {}
+    const starting = new Promise<void>((resolve) => { wake = resolve })
+    const channel = { call: async (request: { readonly partition?: string }) => { reached.push(request.partition); return 123 }, provided: () => [NET] } as unknown as IntegrationChannel
+    const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
+    let router: StandardRouter | undefined
+    const provider = createIntegrationProvider({
+      principal: LEAF, name: 'Leaf', where: 'a hidden program of its site', codes: [NET],
+      channelFor: async () => { await starting; return channel },
+      partiesOf: (context: ProviderContext) => router?.partiesOf(context),
+      partitionOf: hostedPartitionOf(stamp, () => {}),
+      handed: (_principal, space) => { handed.push(space) },
+      registry: view, strike: () => {}
+    })
+    router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
+    const ask = async (fn = 'getBlockHeight', args: unknown[] = []): Promise<unknown> => await router.forBroker.call({ ...topLevel(SITE, Date.now(), 10_000, undefined, 7), code: NET, fn, args }, never)
+    const settle = async (): Promise<void> => { await new Promise<void>((resolve) => setTimeout(resolve, 0)) }
+    return { ask, settle, wake, reached, handed, deleteSite: () => { generation.set(SITE, (generation.get(SITE) ?? 0) + 1) }, clear: () => { cleared += 1 } }
+  }
+
+  it('is posted under the space the site has after a Clear that came while the host started, never the one it had', async () => {
+    const browser = asleep()
+    const answered = browser.ask()
+    await browser.settle()
+    browser.clear()
+    browser.wake()
+    await expect(answered).resolves.toBe(123)
+    expect(browser.reached).toEqual([`space:${SITE}:0:1`])
+    expect(browser.handed).toEqual([`space:${SITE}:0:1`])
+  })
+
+  it('is posted under the space the site has after a Delete that came while the host started, never the one it had', async () => {
+    const browser = asleep()
+    const answered = browser.ask()
+    await browser.settle()
+    browser.deleteSite()
+    browser.wake()
+    await expect(answered).resolves.toBe(123)
+    expect(browser.reached).toEqual([`space:${SITE}:1:0`])
+    expect(browser.handed).toEqual([`space:${SITE}:1:0`])
+  })
+
+  it('is posted under the space the site has when nothing was retired while the host started', async () => {
+    const browser = asleep()
+    const answered = browser.ask()
+    await browser.settle()
+    browser.wake()
+    await expect(answered).resolves.toBe(123)
+    expect(browser.reached).toEqual([`space:${SITE}:0:0`])
+  })
+
+  it('is refused `unavailable`, a write as well as a read, when the site has no space the browser can name once the host is up', async () => {
+    let naming = true
+    const lines: string[] = []
+    const stamp: PartitionStamp = () => { if (!naming) throw new Error('code storage is stopped'); return 'a'.repeat(43) }
+    const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
+    let router: StandardRouter | undefined
+    let wake: () => void = () => {}
+    const starting = new Promise<void>((resolve) => { wake = resolve })
+    const reached: unknown[] = []
+    const provider = createIntegrationProvider({
+      principal: LEAF, name: 'Leaf', where: 'a hidden program of its site', codes: [NET],
+      channelFor: async () => { await starting; return { call: async (request: unknown) => { reached.push(request); return 'ab' }, provided: () => [NET] } as unknown as IntegrationChannel },
+      partiesOf: (context: ProviderContext) => router?.partiesOf(context),
+      partitionOf: hostedPartitionOf(stamp, (line) => { lines.push(line) }),
+      registry: view, strike: () => {}
+    })
+    router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
+    const answered = router.forBroker.call({ ...topLevel(SITE, Date.now(), 10_000, undefined, 7), code: NET, fn: 'broadcastTransaction', args: [new Uint8Array(4)] }, never)
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    naming = false
+    wake()
+    await expect(answered).rejects.toMatchObject({ code: 'unavailable' })
+    expect(reached).toEqual([])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toContain(SITE)
+  })
+})

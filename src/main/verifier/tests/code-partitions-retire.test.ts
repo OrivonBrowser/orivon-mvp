@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { CodePartitions, codePartition } from '../code-partitions.js'
@@ -56,6 +58,30 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     expect(pins).not.toHaveBeenCalled()
     expect(parts.generationOf(INTEGRATION, 'socks5')).toBe(1)
     expect(parts.generationOf(INTEGRATION)).toBe(0)
+  })
+})
+
+describe('a site that only read through an integration, when its separate storage is removed', () => {
+  const idle = async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })
+  const READER = 'integration:orivon.reader' as Principal
+
+  it('has its stamp retired and told to each integration handed it, though nothing was recorded of it and the node is asked for no pin', async () => {
+    const { parts } = fresh()
+    const sender = createForgetSender()
+    parts.onRetired = (stamp) => { sender.retired([stamp]) }
+    // Handed in a call that only read: the browser wrote nothing down of the site (neither a keep nor a read).
+    const stamp = partitionStoreKey('a'.repeat(64), partitionOnRoute('direct', codePartition(SITE, 0, 'socks5')))
+    sender.handed(READER, stamp)
+    const told: string[][] = []
+    sender.attach(READER, (spaces) => { told.push([...spaces]); return true })
+    expect(parts.hasKept(SITE)).toBe(false)
+    expect(parts.hasRead(SITE)).toBe(false)
+    const pins = vi.fn(idle)
+    await createOriginProfileForgetter({ partitions: () => parts, pins, unpin: async () => ({ ok: true, pin: { cid: 'x' } }) })(SITE, 'socks5')
+    expect(pins).not.toHaveBeenCalled()
+    expect(told).toEqual([[stamp]])
+    expect(parts.generationOf(SITE, 'socks5')).toBe(1)
+    expect(parts.generationOf(SITE)).toBe(0)
   })
 })
 

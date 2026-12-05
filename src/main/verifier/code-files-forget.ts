@@ -124,7 +124,10 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
 
 /**
  * The forget of what one principal kept inside one profile, for the removal of a website's separate storage there: it lets go of
- * the pins in that profile's partition, then names that partition anew, whatever happened, and no other: the pins it kept in the
+ * the pins in that profile's partition when the principal asked the node to keep something, then names that partition anew, whatever
+ * happened, and whatever a site's own principal did: a site that only read through an integration holds that integration's data under the
+ * stamp of its partition, and no record is written when a stamp is handed (a site would make the browser rewrite its file for each
+ * principal it made), so the stamp is retired and each integration handed it is told. No other partition is: the pins it kept in the
  * other profiles and outside any stay listed under their own names. The principal stays recorded as having kept something, so a
  * Delete that follows still finds what could not be let go of in the others. Throws when the node could not be asked or did not
  * let go of a pin.
@@ -133,7 +136,7 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
   return async (principal, profile) => {
     const partitions = deps.partitions()
     const kept = partitions.hasKept(principal)
-    // A site's own principal is retired whatever it kept or read: its page loads are handed a stamp of its partition without being recorded (`verifierMountSpace`).
+    // A site's own principal is retired whatever it kept or read: its page loads are handed a stamp of its partition without being recorded (`verifierMountSpace`). An integration's pair is recorded before it is handed one (`noteRead`), so one that kept and read nothing has no stamp out and is not renamed.
     if (!kept && originOfKeeper(principal) !== principal && !partitions.hasRead(principal)) return
     let remains: Remains | undefined
     try {

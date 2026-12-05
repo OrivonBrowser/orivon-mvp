@@ -89,8 +89,8 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
 export type ToIntegration =
   /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. */
   | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string }
-  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. */
-  | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[] }
+  /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. */
+  | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true }
   | { readonly type: 'cancel', readonly id: number }
   /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
   | { readonly type: 'pull', readonly id: number }
@@ -381,9 +381,12 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }) } }
     }
     case 'forget': {
-      const extra = keysOnly(data, ['type', 'id', 'partitions'])
+      const extra = keysOnly(data, ['type', 'id', 'partitions', 'all'])
       if (extra !== undefined) return refuse(id, extra)
-      const { partitions } = data
+      const { partitions, all } = data
+      if (all !== undefined && all !== true) return refuse(id, 'all is true or absent')
+      // A clear names no stamp: it retires every one.
+      if (all === true) return Array.isArray(partitions) && partitions.length === 0 ? { ok: true, message: { type, id, partitions: [], all: true } } : refuse(id, 'a forget of all names no partition')
       if (!Array.isArray(partitions) || partitions.length === 0 || partitions.length > MAX_FORGET_PARTITIONS || !partitions.every(isPartition)) return refuse(id, 'forget names between one and 64 partitions')
       return { ok: true, message: { type, id, partitions: [...partitions] } }
     }

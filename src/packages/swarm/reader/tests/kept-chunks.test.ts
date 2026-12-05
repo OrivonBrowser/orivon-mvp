@@ -444,4 +444,11 @@ describe('the Swarm reader keeping what it verified', () => {
     await kept.settled()
     expect(await kept.get('space-one', root)).toBeUndefined()
   })
+
+  it('answers that nothing was deleted when the page cannot open its storage, so the browser keeps owing the stamps over rows an earlier run left', async () => {
+    const factory = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory
+    const kept = createKeptStore(freshName(), factory)
+    expect(await kept.forget(['space-one'])).toBe(false)
+    expect(await kept.forgetAll()).toBe(false)
+  })
 })

@@ -11,6 +11,8 @@ import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import type { TunnelKind } from '../route/route-state.js'
+import { hostIdOf } from './host-pool.js'
 
 /**
  * The most spaces remembered as handed to one integration for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
@@ -35,7 +37,7 @@ export const MAX_KEPT_TOTAL = MAX_KEPT_BYTES / KEPT_ENTRY_BYTES
 export const MAX_LEDGER_BYTES = 64 * 1024 * 1024
 /** The most spaces every integration together may hold data under: past it a new keep is refused, whichever integration and site ask, and nothing is let go of. */
 export const MAX_LEDGER_KEPT = MAX_LEDGER_BYTES / KEPT_ENTRY_BYTES
-/** The most spaces held for one integration whose host has not heard them: room for everything it may be handed, so retiring all of it at once loses none. */
+/** The most spaces held for one host that has not heard them: room for everything an integration may be handed, so retiring all of it at once loses none. Past it the host is owed the one clear instead, which retires every stamp, so none is dropped unsaid. */
 export const MAX_OWED = MAX_HANDED + MAX_KEPT_TOTAL
 
 /** The most refusals noted in one run: one per integration and cap, and none past this. */
@@ -44,16 +46,22 @@ const MAX_NOTED_REFUSALS = 4 * 1024
 /** The most integrations whose handed spaces are kept. An integration that may hold data under a space is never let go of: past it, the one that only read and was handed to least recently is, and when none is, a new integration's keep is refused. */
 export const MAX_LEDGER_PRINCIPALS = 1024
 
+/** The most instances on a tunnel's route (hosts of their own, beside the integration's own host) remembered for one integration. */
+export const MAX_INSTANCES = 16
+
 /** Stamps handed since the ledger was last written whole, past which the next hand writes it whole again and so folds its lines in. */
 export const COMPACT_AFTER = 4096
 
 /**
- * Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host. It returns true, or a promise that settles true, only once the host's page has handled them; false, or a
- * promise that settles false, when it could not be sent, the host exited first, or no handler was there to receive them.
+ * Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host, or with `cleared` the one message that says every stamp is retired and names none. It returns true, or a promise
+ * that settles true, only once the host's page has handled them; false, or a promise that settles false, when it could not be sent, the host exited first, or no handler was there to receive them.
  */
-export type ForgetSend = (spaces: readonly string[]) => boolean | Promise<boolean>
+export type ForgetSend = (spaces: readonly string[], cleared?: true) => boolean | Promise<boolean>
 
-/** What a ledger holds: for each integration, the stamps it was handed, which of them it may hold data under, and the ones it still has to be told are retired. */
+/**
+ * What a ledger holds: for each integration, the stamps it was handed and which of them it may hold data under; the hosts of each that may run (its own, and an instance on a tunnel's route has its
+ * own page and storage, so what it was told is its own); and for each host the stamps it still has to be told are retired.
+ */
 export interface LedgerState {
   readonly handed: Readonly<Record<string, readonly string[]>>
   /** The stamps of `handed` the integration may hold data under; none when the ledger has no such stamp. */
@@ -62,7 +70,12 @@ export interface LedgerState {
   readonly sites?: Readonly<Record<string, Readonly<Record<string, string>>>>
   /** What the tags of `sites` are made with; held for as long as the ledger holds a tag. */
   readonly salt?: string
+  /** The stamps each host still has to be told, by `hostIdOf`: an integration's own host by its principal. */
   readonly owed: Readonly<Record<string, readonly string[]>>
+  /** The hosts that still have to be told every stamp is retired (the person cleared cached data), by `hostIdOf`; none when the ledger has no such record. */
+  readonly owedAll?: readonly string[]
+  /** The instances on a tunnel's route each integration has had, by `hostIdOf`, besides its own host; none when the ledger has no such record. */
+  readonly instances?: Readonly<Record<string, readonly string[]>>
 }
 
 /** A stamp handed to an integration, as one line a ledger can append. */
@@ -97,11 +110,18 @@ export interface ForgetSender {
    * is noted once for the integration and the cap, with counts only.
    */
   readonly handed: (principal: Principal, space: string, handedFor?: HandedFor) => void
-  /** A host of `principal` is live: it is sent what it missed, then every retirement. Returns the call that ends it, for the host that exits. */
-  readonly attach: (principal: Principal, send: ForgetSend) => () => void
+  /**
+   * A host of `principal` is live, the one of its own or its instance on `route`: it is sent what that host missed, then every retirement. What is owed is owed to each host, so an instance asleep
+   * while another heard is told at its own next start. Returns the call that ends it, for the host that exits.
+   */
+  readonly attach: (principal: Principal, send: ForgetSend, route?: TunnelKind) => () => void
   /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. */
   readonly retired: (spaces: readonly string[]) => void
-  /** The browser cleared what it kept about the sites visited: every space ever handed to any integration is retired. */
+  /**
+   * The browser cleared what it kept about the sites visited, and replaced what every stamp is made with: every space ever handed to any integration is retired, the ones this sender holds
+   * a record of told one by one, and each integration that was handed one, or whose host runs, is told that all are, so it drops what it kept under a stamp this sender lost, trimmed or never held.
+   * That is owed to each of them, asleep or not running, until its host's page received it.
+   */
   readonly retiredAll: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
@@ -150,9 +170,9 @@ function held (state: LedgerState | undefined): Map<Principal, Held> {
   return into
 }
 
-function owedFrom (records: Readonly<Record<string, readonly string[]>>): Map<Principal, Set<string>> {
-  const into = new Map<Principal, Set<string>>()
-  for (const [principal, spaces] of Object.entries(records)) into.set(principal as Principal, new Set(spaces))
+function owedFrom (records: Readonly<Record<string, readonly string[]>>): Map<string, Set<string>> {
+  const into = new Map<string, Set<string>>()
+  for (const [host, spaces] of Object.entries(records)) into.set(host, new Set(spaces))
   return into
 }
 
@@ -164,7 +184,12 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const loaded = ledger?.load()
   const handedTo = held(loaded)
   const owed = owedFrom(loaded?.owed ?? {})
-  const live = new Map<Principal, Set<ForgetSend>>()
+  const owedAll = new Set<string>(loaded?.owedAll ?? [])
+  /** The instances on a tunnel's route each integration has had, which are hosts of their own to be told what was retired. */
+  const instances = new Map<Principal, Set<string>>(Object.entries(loaded?.instances ?? {}).map(([principal, hosts]) => [principal as Principal, new Set(hosts)]))
+  const hostsOf = (principal: Principal): string[] => [principal, ...(instances.get(principal) ?? [])]
+  /** The live hosts, by `hostIdOf`. */
+  const live = new Map<string, Set<ForgetSend>>()
   let sinceWhole = 0
   // What a site's tag is made with: kept in the ledger for as long as it holds a tag, so a site's count is the same after a restart.
   let salt = loaded?.salt ?? randomBytes(16).toString('hex')
@@ -199,10 +224,12 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       const named = [...spaces.keeps].filter(([, tag]) => tag !== NO_SITE)
       if (named.length > 0) sites[principal] = Object.fromEntries(named)
     }
-    for (const [principal, spaces] of owed) owing[principal] = [...spaces]
+    for (const [host, spaces] of owed) owing[host] = [...spaces]
+    const hosts: Record<string, string[]> = {}
+    for (const [principal, ids] of instances) hosts[principal] = [...ids]
     const hasTags = Object.keys(sites).length > 0
     try {
-      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), ...(hasTags ? { sites, salt } : {}), owed: owing })
+      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), ...(hasTags ? { sites, salt } : {}), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }) })
       saltWritten = hasTags
     } catch {
       // Told of at this run's retirements all the same.
@@ -221,7 +248,14 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     }
   }
 
-  function deliver (send: ForgetSend, spaces: readonly string[]): boolean | Promise<boolean> {
+  function deliver (send: ForgetSend, spaces: readonly string[], cleared?: true): boolean | Promise<boolean> {
+    if (cleared === true) {
+      try {
+        return send([], true)
+      } catch {
+        return false
+      }
+    }
     const results: Array<boolean | Promise<boolean>> = []
     for (let at = 0; at < spaces.length; at += MAX_FORGET_PARTITIONS) {
       let result: boolean | Promise<boolean>
@@ -236,29 +270,31 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     return results.every((result) => result === true) ? true : Promise.all(results).then((all) => all.every(Boolean), () => false)
   }
 
-  function owe (principal: Principal, spaces: readonly string[]): void {
-    const owing = owed.get(principal) ?? new Set<string>()
+  function owe (host: string, spaces: readonly string[]): void {
+    const owing = owed.get(host) ?? new Set<string>()
     for (const space of spaces) owing.add(space)
-    dropOldest(owing, MAX_OWED)
-    owed.set(principal, owing)
+    // More than a host can be told one by one is owed as the one clear, which retires every stamp whether the sender held a record of it or not: no stamp is let go of unsaid.
+    if (owing.size > MAX_OWED) { owedAll.add(host); owed.delete(host); return }
+    owed.set(host, owing)
   }
 
   /** What `spaces` were told to is no longer owed it. */
-  function settle (principal: Principal, spaces: readonly string[]): void {
-    const owing = owed.get(principal)
+  function settle (host: string, spaces: readonly string[]): void {
+    const owing = owed.get(host)
     if (owing === undefined) return
     for (const space of spaces) owing.delete(space)
-    if (owing.size === 0) owed.delete(principal)
+    if (owing.size === 0) owed.delete(host)
   }
 
-  /** Sends `spaces` to each of `sends` and settles them when every one has handled them; the ledger is written when the answers come, if they come after the call. */
-  function tell (principal: Principal, sends: Iterable<ForgetSend>, spaces: readonly string[]): boolean {
-    const answers = [...sends].map((send) => deliver(send, spaces))
+  /** Sends `spaces`, or with `cleared` the clear that names none, to each of `sends` and settles what was owed when every one has handled it; the ledger is written when the answers come, if they come after the call. */
+  function tell (host: string, sends: Iterable<ForgetSend>, spaces: readonly string[], cleared?: true): boolean {
+    const answers = [...sends].map((send) => deliver(send, spaces, cleared))
     if (answers.length === 0 || answers.some((answer) => answer === false)) return false
-    if (answers.every((answer) => answer === true)) { settle(principal, spaces); return true }
+    const settled = (): void => { if (cleared === true) owedAll.delete(host); else settle(host, spaces) }
+    if (answers.every((answer) => answer === true)) { settled(); return true }
     void Promise.all(answers).then((all) => {
       if (!all.every(Boolean)) return
-      settle(principal, spaces)
+      settled()
       write()
     }, () => {})
     return true
@@ -269,9 +305,13 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       const told = spaces.filter((space) => spacesOf.reads.delete(space) || dropKeep(spacesOf, space))
       if (told.length === 0) continue
       if (spacesOf.reads.size === 0 && spacesOf.keeps.size === 0) handedTo.delete(principal)
-      // Owed first, and written down with the rest: a host that has not handled it yet when the browser quits, or at all, is told at its next start.
-      owe(principal, told)
-      tell(principal, live.get(principal) ?? [], told)
+      // Owed first, and written down with the rest: a host that has not handled it yet when the browser quits, or at all, is told at its next start. Each host of the integration is owed it, the instances on a
+      // tunnel's route as well as its own, since each has a page and storage of its own and hears at its own start.
+      for (const host of hostsOf(principal)) {
+        owe(host, told)
+        tell(host, live.get(host) ?? [], told)
+        if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
+      }
     }
     write()
   }
@@ -312,26 +352,45 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       handedTo.set(principal, spacesOf)
       if (!known || (keeping && !wasKept)) note(principal, space, keeping, tag)
     },
-    attach (principal, send) {
-      const senders = live.get(principal) ?? new Set<ForgetSend>()
+    attach (principal, send, route) {
+      const host = hostIdOf(principal, route)
+      // An instance is recorded the first time it runs, so a retirement made while it sleeps, in this run or a later one, is owed to it.
+      let told = false
+      if (route !== undefined && !hostsOf(principal).includes(host)) {
+        const known = instances.get(principal) ?? new Set<string>()
+        known.add(host)
+        while (known.size > MAX_INSTANCES) known.delete(known.values().next().value as string)
+        instances.delete(principal)
+        instances.set(principal, known)
+        while (instances.size > MAX_LEDGER_PRINCIPALS) instances.delete(instances.keys().next().value as Principal)
+        told = true
+      }
+      const senders = live.get(host) ?? new Set<ForgetSend>()
       senders.add(send)
-      live.set(principal, senders)
-      const missed = owed.get(principal)
-      if (missed !== undefined && missed.size > 0 && tell(principal, [send], [...missed])) write()
+      live.set(host, senders)
+      const missed = owed.get(host)
+      if (missed !== undefined && missed.size > 0 && tell(host, [send], [...missed])) told = true
+      // The clear after the stamps it follows: what a host dropped for each stamp it held is dropped again for every other, before any call it answers.
+      if (owedAll.has(host) && tell(host, [send], [], true)) told = true
+      if (told) write()
       return () => {
-        const current = live.get(principal)
+        const current = live.get(host)
         current?.delete(send)
-        if (current?.size === 0) live.delete(principal)
+        if (current?.size === 0) live.delete(host)
       }
     },
     retired (spaces) {
       retire(spaces)
     },
     retiredAll () {
+      // Every host of whoever was handed a stamp or has had an instance on a tunnel's route, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
+      for (const host of [...[...handedTo.keys(), ...instances.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) owedAll.add(host)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps.keys()]))])
       // Every keep is retired and holds no tag now: a site is tagged anew from here, so a tag written before the clear names nothing after it.
       salt = randomBytes(16).toString('hex')
       saltWritten = false
+      for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
+      write()
     },
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true

@@ -174,8 +174,8 @@ describe('clearing cached data', () => {
     sender.handed(SWARM, stamp(3), { keeping: true })
     const ipfs: string[][] = []
     const swarm: string[][] = []
-    sender.attach(IPFS, (spaces) => { ipfs.push([...spaces]); return true })
-    sender.attach(SWARM, (spaces) => { swarm.push([...spaces]); return true })
+    sender.attach(IPFS, (spaces, cleared) => { if (cleared !== true) ipfs.push([...spaces]); return true })
+    sender.attach(SWARM, (spaces, cleared) => { if (cleared !== true) swarm.push([...spaces]); return true })
     sender.retiredAll()
     expect(ipfs.flat().sort()).toEqual([stamp(1), stamp(2)])
     expect(swarm).toEqual([[stamp(3)]])

@@ -112,6 +112,25 @@ describe('a fetch in flight when a space is forgotten', () => {
     expect(cache.recall(SPACE, 'a')).toEqual(block)
   })
 
+  it('is stopped by a forget of every space too, whatever its partition, and keeps nothing', async () => {
+    const cache = new BlockCache()
+    const first = late(cache, SPACE, 'a', true)
+    const second = late(cache, OTHER, 'a')
+    const joined = first.fetch.join(signal, () => {})
+    void second.fetch.join(signal, () => {}).catch(() => undefined)
+    const before = cache.epoch(OTHER)
+    cache.forgetAll()
+
+    await expect(joined).rejects.toThrow(/forgotten/u)
+    expect(first.stopped()).toBe(true)
+    expect(cache.epoch(OTHER)).toBeGreaterThan(before)
+    second.finish()
+    await tick()
+    expect(cache.recall(OTHER, 'a')).toBeUndefined()
+    // A read that asks for the key afterwards starts a fetch of its own.
+    expect(late(cache, SPACE, 'a').fetch).not.toBe(first.fetch)
+  })
+
   it('leaves nothing held once the stopped fetch has ended: an ordinary remember for the key is kept', async () => {
     const cache = new BlockCache()
     const gone = late(cache, SPACE, 'a')

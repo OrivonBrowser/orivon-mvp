@@ -54,4 +54,21 @@ describe('what an integration says beside its answer', () => {
     expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
     expect(/world integration-with-forgetting \{\s*include integration;\s*export forgetting;\s*\}/.test(WIT)).toBe(true)
   })
+
+  it('lets a component hear a clear through an export of its own, and leaves `forgetting` as built components have it', () => {
+    expect(/interface clearing \{\s*clear: func\(\);\s*\}/.test(WIT)).toBe(true)
+    expect(/world integration-with-clearing \{\s*include integration-with-forgetting;\s*export clearing;\s*\}/.test(WIT)).toBe(true)
+    expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
+  })
+
+  it('says which stamps a component without the clear export is told, and which hosts are not told of a Clear at all', () => {
+    const flat = WIT.replace(/\n\/\/\/ /g, ' ')
+    expect(flat).toContain('is told every stamp it was handed that the browser still holds a record of')
+    expect(flat).toContain('told the clear alone')
+    expect(flat).not.toContain('every stamp the browser holds a record of')
+    const contract = readFileSync(join(import.meta.dirname, '..', 'integration-host.ts'), 'utf8').replace(/\n\s*\* /g, ' ')
+    expect(contract).toContain('neither is an integration the browser evicted from its record')
+    expect(contract).toContain('failed to write down')
+    expect(contract).toContain('whose remaining ones were all retired')
+  })
 })

@@ -10,6 +10,7 @@ import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
 import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
 import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
@@ -59,6 +60,14 @@ export type IpfsRow = {
   readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
   readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
   readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown, form?: unknown) => Promise<unknown>
+  /**
+   * The listener the page gives `onForget`: the mounts made under each of `partitions`, and the blocks kept for them, are dropped; with `cleared` every mount that had a space and every block kept is,
+   * whatever the stamp. A mount that named no space is the browser's own and stays. This reader keeps nothing else per space (the store a space's keep asks for is the node page's). A mount still being
+   * made when its space is retired is answered `unavailable` and never registered, whichever row it reads through, and a read or a fetch in flight keeps no block under the stamp: the cache keeps only what
+   * a mount that began after the forget fetched. The blocks a mount of a row another integration brought fetched are in a gatherer made for that call, which goes with the mount.
+   * It rejects, after dropping all of that, when a Clear could not drop the names kept in storage, so the browser does not count the Clear as done and tells it again.
+   */
+  readonly forget: (partitions: readonly string[], cleared?: boolean) => Promise<void>
 }
 
 function randomId (): string {
@@ -96,6 +105,8 @@ const entryOfStat = (found: EntryStat): unknown => ({ kind: found.kind === 'dire
 interface Mounted {
   readonly site: MountedSite
   readonly sizes: Map<string, number>
+  /** The space the browser keeps for the site this load serves, when it named one. */
+  readonly partition: string | undefined
 }
 
 /** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
@@ -112,8 +123,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
   const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: nameServices, ...(options.limits !== undefined && { limits: options.limits }) }
-  const node: DataGatherer = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
-  const gateways: DataGatherer = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
+  const node = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
+  const gateways = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
 
   /**
@@ -121,7 +132,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
    * the fetch its context gives, made for this call alone since that fetch is bound to the call's route. A call with no row is refused, as is any other row: whether the node or
    * the gateways may be read is the person's choice, of which the row is the only word this reader is given, so it never reads for a call that names none.
    */
-  const gathererFor = (context: IntegrationCallContext): DataGatherer => {
+  const gathererFor = (context: IntegrationCallContext): IpfsGatherer => {
     const row = context.row
     if (row === undefined) throw new ResolutionError('unavailable', 'this reader reads for a row of your load order, and this call names none')
     if (row.endpoint !== undefined) {
@@ -165,9 +176,13 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         if (target.kind === 'dnslink' || addressSpelling(target) !== written) return { mountId: null, identity: null, problem: 'refused', detail: clip(`${scheme}://${written.slice(0, 80)} is not in canonical form`) }
         const record: NameRecord = { type: 'contenthash', pointer: addressPointer(target), provenance: { via: 'address' } }
         const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
+        // The node's gatherer counts every forget of a space, whichever row the mount reads through: a row another integration brought has a gatherer made for this call, which a forget never reaches.
+        const began = keyed === undefined ? 0 : node.epoch(keyed)
         const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node && { fallback: true }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
+        // The space was retired while the mount awaited: nothing is registered under it, and what the mount fetched was not kept.
+        if (keyed !== undefined && node.epoch(keyed) !== began) throw new ResolutionError('unavailable', 'the space this load was kept for was cleared while it loaded: load it again')
         const mountId = newMountId()
-        mounts.set(mountId, { site, sizes: new Map() })
+        mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
       } catch (error) {
@@ -203,6 +218,25 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const body = text(`Not found: ${clip(error.message)}`)
         return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
       }
+    },
+
+    forget: async (partitions, cleared) => {
+      const gone = new Set(partitions)
+      let unwritten: unknown
+      if (cleared === true) {
+        // The newest sequence seen of each IPNS name is a list of the names read, shared by every site: a Clear drops it, and a retired space does not (it is not any one site's).
+        try { ipnsSequences.clear?.() } catch (error) { unwritten = error }
+        node.forgetAll()
+        gateways.forgetAll()
+      } else {
+        for (const partition of gone) {
+          node.forget(partition)
+          gateways.forget(partition)
+        }
+      }
+      for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) mounts.delete(id)
+      // What this page held in memory is dropped whatever happened. A Clear whose list of names could not be written is not counted as done: the browser tells it again at the next start, when the list is read back.
+      if (unwritten !== undefined) throw unwritten
     }
   }
 }

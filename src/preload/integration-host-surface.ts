@@ -9,6 +9,7 @@ import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStand
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
+import { createForgetHearing } from './forget-hearing.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 import type { StreamSource } from './surface/main-world-code-stream.js'
@@ -27,7 +28,6 @@ const MAX_FUNCTIONS = 64
 const MAX_CODE_LENGTH = 128
 /** Messages held for a port that has not arrived yet; past this a request is refused. */
 const MAX_QUEUED = 64
-const MAX_HELD_FORGET_PARTITIONS = 4096 // partitions of `forget` messages held until the page registers `onForget`
 /** A request the browser never answers (a lost message) ends after the longest call it may take, and a margin. */
 export const REQUEST_TIMEOUT_MS = USE_LIMITS.maxCallMs + 5_000
 /** A read of a stream the browser never answers ends after the longest it waits for an item, and a margin. */
@@ -76,8 +76,12 @@ export interface HostBridge {
    * (`{ status, statusText, headers, body }`) for the main world to make a `Response` of. Rejects with the code the browser gave, or `closed` for a call that is not in flight.
    */
   readonly rowFetch?: (serving: number, path: unknown, init: unknown) => Promise<unknown>
-  /** Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped. */
-  readonly onForget: (handler: (partitions: readonly string[]) => void) => void
+  /**
+   * Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped.
+   * The browser waits `FORGET_SETTLE_MS` for the promise the function returns; with `unbounded` it waits for as long as the promise takes, which only a document whose function ends itself in time (a component's host, whose
+   * erasures the component host bounds) may ask for. A page reaches this through `orivonIntegration.onForget`, which never passes it.
+   */
+  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>, options?: { readonly unbounded?: true }) => void
 }
 
 export interface HostRuntime {
@@ -328,7 +332,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         for (const target of provided.values()) target.abort(message.id)
         return
       case 'pull': void answerPull(message.id); return
-      case 'forget': hearForget(message); return
+      case 'forget': forgets.hear(message); return
       case 'step': settleRead(message); return
       case 'answer': reply(message); return
       case 'row-fetched': settleRowFetch(message); return
@@ -339,24 +343,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     }
   }
 
-  let forgetting: ((partitions: readonly string[]) => void) | undefined
-  /** The forgets that arrived before the page registered its handler, in order, held up to `MAX_HELD_FORGET_PARTITIONS` partitions; the oldest past it is let go of unanswered, which leaves it owed by the browser. */
-  const heldForgets: Array<Extract<ToIntegration, { type: 'forget' }>> = []
-  const hearForget = (message: Extract<ToIntegration, { type: 'forget' }>): void => {
-    if (forgetting === undefined) {
-      heldForgets.push(message)
-      while (heldForgets.reduce((sum, held) => sum + held.partitions.length, 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
-      return
-    }
-    try { forgetting(Object.freeze([...message.partitions])) } catch { /* the page's own: the browser is told only that the handler received them */ }
-    try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ }
-  }
+  const forgets = createForgetHearing((id) => { try { post({ type: 'forgot', id }) } catch { /* the port is gone */ } })
   const bridge: HostBridge = {
-    onForget: (handler) => {
+    onForget: (handler, options) => {
       if (typeof handler !== 'function') throw refusal('invalid', 'onForget takes a function')
-      if (forgetting !== undefined) throw refusal('invalid', 'onForget was called already')
-      forgetting = handler
-      for (const held of heldForgets.splice(0)) hearForget(held)
+      if (forgets.registered()) throw refusal('invalid', 'onForget was called already')
+      forgets.register(handler, options?.unbounded !== true)
     },
     provide: (code, names, dispatch, abort, pull) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')

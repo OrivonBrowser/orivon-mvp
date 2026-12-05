@@ -5,7 +5,7 @@
 // sender as it was. No Electron.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { MAX_HANDED, MAX_KEPT_TOTAL, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
+import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT_TOTAL, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
 import type { ForgetLedger, LedgerNote, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
@@ -17,14 +17,16 @@ const isStamp = (value: unknown): value is string => typeof value === 'string' &
 /** A site's tag: 22 characters of base64url (`forget-sender.ts`). */
 const TAG = /^[A-Za-z0-9_-]{22}$/
 const SALT = /^[0-9a-f]{32}$/
+/** The longest host a record may name: a principal and the route of an instance of it (`hostIdOf`). */
+const MAX_HOST = MAX_PRINCIPAL + 32
 
-function recordsOf (value: unknown, limit: number): Record<string, string[]> {
+function recordsOf (value: unknown, limit: number, longest = MAX_PRINCIPAL, keep: (each: unknown) => boolean = isStamp): Record<string, string[]> {
   const records: Record<string, string[]> = {}
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return records
-  for (const [principal, spaces] of Object.entries(value)) {
+  for (const [name, entries] of Object.entries(value)) {
     if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
-    if (principal.length === 0 || principal.length > MAX_PRINCIPAL || !Array.isArray(spaces)) continue
-    records[principal] = (spaces as unknown[]).filter(isStamp).slice(-limit)
+    if (name.length === 0 || name.length > longest || !Array.isArray(entries)) continue
+    records[name] = (entries as unknown[]).filter(keep).slice(-limit) as string[]
   }
   return records
 }
@@ -39,6 +41,14 @@ function sitesOf (value: unknown): Record<string, Record<string, string>> {
     records[principal] = Object.fromEntries((Object.entries(tags) as Array<[string, unknown]>).filter((entry): entry is [string, string] => isStamp(entry[0]) && typeof entry[1] === 'string' && TAG.test(entry[1])).slice(-MAX_KEPT_TOTAL))
   }
   return records
+}
+
+const isHost = (each: unknown): boolean => typeof each === 'string' && each.length > 0 && each.length <= MAX_HOST
+
+/** The integrations a record says are owed the clear: names of the length the host admits, at most as many as a ledger holds. */
+function namesOf (value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(0, MAX_LEDGER_PRINCIPALS)
 }
 
 /** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
@@ -90,23 +100,25 @@ function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState 
     const named = Object.entries(tags.get(principal) ?? {}).filter(([space]) => own.has(space))
     if (named.length > 0) sitesOut[principal] = Object.fromEntries(named)
   }
-  return { handed, ...(Object.keys(keptOut).length === 0 ? {} : { kept: keptOut }), ...(Object.keys(sitesOut).length === 0 || state.salt === undefined ? {} : { sites: sitesOut, salt: state.salt }), owed: state.owed }
+  return { handed, ...(Object.keys(keptOut).length === 0 ? {} : { kept: keptOut }), ...(Object.keys(sitesOut).length === 0 || state.salt === undefined ? {} : { sites: sitesOut, salt: state.salt }), owed: state.owed, ...(state.owedAll === undefined ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined ? {} : { instances: state.instances }) }
 }
 
 /** The ledger kept in the file at `path`. */
 export function fileLedger (path: string): ForgetLedger {
-  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), ...(state.sites === undefined || state.salt === undefined || Object.keys(state.sites).length === 0 ? {} : { sites: state.sites, salt: state.salt }), owed: state.owed })
+  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), ...(state.sites === undefined || state.salt === undefined || Object.keys(state.sites).length === 0 ? {} : { sites: state.sites, salt: state.salt }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined || Object.keys(state.instances).length === 0 ? {} : { instances: state.instances }) })
   return {
     load: (): LedgerState => {
       try {
         const [first, ...later] = readFileSync(path, 'utf8').split('\n')
         const parsed: unknown = JSON.parse(first ?? '')
         if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
-        const { handed, kept, sites, salt, owed } = parsed as { handed?: unknown, kept?: unknown, sites?: unknown, salt?: unknown, owed?: unknown }
+        const { handed, kept, sites, salt, owed, owedAll, instances } = parsed as { handed?: unknown, kept?: unknown, sites?: unknown, salt?: unknown, owed?: unknown, owedAll?: unknown, instances?: unknown }
         const keptRecords = recordsOf(kept, MAX_KEPT_TOTAL)
         const siteRecords = sitesOf(sites)
+        const clears = namesOf(owedAll)
+        const instanceRecords = recordsOf(instances, MAX_INSTANCES, MAX_PRINCIPAL, isHost)
         const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
-        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT_TOTAL), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), ...(typeof salt === 'string' && SALT.test(salt) ? { sites: siteRecords, salt } : {}), owed: recordsOf(owed, MAX_OWED) }, notes)
+        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT_TOTAL), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), ...(typeof salt === 'string' && SALT.test(salt) ? { sites: siteRecords, salt } : {}), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes)
       } catch {
         return { handed: {}, owed: {} }
       }

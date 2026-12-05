@@ -43,7 +43,8 @@ export interface IntegrationProviderOptions {
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
   /**
    * The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf.
-   * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
+   * Asked before the host is started, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on. Asked again once the host's channel is held, and that answer is the stamp the call carries, so the
+   * stamp of a call that waited for a sleeping host is never one retired while it waited; a throw then is the same refusal.
    */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
   /** The top-level site whose space `parties` serve, which the sender counts the keeps of the integration for (`../integration-host/forget-sender.ts`). */
@@ -173,7 +174,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        // A Delete while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, and that one is told to the sender, with the site it is for, before the integration can see it, and handed on. A refusal there has sent nothing.
+        // A Delete or a Clear while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, only now that the host's channel is held, in the step in which the channel takes its note of what was retired (what the host was told while it started is already counted there, so a call a Clear or a Delete overtook is not posted after it), and that one is told to the sender, with the site it is for, before the integration can see it, and handed on. A refusal there has sent nothing.
         let partition: string | undefined
         if (named !== undefined) {
           try {

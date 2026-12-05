@@ -507,12 +507,12 @@ describe('the reads and keeps for a principal\'s code', () => {
 })
 
 describe('the partition of a principal\'s code, and the record of what it asked the node to keep', () => {
-  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}, noteRead?: (principal: string) => void) {
+  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}) {
     const gate = new ListeningGate(10_000)
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept, ...(noteRead !== undefined && { noteRead }) })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept })
     return { request, requests }
   }
 

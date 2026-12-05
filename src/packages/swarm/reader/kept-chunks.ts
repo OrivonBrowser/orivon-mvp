@@ -25,6 +25,8 @@ export const MAX_KEPT_UPDATES = 4096
 export const MAX_RETIRED_SPACES = 8192
 /** Eviction stops at this share of the bound, so the next write does not evict again. */
 const KEPT_AFTER_EVICTION = 0.9
+/** The spaces a store remembers it was asked about, so a clear can retire them: the oldest is let go of past it. */
+const MAX_SEEN = 4096
 const FLUSH_ROWS = 64
 const FLUSH_MS = 250
 const ADDRESS = /^[0-9a-f]{64}$/
@@ -39,7 +41,7 @@ interface Row {
   readonly bytes: Uint8Array
 }
 
-/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. */
+/** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. `forget` and `forgetAll` resolve whether the rows are gone: true only when the delete committed, false when it failed or the database did not open (an earlier run's rows may be in it). */
 export interface KeptStore {
   /** Queues `bytes`, a chunk the reader checked, under `address` for `partition`; written within a moment or once enough are queued. Nothing is queued for a retired `partition`. */
   readonly put: (partition: string, address: string, bytes: Uint8Array) => void
@@ -53,8 +55,10 @@ export interface KeptStore {
   /** Deletes what is kept for `feed` in `partition` while it is still update `index`. */
   readonly dropUpdate: (partition: string, feed: FeedId, index: bigint) => Promise<void>
   /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates; those partitions are retired, and `put` and `putUpdate` refuse them from then on. */
-  readonly forget: (partitions: readonly string[]) => Promise<void>
-  /** Whether `partition` was retired by `forget` and is still remembered as retired (see `MAX_RETIRED_SPACES`). Whatever sits in front of the store takes nothing for it either. */
+  readonly forget: (partitions: readonly string[]) => Promise<boolean>
+  /** Deletes everything kept for every space, queued rows included, and retires every space this store was asked about before: the browser cleared what every stamp is made with. Resolves false when the delete did not commit. */
+  readonly forgetAll: () => Promise<boolean>
+  /** Whether `partition` was retired by `forget` or `forgetAll` and is still remembered as retired (see `MAX_RETIRED_SPACES`). Whatever sits in front of the store takes nothing for it either. */
   readonly retired: (partition: string) => boolean
   /** Writes what is queued; resolves once every operation made so far has finished. */
   readonly settled: () => Promise<void>
@@ -85,6 +89,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
   const maxUpdates = bounds.updates ?? MAX_KEPT_UPDATES
   const maxRetired = bounds.retired ?? MAX_RETIRED_SPACES
   const queued = new Map<string, Row>()
+  const seen = new Set<string>()
   const retired = new Set<string>()
   let clock = 0
   let opened: Promise<IDBDatabase | undefined> | undefined
@@ -180,6 +185,20 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     })
   }
 
+  const touch = (partition: string): void => {
+    seen.delete(partition)
+    seen.add(partition)
+    while (seen.size > MAX_SEEN) seen.delete(seen.values().next().value as string)
+  }
+  const retire = (partitions: Iterable<string>): void => {
+    for (const partition of partitions) {
+      seen.delete(partition)
+      retired.delete(partition)
+      retired.add(partition)
+    }
+    while (retired.size > maxRetired) retired.delete(retired.values().next().value as string)
+  }
+
   const later = (): void => {
     if (queued.size >= FLUSH_ROWS) { void flush(); return }
     timer ??= setTimeout(() => { timer = undefined; void flush() }, FLUSH_MS)
@@ -188,11 +207,13 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
   return {
     put (partition, address, bytes) {
       if (!ADDRESS.test(address) || partition === '' || retired.has(partition) || bytes.length > MAX_CHUNK_BYTES) return
+      touch(partition)
       queued.set(`${partition}\n${address}`, { partition, address, bytes: new Uint8Array(bytes) })
       later()
     },
     async get (partition, address) {
       if (!ADDRESS.test(address)) return undefined
+      touch(partition)
       const waiting = queued.get(`${partition}\n${address}`)
       if (waiting !== undefined) return new Uint8Array(waiting.bytes)
       return await run<Uint8Array | undefined>(undefined, async (database) => {
@@ -211,6 +232,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     },
     async putUpdate (partition, feed, index, chunk) {
       if (partition === '' || retired.has(partition) || chunk.length > MAX_SOC_BYTES) return
+      touch(partition)
       await run<void>(undefined, async (database) => {
         const transaction = database.transaction(UPDATES, 'readwrite')
         const done = finished(transaction)
@@ -246,13 +268,10 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     },
     async forget (partitions) {
       const gone = new Set(partitions.filter((partition) => partition !== ''))
-      for (const partition of gone) {
-        retired.delete(partition)
-        retired.add(partition)
-        while (retired.size > maxRetired) retired.delete(retired.keys().next().value as string)
-      }
+      retire(gone)
       for (const [id, row] of queued) if (gone.has(row.partition)) queued.delete(id)
-      await run<void>(undefined, async (database) => {
+      // A database that did not open, or a delete that did not commit, is not a delete: it answers false and the browser keeps owing the stamps over rows an earlier run left.
+      return await run<boolean>(false, async (database) => {
         const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
         const done = finished(transaction)
         for (const partition of gone) {
@@ -260,6 +279,20 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
           transaction.objectStore(UPDATES).delete(spaceRange(partition))
         }
         await done
+        return true
+      })
+    },
+    async forgetAll () {
+      retire([...seen])
+      queued.clear()
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined }
+      return await run<boolean>(false, async (database) => {
+        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+        const done = finished(transaction)
+        transaction.objectStore(CHUNKS).clear()
+        transaction.objectStore(UPDATES).clear()
+        await done
+        return true
       })
     },
     retired: (partition) => retired.has(partition),
@@ -323,9 +356,15 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
     void this.store.dropUpdate(partition, feed, index)
   }
 
-  /** Drops everything kept for each of `partitions`, in memory and in the store. Never rejects. */
-  forget (partitions: readonly string[]): void {
+  /** Drops everything kept for each of `partitions`, in memory and in the store; resolves whether the store's rows are gone. Never rejects. */
+  forget (partitions: readonly string[]): Promise<boolean> {
     for (const partition of partitions) this.memory.forget(partition)
-    void this.store.forget(partitions)
+    return this.store.forget(partitions)
+  }
+
+  /** Drops everything kept for every space, in memory and in the store; resolves whether the store's rows are gone. Never rejects. */
+  forgetAll (): Promise<boolean> {
+    this.memory.forgetAll()
+    return this.store.forgetAll()
   }
 }

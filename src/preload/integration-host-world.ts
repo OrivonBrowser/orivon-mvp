@@ -190,11 +190,11 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return single ? handles[0] : Object.freeze(handles)
   }
 
-  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired. */
+  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired, or none and `cleared` when it retired every one. */
   const onForget = (handler: unknown): void => {
     if (typeof handler !== 'function') throw invalid('onForget takes a function')
     try {
-      bridge.onForget((partitions) => { void (handler as (partitions: readonly string[]) => unknown)(partitions) })
+      bridge.onForget((partitions, cleared) => (handler as (partitions: readonly string[], cleared: boolean) => void | Promise<void>)(partitions, cleared))
     } catch (error) {
       throw revive(error, 'invalid')
     }

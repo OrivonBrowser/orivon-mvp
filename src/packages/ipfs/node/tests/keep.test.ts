@@ -13,6 +13,8 @@ import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { PinTurns, createKeeps } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
 import { createNodeReader } from '../node-reader.js'
+import { createForget } from '../forget.js'
+import { createKeptSpaces } from '../kept-spaces.js'
 
 const SPACE = 'a'.repeat(43)
 const OTHER = 'b'.repeat(43)
@@ -23,7 +25,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => void } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -40,7 +42,7 @@ async function started (options: { features?: string, intercept?: Intercept, out
     return await fetch(url, init)
   }
   const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
-  return { keeps: createKeeps({ endpoint: node.url, send, readBack, pinTurns: new PinTurns() }), node, hung }
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, pinTurns: new PinTurns(), ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -248,5 +250,38 @@ describe('importing a folder as a CAR', () => {
     expect(failure(await own.keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'limit' })
     const shared = await started({ features: 'add,pin,car', intercept: answering(507, 'across all partitions, over the budget', /^\/orivon\/import$/) })
     expect(failure(await shared.keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
+  })
+})
+
+describe('a clear of cached data', () => {
+  it('lets go of the pins a space kept that the browser never named, from the spaces the page was asked to keep something in', async () => {
+    const listed: string[] = []
+    const { keeps, node } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const cid = await added(keeps, 'kept before the clear')
+    await keeps.pin(SPACE, cid, false)
+    const other = await added(keeps, 'kept by another site', OTHER)
+    await keeps.pin(OTHER, other, false)
+    expect(node.pinsOf(SPACE)).toContain(cid)
+    expect(new Set(listed)).toEqual(new Set([SPACE, OTHER]))
+    const box = { stored: [] as string[], pending: [] as string[] }
+    const kept = createKeptSpaces({ read: () => box.stored, write: (next) => { box.stored = [...next] } })
+    for (const space of listed) kept.note(space)
+    const forgotAll: number[] = []
+    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: { read: () => box.pending, write: (next) => { box.pending = [...next] } } })
+    await forget.hear([], true)
+    expect(node.pinsOf(SPACE)).toEqual([])
+    expect(node.pinsOf(OTHER)).toEqual([])
+    expect(forgotAll).toHaveLength(1)
+    expect(box.pending).toEqual([])
+  })
+
+  it('notes the space of an add, a pin and an import, and of an unpin none', async () => {
+    const listed: string[] = []
+    const { keeps } = await started({ features: 'add,pin', kept: (space) => { listed.push(space) } })
+    const cid = await added(keeps)
+    await keeps.pin(SPACE, cid, false)
+    expect(listed).toEqual([SPACE, SPACE])
+    await keeps.pin(OTHER, cid, true)
+    expect(listed).toEqual([SPACE, SPACE])
   })
 })

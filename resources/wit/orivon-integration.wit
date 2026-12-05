@@ -144,3 +144,20 @@ world integration-with-forgetting {
   include integration;
   export forgetting;
 }
+
+/// What a component may also export to hear that the person cleared the data the browser keeps about the sites visited. The browser replaced what every
+/// `call-context.partition` is made with, so every stamp it ever gave is retired, the ones it still names and the ones it does not: drop everything kept for
+/// any site, whatever its stamp, and keep what the component holds on its own account (its own files are not a site's). It is called with no arguments, before
+/// any call the component serves afterwards, and again at its next start when it did not return. A component without this export is told every stamp it was handed that the browser
+/// still holds a record of, and every one its host document was handed since it started, through `forgetting`: it cannot name a stamp the browser lost or trimmed,
+/// and a host that sleeps through a clear with more stamps than the browser keeps owed for one host is told the clear alone, so it drops nothing.
+interface clearing {
+  clear: func();
+}
+
+/// An `integration-with-forgetting` that also hears of a clear. The browser reads the export by name; a component that exports `clearing` exports `forgetting` as
+/// well, so a delete of one site reaches it.
+world integration-with-clearing {
+  include integration-with-forgetting;
+  export clearing;
+}

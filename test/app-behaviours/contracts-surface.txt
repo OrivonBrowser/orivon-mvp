@@ -509,7 +509,7 @@ export interface OrivonIntegrationHost {
   refusal(reason: string): Error
   limit(reason: string): Error
   unavailable(words: string): Error
-  onForget(handler: (partitions: readonly string[]) => void): void
+  onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly secrets: OrivonSecrets
   provideTunnel?(open: TunnelOpener): void

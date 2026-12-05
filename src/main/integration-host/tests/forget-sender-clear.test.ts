@@ -1,0 +1,156 @@
+// Clearing cached data replaces what every stamp is made with, so every stamp is dead for every site: each integration that was ever handed one, or whose host runs, is told so apart from the stamps the
+// sender holds a record of, and is owed that until its host's page received it, asleep or not.
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Principal } from '../../../broker/policy/principal.js'
+import { fileLedger } from '../forget-ledger.js'
+import { MAX_HANDED, MAX_OWED, createForgetSender } from '../forget-sender.js'
+import type { ForgetSend } from '../forget-sender.js'
+
+const IPFS = 'integration:orivon.ipfs' as Principal
+const SWARM = 'integration:orivon.swarm' as Principal
+const dirs: string[] = []
+const fresh = (): string => { const dir = mkdtempSync(join(tmpdir(), 'orivon-forget-clear-')); dirs.push(dir); return join(dir, 'handed-spaces.json') }
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+const stamp = (at: number): string => at.toString(36).padStart(43, '0')
+
+/** What a live host was sent, in order: a list of stamps, or `'all'` for the clear. `answer` is what its page says to each message. */
+function host (answer: () => boolean | Promise<boolean> = () => true): { readonly told: Array<string[] | 'all'>, readonly send: ForgetSend } {
+  const told: Array<string[] | 'all'> = []
+  return { told, send: (spaces, cleared) => { told.push(cleared === true ? 'all' : [...spaces]); return answer() } }
+}
+
+describe('a clear of cached data', () => {
+  it('is told to a host that runs and was handed nothing the sender holds, so a stamp the sender never recorded is dropped too', () => {
+    const sender = createForgetSender()
+    const running = host()
+    sender.attach(IPFS, running.send)
+    sender.retiredAll()
+    expect(running.told).toEqual(['all'])
+  })
+
+  it('is told after the stamps the sender holds, to an integration whose record the cap trimmed', () => {
+    const sender = createForgetSender()
+    for (let at = 0; at < MAX_HANDED + 50; at++) sender.handed(SWARM, stamp(at))
+    const running = host()
+    sender.attach(SWARM, running.send)
+    sender.retiredAll()
+    expect(running.told.at(-1)).toBe('all')
+    // The first 50 were let go of by the cap: only the clear can reach what was kept under them.
+    expect(running.told.flat().filter((each) => each !== 'all')).toHaveLength(MAX_HANDED)
+    expect(running.told.flat()).not.toContain(stamp(0))
+  })
+
+  it('is owed to an integration that was asleep, and told at its next start before any call, then not again', () => {
+    const sender = createForgetSender()
+    sender.handed(SWARM, stamp(1))
+    sender.retiredAll()
+    const waking = host()
+    const end = sender.attach(SWARM, waking.send)
+    expect(waking.told).toEqual([[stamp(1)], 'all'])
+    end()
+    const again = host()
+    sender.attach(SWARM, again.send)
+    expect(again.told).toEqual([])
+  })
+
+  it('is owed to an integration whose host held no handler yet, until the page says it received it', async () => {
+    const sender = createForgetSender()
+    sender.handed(SWARM, stamp(1))
+    let answered = false
+    const starting = host(() => (answered ? true : false))
+    const end = sender.attach(SWARM, starting.send)
+    sender.retiredAll()
+    end()
+    answered = true
+    const next = host()
+    sender.attach(SWARM, next.send)
+    expect(next.told).toEqual([[stamp(1)], 'all'])
+  })
+
+  it('is kept across a restart of the browser, for an integration that did not run when it was cleared', () => {
+    const path = fresh()
+    const first = createForgetSender(fileLedger(path))
+    first.handed(IPFS, stamp(1))
+    first.handed(SWARM, stamp(2), true)
+    first.retiredAll()
+    expect(fileLedger(path).load().owedAll?.slice().sort()).toEqual([IPFS, SWARM])
+    const later = createForgetSender(fileLedger(path))
+    const ipfs = host()
+    later.attach(IPFS, ipfs.send)
+    expect(ipfs.told).toEqual([[stamp(1)], 'all'])
+    // What was told is no longer owed, and what was not is still.
+    expect(fileLedger(path).load().owedAll).toEqual([SWARM])
+    const last = createForgetSender(fileLedger(path))
+    const swarm = host()
+    last.attach(SWARM, swarm.send)
+    expect(swarm.told).toEqual([[stamp(2)], 'all'])
+    expect(fileLedger(path).load().owedAll).toBeUndefined()
+  })
+
+  it('is held while a host is asked, and settled only when every live host of the integration answered', async () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(SWARM, stamp(1))
+    let release: (heard: boolean) => void = () => {}
+    const slow = host(() => new Promise<boolean>((resolve) => { release = resolve }))
+    sender.attach(SWARM, slow.send)
+    sender.retiredAll()
+    expect(fileLedger(path).load().owedAll).toEqual([SWARM])
+    release(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fileLedger(path).load().owedAll).toBeUndefined()
+  })
+
+  it('is told again to an integration whose host left before its page received it', () => {
+    const sender = createForgetSender()
+    sender.handed(IPFS, stamp(1))
+    const leaving = host(() => false)
+    const end = sender.attach(IPFS, leaving.send)
+    sender.retiredAll()
+    end()
+    const next = host()
+    sender.attach(IPFS, next.send)
+    expect(next.told).toEqual([[stamp(1)], 'all'])
+  })
+})
+
+describe('more stamps retired than a host can be told one by one', () => {
+  it('are owed as the one clear and never dropped unsaid, so a host asleep through them is told that all are retired', () => {
+    const sender = createForgetSender()
+    // Each round is handed and retired while the host sleeps, so what it is owed grows past what a host can be told one by one (`MAX_OWED`).
+    const stamps = Array.from({ length: MAX_OWED + 100 }, (_, at) => stamp(at))
+    for (let from = 0; from < stamps.length; from += MAX_HANDED) {
+      const round = stamps.slice(from, from + MAX_HANDED)
+      round.forEach((each) => { sender.handed(IPFS, each) })
+      sender.retired(round)
+    }
+    const waking = host()
+    sender.attach(IPFS, waking.send)
+    expect(waking.told).toEqual(['all'])
+    const again = host()
+    sender.attach(IPFS, again.send)
+    expect(again.told).toEqual([])
+  })
+})
+
+describe('a host whose page ends after its handler returned and before the delete commits', () => {
+  it('is told again at its next start: the stamps stay owed because the page never acknowledged them', async () => {
+    const sender = createForgetSender()
+    sender.handed(SWARM, stamp(1), true)
+    // The page's handler returned a promise that never fulfils: no acknowledgement reaches the browser.
+    const dying = host(() => new Promise<boolean>(() => {}))
+    const end = sender.attach(SWARM, dying.send)
+    sender.retired([stamp(1)])
+    expect(sender.owes(stamp(1))).toBe(true)
+    end()
+    const next = host()
+    sender.attach(SWARM, next.send)
+    expect(next.told).toEqual([[stamp(1)]])
+  })
+})

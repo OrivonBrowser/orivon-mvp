@@ -498,8 +498,10 @@ describe('forgetting what a principal kept inside one profile', () => {
 
   it('renames the partition of a site\'s own principal that kept nothing: its page loads are handed a stamp of it without being recorded', async () => {
     const { parts } = fresh()
-    await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(SITE, 'nym')
+    const pins = vi.fn()
+    await createProfileFilesForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE, 'nym')
     expect(parts.generationOf(SITE, 'nym')).toBe(1)
+    expect(pins).not.toHaveBeenCalled()
   })
 })
 

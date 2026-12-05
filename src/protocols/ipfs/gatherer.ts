@@ -7,6 +7,7 @@ import type { DataGatherer, DdocReport, MountHints, MountedSite, Refusal } from 
 import type { StepReport } from '../resolution/progress.js'
 import { BlockSource } from './blockstore.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
+import type { BlockMemory } from '../gateways/cache.js'
 import type { ResolveTxt } from './dnslink.js'
 import { GatewayPool } from '../gateways/gateways.js'
 import type { Fetch } from '../gateways/gateways.js'
@@ -109,8 +110,13 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => LOADABLE.has(r.pointer.kind))
 }
 
-/** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition. */
-export type IpfsGatherer = DataGatherer & { readonly forget: (partition: string) => void }
+/** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition, or for every one. */
+export type IpfsGatherer = DataGatherer & {
+  readonly forget: (partition: string) => void
+  readonly forgetAll: () => void
+  /** Changes whenever the blocks kept for `partition` are dropped, so a caller that began before a forget can tell (`BlockCache.epoch`). */
+  readonly epoch: (partition: string) => number
+}
 
 export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer {
   const local = options.localNode === true
@@ -118,6 +124,16 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
   const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(limits.perPartitionConcurrency !== undefined && { partitionShare: limits.perPartitionConcurrency }), ...(options.route !== undefined && { route: options.route }) })
   const cache = new BlockCache()
   const nodeOrigins = new Set(options.gateways.map((gateway) => new URL(gateway).origin))
+
+  /** The cache for one mount: a block it fetches is kept only while the blocks kept for its partition were not dropped since it began, so a fetch in flight at a forget keeps nothing under the stamp. */
+  const keptWhileUnforgotten = (partition: string): BlockMemory => {
+    const began = cache.epoch(partition)
+    return {
+      remember: (at, key, block) => { if (cache.epoch(at) === began) cache.remember(at, key, block) },
+      recall: (at, key) => cache.recall(at, key),
+      share: (at, key, start) => cache.share(at, key, start)
+    }
+  }
 
   /** The fetch a mount in `partition` uses: with the partition's store key on each request to the node, and nothing added anywhere else. */
   const fetchFor = (partition: string | undefined): Fetch => {
@@ -151,12 +167,14 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
   return {
     id: 'ipfs',
     forget: (partition) => { cache.forget(partition) },
+    forgetAll: () => { cache.forgetAll() },
+    epoch: (partition) => cache.epoch(partition),
     supports: (records) => loadable(records) !== undefined,
     async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)
       const report = hints?.report
       const tally = report === undefined ? undefined : new PieceTally(report, BLOCKS, sourceNamed, options.now)
-      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT, tally) : new BlockSource(fetch, pool, limits, cache, partition, tally)
+      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT, tally) : new BlockSource(fetch, pool, limits, keptWhileUnforgotten(partition), partition, tally)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []

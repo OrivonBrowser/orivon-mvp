@@ -1,6 +1,7 @@
 // What a host's page hears of the spaces the browser retired (`onForget`): a retirement that arrives while the page is still starting is held and handed over when the handler registers,
 // and the browser is told the handler received it only then, so it keeps owing what no handler has yet heard.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FORGET_SETTLE_MS } from '../forget-settle.js'
 import { createHostRuntime } from '../integration-host-surface.js'
 import type { ChannelEnd } from '../integration-host-surface.js'
 
@@ -19,6 +20,7 @@ function end (): FakeEnd {
 }
 
 const forget = (id: number, ...partitions: string[]): unknown => ({ type: 'forget', id, partitions })
+const cleared = (id: number): unknown => ({ type: 'forget', id, partitions: [], all: true })
 const acknowledged = (port: FakeEnd): unknown[] => port.sent.filter((message) => (message as { type?: string }).type === 'forgot')
 
 describe('a retirement that reaches a host before its page registers onForget', () => {
@@ -57,5 +59,121 @@ describe('a retirement that reaches a host before its page registers onForget', 
     expect(ids.at(-1)).toBe(80)
     expect(ids[0]).toBeGreaterThan(1)
     expect(heard).toHaveLength(ids.length)
+  })
+})
+
+describe('a clear that reaches a host', () => {
+  it('is handed to the handler as a clear with no partition, once it registers, and acknowledged then', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    port.arrive(cleared(5))
+    expect(acknowledged(port)).toEqual([])
+    const heard: Array<readonly [readonly string[], boolean]> = []
+    runtime.bridge.onForget((partitions, all) => { heard.push([partitions, all]) })
+    expect(heard).toEqual([[[], true]])
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 5 }])
+  })
+
+  it('is told after the forgets before it, in the order they arrived, and a forget of partitions says it is not one', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    const heard: Array<readonly [readonly string[], boolean]> = []
+    runtime.bridge.onForget((partitions, all) => { heard.push([partitions, all]) })
+    port.arrive(forget(1, 'a'))
+    port.arrive(cleared(2))
+    expect(heard).toEqual([[['a'], false], [[], true]])
+  })
+
+  it('counts against the held bound as one stamp, so a page that registers late cannot be made to hold an endless line of clears', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    for (let id = 1; id <= 10_000; id++) port.arrive(cleared(id))
+    let told = 0
+    runtime.bridge.onForget(() => { told++ })
+    expect(told).toBeLessThanOrEqual(4096)
+    expect(acknowledged(port).at(-1)).toEqual({ type: 'forgot', id: 10_000 })
+  })
+})
+
+describe('a handler that returns a promise: the delete of what the page kept commits later', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const settle = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve() }
+
+  it('is acknowledged once the promise fulfils, and not before', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }))
+    port.arrive(forget(1, 'a'))
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 1 }])
+  })
+
+  it('is never acknowledged when the promise rejects, so the browser keeps owing the stamps', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    runtime.bridge.onForget(async () => { throw new Error('the delete failed') })
+    port.arrive(forget(1, 'a'))
+    port.arrive(cleared(2))
+    await settle()
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
+  it('is never acknowledged when the promise has not settled by the bound, even if it fulfils later', async () => {
+    vi.useFakeTimers()
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }))
+    port.arrive(forget(1, 'a'))
+    await vi.advanceTimersByTimeAsync(FORGET_SETTLE_MS + 1)
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
+  it('is acknowledged when the promise of a handler that answers for a bound of its own fulfils after the minute a page\'s handler is given', async () => {
+    vi.useFakeTimers()
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }), { unbounded: true })
+    port.arrive(forget(1, 'a'))
+    await vi.advanceTimersByTimeAsync(FORGET_SETTLE_MS + 1)
+    expect(acknowledged(port)).toEqual([])
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 1 }])
+  })
+
+  it('is never acknowledged when the promise of a handler that answers for a bound of its own rejects', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    runtime.bridge.onForget(async () => { throw new Error('the component did not forget') }, { unbounded: true })
+    port.arrive(forget(1, 'a'))
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
+  it('is held with the retirements before the handler registers, and acknowledged when what it returned fulfils', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    port.arrive(forget(3, 'a'))
+    runtime.bridge.onForget(async () => {})
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 3 }])
   })
 })

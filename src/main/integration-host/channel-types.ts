@@ -117,8 +117,8 @@ export interface IntegrationChannel {
   receive (data: unknown): void
   /** The host is gone: every call in flight, in either direction, ends. */
   close (): void
-  /** Tells the document the spaces the browser retired (at most 64). False when the host cannot be sent to. */
-  forget (spaces: readonly string[]): boolean | Promise<boolean>
+  /** Tells the document the spaces the browser retired (at most 64), or with `cleared` that it retired every one, which names none. False when the host cannot be sent to. */
+  forget (spaces: readonly string[], cleared?: true): boolean | Promise<boolean>
   /** The declared codes the document has provided. */
   provided (): readonly string[]
   /** The functions of the module `code` the document left out with whole groups, read once it has provided the code or the wait for it ends: none for a code it provided whole or never provided. */

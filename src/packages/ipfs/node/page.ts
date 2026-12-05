@@ -7,6 +7,7 @@ import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
 import { createForget, PENDING_FORGETS } from './forget.js'
+import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
@@ -74,13 +75,18 @@ window.addEventListener('pagehide', () => { void lifecycle.close() })
 
 // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
 const reader = createNodeReader(async (url, init) => await fetch(url, init))
-const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns(), readied: () => { void forget.retry() } })
+const kept = createKeptSpaces({ read: () => JSON.parse(window.localStorage.getItem(KEPT_SPACES) ?? '[]') as string[], write: (spaces) => { window.localStorage.setItem(KEPT_SPACES, JSON.stringify(spaces)) } })
+const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note })
 const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
 const provided = createProvided({ reads: createReads({ reader }), keeps, imports, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
 host.provide('IPFS_0_1', provided.IPFS_0_1)
 host.provide('IPFS_0_2', provided.IPFS_0_2)
 // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
-const forget = createForget({ keeps, reader, pending: { read: () => JSON.parse(window.localStorage.getItem(PENDING_FORGETS) ?? '[]') as string[], write: (spaces) => { window.localStorage.setItem(PENDING_FORGETS, JSON.stringify(spaces)) } }, log: (line) => { console.log(line) } })
-host.onForget((spaces) => { void forget.hear(spaces) })
+const forget = createForget({ keeps, reader, kept, pending: { read: () => JSON.parse(window.localStorage.getItem(PENDING_FORGETS) ?? '[]') as string[], write: (spaces) => { window.localStorage.setItem(PENDING_FORGETS, JSON.stringify(spaces)) } }, log: (line) => { console.log(line) } })
+// The browser stops owing the spaces once they are written down, and keeps owing any the storage could not take; letting go of the pins is the retry's.
+host.onForget(async (spaces, cleared) => {
+  if (!forget.record(spaces, cleared)) throw new Error('the retired spaces could not be written down')
+  void forget.retry()
+})
 // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.
 void held.then(() => forget.retry())
