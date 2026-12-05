@@ -5,6 +5,8 @@ import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
+import { shippedListensOf } from '../../preinstalled/listed.js'
+import type { ListedSite } from '../../preinstalled/listed.js'
 import { isPassingRefusal } from '../run-refusals.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from '../listen-claims.js'
@@ -114,6 +116,32 @@ describe('the ranges the packets this build ships declare', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     failing = false
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+  })
+
+  describe('read through the packets themselves', () => {
+    /** A packet the build lists, whose files cannot be read now, so the ranges it declares are not among the claims. */
+    const unreadPacket = (address: string): ListedSite => ({ site: { address, folder: 'shipped', ids: ['node'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: async () => { throw new Error('the files cannot be read') } })
+    const installAgainst = (packets: readonly ListedSite[], integrations: readonly Integration[]): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } => {
+      const made = createRig({ site: { integrations, files: FILES } })
+      rigs.push(made)
+      const runner = createInstallRunner({ ...made.deps, nodes, shippedListens: shippedListensOf(packets) })
+      return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
+    }
+
+    it('refuse a third party\'s declaration of a range, as one a later try may add, while a packet of the build could not be read, since the range that packet declares is not known', async () => {
+      const { made, run } = installAgainst([unreadPacket('shipped.orivon.eth')], [listening('a', { local: ['1630-1640'] })])
+      const refused = await run()
+      expect(refusalOf(refused)?.code).toBe('listen-unread')
+      expect(made.asked).toEqual([])
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    })
+
+    it('add a declaration from the origin of the packet that could not be read, and one that lists no range, since neither takes a range from a packet of the build', async () => {
+      const own = installAgainst([unreadPacket(new URL(ORIGIN).host)], [listening('a', { local: ['1630-1640'] })])
+      expect(await own.run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+      const quiet = installAgainst([unreadPacket('shipped.orivon.eth')], [{ type: 'network-node', id: 'quiet', name: 'Quiet node', codes: [READONLY], entry: 'node.html' } as unknown as Integration])
+      expect(await quiet.run()).toMatchObject({ outcome: 'installed' })
+    })
   })
 
   it('are read only when a declaration lists a range to listen on', async () => {

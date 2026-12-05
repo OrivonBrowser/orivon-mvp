@@ -81,23 +81,33 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
 }
 
 /**
- * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, and how many
- * of the packets that have files could not be read or did not check at this moment.
+ * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, how many
+ * of the packets that have files could not be read or did not check at this moment, and the origins of those packets: a packet that cannot be read is still one the build ships.
  */
-async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number }> {
+async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number, readonly unreadOrigins: readonly string[] }> {
   const read = await Promise.all(packets.map(async ({ site, read }) => {
     if (read === undefined) return undefined
+    let origin: string | undefined
     try {
-      const origin = originOf(site)
+      origin = originOf(site)
       const files = await checkSnapshot(site, await read())
       const found = await listedFiles(origin, files)
-      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : 'unread' as const
+      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : { unread: origin }
     } catch {
-      return 'unread' as const
+      return { unread: origin }
     }
   }))
-  const declared = read.filter((each) => each !== undefined && each !== 'unread')
-  return { declared, unread: read.filter((each) => each === 'unread').length }
+  const declared: Array<{ readonly origin: string, readonly declarations: readonly Integration[] }> = []
+  const unreadOrigins: string[] = []
+  let unread = 0
+  for (const each of read) {
+    if (each === undefined) continue
+    if ('unread' in each) {
+      unread++
+      if (each.unread !== undefined) unreadOrigins.push(each.unread)
+    } else declared.push(each)
+  }
+  return { declared, unread, unreadOrigins }
 }
 
 /**
@@ -108,11 +118,14 @@ export async function listedDeclarations (packets: readonly ListedSite[]): Promi
   return (await declaredByPackets(packets)).declared.flatMap(({ declarations }) => declarations)
 }
 
-/** The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none. */
+/**
+ * The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none.
+ * The origin of a packet that could not be read is among the origins: it is still one the build ships, though its ranges are not among the claims.
+ */
 export async function listedListens (packets: readonly ListedSite[]): Promise<ShippedListens> {
-  const { declared, unread } = await declaredByPackets(packets)
+  const { declared, unread, unreadOrigins } = await declaredByPackets(packets)
   return {
-    origins: new Set(declared.map(({ origin }) => origin)),
+    origins: new Set([...declared.map(({ origin }) => origin), ...unreadOrigins]),
     claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))),
     ...(unread > 0 && { unread })
   }

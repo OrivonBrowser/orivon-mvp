@@ -120,6 +120,8 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     }
     // A declaration from an origin this build ships (a packet it carries, or an update of one from the same origin) is held to the ranges of the build's own origins alone: a range that a declaration from outside the build holds never refuses it.
     const inBuild = shippedListens?.origins.has(plan.origin) === true
+    // A packet of the build that could not be read holds ranges that are not among the claims, so a declaration from outside the build that lists one is refused, as one a later try may add: the next install reads the packets again.
+    if (listens.length > 0 && shippedListens?.unread !== undefined && !inBuild) return { refusal: listenRangesUnread(item.declaration.name) }
     const listenRefused = listenRefusalOf(item.declaration, plan.origin, inBuild ? listenClaims.filter((claim) => shippedListens?.origins.has(claim.origin) === true) : listenClaims)
     if (listenRefused !== undefined) return { refusal: listenRefused }
     listenClaims.push(...listens)

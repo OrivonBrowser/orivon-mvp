@@ -221,6 +221,13 @@ describe('what the packets declare', () => {
     expect('unread' in (await listedListens([listed]))).toBe(false)
   })
 
+  it('keep the origin of a packet whose files could not be read among the origins, with none of its ranges, since it is still a packet the build ships', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const broken = { site: listed.site, read: async () => { throw new Error('unreadable') } }
+    expect(await listedListens([broken])).toEqual({ origins: new Set([ORIGIN]), claims: [], unread: 1 })
+    expect(await listedListens([{ site: { ...listed.site, address: 'not an address' }, read: broken.read }])).toEqual({ origins: new Set(), claims: [], unread: 1 })
+  })
+
   it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
