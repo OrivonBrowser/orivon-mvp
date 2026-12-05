@@ -113,6 +113,24 @@ describe('the digest a record carries', () => {
   })
 })
 
+describe('a site past its own share of the list of who read, while the list has no room for another site', () => {
+  const refusalOf = (parts: CodePartitions, principal: string, site: string): unknown => {
+    try {
+      parts.noteRead(principal, site)
+    } catch (error) {
+      return error
+    }
+    return undefined
+  }
+
+  it('is refused for its own share, never for the total, so it fails as one past its share does with the list not full', () => {
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    filled(parts)
+    expect(refusalOf(parts, 'https://more.bzz.orivon', 'site0.example')).toMatchObject({ list: 'read', cap: 'site' })
+    expect(refusalOf(parts, 'https://more.bzz.orivon', 'site16.example')).toMatchObject({ list: 'read', cap: 'total' })
+  }, 60_000)
+})
+
 describe('a page of a site, while the list of who read has no room for another site', () => {
   const KEY = 'k'.repeat(43)
   const lines: string[] = []

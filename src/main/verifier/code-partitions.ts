@@ -373,7 +373,8 @@ export class CodePartitions {
     const shares = this.shares[container]
     for (const each of items) if ((shares.get(each) ?? this.shareOf(each)) === share) own += 1
     const room = SHARE_OF[container]
-    const cap = items.size >= MAX_KEEPING_TOTAL ? 'total' : own >= room ? 'site' : undefined
+    // The site's own share first: a site past it fails whether or not other sites have filled the list, and only one with room is refused for the total.
+    const cap = own >= room ? 'site' : items.size >= MAX_KEEPING_TOTAL ? 'total' : undefined
     if (cap !== undefined) {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(room)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
       if (!this.refusals.has(`${container}:${cap}`)) {
