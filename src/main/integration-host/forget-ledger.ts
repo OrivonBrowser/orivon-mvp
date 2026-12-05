@@ -6,7 +6,7 @@
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPartition } from '../../integrations/host-protocol.js'
-import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
+import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT, MAX_LEDGER_PRINCIPALS, MAX_OWED, MAX_OWED_CLEARS } from './forget-sender.js'
 import type { ForgetLedger, LedgerNote, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
@@ -28,10 +28,10 @@ function recordsOf (value: unknown, limit: number, longest = MAX_PRINCIPAL, keep
 
 const isHost = (each: unknown): boolean => typeof each === 'string' && each.length > 0 && each.length <= MAX_HOST
 
-/** The integrations a record says are owed the clear: names of the length the host admits, at most as many as a ledger holds. */
+/** The hosts a record says are owed the clear: names of the length the host admits, the newest `MAX_OWED_CLEARS` of them (the last written are the last asked). */
 function namesOf (value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(0, MAX_LEDGER_PRINCIPALS)
+  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(-MAX_OWED_CLEARS)
 }
 
 /** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
@@ -62,11 +62,13 @@ function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState 
 /** The file beside the ledger at `path` that says a clear is owed to every host and no whole write has been made since. */
 export const clearMarkOf = (path: string): string => `${path}.clear`
 
-/** The ledger kept in the file at `path`. */
-export function fileLedger (path: string): ForgetLedger {
+/** The ledger kept in the file at `path`; `log` is told, in one line of counts, of a failure the ledger cannot report any other way. */
+export function fileLedger (path: string, log?: (line: string) => void): ForgetLedger {
   const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined || Object.keys(state.instances).length === 0 ? {} : { instances: state.instances }) })
   const mark = clearMarkOf(path)
-  const marked = (): { readonly clearMarked?: true } => existsSync(mark) ? { clearMarked: true } : {}
+  /** The hosts the mark names; none for a mark that cannot be read, which still owes the clear to every host the state holds. */
+  const namedIn = (): string[] => { try { return namesOf(JSON.parse(readFileSync(mark, 'utf8'))) } catch { return [] } }
+  const marked = (): { readonly clearMarked?: readonly string[] } => existsSync(mark) ? { clearMarked: namedIn() } : {}
   return {
     load: (): LedgerState => {
       try {
@@ -83,11 +85,16 @@ export function fileLedger (path: string): ForgetLedger {
         return { handed: {}, owed: {}, ...marked() }
       }
     },
-    markClear: () => { writeFileAtomic(mark, '1\n') },
+    markClear: (hosts) => { writeFileAtomic(mark, `${JSON.stringify(hosts.slice(-MAX_OWED_CLEARS))}\n`) },
     save: (state) => {
       writeFileAtomic(path, `${whole(state)}\n`)
       // The state written holds what the mark stood for, so a start after this one needs no mark.
-      try { rmSync(mark, { force: true }) } catch { /* a mark left over only owes the clear once more */ }
+      try {
+        rmSync(mark, { force: true })
+      } catch {
+        // A mark left over only owes the clear once more, at every start; counts only, never a host.
+        log?.(`[forget] the mark of a clear could not be deleted: ${String(Object.keys(state.handed).length)} hosts hold stamps and ${String(state.owedAll?.length ?? 0)} are owed the clear, which is owed again at each start`)
+      }
     },
     note: ({ principal, space, keeping }) => {
       // A first stamp writes the file whole, so every later line has a first line to follow.

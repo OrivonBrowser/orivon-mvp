@@ -131,7 +131,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   })
   seatAgentFloors({ gate, counts })
   // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing.
-  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
+  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile, (line) => { log(line) }), (line) => { log(line) })
   // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
   // it hands is one the reader may hold data under.
   retiredSpaces.listenHanded((principal, space, route) => { forgets.handed(principal as Principal, space, true, route) })

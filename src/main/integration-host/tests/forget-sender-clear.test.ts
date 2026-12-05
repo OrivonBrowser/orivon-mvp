@@ -1,7 +1,7 @@
 // Clearing cached data replaces what every stamp is made with, so every stamp is dead for every site: each integration that was ever handed one, or whose host runs, is told so apart from the stamps the
 // sender holds a record of, and is owed that until its host's page received it, asleep or not.
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -199,7 +199,8 @@ describe('a clear whose whole write of the ledger failed', () => {
     const restarted = createForgetSender(fileLedger(path))
     const woken = host()
     restarted.attach(SWARM, woken.send)
-    expect(woken.told).toEqual(['all'])
+    // The stamp the state held as handed is retired too, as the clear retired it, and then the clear.
+    expect(woken.told).toEqual([[stamp(1)], 'all'])
     expect(existsSync(clearMarkOf(path))).toBe(false)
     const later = host()
     createForgetSender(fileLedger(path)).attach(SWARM, later.send)
@@ -218,11 +219,11 @@ describe('a clear whose whole write of the ledger failed', () => {
     expect(existsSync(clearMarkOf(path))).toBe(true)
     const ipfs = host()
     second.attach(IPFS, ipfs.send)
-    expect(ipfs.told).toEqual(['all'])
+    expect(ipfs.told).toEqual([[stamp(1)], 'all'])
     const third = createForgetSender(fileLedger(path))
     const swarm = host()
     third.attach(SWARM, swarm.send)
-    expect(swarm.told).toEqual(['all'])
+    expect(swarm.told).toEqual([[stamp(2)], 'all'])
   })
 
   it('is owed to every host at the next start when the browser quit after the clear began and before it ended, though no clear was ever told to the sender', () => {
@@ -238,8 +239,8 @@ describe('a clear whose whole write of the ledger failed', () => {
     const swarm = host()
     restarted.attach(IPFS, ipfs.send)
     restarted.attach(SWARM, swarm.send)
-    expect(ipfs.told).toEqual(['all'])
-    expect(swarm.told).toEqual(['all'])
+    expect(ipfs.told).toEqual([[stamp(1)], 'all'])
+    expect(swarm.told).toEqual([[stamp(2)], 'all'])
   })
 
   it('writes no mark for a clear whose whole write was made, and none stays after one', () => {
@@ -249,5 +250,52 @@ describe('a clear whose whole write of the ledger failed', () => {
     sender.retiredAll()
     expect(existsSync(clearMarkOf(path))).toBe(false)
     expect(fileLedger(path).load().owedAll).toEqual([SWARM])
+  })
+})
+
+describe('a start that finds the mark of a clear', () => {
+  it('retires the stamps the state of before the clear held, as the clear did: they are owed to the host that was handed them, and the state holds none as handed', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.markClear()
+    const restarted = createForgetSender(fileLedger(path))
+    expect(restarted.owes(stamp(1))).toBe(true)
+    expect(fileLedger(path).load().handed).toEqual({})
+    const woken = host()
+    restarted.attach(IPFS, woken.send)
+    expect(woken.told).toEqual([[stamp(1)], 'all'])
+  })
+
+  it('owes the clear to a host that ran only at the clear, which the state of before it holds no record of', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.attach(IPFS, host().send)
+    sender.markClear()
+    const restarted = createForgetSender(fileLedger(path))
+    const woken = host()
+    restarted.attach(IPFS, woken.send)
+    expect(woken.told).toEqual(['all'])
+  })
+
+  it('says in one line of counts that the mark could not be written, without naming a host', () => {
+    const lines: string[] = []
+    const sender = createForgetSender({ ...fileLedger(fresh()), markClear: () => { throw new Error('read-only') } }, (line) => { lines.push(line) })
+    sender.attach(IPFS, host().send)
+    sender.attach(SWARM, host().send)
+    sender.markClear()
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/2 hosts/)
+    expect(lines[0]).not.toContain('orivon')
+  })
+
+  it('says in one line of counts that a mark could not be deleted, which owes the clear at every start until it can be', () => {
+    const path = fresh()
+    const lines: string[] = []
+    mkdirSync(clearMarkOf(path))
+    fileLedger(path, (line) => { lines.push(line) }).save({ handed: { [IPFS]: [stamp(1)] }, owed: {}, owedAll: [IPFS] })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/1 host/)
+    expect(lines[0]).not.toContain('orivon')
   })
 })
