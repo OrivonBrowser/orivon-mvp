@@ -105,6 +105,25 @@ describe('what a move of the route an integration\'s host leaves by does to a ho
     expect(slept, 'no host of those ran, so none is put to sleep').toEqual([])
   })
 
+  it('goes on holding a call taken while the host was leaving: the move after it ends the host again, and that call with it', async () => {
+    // The route of the entry goes socks5, nym, off: the call the nym move finds is the one taken during the first move's sleep.
+    const { slept, ended, holds, moved, leaving } = world([host(NODE)])
+    leaving(async () => { holds.begin(NODE, () => { ended.push(NODE) }) })
+
+    await moved(nodes)
+
+    expect(slept).toEqual([NODE])
+    expect(ended, 'the call the first move found is told').toEqual([NODE])
+    expect(holds.holding(NODE), 'the call taken during the sleep is the new host\'s to hold').toBe(true)
+
+    leaving(async () => {})
+    await moved(nodes)
+
+    expect(slept, 'the second move ends the host that holds it').toEqual([NODE, NODE])
+    expect(ended, 'and tells the call').toEqual([NODE, NODE])
+    expect(holds.holding(NODE)).toBe(false)
+  })
+
   it('removes its listener with the function it returns', () => {
     const remove = vi.fn()
     const stop = endHostsOnMove({ pool: { reading: () => ({ hosts: [] }), sleepAtOnce: never }, holds: createTunnelHolds(), onMoved: () => remove, restart: async () => {}, log: () => {} })
@@ -132,7 +151,7 @@ describe('the calls a host holds that it was handed for a tunnel', () => {
   })
 
 
-  it('count until each call has ended, an end taken twice counts once, and a host that was cleared holds none', () => {
+  it('count until each call has ended, an end taken twice counts once, and a host that left holds no call it told of the move but one begun since', () => {
     const holds = createTunnelHolds()
     const first = holds.begin(NODE)
     const second = holds.begin(NODE)
@@ -144,12 +163,30 @@ describe('the calls a host holds that it was handed for a tunnel', () => {
     expect(holds.holding(NODE)).toBe(false)
 
     const late = holds.begin(NODE)
+    holds.ended((principal) => principal === NODE)
+    const since = holds.begin(NODE)
     holds.clear(NODE)
+    expect(holds.holding(NODE), 'a call begun after the move is not one the host that left held').toBe(true)
+    since()
     expect(holds.holding(NODE)).toBe(false)
     const fresh = holds.begin(NODE)
     late()
     expect(holds.holding(NODE), 'the end of a call of the host that left does not end the call of its successor').toBe(true)
     fresh()
     expect(holds.holding(NODE)).toBe(false)
+  })
+
+  it('keeps a call that was never told of a move when its host is cleared', () => {
+    const holds = createTunnelHolds()
+    const told: string[] = []
+    holds.begin(NODE, () => { told.push('before') })
+    holds.ended((principal) => principal === NODE)
+    holds.begin(NODE, () => { told.push('after') })
+
+    holds.clear(NODE)
+    expect(holds.holding(NODE)).toBe(true)
+
+    holds.ended((principal) => principal === NODE)
+    expect(told, 'the call taken after the move is told by the next one').toEqual(['before', 'after'])
   })
 })

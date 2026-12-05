@@ -37,6 +37,7 @@ export function endHostsOnMove (deps: HostMovesDeps): () => void {
     let stuck = 0
     for (const [at, result] of left.entries()) {
       if (result.status === 'fulfilled') {
+        // The calls told of this move end with the host. A call taken while it was leaving is the next host's, and the next move ends that host.
         deps.holds.clear(result.value)
         // Once it has left: the new host waits for the old one, so nothing of the old route is carried over.
         void deps.restart(result.value) // orivon:floating-ok -- `restart` never rejects
