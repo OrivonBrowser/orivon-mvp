@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
-import { ANSWER_EVERY_MS, createProxyMirror, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
+import { ANSWERS_QUIET_MS, ANSWER_EVERY_MS, createProxyMirror, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
 import type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
 import { namesVerifierHost } from '../../verifier-name-guard.js'
@@ -633,6 +633,29 @@ describe('the probe: whether Chromium answers DIRECT for ordinary addresses wher
       mirror.stop()
       setSystemProxyProbe(undefined)
     }
+  })
+
+  it('is told once for each distinct answer of Chromium that moves while everything a pass reads stays the same: none to detect, the answer going from DIRECT to a proxy and on to another', async () => {
+    const changed = vi.fn()
+    const { mirror, world } = setup({ settings: { kind: 'none' }, changed })
+    await mirror.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const told = changed.mock.calls.length
+    const applied = world.applied
+
+    world.systemSays = () => 'PROXY wpad.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
+    expect(changed, 'the answer went from DIRECT to a proxy with the inputs the same: told').toHaveBeenCalledTimes(told + 1)
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS * 10)
+    expect(changed, 'the same answer is told once, however many questions and reads follow').toHaveBeenCalledTimes(told + 1)
+
+    world.systemSays = () => 'PROXY other.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed, 'another answer is told once more').toHaveBeenCalledTimes(told + 2)
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed).toHaveBeenCalledTimes(told + 2)
+    expect(world.applied, 'the sessions stay on the system\'s config throughout').toBe(applied)
+    mirror.stop()
   })
 
   it('is not part of the status for any settings but detection', async () => {

@@ -385,7 +385,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       return answers
     }
     const inputsMoved = inputs !== lastInputs
-    answersQuietUntil = !inputsMoved && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
+    const answersMoved = answers !== lastAnswers
+    answersQuietUntil = !inputsMoved && answersMoved ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
     lastRouting = routing
@@ -410,7 +411,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       taken = await applyOnce()
       // A sign-in moved the sessions meanwhile and said so.
       if (applied !== outcome.config) return answers
-    } else if (inputsMoved) {
+    } else if (inputsMoved || answersMoved) {
+      // What Chromium answers moved even where nothing the pass reads did (a script whose answer follows the network, a change it read late): the same answer is told once, as `lastAnswers` takes it above.
       deps.changed?.()
     }
     publish()
