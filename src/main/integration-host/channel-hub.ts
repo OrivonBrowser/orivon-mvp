@@ -142,7 +142,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     })
     channels.set(adapter, channel)
     adapter.on('message', (data) => { channel.receive(data) })
-    const detach = deps.forgets?.attach(principal, (spaces) => channel.forget(spaces))
+    const detach = deps.forgets?.attach(principal, (spaces, cleared) => channel.forget(spaces, cleared), route)
     adapter.on('exit', () => { channel.close(); detach?.() })
     return adapter
   }

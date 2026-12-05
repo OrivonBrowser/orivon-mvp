@@ -6,28 +6,32 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPartition } from '../../integrations/host-protocol.js'
-import { MAX_HANDED, MAX_KEPT, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
+import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
 import type { ForgetLedger, LedgerNote, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
 /** The longest principal a record may name: the one the host admits (`code-partitions.ts`). */
 const MAX_PRINCIPAL = 200
+/** The longest host a record may name: a principal and the route of an instance of it (`hostIdOf`). */
+const MAX_HOST = MAX_PRINCIPAL + 32
 
-function recordsOf (value: unknown, limit: number): Record<string, string[]> {
+function recordsOf (value: unknown, limit: number, longest = MAX_PRINCIPAL, keep: (each: unknown) => boolean = isPartition): Record<string, string[]> {
   const records: Record<string, string[]> = {}
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return records
-  for (const [principal, spaces] of Object.entries(value)) {
+  for (const [name, entries] of Object.entries(value)) {
     if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
-    if (principal.length === 0 || principal.length > MAX_PRINCIPAL || !Array.isArray(spaces)) continue
-    records[principal] = (spaces as unknown[]).filter(isPartition).slice(-limit)
+    if (name.length === 0 || name.length > longest || !Array.isArray(entries)) continue
+    records[name] = (entries as unknown[]).filter(keep).slice(-limit) as string[]
   }
   return records
 }
 
+const isHost = (each: unknown): boolean => typeof each === 'string' && each.length > 0 && each.length <= MAX_HOST
+
 /** The integrations a record says are owed the clear: names of the length the host admits, at most as many as a ledger holds. */
 function namesOf (value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return (value as unknown[]).filter((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= MAX_PRINCIPAL).slice(0, MAX_LEDGER_PRINCIPALS)
+  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(0, MAX_LEDGER_PRINCIPALS)
 }
 
 /** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
@@ -52,23 +56,24 @@ function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState 
     handed[principal] = [...(handed[principal] ?? []).filter((held) => held !== space), space].slice(-(MAX_HANDED + MAX_KEPT))
     if (keeping) kept[principal] = [...(kept[principal] ?? []).filter((held) => held !== space), space].slice(-MAX_KEPT)
   }
-  return { handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: state.owed, ...(state.owedAll === undefined ? {} : { owedAll: state.owedAll }) }
+  return { handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: state.owed, ...(state.owedAll === undefined ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined ? {} : { instances: state.instances }) }
 }
 
 /** The ledger kept in the file at `path`. */
 export function fileLedger (path: string): ForgetLedger {
-  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }) })
+  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }), ...(state.instances === undefined || Object.keys(state.instances).length === 0 ? {} : { instances: state.instances }) })
   return {
     load: (): LedgerState => {
       try {
         const [first, ...later] = readFileSync(path, 'utf8').split('\n')
         const parsed: unknown = JSON.parse(first ?? '')
         if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
-        const { handed, kept, owed, owedAll } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown, owedAll?: unknown }
+        const { handed, kept, owed, owedAll, instances } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown, owedAll?: unknown, instances?: unknown }
         const keptRecords = recordsOf(kept, MAX_KEPT)
         const clears = namesOf(owedAll)
+        const instanceRecords = recordsOf(instances, MAX_INSTANCES, MAX_PRINCIPAL, isHost)
         const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
-        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED), ...(clears.length === 0 ? {} : { owedAll: clears }) }, notes)
+        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes)
       } catch {
         return { handed: {}, owed: {} }
       }
