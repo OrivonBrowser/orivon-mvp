@@ -129,16 +129,14 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
     }
     if (integrations.privateSession && refused.size > 0) refuseStarts(principal)
+    // A group the broker still holds is live for whatever runs, and the person may switch the row back on: no host starts whether or not the row could be turned off.
+    if (unremoved) {
+      notRegistered.add(principal)
+      refuseStarts(principal)
+    }
     if (needed) {
       const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
-      if (!off.ok) {
-        log(`[integrations] ${principal} was not turned off: ${off.reason}`)
-        // A group the broker still holds and a row that stays on leave only the host to stop.
-        if (unremoved) {
-          notRegistered.add(principal)
-          refuseStarts(principal)
-        }
-      }
+      if (!off.ok) log(`[integrations] ${principal} was not turned off: ${off.reason}`)
     }
   }
   return { refusals: found, notRegistered }
