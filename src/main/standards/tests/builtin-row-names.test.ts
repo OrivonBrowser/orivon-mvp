@@ -8,7 +8,7 @@ import { createWalletProviders } from '../../wallet/code-providers.js'
 import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
-import { createIpfsProvider } from '../builtin-providers/ipfs.js'
+import { IPFS_PROVIDER_ID, createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -29,6 +29,9 @@ function shippedProviders (): readonly CodeProvider[] {
 
 const rows = describeBuiltins({ modules: OFFICIAL_MODULES })
 
+/** The providers the browser ships that answer for no row of the build's own: the IPFS node is an installed integration's page, so its row is the installed one and core holds none. */
+const WITHOUT_A_BUILTIN_ROW: readonly string[] = [IPFS_PROVIDER_ID]
+
 describe('the name of a built-in row and of the provider that answers for it', () => {
   it('is one name: the row the person reads is the provider a question names', () => {
     const providers = shippedProviders()
@@ -43,8 +46,12 @@ describe('the name of a built-in row and of the provider that answers for it', (
     }
   })
 
-  it('binds every provider the browser ships for a row, so a new one cannot skip the check above', () => {
-    expect(shippedProviders().map((provider) => provider.id).sort()).toEqual(Object.values(BUILTIN_ROW_PROVIDERS).sort())
+  it('binds every provider the browser ships for a row, or names it as answering for an installed one, so a new one cannot skip the check above', () => {
+    expect(shippedProviders().map((provider) => provider.id).sort()).toEqual([...Object.values(BUILTIN_ROW_PROVIDERS), ...WITHOUT_A_BUILTIN_ROW].sort())
+  })
+
+  it('names as answering for an installed row no provider the build binds to a row of its own', () => {
+    for (const providerId of WITHOUT_A_BUILTIN_ROW) expect(Object.values(BUILTIN_ROW_PROVIDERS), providerId).not.toContain(providerId)
   })
 
   it('calls the Ethereum light client Helios, Gnosis Chain\'s by its own constant, and the ENS resolver by the constant both of its sides read', () => {

@@ -5,7 +5,7 @@ import { envName } from '../protocol.js'
 describe('kindNamed', () => {
   it('finds the kinds this build runs by their names, and nothing else', () => {
     expect(kindNamed('swarm-node')?.noun).toBe('Swarm node')
-    expect(kindNamed('ipfs-node')?.noun).toBe('IPFS node')
+    expect(kindNamed('ipfs-node')).toBeUndefined() // the IPFS node is an installed integration's page, no kind of the host
     expect(kindNamed('nothing-node')).toBeUndefined()
     expect(kindNamed('')).toBeUndefined()
   })
