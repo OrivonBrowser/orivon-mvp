@@ -3,8 +3,9 @@
 // feeds a person followed is browsing history, and no retirement reaches an entry that belongs to no space. The page sees only opaque stamps, so it cannot count spaces for each site: a space the browser never
 // retires (its stamp was handed past what the sender remembers) ages out, the row written longest ago first, once the rows are past a bound that is far past what one person's sites come to, and the floors in all the rows
 // are bounded too, the fullest row losing its oldest floors first, so a site that follows few feeds keeps all of them until every site's row is as full. The bound on rows is the order of the keeps the browser holds for one
-// integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party that frames that many spaces can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
+// integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party whose calls carry that many spaces (a call carries the space of the page that makes it, a tab load the space of its site) can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
 // A feed is never read without its floor: a floor that cannot be read (the database does not open, a row does not read) makes `highest` reject as unavailable, nothing is remembered of the failure, and the next read tries again.
+// The node's page shares the database: the floors it saved are taken into the ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory.
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
@@ -35,6 +36,7 @@ const TROUBLE = {
   opened: 'the database could not be opened, so a feed whose floor is not held in memory is not read (unavailable) until it can be',
   read: 'a row could not be read, so a feed of that space is not read (unavailable) until it can be',
   written: 'a row could not be written, so the floors raised since are held in memory for the run only',
+  removed: 'a delete of rows did not commit, so the rows stay until a later delete reaches them',
   unwritten: 'the floors raised in as many spaces as are held could not be written, so a space that is not held open is not read (unavailable) until they are'
 } as const
 /** The failure of an operation that found no database; the failure of opening it has been said already. */
@@ -222,11 +224,11 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     return read
   }
 
-  /** Runs `step` after every earlier operation and resolves whether it committed; a failure is said once and is no failure of the caller's. */
-  const committed = (step: (found: IDBDatabase) => Promise<unknown>): Promise<boolean> => {
+  /** Runs `step` after every earlier operation and resolves whether it committed; a failure is said once, as `what` names it, and is no failure of the caller's. */
+  const committed = (step: (found: IDBDatabase) => Promise<unknown>, what: 'written' | 'removed' = 'written'): Promise<boolean> => {
     return run<boolean>(async (found) => { await step(found); return true })
       .catch((error: unknown) => {
-        if (error !== UNOPENED) trouble('written')
+        if (error !== UNOPENED) trouble(what)
         return false
       })
   }
@@ -326,7 +328,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       }
       removeLegacySpaces(legacy, gone)
       if (gone.length === 0) return Promise.resolve(true)
-      return committed(async (found) => { await transact(found, bounds, async (changes) => { await changes.remove(gone) }) })
+      return committed(async (found) => { await transact(found, bounds, async (changes) => { await changes.remove(gone) }) }, 'removed')
     },
     forgetAll: () => {
       // At once, so nothing a store of an earlier generation holds can write a row back, and no old key is taken in after the clearing.
@@ -334,7 +336,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       open.clear()
       unwritten.clear()
       removeLegacyFloors(legacy)
-      return committed(async (found) => { await transact(found, bounds, async (changes) => { changes.clear() }) })
+      return committed(async (found) => { await transact(found, bounds, async (changes) => { changes.clear() }) }, 'removed')
     },
     settled: async () => {
       let seen: Promise<unknown>

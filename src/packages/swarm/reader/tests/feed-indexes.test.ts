@@ -519,7 +519,9 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
       deleting.mockRestore()
     }
     expect(await spacesIn(name)).toEqual(['space-1', 'space-2'])
-    expect(lines.filter((line) => line.includes('could not be written'))).toHaveLength(1)
+    // A delete that did not commit is said as one: no floor was raised since.
+    expect(lines.filter((line) => line.includes('a delete of rows did not commit'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('floors raised since'))).toEqual([])
     expect(await indexes.forget(['space-1'])).toBe(true)
     expect(await spacesIn(name)).toEqual(['space-2'])
     const clearing = vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementationOnce(() => { throw new Error('the clear failed') })
