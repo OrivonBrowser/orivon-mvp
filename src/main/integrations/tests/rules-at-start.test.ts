@@ -94,8 +94,8 @@ describe('an installed integration held to the rules of this version at start', 
     expect(found[0]?.unrevoked).toEqual(expect.arrayContaining(ADDRESS_GROUPS))
     expect(rowOf(made.service)?.state).toBe('off')
     expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
-    expect(made.logged.join('\n')).toContain('was not taken from')
-    expect(made.noted[0]?.detail).toContain('the broker did not take')
+    expect(made.logged.join('\n')).toContain('was taken from')
+    expect(made.noted[0]?.detail).toContain('taken for this run but not saved')
     expect(made.noted[0]?.detail).toContain('turned off')
   })
 

@@ -43,7 +43,7 @@ export interface RuleRefusal {
   readonly held: readonly string[]
   /** The groups taken away from the broker's ledger. */
   readonly revoked: readonly string[]
-  /** The groups the broker could not take away: the use is not known to be gone, so its rows are off whether or not the integration could do without it. */
+  /** The groups whose revoke threw: the ledger deletes a row in memory before its save fails, so each is taken for this run but not saved, and the next start takes it again. The rows are off whether or not the integration could do without the use. */
   readonly unrevoked: readonly string[]
   /** The integration cannot do without a use, or a group of one was not taken away, and its rows are off: the change was made. */
   readonly turnedOff: boolean
@@ -53,7 +53,7 @@ export interface RuleRefusal {
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const NOT_DEFINED = 'Not started in this run: a code it provides has no definition here.'
-const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser could not take that use away.'
+const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that, so the next start takes it away again.'
 const PRIVATE_REFUSED = 'Not started in this private window: a rule of this version refused a use it held.'
 
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
@@ -66,7 +66,7 @@ export interface RuleRecheck {
 
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
   const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
-  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`the broker did not take ${refusal.unrevoked.join(', ')}`]), result]
+  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
@@ -116,10 +116,10 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
           if (use.revokePrincipal(principal, code, group)) revoked.push(group)
         } catch (error) {
           unrevoked.push(group)
-          log(`[integrations] the group ${group} of ${code} was not taken from ${principal}, so its rows are turned off: ${String(error)}`)
+          log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved, so its rows are turned off and the next start takes it again: ${String(error)}`)
         }
       }
-      // A group the broker still holds is not known to be gone: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
+      // A group whose revoke threw is taken for this run (the ledger deletes it in memory before its save fails) but not saved: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
       if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
       needed = needed || !planOf.optional || unrevoked.length > 0
       unremoved = unremoved || unrevoked.length > 0
@@ -137,7 +137,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       refuseStarts(principal, PRIVATE_REFUSED)
       log(`[integrations] ${principal} is not started in this private window: a rule of this version refused a use it cannot do without`)
     }
-    // A group the broker still holds is live for whatever runs, and the person may switch the row back on: no host starts whether or not the row could be turned off.
+    // A group whose revoke threw is taken for this run but not saved, so the next start takes it again; a throw does not say the ledger took it, so the hold stays, and no host starts whether or not the row could be turned off.
     if (unremoved) {
       notRegistered.add(principal)
       refuseStarts(principal, NOT_TAKEN)
