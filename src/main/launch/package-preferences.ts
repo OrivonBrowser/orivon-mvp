@@ -28,6 +28,8 @@ const refused = (reason: string): Error => new Error(`a package preference canno
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
  * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied, or the session already holds the folder to copy into. Two listed names that differ only in case are one file on a disk that does not tell them
  * apart, and are copied once there. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
+ * The folder copied into is made here once, never over one that exists, but each file is then created by its path, which Node cannot make relative to a directory descriptor: a folder swapped for a link by another
+ * process of the user after it is made receives the files that follow, which that process could write there directly.
  */
 export function copyPackagePreferences (from: string, into: string, names: readonly string[], log: (line: string) => void = (line) => { console.warn(line) }): void {
   if (names.length > MAX_PREFERENCE_FILES) throw refused(`more than ${String(MAX_PREFERENCE_FILES)} files are listed`)
