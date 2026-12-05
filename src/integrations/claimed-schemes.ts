@@ -87,14 +87,16 @@ export interface ClaimedRow {
 }
 
 /**
- * The row an installed data-gathering entry brings with an `endpoint`, read by the first protocol that is on and not revoked and lists the entry's record type in `readsEndpoints`:
- * the row is that protocol's to read, through the one server the entry declared. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol is on.
+ * The row an installed data-gathering entry brings with an `endpoint`, read by the protocol that holds the scheme its record type is addressed in (a record type is addressed in the scheme of
+ * its own name: `ipfs` records in `ipfs://`) as that scheme's active, not revoked claim, and lists the record type in `readsEndpoints`: the row is that protocol's to read, through the one server the
+ * entry declared. A protocol that lists the record type but does not hold the scheme reads nothing of it. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol holds the scheme.
  */
 function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
   const declaration = entry.declaration
   if (entry.builtIn || entry.principal === undefined || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
-  const reader = entries.find((each) => each.type === 'protocol' && each.state === 'on' && each.declaration?.type === 'protocol' && each.declaration.readsEndpoints?.includes(entry.key) === true && revocationOf(each) === undefined && !isReservedScheme(each.key))
-  if (reader === undefined) return undefined
+  const reader = activeFor(entries, 'protocol', entry.key)
+  if (reader === undefined || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) return undefined
+  if (reader.declaration?.type !== 'protocol' || reader.declaration.readsEndpoints?.includes(entry.key) !== true) return undefined
   const facts = loadFactsOf(entry)
   const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
   const site = offeringSite(entry)

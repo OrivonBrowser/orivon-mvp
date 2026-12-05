@@ -38,13 +38,13 @@ vi.mock('../../../broker/transport/control-limiter.js', async (importOriginal) =
 })
 
 const ROW = { record: 'ipfs', id: 'main', mode: 'on', source: 'Mynet', note: 'verified' } as const
-const reader = (): Integration => ({ type: 'protocol', id: 'reader', name: 'Reader', schemes: ['mynet'], loadRows: [ROW], readsEndpoints: ['ipfs'], capabilities: { net: { tcp: { connect: ['localhost:24451'] } } } }) as unknown as Integration
+const reader = (): Integration => ({ type: 'protocol', id: 'reader', name: 'Reader', schemes: ['ipfs'], loadRows: [ROW], readsEndpoints: ['ipfs'], capabilities: { net: { tcp: { connect: ['localhost:24451'] } } } }) as unknown as Integration
 const server = (): Integration => ({ type: 'data-gathering', id: 'gw', name: 'Gateway Co', records: ['ipfs'], endpoint: 'https://gateway.example' }) as unknown as Integration
 
 function registry (): readonly IntegrationEntry[] {
   const declaration = reader()
   const inputs: NewInstalled[] = [
-    installed(declaration, 'mynet'),
+    installed(declaration, 'ipfs'),
     ...declaredRowsOf(declaration).map((facts) => installed(declaration, facts.record, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } })),
     installed(server(), 'ipfs')
   ]
@@ -58,7 +58,7 @@ function callOn (entries: () => readonly IntegrationEntry[], route?: 'nym' | 'so
   const source = { entries, revocationOf: () => undefined, onChange: () => () => {} }
   const handle = rowSourcesOf(source).find((row) => row.name === 'Gateway Co')?.handle ?? ''
   const endpointOf = installRowEndpoints(entries)({ ...(route === undefined ? {} : { route }), signal: new AbortController().signal })
-  return protocolRowOf([source], handle, 'mynet', endpointOf)?.endpoint
+  return protocolRowOf([source], handle, 'ipfs', endpointOf)?.endpoint
 }
 
 beforeEach(() => {

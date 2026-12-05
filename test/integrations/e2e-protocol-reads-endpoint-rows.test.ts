@@ -1,13 +1,13 @@
 // A protocol that lists a record type in `readsEndpoints` reads the server another integration brought for it, in the real shell.
-// The site of test/apps/integrations/endpoint-row-site/ brings a server for the records of IPFS (a fixture server on loopback, over TLS), the site of test/apps/integrations/fixture-protocol/
-// is the protocol that reads it, and a name installed from a resolver site holds an `ipfs` record. Opening that name makes the protocol's page read the server through the row's `endpoint.fetch`
+// The site of test/apps/integrations/endpoint-row-site/ brings a server for the records of Arweave (a fixture server on loopback, over TLS), the site of test/apps/integrations/fixture-protocol/
+// is the protocol that reads it (it holds the scheme `arw`, the scheme of that record type's name, as only the protocol that holds it reads such a server), and a name installed from a resolver site holds an `arw` record. Opening that name makes the protocol's page read the server through the row's `endpoint.fetch`
 // three times, and show what each read came to:
 //   - a path of the server is read: the fixture server is asked for it, and the page shows the answer;
 //   - an address of another origin is refused, and the second fixture server (which a read could be sent to) is asked nothing;
 //   - a path the server answers with a redirect to that second server is refused, and the second server is asked nothing;
 //   - with the integration that brought the server switched off, a name is not loaded through its row and the server is asked nothing.
 // That each read is the declaring integration's own request, counted to it and sent on the route of the call, is pinned by the unit tests of `row-endpoint-install.test.ts`: a server sees
-// no principal. The built-in IPFS rows are off here: this spec is not about them.
+// no principal.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-reads-endpoint-rows.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -19,12 +19,11 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { ENDPOINT_INTEGRATION_ID, endpointRowSiteFiles } from '../apps/integrations/endpoint-row-site/site.mjs'
-import { FIXTURE_ENDPOINT_ROW, fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
+import { FIXTURE_ENDPOINT_RECORD, FIXTURE_ENDPOINT_ROW, fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { selfSigned } from '../support/self-signed.js'
@@ -45,7 +44,7 @@ const ENDPOINT_ORIGIN = `https://${ENDPOINT_SITE}`
 const NAMESPACE = 'fixturens'
 const SERVED = `served.${NAMESPACE}`
 const SWITCHED_OFF = `off.${NAMESPACE}`
-const IPFS_VALUE = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const ARW_VALUE = `ar://${'a'.repeat(43)}`
 const SERVED_TEXT = 'served by the fixture server'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 2 + 400_000
 
@@ -115,12 +114,12 @@ it('[app:protocol-reads-the-servers-other-integrations-name] a protocol that rea
       ? { status: 200, body: SERVED_TEXT }
       : path === '/moved' ? { status: 302, headers: { location: `${other.url}/other` } } : { status: 404 })
     const protocol = await withDeclaredTree(fixtureProtocolSiteFiles({
-      appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A, loadRows: [FIXTURE_ENDPOINT_ROW], rowIdentity: 'ipfs', readsEndpoints: ['ipfs'], endpointProbe: { otherOrigin: other.url }
+      appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A, schemes: [FIXTURE_ENDPOINT_RECORD], loadRows: [FIXTURE_ENDPOINT_ROW], rowIdentity: FIXTURE_ENDPOINT_RECORD, readsEndpoints: [FIXTURE_ENDPOINT_RECORD], endpointProbe: { otherOrigin: other.url }
     }))
     const resolver = await withDeclaredTree(fixturensResolverFiles({
-      names: Object.fromEntries([SERVED, SWITCHED_OFF].map((name) => [name, { records: [{ type: 'ipfs', value: IPFS_VALUE }] }]))
+      names: Object.fromEntries([SERVED, SWITCHED_OFF].map((name) => [name, { records: [{ type: FIXTURE_ENDPOINT_RECORD, value: ARW_VALUE }] }]))
     }))
-    const endpoint = await withDeclaredTree(endpointRowSiteFiles({ endpoint: server.url }))
+    const endpoint = await withDeclaredTree(endpointRowSiteFiles({ endpoint: server.url, record: FIXTURE_ENDPOINT_RECORD }))
     const rig: Rig = await startRig({ a: protocol, resolver, endpoint }, {})
     try {
       const app = await launchPhase(rig, {
@@ -133,15 +132,10 @@ it('[app:protocol-reads-the-servers-other-integrations-name] a protocol that rea
       const chrome = findChrome(app) as Page
       const go = async (name: string): Promise<void> => { await clickAddressBarRetrying(chrome, `https://${name}/`) }
 
-      // ---- 1. the integrations are added, and the built-in IPFS rows, which are not what this spec is about, are off ----
+      // ---- 1. the integrations are added ----
       check('the name resolver is added', await addFrom(app, RESOLVER_ORIGIN) === 'installed')
       check('the integration that brings the server is added', await addFrom(app, ENDPOINT_ORIGIN) === 'installed')
       check('the protocol that reads servers is added', await addFrom(app, ORIGIN_A) === 'installed')
-      const loading = await openIntegrations(app, chrome, '/loading')
-      await loading.waitForSelector('.load-order .lo-row')
-      await setLoadRowMode(loading, 'ipfs-node', 'off')
-      await setLoadRowMode(loading, 'ipfs-gateways', 'off')
-      check('the built-in IPFS rows are off', await waitFor(async () => { const saved = await savedLoadOrder(app); return saved?.includes('ipfs-node:off') === true && saved.includes('ipfs-gateways:off') }, 15_000))
       check('the server was asked for nothing before a name needed it', server.requests.length === 0 && other.requests.length === 0, JSON.stringify([server.requests, other.requests]))
 
       // ---- 2. a name whose record the server's row serves: the three reads of the page ----
@@ -156,7 +150,7 @@ it('[app:protocol-reads-the-servers-other-integrations-name] a protocol that rea
 
       // ---- 3. the integration that brought the server switched off: its row is not read and the server is asked nothing ----
       const asked = server.requests.length
-      const state = JSON.stringify(await request(await openIntegrations(app, chrome), { type: 'setState', id: `${ENDPOINT_ORIGIN}#${ENDPOINT_INTEGRATION_ID}`, key: 'ipfs', state: 'off' }))
+      const state = JSON.stringify(await request(await openIntegrations(app, chrome), { type: 'setState', id: `${ENDPOINT_ORIGIN}#${ENDPOINT_INTEGRATION_ID}`, key: FIXTURE_ENDPOINT_RECORD, state: 'off' }))
       check(`the integration is switched off (${state})`, state === '{"ok":true}')
       await go(SWITCHED_OFF)
       const stopped = await settledPage(app, chrome, `https://${SWITCHED_OFF}/`)

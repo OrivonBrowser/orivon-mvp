@@ -26,9 +26,11 @@ export const FIXTURE_ROW = {
   yes: 'you said yes to loading it through the fixture protocol, for this one load'
 }
 
-/** A row of "Load sites from" for the records of IPFS, read through the server another integration brought (`endpointProbe`): the page tells what each read of that server came to. */
+/** The record type of `FIXTURE_ENDPOINT_ROW`, and the scheme the protocol that reads it must hold: a server another integration brings is read by the protocol that holds the scheme of its record type's name. */
+export const FIXTURE_ENDPOINT_RECORD = 'arw'
+/** A row of "Load sites from" for the records of `FIXTURE_ENDPOINT_RECORD`, read through the server another integration brought (`endpointProbe`): the page tells what each read of that server came to. */
 export const FIXTURE_ENDPOINT_ROW = {
-  record: 'ipfs',
+  record: FIXTURE_ENDPOINT_RECORD,
   place: 'early',
   mode: 'on',
   source: 'Fixture reader',
