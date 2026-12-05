@@ -357,4 +357,16 @@ describe('the spaces a mount hands a provider', () => {
     await answerer.answer(read(), 1)
     expect(handed).toEqual([`${PRINCIPAL} space-a`])
   })
+
+  it('are told with the tunnel the load is on, so only that tunnel\'s instance is told when the space is retired, and with none for a load on no tunnel', async () => {
+    const handed: Array<[string, string | undefined]> = []
+    const answerer = createProtocolAnswerer({
+      call: async () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }),
+      providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
+      handed: (_provider, space, route) => { handed.push([space, route]) }
+    })
+    await answerer.answer(mount({ route: 'nym' }), 1)
+    await answerer.answer(mount({ id: 6, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)
+    expect(handed).toEqual([['space-a', 'nym'], ['space-b', undefined]])
+  })
 })

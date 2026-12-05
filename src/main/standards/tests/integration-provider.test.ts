@@ -308,6 +308,19 @@ describe('a code a site defines, with a function that writes', () => {
     expect(routes).toEqual(['nym', undefined])
   })
 
+  it('says which host a space is handed to: the instance on the tunnel `serves` names, and the integration\'s own host when it names none', async () => {
+    const handed: Array<[string, string, string | undefined]> = []
+    const provider = (route: 'nym' | undefined) => createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [MINE],
+      channelFor: async () => ({ call: async () => { throw fail('unavailable', 'gone') } }) as unknown as Awaited<ReturnType<Parameters<typeof createIntegrationProvider>[0]['channelFor']>>,
+      partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {},
+      serves: () => route, partitionOf: () => `stamp-${String(route)}`, handed: (principal, space, _call, on) => { handed.push([principal, space, on]) }
+    })
+    await expect(provider('nym').call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(provider(undefined).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(handed).toEqual([[NODE, 'stamp-nym', 'nym'], [NODE, 'stamp-undefined', undefined]])
+  })
+
   it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
     for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
       await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })

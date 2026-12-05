@@ -7,6 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
@@ -34,8 +35,11 @@ export interface ProtocolAnswererDeps {
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
-  /** Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it. */
-  readonly handed?: (provider: string, space: string) => void
+  /**
+   * Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it, and of the tunnel the load is on: the space is the one
+   * of that route's instance, and only that instance is told it is retired.
+   */
+  readonly handed?: (provider: string, space: string, route?: TunnelKind) => void
 }
 
 export interface ProtocolAnswerer {
@@ -116,7 +120,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        if (asked.partition !== '') handed?.(provider, asked.partition)
+        if (asked.partition !== '') handed?.(provider, asked.partition, message.route)
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)

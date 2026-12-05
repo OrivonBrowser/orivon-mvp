@@ -33,6 +33,7 @@ import { decodeFacts } from './builtin-decoders.js'
 import { serveRoute } from './serve-check.js'
 import type { ServeCheckDeps } from './serve-check.js'
 import { firstAnswering, followedCodeOf } from './followed-code.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { IntegrationProviderOptions } from './integration-provider.js'
 import type { CodeProvider } from './standard-router.js'
@@ -133,7 +134,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
   retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
   // A page load through a reader keeps what it reads under the space, so a space it hands is one the reader may hold data under.
-  retiredSpaces.listenHanded((principal, space) => { forgets.handed(principal as Principal, space, true) })
+  retiredSpaces.listenHanded((principal, space, route) => { forgets.handed(principal as Principal, space, true, route) })
   // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
@@ -198,7 +199,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean }) => { forgets.handed(who, space, keepsThrough(call)) } }),
+        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean }, route?: TunnelKind) => { forgets.handed(who, space, keepsThrough(call), route) } }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

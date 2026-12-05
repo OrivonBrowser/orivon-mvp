@@ -7,6 +7,7 @@ import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPartition } from '../../integrations/host-protocol.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /** The most tells, and the most spaces handed, kept while nobody listens: a store that retires more than this before the host starts is not told of the rest. */
 export const MAX_BUFFERED = 65_536
@@ -24,10 +25,10 @@ export interface RetiredSpaces {
   readonly writeAhead: (file: string | undefined) => void
   /** Sets who is told; the last listener replaces the earlier one, and the first one is given at once what was told before any listened. */
   readonly listen: (listener: ((spaces: readonly string[]) => void) | undefined) => void
-  /** The integration `principal` was handed `space` in a protocol call's partition: it is told when the space is retired, as for a space a code call handed it. */
-  readonly hand: (principal: string, space: string) => void
+  /** The integration `principal` was handed `space` in a protocol call's partition, to its instance on `route` when the load is on a tunnel: it is told when the space is retired, as for a space a code call handed it. */
+  readonly hand: (principal: string, space: string, route?: TunnelKind) => void
   /** Sets who hears of each space a protocol call handed; the last listener replaces the earlier one, and the first is given at once what was handed before any listened. */
-  readonly listenHanded: (listener: ((principal: string, space: string) => void) | undefined) => void
+  readonly listenHanded: (listener: ((principal: string, space: string, route?: TunnelKind) => void) | undefined) => void
 }
 
 /** What a stamp told is written as: itself and a line break, so a stamp that holds one is never written. */
@@ -46,10 +47,10 @@ function stampsIn (file: string): string[] {
 
 export function createRetiredSpaces (): RetiredSpaces {
   let listener: ((spaces: readonly string[]) => void) | undefined
-  let handed: ((principal: string, space: string) => void) | undefined
+  let handed: ((principal: string, space: string, route?: TunnelKind) => void) | undefined
   let ahead: string | undefined
   const early: string[] = []
-  const earlyHanded: Array<readonly [string, string]> = []
+  const earlyHanded: Array<readonly [string, string, TunnelKind | undefined]> = []
   /** Appends the stamps told, or writes the file whole as `spaces` (none: it is deleted) when `whole`; a file that cannot be written leaves them in memory, which is where they are told from. */
   function writeDown (spaces: readonly string[], whole = false): void {
     if (ahead === undefined || (spaces.length === 0 && !whole)) return
@@ -89,14 +90,14 @@ export function createRetiredSpaces (): RetiredSpaces {
       listener = next
       give()
     },
-    hand: (principal, space) => {
-      if (handed !== undefined) { handed(principal, space); return }
-      if (earlyHanded.length < MAX_BUFFERED) earlyHanded.push([principal, space])
+    hand: (principal, space, route) => {
+      if (handed !== undefined) { handed(principal, space, route); return }
+      if (earlyHanded.length < MAX_BUFFERED) earlyHanded.push([principal, space, route])
     },
     listenHanded: (next) => {
       handed = next
       if (next === undefined) return
-      for (const [principal, space] of earlyHanded.splice(0)) next(principal, space)
+      for (const [principal, space, route] of earlyHanded.splice(0)) next(principal, space, route)
     }
   }
 }

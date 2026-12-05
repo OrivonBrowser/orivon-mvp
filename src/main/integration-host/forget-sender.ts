@@ -6,6 +6,7 @@
 // space ever handed. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
+import { TUNNEL_KINDS } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { hostIdOf } from './host-pool.js'
 
@@ -35,12 +36,13 @@ export const COMPACT_AFTER = 4096
 export type ForgetSend = (spaces: readonly string[], cleared?: true) => boolean | Promise<boolean>
 
 /**
- * What a ledger holds: for each integration, the stamps it was handed and which of them it may hold data under; the hosts of each that may run (its own, and an instance on a tunnel's route has its
- * own page and storage, so what it was told is its own); and for each host the stamps it still has to be told are retired.
+ * What a ledger holds: for each host, the stamps it was handed and which of them it may hold data under (an integration's own host by its principal, and an instance on a tunnel's route, which has
+ * its own page and storage and so its own stamps, by `hostIdOf`); the hosts of each integration that may run; and for each host the stamps it still has to be told are retired.
  */
 export interface LedgerState {
+  /** The stamps each host was handed, by `hostIdOf`. */
   readonly handed: Readonly<Record<string, readonly string[]>>
-  /** The stamps of `handed` the integration may hold data under; none when the ledger has no such stamp. */
+  /** The stamps of `handed` the host may hold data under, by `hostIdOf`; none when the ledger has no such stamp. */
   readonly kept?: Readonly<Record<string, readonly string[]>>
   /** The stamps each host still has to be told, by `hostIdOf`: an integration's own host by its principal. */
   readonly owed: Readonly<Record<string, readonly string[]>>
@@ -50,8 +52,9 @@ export interface LedgerState {
   readonly instances?: Readonly<Record<string, readonly string[]>>
 }
 
-/** A stamp handed to an integration, as one line a ledger can append. */
+/** A stamp handed to a host, as one line a ledger can append. */
 export interface LedgerNote {
+  /** The host, by `hostIdOf`: the integration's principal for its own host. */
   readonly principal: string
   readonly space: string
   readonly keeping: boolean
@@ -68,10 +71,11 @@ export interface ForgetLedger {
 
 export interface ForgetSender {
   /**
-   * `space` was handed to `principal` in a call's context, `keeping` when the integration may hold data under it: a space not handed to it before is written down in the ledger before this returns,
-   * so before the integration can see it. A space the integration may hold data under is never let go of for a call that only read.
+   * `space` was handed to `principal` in a call's context, `keeping` when the integration may hold data under it, to its host on `route` or to its own host when none: a space not handed to it before is
+   * written down in the ledger before this returns, so before the integration can see it. A space is the host's own, so only that host is told when it is retired: the stamp of a site served through a
+   * tunnel's instance is never told to the integration's direct host, or to another instance. A space the integration may hold data under is never let go of for a call that only read.
    */
-  readonly handed: (principal: Principal, space: string, keeping?: boolean) => void
+  readonly handed: (principal: Principal, space: string, keeping?: boolean, route?: TunnelKind) => void
   /**
    * A host of `principal` is live, the one of its own or its instance on `route`: it is sent what that host missed, then every retirement. What is owed is owed to each host, so an instance asleep
    * while another heard is told at its own next start. Returns the call that ends it, for the host that exits.
@@ -94,17 +98,18 @@ export interface ForgetSender {
   readonly released: (principal: Principal) => void
 }
 
-/** The spaces handed to one integration, the oldest first, and the ones among them it may hold data under. */
+/** The spaces handed to one host of an integration, the oldest first, and the ones among them it may hold data under. */
 interface Held {
   readonly reads: Set<string>
   readonly keeps: Set<string>
 }
 
-function held (records: Readonly<Record<string, readonly string[]>>, keeps: Readonly<Record<string, readonly string[]>> = {}): Map<Principal, Held> {
-  const into = new Map<Principal, Held>()
-  for (const [principal, spaces] of Object.entries(records)) {
-    const kept = new Set(keeps[principal] ?? [])
-    into.set(principal as Principal, { reads: new Set(spaces.filter((space) => !kept.has(space))), keeps: new Set(spaces.filter((space) => kept.has(space))) })
+/** The spaces handed to each host, by `hostIdOf`. */
+function held (records: Readonly<Record<string, readonly string[]>>, keeps: Readonly<Record<string, readonly string[]>> = {}): Map<string, Held> {
+  const into = new Map<string, Held>()
+  for (const [host, spaces] of Object.entries(records)) {
+    const kept = new Set(keeps[host] ?? [])
+    into.set(host, { reads: new Set(spaces.filter((space) => !kept.has(space))), keeps: new Set(spaces.filter((space) => kept.has(space))) })
   }
   return into
 }
@@ -133,7 +138,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   /** The instances on a tunnel's route each integration has had, which are hosts of their own to be told what was retired. */
   const instances = new Map<Principal, Set<string>>(Object.entries(loaded?.instances ?? {}).map(([principal, hosts]) => [principal as Principal, new Set(hosts)]))
   const hostsOf = (principal: Principal): string[] => [principal, ...(instances.get(principal) ?? [])]
-  while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
+  while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as string)
   /** The live hosts, by `hostIdOf`. */
   const live = new Map<string, Set<ForgetSend>>()
   let sinceWhole = 0
@@ -145,9 +150,9 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     const handed: Record<string, string[]> = {}
     const kept: Record<string, string[]> = {}
     const owing: Record<string, string[]> = {}
-    for (const [principal, spaces] of handedTo) {
-      handed[principal] = [...spaces.reads, ...spaces.keeps]
-      if (spaces.keeps.size > 0) kept[principal] = [...spaces.keeps]
+    for (const [host, spaces] of handedTo) {
+      handed[host] = [...spaces.reads, ...spaces.keeps]
+      if (spaces.keeps.size > 0) kept[host] = [...spaces.keeps]
     }
     for (const [host, spaces] of owed) owing[host] = [...spaces]
     const hosts: Record<string, string[]> = {}
@@ -160,11 +165,11 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   }
 
   /** One stamp handed is one line written; the whole state is written again only after `COMPACT_AFTER` of them, so a site never makes the browser rewrite the file for each stamp. */
-  function note (principal: Principal, space: string, keeping: boolean): void {
+  function note (host: string, space: string, keeping: boolean): void {
     if (ledger === undefined) return
     if (ledger.note === undefined || ++sinceWhole > COMPACT_AFTER) { write(); return }
     try {
-      ledger.note({ principal, space, keeping })
+      ledger.note({ principal: host, space, keeping })
     } catch {
       write()
     }
@@ -227,26 +232,25 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   }
 
   function retire (spaces: readonly string[]): void {
-    for (const [principal, spacesOf] of [...handedTo]) {
+    for (const [host, spacesOf] of [...handedTo]) {
       const told = spaces.filter((space) => spacesOf.reads.delete(space) || spacesOf.keeps.delete(space))
       if (told.length === 0) continue
-      if (spacesOf.reads.size === 0 && spacesOf.keeps.size === 0) handedTo.delete(principal)
-      // Owed first, and written down with the rest: a host that has not handled it yet when the browser quits, or at all, is told at its next start. Each host of the integration is owed it, the instances on a
-      // tunnel's route as well as its own, since each has a page and storage of its own and hears at its own start.
-      for (const host of hostsOf(principal)) {
-        owe(host, told)
-        // Everything the host is still owed, not only these: what an earlier send did not settle (the page rejected it, answered after the host left) is sent again whenever the host is told.
-        const owing = owed.get(host)
-        if (owing !== undefined) tell(host, live.get(host) ?? [], [...owing])
-        if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
-      }
+      if (spacesOf.reads.size === 0 && spacesOf.keeps.size === 0) handedTo.delete(host)
+      // Owed first, and written down with the rest: a host that has not handled it yet when the browser quits, or at all, is told at its next start. Only the host that was handed a stamp is owed it:
+      // an instance on a tunnel's route has a page and storage of its own, and a stamp of the site it serves is not one the integration's direct host or another instance may learn.
+      owe(host, told)
+      // Everything the host is still owed, not only these: what an earlier send did not settle (the page rejected it, answered after the host left) is sent again whenever the host is told.
+      const owing = owed.get(host)
+      if (owing !== undefined) tell(host, live.get(host) ?? [], [...owing])
+      if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
     }
     write()
   }
 
   return {
-    handed (principal, space, keeping = false) {
-      const spacesOf = handedTo.get(principal) ?? { reads: new Set<string>(), keeps: new Set<string>() }
+    handed (principal, space, keeping = false, route) {
+      const host = hostIdOf(principal, route)
+      const spacesOf = handedTo.get(host) ?? { reads: new Set<string>(), keeps: new Set<string>() }
       const wasKept = spacesOf.keeps.has(space)
       const known = wasKept || spacesOf.reads.has(space)
       if (keeping) {
@@ -259,10 +263,10 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
         spacesOf.reads.add(space)
         dropOldest(spacesOf.reads, MAX_HANDED)
       }
-      handedTo.delete(principal)
-      handedTo.set(principal, spacesOf)
-      while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
-      if (!known || (keeping && !wasKept)) note(principal, space, keeping)
+      handedTo.delete(host)
+      handedTo.set(host, spacesOf)
+      while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as string)
+      if (!known || (keeping && !wasKept)) note(host, space, keeping)
     },
     attach (principal, send, route) {
       const host = hostIdOf(principal, route)
@@ -296,7 +300,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     },
     retiredAll () {
       // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
-      for (const host of [...[...handedTo.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) oweClear(host)
+      for (const host of [...handedTo.keys(), ...[...instances].flatMap(([principal, ids]) => [principal, ...ids]), ...live.keys(), ...owed.keys()]) oweClear(host)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
       write()
@@ -306,11 +310,13 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       return false
     },
     released (principal) {
-      for (const host of hostsOf(principal)) {
+      // The hosts it ran, and any on a route that was handed a stamp before it ran for the first time.
+      for (const host of new Set([...hostsOf(principal), ...TUNNEL_KINDS.map((route) => hostIdOf(principal, route))])) {
         owed.delete(host)
         owedAll.delete(host)
+        clearsOwed.delete(host)
+        handedTo.delete(host)
       }
-      handedTo.delete(principal)
       instances.delete(principal)
       write()
     }

@@ -40,7 +40,7 @@ function noteOf (line: string): LedgerNote | undefined {
     const parsed: unknown = JSON.parse(line)
     if (!Array.isArray(parsed) || parsed.length !== 3) return undefined
     const [principal, space, keeping] = parsed as unknown[]
-    if (typeof principal !== 'string' || principal.length === 0 || principal.length > MAX_PRINCIPAL || !isPartition(space)) return undefined
+    if (typeof principal !== 'string' || principal.length === 0 || principal.length > MAX_HOST || !isPartition(space)) return undefined
     return { principal, space, keeping: keeping === 1 }
   } catch {
     return undefined
@@ -69,11 +69,11 @@ export function fileLedger (path: string): ForgetLedger {
         const parsed: unknown = JSON.parse(first ?? '')
         if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
         const { handed, kept, owed, owedAll, instances } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown, owedAll?: unknown, instances?: unknown }
-        const keptRecords = recordsOf(kept, MAX_KEPT)
+        const keptRecords = recordsOf(kept, MAX_KEPT, MAX_HOST)
         const clears = namesOf(owedAll)
         const instanceRecords = recordsOf(instances, MAX_INSTANCES, MAX_PRINCIPAL, isHost)
         const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
-        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes)
+        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT, MAX_HOST), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED, MAX_HOST), ...(clears.length === 0 ? {} : { owedAll: clears }), ...(Object.keys(instanceRecords).length === 0 ? {} : { instances: instanceRecords }) }, notes)
       } catch {
         return { handed: {}, owed: {} }
       }

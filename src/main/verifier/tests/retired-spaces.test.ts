@@ -111,3 +111,15 @@ describe('a tell made before anyone listens', () => {
     expect(told(restarted)[0]).toHaveLength(65_536)
   })
 })
+
+describe('a space a protocol call handed', () => {
+  it('is given to the first listener with the route it was handed on, in the order it was handed, and to a later one as it is handed', () => {
+    const spaces = createRetiredSpaces()
+    spaces.hand('integration:one', ONE)
+    spaces.hand('integration:one', TWO, 'nym')
+    const heard: Array<readonly [string, string, string | undefined]> = []
+    spaces.listenHanded((principal, space, route) => { heard.push([principal, space, route]) })
+    spaces.hand('integration:two', THREE, 'socks5')
+    expect(heard).toEqual([['integration:one', ONE, undefined], ['integration:one', TWO, 'nym'], ['integration:two', THREE, 'socks5']])
+  })
+})
