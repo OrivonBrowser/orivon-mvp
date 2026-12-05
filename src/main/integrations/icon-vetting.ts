@@ -235,7 +235,7 @@ const MARK_STEMS: readonly string[] = Object.keys(BUILTIN_MARK_FILES).map((file)
 /**
  * The services a bundled mark stands for that the build itself ships: the stem of each bundled mark's file (`ledger` of `ledger.png`) that a name of `shippedNames` holds as a word
  * ("Ledger Live path"), whichever letters draw it. They are read as the marks core draws beside its own rows are (`builtInNamesOf`'s `markIds`): a name that holds one as a word does
- * not draw its own icon. A bundled mark that no name the build ships holds ("openai") stands for nothing the build ships, so an integration of that service keeps its own icon.
+ * not draw its own icon. A bundled mark that no name the build ships holds stands for nothing the build ships, so an integration of that service keeps its own icon.
  */
 export function shippedMarkWords (shippedNames: readonly string[]): string[] {
   const held = new Set(shippedNames.flatMap((name) => readingsOf(name).flat()).map(asciiLookalikeFold))
