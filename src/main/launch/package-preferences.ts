@@ -26,7 +26,7 @@ const refused = (reason: string): Error => new Error(`a package preference canno
 /**
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
- * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied. Two listed names that differ only in case are one file on a disk that does not tell them
+ * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied, or the session already holds the folder to copy into. Two listed names that differ only in case are one file on a disk that does not tell them
  * apart, and are copied once there. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  */
 export function copyPackagePreferences (from: string, into: string, names: readonly string[]): void {
@@ -42,10 +42,13 @@ export function copyPackagePreferences (from: string, into: string, names: reado
   const target = join(into, PACKAGE_PREFERENCES_DIR)
   // The names written, in lower case: on a disk that does not tell `A.json` from `a.json` two listed names are one file, and the second finds what the first wrote.
   const written = new Set<string>()
+  let made = false
   for (const name of names) {
     const bytes = readPreference(join(source, name), name)
     if (bytes === undefined) continue
-    mkdirSync(target, { recursive: true, mode: 0o700 })
+    // Made once, and not recursively: a session's directory is fresh and holds no such folder, and one that exists (a link to somewhere else included) refuses the window rather than receive the files.
+    if (!made) mkdirSync(target, { mode: 0o700 })
+    made = true
     try {
       writeFileSync(join(target, name), bytes, { flag: 'wx', mode: 0o600 })
     } catch (error) {

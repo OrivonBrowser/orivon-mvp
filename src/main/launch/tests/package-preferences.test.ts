@@ -123,6 +123,15 @@ describe('copying the packages\' preference files', () => {
     expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('already here')
   })
 
+  it.skipIf(process.platform === 'win32')('refuses a link in place of the session\'s folder, and nothing is written where it points', () => {
+    const elsewhere = join(root, 'elsewhere')
+    mkdirSync(elsewhere)
+    symlinkSync(elsewhere, join(into, PACKAGE_PREFERENCES_DIR), 'dir')
+    writeFileSync(join(from, PACKAGE_PREFERENCES_DIR, 'a.json'), '{"values":{}}')
+    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/EEXIST/)
+    expect(existsSync(join(elsewhere, 'a.json'))).toBe(false)
+  })
+
   it('copies a file that has one name', () => {
     writeFileSync(join(from, PACKAGE_PREFERENCES_DIR, 'a.json'), '{"values":{}}')
     copyPackagePreferences(from, into, ['a.json'])
