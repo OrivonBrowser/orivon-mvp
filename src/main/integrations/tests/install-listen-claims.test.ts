@@ -48,7 +48,7 @@ describe('adding a page integration that declares a port to listen on', () => {
   it('refuses a range another origin\'s installed integration already declares, whole or in part, with words naming the range and nothing written', async () => {
     for (const [mine, theirs, words] of [
       [['1633'], ['1633'], 'Its listening port 1633 is refused: Held node declares port 1633, which overlaps it.'],
-      [['1630-1640'], ['1633'], 'Its listening ports 1630-1640 is refused: Held node declares port 1633, which overlaps it.'],
+      [['1630-1640'], ['1633'], 'Its listening range 1630-1640 is refused: Held node declares port 1633, which overlaps it.'],
       [['1633'], ['1630-1640'], 'Its listening port 1633 is refused: Held node declares ports 1630-1640, which overlap it.']
     ] as const) {
       const { made, run } = install([listening('a', { local: mine })], [listening('held', { local: theirs }, 'Held node')])
@@ -79,7 +79,7 @@ describe('the ranges the packets this build ships declare', () => {
   it('refuse a third party\'s declaration of a range a shipped packet declares, before that packet is added', async () => {
     const shipped: ShippedListens = { origins: new Set([SHIPPED_ORIGIN]), claims: [claim(1633, 1633)] }
     const { made, run } = install([listening('a', { local: ['1630-1640'] })], [], shipped)
-    expect(refusalOf(await run())).toEqual({ code: 'listen-declaration', words: 'Node a was not added. Its listening ports 1630-1640 is refused: Shipped node declares port 1633, which overlaps it.' })
+    expect(refusalOf(await run())).toEqual({ code: 'listen-declaration', words: 'Node a was not added. Its listening range 1630-1640 is refused: Shipped node declares port 1633, which overlaps it.' })
     expect(made.asked).toEqual([])
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
   })
