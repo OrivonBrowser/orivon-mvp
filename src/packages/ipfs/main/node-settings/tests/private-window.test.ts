@@ -7,6 +7,7 @@ import { clearNodeSettings, nodeSettings } from '../../../../../main/announce/no
 import { PACKAGE_PREFERENCES_DIR } from '../../../../../main/launch/package-preferences.js'
 import { createPrivateDir, removePrivateDir } from '../../../../../main/launch/private-session.js'
 import { profile } from '../../../../../main/integrations/tests/support.js'
+import { preferenceFilesOf } from '../../../../../main/preinstalled/preference-files.js'
 import { NODE_SETTINGS_FILE, installNodeSettings } from '../install-node-settings.js'
 import { valuesOfFile } from '../node-settings.js'
 
@@ -19,7 +20,7 @@ describe('the node\'s settings in a private window', () => {
     const tmp = profile()
     installNodeSettings({ folder: profileDir, isPrivate: false, log: () => {} }).set('lookupService', false)
     clearNodeSettings()
-    return { profileDir, tmp, sessionDir: createPrivateDir(profileDir, profileDir, tmp) }
+    return { profileDir, tmp, sessionDir: createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf()) }
   }
 
   it('read the profile\'s own: a lookup service the person switched Off is Off in the private session', () => {
@@ -41,7 +42,7 @@ describe('the node\'s settings in a private window', () => {
     expect(settings.lookupService()).toBe(true)
     expect(readFileSync(file, 'utf8'), 'the profile\'s file is as it was').toBe(held)
     expect(valuesOfFile(readFileSync(copy, 'utf8')), 'the session\'s own copy holds the change').toEqual({ lookupService: true, keepAnnounced: false })
-    const next = createPrivateDir(profileDir, profileDir, tmp)
+    const next = createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf())
     expect(installNodeSettings({ folder: next, isPrivate: true, log: () => {} }).lookupService(), 'the next private session started from the profile starts from the profile again').toBe(false)
     removePrivateDir(sessionDir, tmp)
     removePrivateDir(next, tmp)
@@ -50,10 +51,10 @@ describe('the node\'s settings in a private window', () => {
   it('pass on to a private session started from a private window what that window holds: a lookup service switched Off there is Off in the next', () => {
     const profileDir = profile()
     const tmp = profile()
-    const first = createPrivateDir(profileDir, profileDir, tmp)
+    const first = createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf())
     installNodeSettings({ folder: first, isPrivate: true, log: () => {} }).set('lookupService', false)
     clearNodeSettings()
-    const second = createPrivateDir(first, profileDir, tmp)
+    const second = createPrivateDir(first, profileDir, tmp, undefined, preferenceFilesOf())
     expect(installNodeSettings({ folder: second, isPrivate: true, log: () => {} }).lookupService()).toBe(false)
     expect(existsSync(join(profileDir, PACKAGE_PREFERENCES_DIR)), 'nothing reached the profile').toBe(false)
     removePrivateDir(first, tmp)
@@ -71,7 +72,7 @@ describe('the node\'s settings in a private window', () => {
   it('are the defaults when the profile never set one, and a private session creates no file', () => {
     const profileDir = profile()
     const tmp = profile()
-    const sessionDir = createPrivateDir(profileDir, profileDir, tmp)
+    const sessionDir = createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf())
     expect(installNodeSettings({ folder: sessionDir, isPrivate: true, log: () => {} }).lookupService()).toBe(true)
     expect(existsSync(join(sessionDir, PACKAGE_PREFERENCES_DIR, NODE_SETTINGS_FILE))).toBe(false)
     rmSync(tmp, { recursive: true, force: true })

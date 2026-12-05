@@ -36,8 +36,11 @@ export class ProfilesService {
   private readonly listeners = new Set<() => void>()
   private watcher: ProfilesWatcher | undefined
 
-  /** `kiosk`: this process is a kiosk, which starts no other browser: a second one would have the chrome the kiosk hides. */
-  constructor (private readonly runtime: Runtime, private readonly spawn: typeof spawnPeer = spawnPeer, private readonly kiosk = false) {}
+  /**
+   * `kiosk`: this process is a kiosk, which starts no other browser: a second one would have the chrome the kiosk hides. `preferenceFiles` answers the files the packages' listings name as
+   * preferences, which a private session starts with a copy of (`./package-preferences.ts`); asked for each private session, so the answer is the one of the build that is running.
+   */
+  constructor (private readonly runtime: Runtime, private readonly spawn: typeof spawnPeer = spawnPeer, private readonly kiosk: boolean, private readonly preferenceFiles: () => readonly string[]) {}
 
   get isPrivate (): boolean {
     return this.runtime.isPrivate
@@ -127,7 +130,7 @@ export class ProfilesService {
     if (this.kiosk) return false
     let dir: string | null = null
     try {
-      const made = createPrivateDir(this.runtime.dir, this.runtime.launch.home, undefined, tunnel)
+      const made = createPrivateDir(this.runtime.dir, this.runtime.launch.home, undefined, tunnel, this.preferenceFiles())
       dir = made
       copyPrivateIntegrations(this.runtime.dir, made)
       const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)

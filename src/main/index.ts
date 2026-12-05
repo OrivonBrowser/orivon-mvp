@@ -46,8 +46,10 @@ import { atStartup, readLaunchRequest, type LaunchRequest } from './launch/launc
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { copyPackagePreferences } from './launch/package-preferences.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
+import { preferenceFilesOf } from './preinstalled/preference-files.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
@@ -249,7 +251,17 @@ export function boot (runtime: Runtime): void {
 
   void app.whenReady().then(async () => {
     markStartup('appReady')
-    // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
+    // A private session this process made for itself gets the packages' preference files now, once the listings that name them are loaded, and a file that cannot be carried ends the start with no window
+    // (a session that began without it would read the package's default where the person chose otherwise); then its extensions, before any subsystem reads its folder: no window exists to hold up.
+    if (runtime.extensionsFrom !== undefined) {
+      try {
+        copyPackagePreferences(runtime.extensionsFrom, runtime.dir, preferenceFilesOf())
+      } catch (error) {
+        console.error(`[private] the private session could not be set up: ${error instanceof Error ? error.message : String(error)}`)
+        app.exit(1)
+        return
+      }
+    }
     if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)

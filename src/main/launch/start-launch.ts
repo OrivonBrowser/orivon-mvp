@@ -30,7 +30,7 @@ export interface Runtime {
   readonly profileId: string
   /** The private directory this process made for itself, which nothing else will remove when it ends. Absent when another browser made it or this is a profile. */
   readonly madeDir?: string
-  /** The profile directory whose allowed extensions this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions`, which `index.ts` awaits). Absent when another browser made the directory and already copied them. */
+  /** The profile directory whose allowed extensions and package preference files this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions` and `copyPackagePreferences`, which `index.ts` runs): this file runs before the packages' listings are loaded. Absent when another browser made the directory and already copied them. */
   readonly extensionsFrom?: string
   /** The switches of this launch that a process it starts must have too, or it would look for its data somewhere else. */
   readonly inherit: readonly string[]

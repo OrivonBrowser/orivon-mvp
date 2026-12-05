@@ -8,10 +8,11 @@ import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
 import { setNodeSettings } from '../../../../main/announce/node-settings-hook.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../../main/launch/package-preferences.js'
 import { isPrivateDirName } from '../../../../main/launch/private-session.js'
+import { NODE_SETTINGS_FILE } from '../../node-settings-file.js'
 import { createNodeSettings } from './node-settings.js'
 import type { InstalledNodeSettings, NodeSettingsFile } from './node-settings.js'
 
-export const NODE_SETTINGS_FILE = 'ipfs-node-settings.json'
+export { NODE_SETTINGS_FILE }
 
 export interface NodeSettingsInputs {
   /** The profile's folder, or in a private session its own directory; without it, or in a private session handed a directory that is not one made for it, the values last for the run. */

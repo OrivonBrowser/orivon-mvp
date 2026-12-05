@@ -20,7 +20,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-function service (options: { isPrivate?: boolean, tunnel?: 'nym', lent?: string, lentIdentity?: string, profileId?: string, inherit?: string[], alive?: boolean } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
+function service (options: { isPrivate?: boolean, tunnel?: 'nym', lent?: string, lentIdentity?: string, profileId?: string, inherit?: string[], alive?: boolean, preferenceFiles?: string[] } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
   const store = new ProfileStore(home, () => 5, () => options.alive === true)
   const runtime: Runtime = {
     launch: options.isPrivate === true ? { kind: 'private', home, dir: null, ...(options.tunnel === undefined ? {} : { tunnel: options.tunnel }), ...(options.lent === undefined ? {} : { keystore: options.lent }), ...(options.lentIdentity === undefined ? {} : { identity: options.lentIdentity }) } : { kind: 'default', home, dir: home },
@@ -33,7 +33,7 @@ function service (options: { isPrivate?: boolean, tunnel?: 'nym', lent?: string,
   }
   const children: EventEmitter[] = []
   const spawn = vi.fn(() => { const child = new EventEmitter(); children.push(child); return child })
-  return { service: new ProfilesService(runtime, spawn as never), spawn, store, children }
+  return { service: new ProfilesService(runtime, spawn as never, false, () => options.preferenceFiles ?? []), spawn, store, children }
 }
 
 describe('the profiles service', () => {
@@ -131,6 +131,37 @@ describe('the profiles service', () => {
     expect(existsSync(dir)).toBe(false)
   })
 
+  describe('a private session that carries the packages\' preference files', () => {
+    const privateDirsLeft = (): number => readdirSync(tmpdir()).filter(isPrivateDirName).length
+    const dirOf = (args: string[]): string => String(args[1]).replace('--orivon-private-dir=', '')
+
+    it('starts with the files the listings name, from the opening profile\'s folder, and none that no listing names', async () => {
+      await mkdir(join(home, 'package-preferences'), { recursive: true })
+      await writeFile(join(home, 'package-preferences', 'listed.json'), '{"values":{"x":false}}')
+      await writeFile(join(home, 'package-preferences', 'unlisted.json'), 'not a preference')
+      const { service: s, spawn, children } = service({ preferenceFiles: ['listed.json'] })
+      expect(s.openPrivate()).toBe(true)
+      const dir = dirOf((spawn.mock.calls[0] as [unknown, string[]])[1])
+      expect(readFileSync(join(dir, 'package-preferences', 'listed.json'), 'utf8')).toBe('{"values":{"x":false}}')
+      expect(existsSync(join(dir, 'package-preferences', 'unlisted.json'))).toBe(false)
+      children[0]?.emit('exit')
+    })
+
+    it('is not started, and leaves no directory, when a listed file cannot be carried', async () => {
+      const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})
+      await mkdir(join(home, 'package-preferences'), { recursive: true })
+      await writeFile(join(home, 'package-preferences', 'listed.json'), `SECRET-TEXT${'x'.repeat(70 * 1024)}`)
+      const before = privateDirsLeft()
+      const { service: s, spawn } = service({ preferenceFiles: ['listed.json'] })
+      expect(s.openPrivate()).toBe(false)
+      expect(spawn).not.toHaveBeenCalled()
+      expect(privateDirsLeft()).toBe(before)
+      expect(String(complaint.mock.calls[0]?.[0])).toMatch(/listed\.json is over 65536 bytes/)
+      expect(String(complaint.mock.calls[0]?.[0])).not.toContain('SECRET-TEXT')
+      complaint.mockRestore()
+    })
+  })
+
   describe('a private session that carries an extension', () => {
     const ID = 'a'.repeat(32)
     async function allow (): Promise<void> {
@@ -183,7 +214,7 @@ describe('the profiles service', () => {
       await allow()
       const made = service()
       const failing = vi.fn(() => { throw new Error('no such program') })
-      const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never)
+      const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never, false, () => [])
       const count = (): number => readdirSync(tmpdir()).filter(isPrivateDirName).length
       const before = count()
       const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -302,7 +333,7 @@ describe('the profiles service', () => {
     if (!created.ok) throw new Error('not created')
     const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing = vi.fn(() => { throw new Error('no such program') })
-    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never)
+    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never, false, () => [])
 
     expect(s.open(created.profile.id)).toBe(false)
     complaint.mockRestore()
@@ -310,7 +341,7 @@ describe('the profiles service', () => {
 
   it('starts no other browser from a kiosk', () => {
     const made = service()
-    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, made.spawn as never, true)
+    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, made.spawn as never, true, () => [])
     const created = made.service.create('Work', 'green')
     if (!created.ok) throw new Error('not created')
     expect(s.openPrivate('https://a.example/')).toBe(false)
@@ -327,7 +358,7 @@ describe('the profiles service', () => {
   it('removes the directory of a private session that could not be started', () => {
     const made = service()
     const failing = vi.fn(() => { throw new Error('no such program') })
-    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never)
+    const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made.store, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, failing as never, false, () => [])
     const count = (): number => readdirSync(tmpdir()).filter(isPrivateDirName).length
     const before = count()
     const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})

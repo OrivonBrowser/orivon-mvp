@@ -36,7 +36,7 @@ describe('copying the packages\' preference files', () => {
       renameSync(file, join(root, 'moved.json'))
       symlinkSync(secret, file)
     }
-    expect(() => { copyPackagePreferences(from, into) }).toThrow(/a\.json/)
+    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/a\.json/)
     expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
   })
 
@@ -47,6 +47,6 @@ describe('copying the packages\' preference files', () => {
       after.lstat = undefined
       writeFileSync(file, 'x'.repeat(MAX_PREFERENCE_BYTES + 1))
     }
-    expect(() => { copyPackagePreferences(from, into) }).toThrow(new RegExp(String(MAX_PREFERENCE_BYTES)))
+    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(new RegExp(String(MAX_PREFERENCE_BYTES)))
   })
 })

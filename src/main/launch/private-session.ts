@@ -1,5 +1,5 @@
 // A private session's directory: made fresh, holding a copy of the preferences (settings,
-// keyboard shortcuts, search engines, the order and state of the built-in integrations, the packages' preference files) it began with and nothing else, and
+// keyboard shortcuts, search engines, the order and state of the built-in integrations, the preference files the packages name) it began with and nothing else, and
 // removed when the session is over. The extensions the opening profile allows in private windows are copied in after it is made,
 // asynchronously (./private-extensions.ts), and the integrations it allows (./private-integrations.ts), before anything starts in it. Deleting it
 // is never claimed to happen inside the dying process: Chromium writes after quit
@@ -38,8 +38,10 @@ export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engine
  * Makes the directory. `from` is the opening profile's directory, `home` the default profile's. With a `tunnel`, the copy of
  * the settings is written holding it before anything can read it, whatever the opening profile has chosen; when that cannot
  * be written the directory is removed and this throws, because a session held to a tunnel must not start without it.
+ * `preferenceFiles` are the files the packages' listings name as preferences (`../preinstalled/preference-files.ts`), copied from the opening profile; one that cannot be carried makes this throw, so
+ * the window is not opened. Left out, a caller that cannot load the list yet (`start-launch.ts`, which runs before the packages are loaded) carries them itself before anything reads the directory.
  */
-export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tunnel?: PrivateTunnel): string {
+export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tunnel?: PrivateTunnel, preferenceFiles?: readonly string[]): string {
   const dir = mkdtempSync(join(tmp, PRIVATE_PREFIX))
   try {
     chmodSync(dir, 0o700)
@@ -49,7 +51,7 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
       cpSync(join(from, file), join(dir, file))
     }
     // What the packages keep for the person (`./package-preferences.ts`): a private window reads the profile's choices there, as it reads the settings.
-    copyPackagePreferences(from, dir)
+    if (preferenceFiles !== undefined) copyPackagePreferences(from, dir, preferenceFiles)
     copyPublicSeed(home, dir)
     if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), NYM_HELD_SETTINGS)
   } catch (error) {
