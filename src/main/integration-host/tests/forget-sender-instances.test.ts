@@ -123,6 +123,20 @@ describe('an integration that was removed', () => {
     expect(instance.told).toEqual([])
   })
 
+  it('keeps no stamp it was handed, so a stamp that may hold data under it is not held for an integration that is gone', () => {
+    const sender = owing()
+    sender.released(SWARM)
+    const reinstalled = host()
+    sender.attach(SWARM, reinstalled.send)
+    // Retiring what it was handed before tells it nothing: it holds no record of the stamp.
+    sender.retired(['four'])
+    expect(reinstalled.told).toEqual([])
+    const other = host()
+    sender.attach(IPFS, other.send)
+    sender.retired(['five'])
+    expect(other.told).toEqual([['one'], 'all', ['five']])
+  })
+
   it('leaves what another integration is owed', () => {
     const sender = owing()
     sender.released(SWARM)
@@ -137,6 +151,7 @@ describe('an integration that was removed', () => {
     owing(path).released(SWARM)
     const ledger = fileLedger(path).load()
     expect(Object.keys(ledger.handed)).toEqual([IPFS])
+    expect(Object.keys(ledger.kept ?? {})).toEqual([IPFS])
     expect(Object.keys(ledger.owed)).toEqual([IPFS])
     expect(ledger.owedAll).toEqual([IPFS])
     expect(ledger.instances).toBeUndefined()
