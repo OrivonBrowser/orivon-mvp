@@ -6,6 +6,7 @@ import type { OrivonIntegrationHost, OrivonNet } from '../../../contracts/index.
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
+import { emptyStore } from './clear-store.js'
 import { createForget, PENDING_FORGETS } from './forget.js'
 import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
@@ -86,6 +87,11 @@ const forget = createForget({ keeps, reader, kept, pending: { read: () => JSON.p
 // The browser stops owing the spaces once they are written down, and keeps owing any the storage could not take; letting go of the pins is the retry's.
 host.onForget(async (spaces, cleared) => {
   if (!forget.record(spaces, cleared)) throw new Error('the retired spaces could not be written down')
+  // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
+  if (cleared === true) {
+    await held.catch(() => {})
+    await emptyStore({ lifecycle, fs })
+  }
   void forget.retry()
 })
 // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.

@@ -120,6 +120,7 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     state,
     processInfo: () => undefined,
     endpoint,
+    // The files of a node that runs as a page are the page's own storage, out of the browser's reach: the page deletes its store itself when the browser tells it every space is retired (`OrivonIntegrationHost.onForget`, `cleared`).
     forget: async () => {},
     reconsider: () => { refresh() },
     verifierIdle: () => {},
