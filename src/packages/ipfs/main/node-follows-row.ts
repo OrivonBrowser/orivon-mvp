@@ -1,9 +1,9 @@
 // The IPFS node runs only while the person's node row is on: the row of "Load sites from" that reads IPFS through the node on this computer. The node is an integration of its
 // own, a page the browser starts with itself once any row of it is not Off and which holds its API port from then on, so a person who chose public gateways would otherwise have
-// a node listening and answering the first connection. This keeps the node's rows in step with the person's: they are switched Off whenever the node row is Off or not in the
-// registry (a packet that arrives late brings its rows in whatever order), and put back On when the node row is on, but only the rows this switched Off itself, which it keeps
-// a record of across starts. A row the person switched Off in Integrations is never turned On here, whatever the node row does, and one the person turns On while the node row
-// is on stays as they set it. Tied to Electron through the registry service it reads.
+// a node listening and answering the first connection. This keeps the node's rows in step with the person's: every row that is not Off, an Ask row as well as an On one, is switched
+// Off whenever the node row is Off or not in the registry (a packet that arrives late brings its rows in whatever order), and put back when the node row is on, but only the rows
+// this switched Off itself, each to the state it was in, from a record it keeps across starts. A row the person switched Off in Integrations is never turned on here, whatever the
+// node row does, and one the person turns on while the node row is on stays as they set it. Tied to Electron through the registry service it reads.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
@@ -18,10 +18,19 @@ import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 /** What the follower reads of the registry and changes in it. */
 export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange'>
 
-/** The rows of the node that the follower switched Off itself, each as the registry names a row: its id and its key. */
+/** The state a switched-off row goes back to: the one it was in, an On row or an Ask row (both let the node's page start). */
+export type HeldState = 'on' | 'ask'
+
+/** A row of the node that the follower switched Off itself: the registry's name for it (id and key) and the state it was in. */
+export interface OwnedOff {
+  readonly name: string
+  readonly was: HeldState
+}
+
+/** Where the rows are kept: read once at the start, written whenever the list changes. */
 export interface OwnedOffs {
-  readonly read: () => readonly string[]
-  readonly write: (rows: readonly string[]) => void
+  readonly read: () => readonly OwnedOff[]
+  readonly write: (rows: readonly OwnedOff[]) => void
 }
 
 /** The name the record keeps of a row: the id and the key together, since the node's rows share an id. */
@@ -34,21 +43,30 @@ export const OWNED_OFFS_FILE = 'ipfs-node-follow.json'
 
 /** A record that lives for the run: with no profile folder to keep it in. */
 export function memoryOwnedOffs (): OwnedOffs {
-  let kept: readonly string[] = []
+  let kept: readonly OwnedOff[] = []
   return { read: () => kept, write: (rows) => { kept = rows } }
 }
 
-/** A record kept in `folder`. A file that is missing or cannot be read holds nothing, so no row is put back On on its account; a write that fails is lost for this start only. */
+function parse (text: string): OwnedOff[] {
+  const parsed: unknown = JSON.parse(text)
+  const rows = typeof parsed === 'object' && parsed !== null ? (parsed as { rows?: unknown }).rows : undefined
+  if (!Array.isArray(rows)) return []
+  return rows.slice(0, MAX_OWNED).flatMap((each): OwnedOff[] => {
+    const row = each as { name?: unknown, was?: unknown } | null
+    if (typeof row?.name !== 'string' || row.name.length > 600 || (row.was !== 'on' && row.was !== 'ask')) return []
+    return [{ name: row.name, was: row.was }]
+  })
+}
+
+/** A record kept in `folder`. A file that is missing or cannot be read holds nothing, so no row is put back on its account; a write that fails is lost for this start only. */
 export function fileOwnedOffs (folder: string, log: (message: string) => void = (message) => { console.warn(message) }): OwnedOffs {
   const path = join(folder, OWNED_OFFS_FILE)
   return {
     read: () => {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
-        const rows = typeof parsed === 'object' && parsed !== null ? (parsed as { rows?: unknown }).rows : undefined
-        return Array.isArray(rows) ? rows.filter((row): row is string => typeof row === 'string' && row.length <= 600).slice(0, MAX_OWNED) : []
+        return parse(readFileSync(path, 'utf8'))
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[ipfs] the record of the node's rows switched off could not be read, so none is put back on: ${String(error)}`)
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[ipfs] the record of the node's rows switched off could not be read, so none is put back: ${String(error)}`)
         return []
       }
     },
@@ -72,10 +90,10 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, owned:
   let settling = false
   let lastRefusal: string | undefined
   /** The record as last read or written: the file is read once, at the start. */
-  let record: readonly string[] = [...owned.read()].sort()
+  let record: readonly OwnedOff[] = [...owned.read()]
 
-  const keep = (rows: readonly string[]): void => {
-    const next = [...new Set(rows)].sort()
+  const keep = (rows: readonly OwnedOff[]): void => {
+    const next = [...new Map(rows.map((row) => [row.name, row] as const)).values()].sort((a, b) => a.name.localeCompare(b.name))
     if (JSON.stringify(next) === JSON.stringify(record)) return
     record = next
     owned.write(next)
@@ -87,28 +105,30 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, owned:
     const row = entries.find((entry) => entry.id === personsRow)
     const on = row !== undefined && row.state !== 'off'
     const nodes = entries.filter(isNodeRow)
-    // What the follower switched Off and is still Off. A row the person turned On since is theirs now and leaves the record; one not in the registry (yet) stays in it.
+    // What the follower switched Off and is still Off. A row the person turned on since is theirs now and leaves the record; one not in the registry (yet) stays in it.
     const stateOf = new Map(nodes.map((node) => [nameOf(node), node.state] as const))
-    const standing = record.filter((name) => (stateOf.get(name) ?? 'off') === 'off')
-    const ours = nodes.filter((node) => node.state === 'off' && standing.includes(nameOf(node)))
-    // Put back On: only a row the follower switched Off, and only for a code no other node row already runs, so the person's own choice of a node is never made idle by this.
-    const targets = on
-      ? ours.filter((node) => !entries.some((other) => other.type === 'network-node' && other.key === node.key && other.id !== node.id && other.state === 'on'))
-      : nodes.filter((node) => node.state === 'on')
-    if (targets.length === 0) {
-      keep(standing)
+    const standing = record.filter((mark) => (stateOf.get(mark.name) ?? 'off') === 'off')
+    const markOf = (node: IntegrationEntry): OwnedOff | undefined => standing.find((mark) => mark.name === nameOf(node))
+    // A node row of the same code that is On is the person's own choice of a node, which this never makes idle: the mark of a row beside it is let go, and the row stays Off.
+    const runBySomeoneElse = (node: IntegrationEntry): boolean => entries.some((other) => other.type === 'network-node' && other.key === node.key && other.id !== node.id && other.state === 'on')
+    // Every row that lets the node's page start is switched Off, an Ask row as well as an On one; only a row this switched Off goes back, to the state it was in.
+    const toOff = on ? [] : nodes.filter((node) => node.state !== 'off')
+    const toBack = on ? nodes.filter((node) => markOf(node) !== undefined && !runBySomeoneElse(node)) : []
+    const letGo = on ? nodes.filter((node) => markOf(node) !== undefined && runBySomeoneElse(node)) : []
+    const stays = standing.filter((mark) => ![...toBack, ...letGo].some((node) => nameOf(node) === mark.name))
+    if (toOff.length === 0 && toBack.length === 0) {
+      keep(stays)
       return
     }
     const state: EntryState = on ? 'on' : 'off'
-    const names = targets.map(nameOf)
-    // A row is recorded before it is switched Off, so a stop between the two leaves a record of a row that is still On, which is dropped at the next look, and never a row Off with no record.
-    if (!on) keep([...standing, ...names])
+    // A row is recorded before it is switched Off, so a stop between the two leaves a record of a row that is still on, which is dropped at the next look, and never a row Off with no record.
+    if (!on) keep([...stays, ...toOff.map((node): OwnedOff => ({ name: nameOf(node), was: node.state === 'ask' ? 'ask' : 'on' }))])
     settling = true
     try {
-      const result = registry.change((rows) => targets.reduce<RegistryEdit>((edit, node) => edit.ok ? setState(edit.entries, node, state) : edit, { ok: true, entries: rows }))
+      const result = registry.change((rows) => (on ? toBack : toOff).reduce<RegistryEdit>((edit, node) => edit.ok ? setState(edit.entries, node, on ? markOf(node)?.was ?? 'on' : 'off') : edit, { ok: true, entries: rows }))
       if (result.ok) {
         lastRefusal = undefined
-        if (on) keep(standing.filter((name) => !names.includes(name)))
+        if (on) keep(stays)
       } else {
         keep(standing)
         if (result.reason !== lastRefusal) {

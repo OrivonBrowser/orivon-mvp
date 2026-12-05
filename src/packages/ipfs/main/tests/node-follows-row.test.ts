@@ -152,7 +152,7 @@ describe('the IPFS node runs only while the person\'s node row is on', () => {
   })
 })
 
-describe('the follower puts back On only the rows it switched Off itself', () => {
+describe('the follower puts back only the rows it switched Off itself, each to the state it was in', () => {
   const nodeRows = (service: IntegrationsService) => service.entries().filter((entry) => entry.type === 'network-node' && entry.declaration?.id === IPFS_NODE_DECLARATION.id)
   /** The person switches the node's integration Off in Integrations, row by row. */
   const personSwitchesNodeOff = (service: IntegrationsService): void => { for (const node of nodeRows(service)) expect(service.change((rows) => setState(rows, node, 'off')).ok).toBe(true) }
@@ -262,15 +262,65 @@ describe('the follower puts back On only the rows it switched Off itself', () =>
     expect(nodeStates(next)).toEqual(['off', 'off'])
   })
 
-  it('keeps the record of a row that is not in the registry yet, and reads a file that holds anything else as nothing', () => {
+  it('starts no host for node rows in Ask while the node row is Off, and puts them back to Ask when it is On again', () => {
+    const service = start()
+    followNodeRow(service, IPFS_PACKET_ORIGIN, memoryOwnedOffs())
+    addNode(service)
+    installIpfsPacket(service)
+    for (const node of nodeRows(service)) expect(service.change((rows) => setState(rows, node, 'ask')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['ask', 'ask'])
+    expect(hostOf(service), 'an Ask row lets the node\'s page start').not.toBeNull()
+    setPersonsRow(service, 'off')
+    expect(nodeStates(service), 'the Ask rows are switched Off as the On ones are').toEqual(['off', 'off'])
+    expect(hostOf(service), 'no host runs while the node row is Off').toBeNull()
+    setPersonsRow(service, 'on')
+    expect(nodeStates(service), 'each row is in the state it was in, not On').toEqual(['ask', 'ask'])
+    expect(hostOf(service)).not.toBeNull()
+  })
+
+  it('puts each row back to the state it was in, an Ask row and an On row side by side, after a restart as well', () => {
+    const dir = profile()
+    const first = restart(dir)
+    addNode(first)
+    installIpfsPacket(first)
+    expect(first.change((rows) => setState(rows, nodeRows(first)[0]!, 'ask')).ok).toBe(true)
+    expect(nodeStates(first)).toEqual(['ask', 'on'])
+    setPersonsRow(first, 'off')
+    expect(nodeStates(first)).toEqual(['off', 'off'])
+    expect(hostOf(first)).toBeNull()
+    const kept = (JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')) as { rows: Array<{ was: string }> }).rows.map((row) => row.was).sort()
+    expect(kept, 'the record keeps the state of each row').toEqual(['ask', 'on'])
+    const next = restart(dir)
+    expect(hostOf(next)).toBeNull()
+    setPersonsRow(next, 'on')
+    expect(nodeStates(next)).toEqual(['ask', 'on'])
+    expect(hostOf(next)).toMatchObject({ principal: PRINCIPAL, background: true })
+  })
+
+  it('leaves an Ask row the person switched Off Off, and one they turn to Ask while the node row is on as Ask', () => {
+    const service = start()
+    followNodeRow(service, IPFS_PACKET_ORIGIN, memoryOwnedOffs())
+    addNode(service)
+    installIpfsPacket(service)
+    const [first] = nodeRows(service)
+    expect(service.change((rows) => setState(rows, first!, 'ask')).ok).toBe(true)
+    expect(service.change((rows) => setState(rows, nodeRows(service)[0]!, 'off')).ok).toBe(true)
+    setPersonsRow(service, 'off')
+    setPersonsRow(service, 'on')
+    expect(nodeStates(service), 'only the row it switched Off itself is put back').toEqual(['off', 'on'])
+    expect(service.change((rows) => setState(rows, nodeRows(service)[0]!, 'ask')).ok).toBe(true)
+    expect(nodeStates(service)).toEqual(['ask', 'on'])
+  })
+
+  it('keeps the record of a row that is not in the registry yet, with the state it was in, and reads a file that holds anything else as nothing', () => {
     const dir = profile()
     const warned: string[] = []
     const owned = fileOwnedOffs(dir, (message) => { warned.push(message) })
     expect(owned.read(), 'no file yet').toEqual([])
-    owned.write(['IPFS_0_1\nhttps://x.example#ipfs-node'])
-    expect(fileOwnedOffs(dir).read()).toEqual(['IPFS_0_1\nhttps://x.example#ipfs-node'])
-    writeFileSync(join(dir, OWNED_OFFS_FILE), JSON.stringify({ version: 1, rows: ['ok', 7, null, { a: 1 }] }), 'utf8')
-    expect(fileOwnedOffs(dir).read()).toEqual(['ok'])
+    owned.write([{ name: 'IPFS_0_1\nhttps://x.example#ipfs-node', was: 'ask' }])
+    expect(fileOwnedOffs(dir).read()).toEqual([{ name: 'IPFS_0_1\nhttps://x.example#ipfs-node', was: 'ask' }])
+    writeFileSync(join(dir, OWNED_OFFS_FILE), JSON.stringify({ version: 1, rows: [{ name: 'ok', was: 'on' }, { name: 'idle', was: 'idle' }, { name: 7, was: 'on' }, 'plain', null, { a: 1 }] }), 'utf8')
+    expect(fileOwnedOffs(dir).read()).toEqual([{ name: 'ok', was: 'on' }])
     writeFileSync(join(dir, OWNED_OFFS_FILE), '[]', 'utf8')
     expect(fileOwnedOffs(dir).read()).toEqual([])
     expect(warned).toEqual([])
