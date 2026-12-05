@@ -11,6 +11,7 @@ import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { CryptoProvider, ReadResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 
+import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook } from '../send-book.js'
 import type { SendEntry } from '../send-book.js'
@@ -169,6 +170,27 @@ describe('the chips of an installed Crypto and the browser\'s own flags on one s
       const [said] = await asked(silentCrypto())
       const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: said?.text ?? '' }, { kind: 'caution', text: 'Their own word' }] })))
       expect(chips).toEqual([{ kind: 'caution', text: said?.text }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+  })
+
+  describe('a Bitcoin request the browser\'s own reading warns of', () => {
+    const SPENT = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT, proof: true }
+    /** 90,000 sats out of one coin of 100,000: a fee over a tenth of what is sent. */
+    const expensive = buildPsbt([SPENT], [{ script: hexToBytes(`0014${'11'.repeat(20)}`), amount: 90_000n }]).bytes
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('BTC_0_1', 'signTransaction', [expensive], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the browser\'s caution whatever the Crypto answers, as the browser\'s own chip and not in the Crypto\'s box', async () => {
+      expect(await asked(silentCrypto())).toEqual([{ kind: 'caution', text: 'the fee is very high' }])
+    })
+
+    it('shows it once when the Crypto wrote the same words: the browser\'s chip stands and the Crypto\'s own chips keep their place after it', async () => {
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: 'Their own word', quoted: true }])
     })
   })
 

@@ -154,13 +154,19 @@ function lockText (lockTime: number): string {
   return lockTime < 500_000_000 ? `Not valid before block ${String(lockTime)}` : `Not valid before ${new Date(lockTime * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
+/** What is wrong with the transaction, as the words that follow `Warning: ` in the facts line. */
+function warningsOf (found: Analysis): string[] {
+  const warnings: string[] = []
+  if (found.contradictory) warnings.push('the inputs contradict themselves, so nothing here can be trusted')
+  if (found.fee !== null && found.fee >= 0n && ((found.shareOfSent ?? 0) > HIGH_FEE_SHARE || (found.rate ?? 0) > HIGH_FEE_RATE)) warnings.push('the fee is very high')
+  if (found.fee !== null && found.fee > 0n && found.payments.length === 0 && found.toYou === 0n) warnings.push('the fee is very high')
+  if (found.burned > 0n) warnings.push(`${formatBtc(found.burned)} BTC is destroyed by a data output`)
+  return warnings
+}
+
 function factsOf (found: Analysis): string | null {
+  const warnings = warningsOf(found).map((text) => `Warning: ${text}`)
   for (let shown = MAX_SHOWN_PAYMENTS; shown >= 1; shown -= 1) {
-    const warnings: string[] = []
-    if (found.contradictory) warnings.push('Warning: the inputs contradict themselves, so nothing here can be trusted')
-    if (found.fee !== null && found.fee >= 0n && ((found.shareOfSent ?? 0) > HIGH_FEE_SHARE || (found.rate ?? 0) > HIGH_FEE_RATE)) warnings.push('Warning: the fee is very high')
-    if (found.fee !== null && found.fee > 0n && found.payments.length === 0 && found.toYou === 0n) warnings.push('Warning: the fee is very high')
-    if (found.burned > 0n) warnings.push(`Warning: ${formatBtc(found.burned)} BTC is destroyed by a data output`)
     const parts = [
       ...warnings,
       found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
@@ -208,6 +214,12 @@ export function btcPayloadRiskWith (payload: Uint8Array, context: BtcDecoderCont
   const tx = readPsbt(payload)
   if (tx !== null) return analyse(tx, context).risk
   return messageFacts(payload) === null ? 'severe' : 'medium'
+}
+
+/** What the browser's own reading of a PSBT warns of, each once and as the words of its `Warning: ` lines: nothing for a payload that is no PSBT. The sheet draws them as the browser's cautions, whatever an installed Crypto says of the same request. */
+export function btcReadingWarnings (payload: Uint8Array, context: BtcDecoderContext): readonly string[] {
+  const tx = readPsbt(payload)
+  return tx === null ? [] : [...new Set(warningsOf(analyse(tx, context)))]
 }
 
 /** `btcPayloadRiskWith` with the context the wallet installed. */

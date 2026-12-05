@@ -2,7 +2,7 @@
 // reads come from the code's decoder; this reads the same bytes with the same readers, so the colour of the question and
 // the words under it describe one request. Pure: it takes bytes and the asking origin, and answers plain data.
 import type { BtcDecoderContext } from '../btc/btc-decoder.js'
-import { btcPayloadRiskWith } from '../btc/btc-decoder.js'
+import { btcPayloadRiskWith, btcReadingWarnings } from '../btc/btc-decoder.js'
 import { hasPsbtMagic } from '../btc/psbt-inspect.js'
 import { readEthPayload } from '../eth/eth-decoder.js'
 import type { EthReading } from '../eth/eth-facts.js'
@@ -153,7 +153,9 @@ export function screenPayload (input: ScreeningInput): Screening {
     case BTC_SWAP_REFUND:
     case BTC_BIP322:
     case BTC_BIP137:
-      return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+      return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType)
+        ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [], readingWarnings: btcReadingWarnings(input.payload, input.btc ?? {}) }
+        : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
       return tone === null ? UNREADABLE : { risk: tone, warnings: [] }
