@@ -3,8 +3,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, manifestWith, okSecureSocket, okSocket } from './index.test-helpers.js'
-import { echoServer, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
+import { APP, manifestWith, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
+import { datagramTo, echoServer, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { EchoServer } from './net-route.test-helpers.js'
 import type { DialedSecureSocket, DialedSocket } from '../broker-contracts.js'
 
@@ -136,6 +136,23 @@ describe('the loopback rule of a host instance', () => {
     expect((await rejection(instance.connect(APP, { host: 'localhost', port: 24451 }))).code).toBe('denied')
     expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 24451 }))).code).toBe('denied')
     expect(deps.dial).not.toHaveBeenCalled()
+  })
+
+  it('sends no datagram out of a host instance on a route that carries no UDP: a public address is denied, a local one is gated, a network scope is refused, and the raw socket is never written', async () => {
+    const { route } = recordedRoute({ udp: null })
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    const deps = { ...dialing(), resolve: vi.fn(async (): Promise<readonly string[]> => { throw new Error('resolved locally') }), bind: async () => okUdpSocket({ send: rawSend }) }
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { udp: { bind: { local: ['40000-40010'], network: ['40000-40010'] }, send: ['*:*', '127.0.0.1:*'] } } }, [['udp.bind.local', ['40000-40010']], ['udp.bind.network', ['40000-40010']], ['udp.send', ['*:*', '127.0.0.1:*']]])
+    const instance = broker.netOn({ routeFor: (key) => key === APP ? route : undefined, loopbackGate: () => false })
+
+    expect((await rejection(instance.udpBind(APP, { port: 40005, scope: 'network' }))).code).toBe('denied')
+    const socket = await instance.udpBind(APP, { port: 40005 })
+    await expect(socket.send(datagramTo('peer.example', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
+    await expect(socket.send(datagramTo('93.184.216.34', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
+    await expect(socket.send(datagramTo('127.0.0.1', 6881))).resolves.toEqual({ sent: false, code: 'denied' })
+    expect(rawSend).not.toHaveBeenCalled()
+    expect(deps.resolve).not.toHaveBeenCalled()
   })
 
   it('leaves the broker\'s own net without the gate', async () => {
