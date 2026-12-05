@@ -462,6 +462,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   return {
     call,
     receive,
+    forget: (spaces) => send({ type: 'forget', id: nextId++, partitions: [...spaces] }),
     provided: () => provides,
     leftOut,
     close () {

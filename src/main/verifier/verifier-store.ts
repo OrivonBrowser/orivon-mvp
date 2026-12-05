@@ -13,6 +13,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
+import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { KeyedPrincipals } from './keyed-principals.js'
@@ -99,6 +100,7 @@ export class VerifierStore {
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SHOWN_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
+    this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.keyedPrincipals = new KeyedPrincipals(dir)
   }
 

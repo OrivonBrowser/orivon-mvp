@@ -61,7 +61,7 @@ describe('the lines of an installed integration for the load a call serves', () 
 describe('the chain\'s step in the calls an integration makes inside the call it answers', () => {
   it('is carried as the chain\'s sink, and a call made inside is handed it under the integration\'s own name, with no fraction', async () => {
     const calls: InboundCall[] = []
-    const channel: IntegrationChannel = { call: async (call) => { calls.push(call); return 7 }, receive: () => {}, close: () => {}, provided: () => [NET], leftOut: async () => new Set() }
+    const channel: IntegrationChannel = { call: async (call) => { calls.push(call); return 7 }, receive: () => {}, close: () => {}, forget: () => true, provided: () => [NET], leftOut: async () => new Set() }
     const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
     let router: StandardRouter | undefined
     const provider = createIntegrationProvider({ principal: NODE, name: 'Fixture node', where: 'a hidden page', codes: [NET], channelFor: async () => channel, partiesOf: (context) => router?.partiesOf(context), registry: view, strike: () => {} })

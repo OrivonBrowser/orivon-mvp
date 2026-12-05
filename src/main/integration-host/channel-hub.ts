@@ -10,6 +10,7 @@ import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createChannel } from './channel.js'
+import type { ForgetSender } from './forget-sender.js'
 import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
 import type { ChannelDeps, HostLogSink, IntegrationChannel } from './channel.js'
@@ -47,6 +48,8 @@ export interface ChannelHubDeps {
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
   readonly agent?: (principal: Principal) => ChannelAgentDoor | undefined
+  /** Where a live host is told the spaces the browser retired (`OrivonIntegrationHost.onForget`): each host's channel is attached when it is forked and detached when it exits. */
+  readonly forgets?: Pick<ForgetSender, 'attach'>
 }
 
 export interface ChannelHub {
@@ -139,7 +142,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     })
     channels.set(adapter, channel)
     adapter.on('message', (data) => { channel.receive(data) })
-    adapter.on('exit', () => { channel.close() })
+    const detach = deps.forgets?.attach(principal, (spaces) => channel.forget(spaces))
+    adapter.on('exit', () => { channel.close(); detach?.() })
     return adapter
   }
 

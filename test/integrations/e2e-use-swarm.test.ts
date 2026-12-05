@@ -89,3 +89,21 @@ it('[app:swarm-code-get] reads a file of Swarm content by reference and path, ch
   expect(node.requests.some((request) => request.startsWith('/chunks/'))).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:integration-call-carries-the-site-space-it-serves] keeps what a site read apart from every other site: the second site\'s read of the same file asks the node again', async () => {
+  const first = await openSite(app, chrome, 'swarm-space-a', [{ code: CODE, groups: ['read'] }])
+  const second = await openSite(app, chrome, 'swarm-space-b', [{ code: CODE, groups: ['read'] }])
+  servers.push(first.site, second.site)
+  const chunks = (): number => node.requests.filter((request) => request.startsWith('/chunks/')).length
+  const one = await runCode(first.site, first.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }, { fn: 'get', args: [site, 'note.txt'] }])
+  expect(one.steps.map((step) => step.ok && textOf(step.value))).toEqual([NOTE, NOTE])
+  const afterFirst = chunks()
+  // One site's own repeat of a read is answered from the space kept for it, so the node was asked once for what the site read twice.
+  const again = await runCode(first.site, first.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }])
+  expect(again.steps[0]?.ok && textOf(again.steps[0].value)).toBe(NOTE)
+  expect(chunks()).toBe(afterFirst)
+  // Another site reads the same file in a space of its own: nothing the first site read answers it, so the node is asked again.
+  const other = await runCode(second.site, second.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }])
+  expect(other.steps[0]?.ok && textOf(other.steps[0].value)).toBe(NOTE)
+  expect(chunks()).toBeGreaterThan(afterFirst)
+}, QA_TEST_TIMEOUT_MS * 2)

@@ -67,6 +67,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     seedBuiltins(integrations, { modules: [] })
   }
   const verifier: BuiltinVerifier = {
+    verifierCodePartition: vi.fn(() => 'code:test'),
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),

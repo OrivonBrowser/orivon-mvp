@@ -13,6 +13,8 @@ import type { LightClientNetwork } from '../../protocols/verifier-host/chain-par
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
+import { randomBytes } from 'node:crypto'
+import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -54,6 +56,8 @@ export interface VerifierRequestInputs {
   readonly throughTunnel: () => boolean
   /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
   readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
+  /** The profile's partition salt, with which the stamp an integration is told of a site's space is made; absent: one for this run, so no stamp outlives it. */
+  readonly partitionSalt?: () => string
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
@@ -133,6 +137,8 @@ export interface VerifierRequests {
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
+  const runSalt = randomBytes(32).toString('hex')
+  const stampOf = (partition: string): string => partitionStoreKey(inputs.partitionSalt?.() ?? runSalt, partition)
   /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
   async function readySupervisor (): Promise<HostSupervisor> {
     inputs.startHost()
@@ -283,10 +289,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return { supervisor, partition, keys: codePartition(principal, 0, profile), route }
   }
 
-  /** The partition the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none): what an integration is told of the site a call serves. Never throws. */
+  /**
+   * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
+   * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one), and is the
+   * key the IPFS node's store holds that space under. Never throws.
+   */
   function verifierCodePartition (principal: string, origin?: string, webContentsId?: number): string {
     const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
-    return codePartition(principal, inputs.generationOf(principal, profile), profile)
+    return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */

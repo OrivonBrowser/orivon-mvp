@@ -1,0 +1,231 @@
+// What the code of a site asks the node's page to keep: bytes added and read back, a CID pinned and let go, a folder imported, all in the space the browser stamped for the site, against the end-to-end
+// suite's fixture node over real loopback HTTP. A node without the features answers `unavailable` and is sent nothing. The claims are the ones the host held before the page answered these calls.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
+import { startFixtureGateway } from '../../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
+import { carOfDag } from '../../../../protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { MAX_ADD_BYTES } from '../../../../protocols/verifier-host/keep-protocol.js'
+import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../../protocols/verifier-host/keep-words.js'
+import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
+import { PinTurns, createKeeps } from '../keep.js'
+import type { Keeps, Send } from '../keep.js'
+import { createNodeReader } from '../node-reader.js'
+
+const SPACE = 'a'.repeat(43)
+const OTHER = 'b'.repeat(43)
+const FAST = { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 20_000 }
+const nodes: Array<{ close: () => Promise<void> }> = []
+afterEach(async () => { for (const node of nodes.splice(0)) await node.close() })
+
+type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
+type Node = Awaited<ReturnType<typeof startFixtureGateway>>
+
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+  const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
+  nodes.push(node)
+  const hung: AbortSignal[] = []
+  const send: Send = async (url, init) => {
+    const parsed = new URL(url)
+    if (parsed.origin !== new URL(node.url).origin) options.outside?.push(url)
+    const answered = await options.intercept?.(parsed, init)
+    if (answered !== undefined) return answered
+    if (options.hangOn !== undefined && parsed.pathname.startsWith(options.hangOn)) {
+      const signal = init.signal ?? new AbortController().signal
+      hung.push(signal)
+      return await new Promise<Response>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+    }
+    return await fetch(url, init)
+  }
+  const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, pinTurns: new PinTurns() }), node, hung }
+}
+
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
+const failure = (reply: CodeReply<object>): { failure: string, reason: string } => {
+  if (reply.ok) throw new Error('expected a failure')
+  return reply
+}
+const answering = (status: number, page: string, path: RegExp): Intercept => async (url) => path.test(url.pathname) ? new Response(page, { status }) : undefined
+async function added (keeps: Keeps, text = 'some bytes a page keeps', space = SPACE): Promise<string> {
+  const reply = await keeps.add(space, bytes(text))
+  if (!reply.ok) throw new Error(reply.reason)
+  return reply.cid
+}
+
+describe('adding bytes to the node', () => {
+  it('answers the CID of the bytes once they were read back through the checked path, in the space it was given', async () => {
+    const keys: string[] = []
+    const { keeps, node } = await started({ features: 'add,pin', intercept: async (_url, init) => { keys.push(new Headers(init.headers).get(PARTITION_HEADER) ?? ''); return undefined } })
+    const cid = await added(keeps)
+    expect(cid).toMatch(/^bafkrei/)
+    expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
+    expect(keys.filter((key) => key !== '')).not.toHaveLength(0)
+    expect(new Set(keys.filter((key) => key !== ''))).toEqual(new Set([SPACE]))
+  })
+
+  it('refuses the CID of a node that names other content than it was given', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    node.lieOnNextAdd(node.roots['other'])
+    expect(failure(await keeps.add(SPACE, bytes('what the page sent')))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other bytes') })
+  })
+
+  it('refuses nothing to add, more than a megabyte and a space that is no stamp, without asking the node', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    expect(failure(await keeps.add(SPACE, new Uint8Array(0)))).toMatchObject({ failure: 'refused' })
+    expect(failure(await keeps.add(SPACE, new Uint8Array(MAX_ADD_BYTES + 1)))).toMatchObject({ failure: 'refused' })
+    expect(failure(await keeps.add('https://app.example', bytes('x')))).toMatchObject({ failure: 'refused' })
+    expect(node.requests).toEqual([])
+  })
+
+  it('says a node without the features cannot, and never sends it the request', async () => {
+    const { keeps, node } = await started()
+    expect(failure(await keeps.add(SPACE, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: lacksWords('add') })
+    expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
+  })
+
+  it('tells a node that does not answer its health check from one that lacks a feature, in the words of a node that is down', async () => {
+    const { keeps } = await started({ features: 'add,pin', intercept: answering(503, 'starting', /^\/health$/) })
+    const down = failure(await keeps.add(SPACE, bytes('x')))
+    expect(down.failure).toBe('unavailable')
+    expect(down.reason.startsWith(NODE_DOWN_WORDS)).toBe(true)
+  })
+
+  it('reads the added bytes back from the node alone: no other origin is asked, and what the node returns is compared with what was sent', async () => {
+    const outside: string[] = []
+    const { keeps } = await started({ features: 'add,pin', outside })
+    await added(keeps, 'a note that is nobody else\'s')
+    expect(outside).toEqual([])
+  })
+
+  it('ends an add the caller cancels, and reaches the node for none cancelled before it began', async () => {
+    const { keeps, hung } = await started({ features: 'add,pin', hangOn: '/orivon/add' })
+    const shell = new AbortController()
+    const asked = keeps.add(SPACE, bytes('a page keeps this'), shell.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    shell.abort()
+    expect(hung[0]?.aborted).toBe(true)
+    expect(failure(await asked)).toMatchObject({ failure: 'unavailable' })
+    const before = await started({ features: 'add,pin' })
+    const gone = new AbortController()
+    gone.abort()
+    expect((await before.keeps.add(SPACE, bytes('x'), gone.signal)).ok).toBe(false)
+    expect(before.node.requests).toEqual([])
+  })
+})
+
+describe('pinning on the node', () => {
+  it('pins a CID the node holds in the space it was given and lists it there only', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    const cid = await added(keeps)
+    const pinned = await keeps.pin(SPACE, cid, false)
+    expect(pinned).toMatchObject({ ok: true, pin: { cid } })
+    expect(node.pinsOf(SPACE)).toContain(cid)
+    expect(await keeps.pins(SPACE)).toMatchObject({ ok: true, pins: [{ cid }] })
+    expect(await keeps.pins(OTHER)).toEqual({ ok: true, pins: [] })
+  })
+
+  it('lets go of a pin, says a CID the node cannot find is content it could not fetch, and a pin it was asked to let go of that is not there is not that', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    const cid = await added(keeps, 'keep me')
+    await keeps.pin(SPACE, cid, false)
+    expect(await keeps.pin(SPACE, cid, true)).toEqual({ ok: true, pin: { cid } })
+    expect(node.pinsOf(SPACE)).toEqual([])
+    const absent = CID.createV1(0x55, await sha256.digest(bytes('nobody has this'))).toString()
+    expect(failure(await keeps.pin(SPACE, absent, false))).toMatchObject({ failure: 'not-found', reason: NOT_ON_NETWORK_WORDS })
+    const gone = await started({ features: 'add,pin', intercept: answering(404, 'no such pin', /^\/orivon\/pin\//) })
+    const unpinned = failure(await gone.keeps.pin(SPACE, await added(gone.keeps), true))
+    expect(unpinned).toMatchObject({ failure: 'not-found' })
+    expect(unpinned.reason).not.toBe(NOT_ON_NETWORK_WORDS)
+  })
+
+  it('refuses a CID that is not base32 CIDv1 and a space that is no stamp, and says a node without the pin feature cannot list', async () => {
+    const { keeps } = await started({ features: 'add' })
+    expect(failure(await keeps.pin(SPACE, 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', false))).toMatchObject({ failure: 'refused' })
+    expect(failure(await keeps.pins('https://app.example'))).toMatchObject({ failure: 'refused' })
+    expect(failure(await keeps.pins(SPACE))).toMatchObject({ failure: 'unavailable', reason: lacksWords('pin') })
+  })
+
+  it('gives a space one pin at a time, and lets go of a pin and lists pins without waiting for a turn', async () => {
+    const { keeps, hung } = await started({ features: 'add,pin', hangOn: '/orivon/pin/' })
+    const cid = await added(keeps)
+    const first = new AbortController()
+    const running = keeps.pin(SPACE, cid, false, first.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    expect(failure(await keeps.pin(SPACE, cid, false))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('one turn') })
+    expect((await keeps.pins(SPACE)).ok).toBe(true)
+    first.abort()
+    expect(failure(await running).failure).toBe('unavailable')
+  })
+})
+
+describe('a node that is full', () => {
+  const BUDGET = 'pinning would keep 134217729 bytes across all partitions, over the budget of 134217728'
+  const CAP = 'pinning would keep 33554433 bytes in this partition, over the cap of 33554432'
+  const ADD_BUDGET = 'the file and the pins would take 134217729 bytes of the store, over the budget of 134217728'
+
+  it('tells a site its own pins are over what the node keeps for one site when its cap is what ran out', async () => {
+    const { keeps } = await started({ features: 'add,pin', intercept: answering(507, CAP, /^\/orivon\/pin\//) })
+    expect(failure(await keeps.pin(SPACE, await added(keeps), false))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('over what it keeps for one site') })
+  })
+
+  it('does not tell a site its content is too large when the space the node keeps for every site is what ran out', async () => {
+    const { keeps } = await started({ features: 'add,pin', intercept: answering(507, BUDGET, /^\/orivon\/pin\//) })
+    const refused = failure(await keeps.pin(SPACE, await added(keeps), false))
+    expect(refused).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
+    expect(refused.reason).not.toContain('one site')
+  })
+
+  it('says the same of an add, and keeps a 507 whose page does not name the shared budget a limit', async () => {
+    const { keeps } = await started({ features: 'add,pin', intercept: answering(507, ADD_BUDGET, /^\/orivon\/add$/) })
+    expect(failure(await keeps.add(SPACE, bytes('some bytes')))).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
+    const plain = await started({ features: 'add,pin', intercept: answering(507, 'no room', /^\/orivon\/pin\//) })
+    expect(failure(await plain.keeps.pin(SPACE, await added(plain.keeps), false))).toMatchObject({ failure: 'limit' })
+  })
+})
+
+describe('importing a folder as a CAR', () => {
+  const folder = async (): ReturnType<typeof buildDag> => await buildDag({ 'index.html': '<h1>hi</h1>', 'docs/a.txt': 'a'.repeat(2000) })
+
+  it('has the node keep the folder pinned in the space it was given, and answers the root the CAR names, read back from the node alone', async () => {
+    const outside: string[] = []
+    const keys: string[] = []
+    const { keeps, node } = await started({ features: 'add,pin,car', outside, intercept: async (url, init) => { if (url.pathname === '/orivon/import') keys.push(new Headers(init.headers).get(PARTITION_HEADER) ?? ''); return undefined } })
+    const dag = await folder()
+    const imported = await keeps.importCar(SPACE, carOfDag(dag))
+    const bytesOf = [...dag.blocks.values()].reduce((sum, block) => sum + block.length, 0)
+    expect(imported).toEqual({ ok: true, imported: { cid: dag.root.toString(), blocks: dag.blocks.size, bytes: bytesOf } })
+    expect(keys).toEqual([SPACE])
+    expect(node.pinsOf(SPACE)).toEqual([dag.root.toString()])
+    expect(node.pinsOf(OTHER)).toEqual([])
+    expect(outside).toEqual([])
+  })
+
+  it('refuses what is not one CAR within the bound, without asking the node', async () => {
+    const { keeps, node } = await started({ features: 'add,pin,car' })
+    expect(failure(await keeps.importCar(SPACE, new Uint8Array(0)))).toMatchObject({ failure: 'refused' })
+    expect(failure(await keeps.importCar(SPACE, bytes('not a car')))).toMatchObject({ failure: 'refused' })
+    expect(node.requests).toEqual([])
+  })
+
+  it('says a node that does not advertise the import cannot, and never sends it the CAR', async () => {
+    const { keeps, node } = await started({ features: 'add,pin' })
+    expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: lacksWords('car') })
+    expect(node.requests.filter((request) => request.startsWith('/orivon/import'))).toEqual([])
+  })
+
+  it('refuses a root other than the one the CAR names, from a node that answers with a different one', async () => {
+    const { keeps, node } = await started({ features: 'add,pin,car' })
+    node.lieOnNextImport(node.roots['other'])
+    expect(failure(await keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other content') })
+  })
+
+  it('tells the site its own import is over what the node keeps for one site, and does not when the shared space is what ran out', async () => {
+    const own = await started({ features: 'add,pin,car', intercept: answering(507, 'over the cap of 33554432', /^\/orivon\/import$/) })
+    expect(failure(await own.keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'limit' })
+    const shared = await started({ features: 'add,pin,car', intercept: answering(507, 'across all partitions, over the budget', /^\/orivon\/import$/) })
+    expect(failure(await shared.keeps.importCar(SPACE, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
+  })
+})
