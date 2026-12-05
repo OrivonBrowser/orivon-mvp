@@ -357,9 +357,12 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
-/** The row of a load that was held and the name it was for: a row of the table (a built-in one, or one an installed integration brings) and a name the host serves, or the integration of a claimed scheme and its page. */
+/** A row a notice names: spelled as a row of the table is (a built-in id, or the id an installed integration brings; whether the table holds it is not judged here), with nothing in it that cannot be shown, since main writes it into lines its report keeps. */
+const isShownRow = (row: unknown): boolean => isRowId(row) && !UNSHOWABLE.test(row)
+
+/** The row of a load that was held and the name it was for: a row spelled as the table's are (`isShownRow`) and a name the host serves, or the integration of a claimed scheme and its page. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
-  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && isRowId(message['row']))) &&
+  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && isShownRow(message['row']))) &&
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
     (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&
