@@ -2,6 +2,7 @@
 // not turned off by the revocation list. Pure over the rows, so the address table, the page that lists link schemes and the
 // check at install read the same answer.
 
+import type { Principal } from '../broker/policy/principal.js'
 import type { SchemeClaim } from '../protocols/scheme-claims.js'
 import { isReservedOrigin } from './reserved-origin.js'
 import { declarationIdOf, loadFactsOf } from './load-rows.js'
@@ -80,24 +81,26 @@ export interface ClaimedRow {
    * Set for a row another integration brought with an `endpoint` that `reader` reads (`ProtocolIntegration.readsEndpoints`): the row's own integration's name and the site that offered it, and the
    * origin it declared, which is the only server the reader reaches for this row. Such a row is no row of the reader's own declaration: it has no `own`.
    */
-  readonly endpoint?: { readonly name: string, readonly origin: string, readonly site?: string }
+  readonly endpoint?: { readonly name: string, readonly origin: string, readonly principal: Principal, readonly site?: string }
   /** The words its declaration gave the row (`LoadRowDeclaration`), when it worded it: what a page says when it offers the row. */
   readonly words?: { readonly source: string, readonly note: string, readonly offer?: string, readonly yes?: string }
 }
 
 /**
- * The row an installed data-gathering entry brings with an `endpoint`, read by the first protocol that is on and not revoked and lists the entry's record type in `readsEndpoints`:
- * the row is that protocol's to read, through the one server the entry declared. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol is on.
+ * The row an installed data-gathering entry brings with an `endpoint`, read by the protocol that holds the scheme its record type is addressed in (a record type is addressed in the scheme of
+ * its own name) as that scheme's active, not revoked claim, and lists the record type in `readsEndpoints`: the row is that protocol's to read, through the one server the
+ * entry declared. A protocol that lists the record type but does not hold the scheme reads nothing of it. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol holds the scheme.
  */
 function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
   const declaration = entry.declaration
-  if (entry.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
-  const reader = entries.find((each) => each.type === 'protocol' && each.state === 'on' && each.declaration?.type === 'protocol' && each.declaration.readsEndpoints?.includes(entry.key) === true && revocationOf(each) === undefined && !isReservedScheme(each.key))
-  if (reader === undefined) return undefined
+  if (entry.builtIn || entry.principal === undefined || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
+  const reader = activeFor(entries, 'protocol', entry.key)
+  if (reader === undefined || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) return undefined
+  if (reader.declaration?.type !== 'protocol' || reader.declaration.readsEndpoints?.includes(entry.key) !== true) return undefined
   const facts = loadFactsOf(entry)
   const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
   const site = offeringSite(entry)
-  return { row: entry.id, record: entry.key, scheme: reader.key, reader, endpoint: { name: entry.name, origin: declaration.endpoint, ...(site === undefined ? {} : { site }) }, ...(words === undefined ? {} : { words }) }
+  return { row: entry.id, record: entry.key, scheme: reader.key, reader, endpoint: { name: entry.name, origin: declaration.endpoint, principal: entry.principal, ...(site === undefined ? {} : { site }) }, ...(words === undefined ? {} : { words }) }
 }
 
 /**

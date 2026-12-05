@@ -105,6 +105,11 @@ export interface HostBridge {
    * characters, and the browser judges the id itself.
    */
   readonly condition: (id: unknown, words: unknown) => void
+  /**
+   * `CallRow.endpoint.fetch` for the call `serving`, which this document is answering: asks the browser to read a path of the server of the call's row, and resolves to the response as plain data
+   * (`{ status, statusText, headers, body }`) for the main world to make a `Response` of. Rejects with the code the browser gave, or `closed` for a call that is not in flight.
+   */
+  readonly rowFetch?: (serving: number, path: unknown, init: unknown) => Promise<unknown>
 }
 
 export interface HostRuntime {
@@ -219,6 +224,15 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     if (!message.ok) pending.reject(refusal(message.code, 'the browser refused the request', message.platformCode))
     else if (pending.proof === true) pending.resolve({ value: message.value, proven: message.proven === true, ...(message.proven === true && message.block !== undefined ? { block: message.block } : {}) })
     else pending.resolve(message.value)
+  }
+
+  const settleRowFetch = (message: Extract<ToIntegration, { type: 'row-fetched' }>): void => {
+    const pending = waiting.get(message.id)
+    if (pending === undefined) return
+    waiting.delete(message.id)
+    clearTimeout(pending.timer)
+    if (message.ok) pending.resolve({ status: message.status, statusText: message.statusText, headers: message.headers.map(([name, value]) => [name, value]), body: message.body })
+    else pending.reject(refusal(message.code, 'the browser refused the request'))
   }
 
   const sendLatest = (id: number, lines: Lines): void => {
@@ -346,6 +360,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       case 'pull': void answerPull(message.id); return
       case 'step': settleRead(message); return
       case 'answer': reply(message); return
+      case 'row-fetched': settleRowFetch(message); return
       case 'tunnel-open':
         if (tunnel !== undefined) { tunnel.open(message); return }
         // A host that is not a tunnel's has nothing to open a stream with.
@@ -443,6 +458,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       } catch {
         // The queue is full or the port is gone: a report is not worth a failure.
       }
+    },
+    rowFetch: async (serving, path, init) => {
+      const given = typeof init === 'object' && init !== null ? init as { method?: unknown, headers?: unknown } : {}
+      const headers = typeof given.headers === 'object' && given.headers !== null && !Array.isArray(given.headers) ? Object.fromEntries(Object.entries(given.headers).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) : undefined
+      if (typeof serving !== 'number' || !inFlight.has(serving)) throw refusal('closed', 'the call this read is made inside is over')
+      if (typeof path !== 'string' || (given.method !== undefined && given.method !== 'GET' && given.method !== 'HEAD')) throw refusal('invalid', 'a row is read at a path with GET or HEAD')
+      return await request((id) => ({ type: 'row-fetch', id, serving, path, ...(given.method === undefined ? {} : { method: given.method as 'GET' | 'HEAD' }), ...(headers === undefined ? {} : { headers }) }))
     },
     // The members an AI agent's host has and no other: the browser checks the plan again, and refuses either request from any other host.
     ...(agent ? { plan: async (steps: readonly AgentPlanStep[]) => { await request((id) => ({ type: 'plan', id, steps: planOf(steps) })) }, mode: modeOf } : {})

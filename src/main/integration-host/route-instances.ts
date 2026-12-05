@@ -65,6 +65,8 @@ export interface RouteInstancesDeps {
   readonly oneRoute?: (principal: Principal) => boolean
   /** Whether the instance carries work that sleeping it would cut off: it counts as used. */
   readonly busy?: (principal: Principal, route: TunnelKind) => boolean
+  /** Hears that whether the nodes serve a tunnel's websites may have changed; returns how to stop hearing. Every instance is put to sleep then, since what it opened under the old answer may not stay open. */
+  readonly onNodeServing?: (listener: () => void) => () => void
   readonly idleMs?: number
   readonly now?: () => number
   /** Runs `run` once after `ms`; returns how to cancel it. */
@@ -126,6 +128,14 @@ export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances 
     timers.set(id, setTimer(check, idleMs))
   }
 
+  const sleepAll = async (): Promise<void> => {
+    for (const cancel of timers.values()) cancel()
+    timers.clear()
+    lastUsed.clear()
+    await deps.pool.sleepRoutes()
+  }
+  const stopHearing = deps.onNodeServing?.(() => { sleepAll().catch((error: unknown) => { log(`[integration-host] putting the instances to sleep when the nodes' route moved failed: ${String(error)}`) }) })
+
   return {
     start: async (principal, route) => {
       if (deps.oneRoute?.(principal) === true) return { ok: false, reason: 'unknown' }
@@ -141,13 +151,9 @@ export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances 
       watchIdle(principal, route)
       return result
     },
-    sleepAll: async () => {
-      for (const cancel of timers.values()) cancel()
-      timers.clear()
-      lastUsed.clear()
-      await deps.pool.sleepRoutes()
-    },
+    sleepAll,
     shutdown: () => {
+      stopHearing?.()
       for (const cancel of timers.values()) cancel()
       timers.clear()
     }

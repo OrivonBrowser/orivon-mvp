@@ -16,6 +16,22 @@ export function configureNodeRoute (options: { followTunnel: () => boolean, node
   nodesTunnel = options.nodesTunnel ?? (() => 'nym')
 }
 
+const servingListeners = new Set<() => void>()
+
+/**
+ * Hears that whether the nodes serve a tunnel's websites may have changed (`nodesMayServeTunnelSites`): either setting flipped, or the default tunnel moved. What was opened while the nodes served a
+ * tunnel, and was allowed to reach them, must not outlive that. Returns how to stop hearing.
+ */
+export function onNodeServingChanged (listener: () => void): () => void {
+  servingListeners.add(listener)
+  return () => { servingListeners.delete(listener) }
+}
+
+/** Tells every listener of `onNodeServingChanged`: called where the settings that decide it are applied (`tunnelDefaultChanged`). */
+export function nodeServingChanged (): void {
+  for (const listener of [...servingListeners]) listener()
+}
+
 /** Whether the person asked the nodes to go through the tunnel when the browser does. */
 export function nodesFollowTunnel (): boolean {
   return followTunnel()
