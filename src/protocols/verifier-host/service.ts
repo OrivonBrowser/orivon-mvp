@@ -41,7 +41,7 @@ import { RoutedSites } from './serve/routed-sites.js'
 import { mustRemount } from './serve/site-facts.js'
 import { postProgress } from './serve/load-progress-post.js'
 import { postingWalks } from './walk-listing.js'
-import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
@@ -194,7 +194,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }
-  let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
+  let order = config.loadOrder ?? DEFAULT_LOAD_ORDER
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
   const ethNodes = createEthNodes(config.ethProviders, deps.post)

@@ -3,7 +3,7 @@
 // endpoint or a checkpoint.
 
 import { MAX_CHECKPOINT_AGE_SECONDS } from './checkpoint.js'
-import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../protocols/resolution/load-order.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CheckpointChoice } from './checkpoint.js'
 import type { FetchProblem } from './checkpoint-fetch.js'
 import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
@@ -240,7 +240,7 @@ export interface IpfsNodeView {
   readonly summary: string
 }
 
-const NO_GATEWAYS = `IPFS pages do not load meanwhile, unless you press "${ROW_WORDS['ipfs-gateways'].offer}" on a page's error or ${ROW_WORDS['ipfs-gateways'].hint}`
+const NO_GATEWAYS = `IPFS pages do not load meanwhile, unless you say yes to another source on a page's error or turn one on in ${LOAD_ORDER_PLACE.words}`
 
 /** What Settings says about the IPFS node Orivon runs on this computer, while the person reads IPFS from it. */
 export function ipfsNodeView (node: IpfsNodeState, lookupService: boolean): IpfsNodeView {

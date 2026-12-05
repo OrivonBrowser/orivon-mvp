@@ -125,13 +125,8 @@ export interface SourceOffer {
   readonly server?: string
 }
 
-const GATEWAYS = 'ipfs-gateways'
-
 /** What the offer says the row would do and what it costs the person, before they press. A row an installed integration worded is worded by `installedOffer`, never here. */
 function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
-  if (offer.row === GATEWAYS) {
-    return `Public IPFS gateways can serve this site instead. They would see ${offer.tunnelled ? "the tunnel's exit address" : "this computer's address"} and which content you ask for, so Orivon asks first. Nothing has been sent to any gateway.`
-  }
   if (offer.row === 'https' || offer.row === 'http') {
     const server = offer.server === undefined ? 'Its server' : `Its server, ${offer.server},`
     const plain = offer.row === 'http' ? ', over plain HTTP, which anyone on the network can change' : ''
@@ -154,7 +149,7 @@ function installedOffer (says: RowSays, href: string, id: string): string {
 }
 
 function offerHtml (offer: SourceOffer, installed?: InstalledRows): string {
-  const id = offer.row === GATEWAYS ? 'load-through-gateways' : `load-through-${offer.row}`
+  const id = `load-through-${offer.row}`
   const says = installedSaysOf(offer.row, installed)
   if (says !== undefined) return installedOffer(says, offer.href, id)
   const words = rowWordsOf(offer.row, installed)

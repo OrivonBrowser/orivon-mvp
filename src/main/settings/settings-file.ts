@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText, withIpfsSource } from '../../protocols/resolution/load-order.js'
+import { isLoadOrderText } from '../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -67,6 +67,9 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   return { overrides, dropped }
 }
 
+/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant: the packet's rows take the words over (`parseLoadOrder`'s second argument). */
+const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
+
 /**
  * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.
  * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as the load order it meant: a file that chose the gateways and holds no
@@ -80,7 +83,7 @@ export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, u
   for (const [key, value] of Object.entries(values)) {
     if (isKeptRetiredKey(key)) kept.set(key, value)
   }
-  if (values['web3.ipfsSource'] === 'gateways' && !isLoadOrderText(values['web3.loadOrder'])) kept.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
+  if (values['web3.ipfsSource'] === 'gateways' && !isLoadOrderText(values['web3.loadOrder'])) kept.set('web3.loadOrder', GATEWAYS_CHOSEN_ORDER)
   return kept
 }
 

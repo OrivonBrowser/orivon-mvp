@@ -3,9 +3,9 @@
 // what the shell remembered for it between runs. Nothing here holds state of
 // its own; the subsystem passes in what it owns.
 
-import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
+import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -64,13 +64,12 @@ export interface HostConfigInputs {
 const declaredGateways = (row: LoadRow): boolean => row.id.includes('#') && row.id.endsWith('.gateways')
 
 /**
- * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, or from a fixture
- * standing in for the node when it names one, whatever the person's order says. A row an integration declares for public gateways is on in it
- * too, as the built-in one is: the build's fixture gateways are what it reads.
+ * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, so a row an integration declares for public gateways is On in it,
+ * whatever the person's order says: the build's fixture gateways are what it reads. Every other row stays as it is.
  */
 export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
   if (seam === undefined) return rows
-  return withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways').map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
+  return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 
 /**
@@ -86,9 +85,20 @@ function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonl
   }
 }
 
-/** Whether IPFS may be read from the node Orivon runs: its row is not Off in `rows` (as `effectiveLoadOrder` gave them). */
-export function ipfsNodeRowUsed (rows: readonly LoadRow[]): boolean {
-  return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+/**
+ * Whether IPFS may be read from the node Orivon runs: the order holds no row that reads IPFS through a node on this computer, or one of them is not Off. `sources` are
+ * the rows the integrations brought that say which of them reach a node.
+ */
+export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
+  const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode === true).map((source) => source.row))
+  const held = rows.filter((row) => nodeRows.has(row.id))
+  return held.length === 0 || held.some((row) => row.mode !== 'off')
+}
+
+/** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. */
+export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
+  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode !== true).map((source) => source.row))
+  return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
@@ -148,7 +158,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
-    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
+    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     nameSchemes: stored.allNameSchemes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
