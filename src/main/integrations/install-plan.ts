@@ -32,7 +32,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, swarmServerSource, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { holderOfName, liveOriginsOf } from './package-names.js'
@@ -163,9 +163,12 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
   return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
 }
 
-/** A server named for Swarm content is read by no reader of this build: the package's reader asks the node on this computer only, so the source would show a row that loads nothing. */
-function swarmServerRefusal (declaration: Integration): Refusal | null {
-  return declaration.type === 'data-gathering' && declaration.endpoint !== undefined && declaration.records.includes('bzz') ? swarmServerSource(declaration.name) : null
+/** A server named for a record type whose reader reads it from this computer alone: no row of the source would load anything. */
+function unreadServerRefusal (declaration: Integration, entries: readonly IntegrationEntry[]): Refusal | null {
+  if (declaration.type !== 'data-gathering' || declaration.endpoint === undefined) return null
+  const readers = entries.flatMap((entry) => entry.declaration?.type === 'protocol' ? [entry.declaration] : [])
+  const unread = declaration.records.some((record) => readers.some((reader) => (reader.loadRows ?? []).some((row) => row.record === record) && !(reader.readsEndpoints ?? []).includes(record)))
+  return unread ? serverNotRead(declaration.name) : null
 }
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
@@ -175,7 +178,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration) ?? swarmServerRefusal(declaration)
+  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration) ?? unreadServerRefusal(declaration, entries)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),

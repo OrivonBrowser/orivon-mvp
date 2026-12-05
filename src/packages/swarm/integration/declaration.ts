@@ -79,8 +79,6 @@ export const SWARM_PROTOCOL_DECLARATION: ProtocolIntegration = {
   identity: SWARM_RECORD,
   loadingScreen: { title: 'Loading from Swarm', detail: 'Every chunk is checked against its content address before it is shown.' },
   loadRows: [{ record: SWARM_RECORD, place: 'early', mode: 'on', source: SWARM_SOURCE_NAME, note: 'verified', offer: "Load from Orivon's Swarm node once" }],
-  // A source another integration brings with a server of its own (`data-gathering`, record `bzz`) is read by this one, through the fetch the browser fences to that server.
-  readsEndpoints: [SWARM_RECORD],
   uses: [{ code: SWARM_NODE_CODE, why: 'Starts the Swarm node on this computer when a page needs it.' }],
   capabilities: { net: { tcp: { connect: [`localhost:${String(SWARM_API_PORT)}`] } } }
 }

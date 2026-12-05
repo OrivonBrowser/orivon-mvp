@@ -166,9 +166,9 @@ export const agentPanelOutside = (name: string, panel: string): Refusal =>
 export const pageHostedContentRecords = (name: string): Refusal =>
   refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
 
-/** A source that names a Swarm server to read from: the Swarm package reads Swarm content from the node on this computer alone, so no row of it would load anything. */
-export const swarmServerSource = (name: string): Refusal =>
-  refusal('not-runnable', `${name} names a Swarm server to read from, and this build reads Swarm content only from the node on this computer, so it cannot add this source.`)
+/** A source that names a server to read from, for a record type whose reader reads it from the node on this computer alone: no row of it would load anything. */
+export const serverNotRead = (name: string): Refusal =>
+  refusal('not-runnable', `${name} names a server to read from, and this build reads that content only from the node on this computer, so it cannot add this source.`)
 
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')

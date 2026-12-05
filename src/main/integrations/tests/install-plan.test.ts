@@ -6,6 +6,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { sharingModuleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
 import { keywordDetail } from '../planned-grants.js'
 import type { InstallPlan } from '../install-plan.js'
@@ -353,13 +354,15 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
     })
 
-    it('refuses a server named for Swarm content, which no reader of this build asks, in words that say why, and lets one for IPFS content through', async () => {
-      const bee = gatherer({ id: 'bee', name: 'Example Bee', records: ['bzz'], hosting: 'page', endpoint: 'https://bee.example' })
-      const plan = await planOf([bee])
-      expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
-      expect(plan.items[0]?.refusals[0]?.words).toContain('reads Swarm content only from the node on this computer')
-      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], hosting: 'page', endpoint: 'https://bee.example' }))).toEqual(['not-runnable'])
-      expect(await codes(gatherer({ id: 'mirror', records: ['ipfs'], hosting: 'page', endpoint: 'https://gateway.example' }))).toEqual([])
+    it('refuses a server named for a record type whose reader reads it from this computer alone, in words that say why, and lets one a reader asks of servers through', () => {
+      const reader = (record: string, over: Record<string, unknown> = {}): IntegrationEntry => ({ declaration: { type: 'protocol', id: 'reader', name: 'Reader', schemes: ['rdr'], loadRows: [{ record }], ...over } } as unknown as IntegrationEntry)
+      const check = (source: Integration, entries: readonly IntegrationEntry[]) => checkDeclaration(source, { origin: ORIGIN, entries, standards: standardsWith(), revocationFor: () => undefined })
+      const served = gatherer({ id: 'far', name: 'Example Far', records: ['arw', 'zed'], hosting: 'page', endpoint: 'https://far.example' })
+      expect(check(served, [reader('zed')]).map((refusal) => [refusal.code, refusal.words])).toEqual([['not-runnable', 'Example Far names a server to read from, and this build reads that content only from the node on this computer, so it cannot add this source.']])
+      expect(check(served, [reader('zed', { readsEndpoints: ['zed'] })])).toEqual([])
+      expect(check(served, [reader('yak')])).toEqual([])
+      expect(check(gatherer({ id: 'far', records: ['zed'], entry: 'source.html' }), [reader('zed')]).map((refusal) => refusal.code)).not.toContain('not-runnable')
+      expect(check(served, [])).toEqual([])
     })
 
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
