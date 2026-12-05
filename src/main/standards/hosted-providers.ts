@@ -98,8 +98,8 @@ export function ownRouteOnly (ctx: Pick<SubsystemContext, 'routes'>, principal: 
 
 /**
  * Which host of a hosted integration answers a call, and whom it may answer. Every row that opens a connection of its own is looked at, whatever its type: the sockets it opens leave by its own host's route
- * (`RouteHub.hostKindBySetting`: the person's setting, never a proxy that comes and goes), so a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's
- * route when its own route is another, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
+ * (`RouteHub.hostKindOf`, which follows a proxy of the system for a node), but the check counts only on the person's setting (`RouteHub.hostKindBySetting`), since a proxy may go before the call ends and the host would then
+ * leave directly. So a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when the setting puts the host elsewhere, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
  * providers of the codes it uses, and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel and the hosted provider
  * keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls no other code.
  * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
