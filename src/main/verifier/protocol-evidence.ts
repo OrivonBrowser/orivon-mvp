@@ -1,5 +1,6 @@
 // What the site info says of a page an integration served for a scheme it claims: the integration that served it and the address, never a level.
-// The bytes are the integration's word, so the level comes from the Web3 Score of the integration (`protocol-trust.ts`) and of the address.
+// The bytes are the integration's word, so the level comes from the Web3 Score of the integration (`protocol-trust.ts`) and of the address. A typed address
+// the walk says a row checked against the address (`ServedFrom.checkedBy`) is shown as verified by that row's word, which the page's trust is limited by.
 import { CHECK_WORDS } from '../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import type { ServingIntegration } from './document-loads.js'
@@ -20,39 +21,46 @@ function identityOf (provenance: SiteProvenance): string | undefined {
 
 /**
  * What a mount says, read for a document an integration served: the mount's own when that integration made it, and for a document another row served (the scheme
- * is served by a different row now) the document's integration, with none of the mount's identity, since the mount belongs to the row that made it.
+ * is served by a different row now) the document's integration, with none of the mount's identity and none of its check, since the mount belongs to the row that made it.
  */
 export function provenanceOfDocument (mount: SiteProvenance, document: ServingIntegration | undefined): SiteProvenance {
   if (document === undefined || document.row === (mount.servedFrom?.source ?? mount.source?.id)) return mount
   const { root: _theMountsOwn, ...rest } = mount
-  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: mount.servedFrom?.checks ?? 'unchecked' } }
+  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked' } }
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
 export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPage, now: number, kept: boolean): NameEvidence {
   const address = `${page.scheme}://${page.name}`
   const identity = identityOf(provenance)
-  const words = CHECK_WORDS[provenance.servedFrom?.checks ?? 'unchecked']
+  const served = provenance.servedFrom
+  // A word of `verified` that names no row is not taken: nothing would then limit what the page shows to what that row is rated at.
+  const checkedBy = served?.checks === 'verified' ? served.checkedBy : undefined
+  const words = CHECK_WORDS[checkedBy === undefined ? 'unchecked' : 'verified']
   const loaded: LoadedFrom = {
-    row: provenance.servedFrom?.source ?? provenance.source?.id ?? '',
+    row: served?.source ?? provenance.source?.id ?? '',
     name: page.integration,
     text: `${page.integration} · ${words.words}`,
     tone: words.tone,
     record: identity === undefined ? `the address ${address}` : `the address ${address}, which it says reads ${identity}`,
     failed: [],
     faulty: [],
-    protocol: { scheme: page.scheme, address }
+    protocol: { scheme: page.scheme, address },
+    ...(checkedBy === undefined ? {} : { checkedBy: { row: checkedBy.id, name: checkedBy.name } })
   }
+  const when = ago(now - provenance.mountedAt)
   return {
     content: { source: 'live', address, integration: page.integration, ...(identity === undefined ? {} : { identity }) },
     loadedFrom: loaded,
     nameProven: false,
-    line: `${page.integration} served ${address} and nothing checks what it sent, ${ago(now - provenance.mountedAt)}`,
+    line: checkedBy === undefined
+      ? `${page.integration} served ${address} and nothing checks what it sent, ${when}`
+      : `${page.integration} served ${address}, and ${checkedBy.name} says it checked every byte against the address, ${when}`,
     rows: [
       { term: 'Served by', value: page.integration },
       { term: 'Address', value: address },
       ...(identity === undefined ? [] : [{ term: 'Mount reads', value: identity }]),
-      { term: 'Checked', value: `${ago(now - provenance.mountedAt)}: the shape and bounds of each answer, never the bytes` },
+      { term: 'Checked', value: checkedBy === undefined ? `${when}: the shape and bounds of each answer, never the bytes` : `${when}: the shape and bounds of each answer, and every byte against the address by the word of ${checkedBy.name}` },
       ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
     ]
   }

@@ -56,10 +56,15 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
 
 /**
  * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
- * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`).
+ * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`). The one exception is the walk of a typed
+ * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`): a word of `verified` with no such
+ * row is not taken, since nothing then limits what the page shows to what that row is rated at.
  */
 export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress): SiteRecord {
-  const servedFrom: ServedFrom = { source: at.claim.by.row, checks: 'unchecked' }
+  const walked = site.servedFrom
+  const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
+    ? { source: at.claim.by.row, checks: 'verified', checkedBy: walked.checkedBy }
+    : { source: at.claim.by.row, checks: 'unchecked' }
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }
 

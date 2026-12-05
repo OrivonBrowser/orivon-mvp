@@ -114,7 +114,7 @@ export interface ServedFrom {
    */
   readonly via?: { readonly id: string, readonly name: string, readonly scheme?: string, readonly spelling?: string }
   /**
-   * Set by the walk, never by a gatherer: the answer is verified by the identity an installed row reported for content the host did not hash, so its check is that row's word. The row's id (what the
+   * Set by the walk of a name's record or of a typed address, never by a gatherer: the answer is verified by the identity an installed row reported for content the host did not hash, so its check is that row's word. The row's id (what the
    * providers rate it under) and the name every screen gives it: what the row is rated at limits what the answer shows, a page's trust and a read's `checked`.
    */
   readonly checkedBy?: { readonly id: string, readonly name: string }

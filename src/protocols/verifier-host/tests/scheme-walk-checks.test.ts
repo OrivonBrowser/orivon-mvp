@@ -1,0 +1,103 @@
+// What a website's typed address of a scheme whose protocol brought rows is said to have been checked by: the reader's own word that it hashed the content against the address, believed only
+// for a row whose protocol declares the record type its identity, only when the identity it reported is the one the address names, and named on the answer (`ServedFrom.checkedBy`) so that
+// what the reader is rated at limits what the page shows. A reader that reported nothing, another identity, or is not a checking row leaves the page not checked.
+
+import { describe, expect, it } from 'vitest'
+import type { LoadRow } from '../../resolution/load-order.js'
+import { NO_PROGRESS } from '../../resolution/progress.js'
+import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
+import { ResolutionError } from '../../resolution/records.js'
+import type { SchemeClaim } from '../../scheme-claims.js'
+import { throughRows } from '../scheme-walk.js'
+import { schemeRecord } from '../serve/scheme-mount.js'
+import type { SchemeHost, SchemeMounter, SchemeWalk } from '../serve/scheme-mount.js'
+
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
+const ROW = 'https://reader.example#reader@ipfs'
+const SECOND = 'https://reader.example#reader@ipfs-second'
+const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
+const source = (row: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle: `p${row.length.toString().padStart(11, '0')}`, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
+const order = (...ids: readonly string[]): LoadRow[] => ids.map((id) => ({ id, mode: 'on' as const }))
+const walkOf = (rows: readonly LoadRow[], extra: Partial<SchemeWalk> = {}): SchemeWalk => ({ order: rows, deadlineAt: Date.now() + 10_000, consent: () => false, ...extra })
+
+/** A site as a row's mount makes it: `identity` is what the row says it reads, if it says. */
+const siteOf = (identity: string | undefined): MountedSite => ({ gatherer: 'p00000000001', root: identity === undefined ? undefined : { identity }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })
+
+/** The mounter of `throughRows` over rows each marked as checking or not, whose mounts say `says` (a row in `failing` cannot serve); `asked` lists the rows each call was made for. */
+function rig (rows: ReadonlyArray<readonly [string, boolean]>, says: (row: string) => string | undefined, failing: ReadonlySet<string> = new Set()) {
+  const sources = rows.map(([row, checks]) => source(row, checks))
+  const handles = new Map(sources.map((each) => [each.handle, each.row]))
+  const asked: string[] = []
+  const base: SchemeMounter = { mount: async () => { throw new Error('the scheme\'s own claim is never asked') } }
+  const mounter = throughRows({
+    config: { protocolRows: sources },
+    claimOf: () => CLAIM,
+    answerer: { mount: async (_scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; asked.push(row); if (failing.has(row)) throw new ResolutionError('unavailable', 'cannot serve'); return siteOf(says(row)) } }
+  }, base, undefined)
+  return { asked, through: async (name: string, walk: SchemeWalk) => await (mounter.through as NonNullable<SchemeMounter['through']>)('ipfs', name, undefined, undefined, undefined, undefined, walk) }
+}
+
+describe('a typed address read through a row that checks the identity of its content', () => {
+  it('is checked, by that row, when the row reports the identity the address names', async () => {
+    const { through } = rig([[ROW, true]], () => `cid:${CID}`)
+    const site = await through(CID, walkOf(order(ROW)))
+    expect(site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: ROW, name: 'IPFS Mynet reader' } })
+  })
+
+  it('names the row that served it when an earlier row could not', async () => {
+    const { through, asked } = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`, new Set([ROW]))
+    const site = await through(CID, walkOf(order(ROW, SECOND)))
+    expect(asked).toEqual([ROW, SECOND])
+    expect(site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: SECOND } })
+  })
+
+  it('is not checked when the row reported no identity: nothing says what it read', async () => {
+    const { through } = rig([[ROW, true]], () => undefined)
+    const site = await through(CID, walkOf(order(ROW)))
+    expect(site.servedFrom?.checks).not.toBe('verified')
+    expect(site.servedFrom?.checkedBy).toBeUndefined()
+  })
+
+  it('is not checked when the row reported the identity of other content than the address names', async () => {
+    const { through } = rig([[ROW, true]], () => `cid:${OTHER}`)
+    const site = await through(CID, walkOf(order(ROW)))
+    expect(site.servedFrom?.checks).not.toBe('verified')
+    expect(site.servedFrom?.checkedBy).toBeUndefined()
+  })
+
+  it('is not checked when the address is not the identity itself, whatever the row reports', async () => {
+    const { through } = rig([[ROW, true]], () => `cid:${CID}`)
+    const site = await through('hello', walkOf(order(ROW)))
+    expect(site.servedFrom?.checks).not.toBe('verified')
+    expect(site.servedFrom?.checkedBy).toBeUndefined()
+  })
+})
+
+describe('a typed address read through a row that does not say it checks the identity', () => {
+  it('is not checked, though it reports the very identity the address names', async () => {
+    const { through } = rig([[ROW, false]], () => `cid:${CID}`)
+    const site = await through(CID, walkOf(order(ROW)))
+    expect(site.servedFrom?.checks).not.toBe('verified')
+    expect(site.servedFrom?.checkedBy).toBeUndefined()
+  })
+})
+
+describe('the record a typed address becomes', () => {
+  const at: SchemeHost = { scheme: 'ipfs', name: CID, claim: CLAIM }
+  const recordOf = (servedFrom: ServedFrom | undefined) => schemeRecord({ ...siteOf(`cid:${CID}`), ...(servedFrom === undefined ? {} : { servedFrom }) }, at, 1, NO_PROGRESS).site.servedFrom
+  const CHECKER = { id: ROW, name: 'IPFS Mynet reader' }
+
+  it('keeps the word of the walk that a row checked it, with the row, and files it under the scheme\'s row as before', () => {
+    expect(recordOf({ checks: 'verified', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', checks: 'verified', checkedBy: CHECKER })
+  })
+
+  it('is never checked without the row that checked it, which no level could then limit', () => {
+    expect(recordOf({ checks: 'verified' })).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
+  })
+
+  it('is not checked when the walk said nothing', () => {
+    expect(recordOf(undefined)).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
+    expect(recordOf({ checks: 'unchecked', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
+  })
+})
