@@ -244,8 +244,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
   // Whether main says the word of the reader behind `row` counts. A host given no way to ask, an ask that fails and a read that was stopped meanwhile are a word that does not count.
-  const readerCounts = async (row: string, signal: AbortSignal): Promise<boolean> => {
-    if (deps.readerCounts === undefined || signal.aborted) return false
+  const readerCounts = async (row: string, signal?: AbortSignal): Promise<boolean> => {
+    if (deps.readerCounts === undefined || signal?.aborted === true) return false
     try {
       return await deps.readerCounts(row)
     } catch {
@@ -350,7 +350,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered, readerCounts)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

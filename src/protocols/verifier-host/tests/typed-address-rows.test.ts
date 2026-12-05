@@ -32,7 +32,7 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 }
 
 /** The package's reader in a host with the person's `order`: both rows answer from one fake network, `gw.requests` lists every server it was asked. `reaches`: the node's row reaches a node, as main marks it. */
-async function started (order: readonly LoadRow[], overrides: Partial<HostConfig> = {}, reaches = true) {
+async function started (order: readonly LoadRow[], overrides: Partial<HostConfig> = {}, reaches = true, counts: ((row: string) => boolean | Promise<boolean>) | null = () => true) {
   const gw = fakeGateways(dag.blocks)
   const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order, reaches)
   const deps: HostDeps = {
@@ -44,7 +44,8 @@ async function started (order: readonly LoadRow[], overrides: Partial<HostConfig
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
-    recordFetch: async () => { throw new Error('no record fetch in this test') }
+    recordFetch: async () => { throw new Error('no record fetch in this test') },
+    ...(counts === null ? {} : { readerCounts: async (row: string) => await counts(row) })
   }
   const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, tunnelSitesReadIntegrations: { nym: true, socks5: true, integration: true }, ...overrides }), deps)
   reader.attach(host)
@@ -148,6 +149,21 @@ describe('what a typed address read through the person\'s rows says of its bytes
   it('is checked when the reader, which hashes every block against the address, served it', async () => {
     const { host } = await started(ipfsOrder('off', 'on'))
     expect(await loadedUnder(host)).toBe('checked')
+  })
+
+  it('is checked through a reader nobody has rated, which main says counts, and names that reader', async () => {
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, (row) => row === GATEWAYS_ROW_ID)
+    expect(await loadedUnder(host)).toBe('checked')
+  })
+
+  it('is not checked through a reader rated Level 1, which main says does not count, and names no reader', async () => {
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => false)
+    expect(await loadedUnder(host)).toBe('unchecked-https')
+  })
+
+  it('is not checked when main gives no answer about the reader', async () => {
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, null)
+    expect(await loadedUnder(host)).toBe('unchecked-https')
   })
 })
 

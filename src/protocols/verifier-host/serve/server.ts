@@ -234,7 +234,7 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, readerCounts: ((row: string) => Promise<boolean>) | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   // Before anything of the request is read: the route is the one its connection arrived on, which no request can name (`route-of.ts`).
   const route = routeOf(req, routes.listeners)
   if (route === undefined) {
@@ -336,13 +336,17 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
-    checkedBy = site.servedFrom?.checkedBy?.id
+    // The word of the reader that checked the bytes is the check only while main says it counts (`readerCounts`: how the person's Web3 Score providers rate it), asked on each answer so a rating that moved decides this one:
+    // a reader whose word does not count, or one main did not answer for, checked nothing. The header is what the shell records a grant under and what a page's own read of the address is told, so it says so.
+    const reader = site.servedFrom?.checkedBy?.id
+    const wordCounts = reader === undefined || (readerCounts !== undefined && await readerCounts(reader))
+    checkedBy = wordCounts ? reader : undefined
     // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
     // when a file of that document came from a mount nothing checked.
-    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site), ...(checkedBy === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(checkedBy) }) }
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: wordCounts ? loadedUnderOf(site) : 'unchecked-https', ...(checkedBy === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(checkedBy) }) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
     const checks = site.servedFrom?.checks
-    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || checks === 'unchecked' || checks === 'unprotected')) {
+    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || !wordCounts || checks === 'unchecked' || checks === 'unprotected')) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(integration !== undefined ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker')
       return
     }
@@ -472,12 +476,12 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget()): Server {
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget(), readerCounts?: (row: string) => Promise<boolean>): Server {
   // `budget` is one for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(registry, sites, routes, consent, onHeld, shell, canonical, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
+    handle(registry, sites, routes, consent, onHeld, shell, canonical, readerCounts, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')

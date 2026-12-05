@@ -177,6 +177,11 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
 
+/** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`); none does until main has said how the providers are asked. */
+export async function readerWordNow (row: string): Promise<boolean> {
+  return readerCounts !== undefined && await readerCounts(row)
+}
+
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
 const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoice(), ethTestSeam())
 
