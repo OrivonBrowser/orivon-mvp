@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { ORIGIN, OTHER_ORIGIN, installed, profile, resolverDeclaration } from '../../integrations/tests/support.js'
+import { ORIGIN, OTHER_ORIGIN, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { ownRouteOnly } from '../hosted-providers.js'
@@ -292,6 +292,30 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(routeAsked).toBe('nym')
     expect(await asked({ ...routes, bySetting: { [ORIGIN]: 'nym' } }, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
     expect(routeAsked, 'the setting itself puts the own host on that tunnel').toBeUndefined()
+  })
+
+  /** A node from another site makes a call on its own behalf, to the node of `ORIGIN` that answers `ETH_NET_0_1`: the route of the host that answered it. */
+  async function askedByNode (routes: Routes): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    expect(made.service.install(installed(withNet(nodeDeclaration('asker', [READ])), READ, OTHER_ORIGIN)).ok).toBe(true)
+    const entry = made.row('mine')
+    const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(provider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const walk = made.standards.router.forBroker.call({ caller: integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', depth: 1, deadlineAt: Date.now() + 5_000, code: 'ETH_NET_0_1', fn: 'chainId', args: [] }, never)
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
+  }
+
+  it('answers what a network node asks on its own behalf on the route of the nodes setting, never on its site\'s entry: a node the setting puts on nym reaches a node that leaves elsewhere through its instance on nym', async () => {
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym' } }), 'the callee leaves directly').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'socks5' } }), 'the callee leaves by another tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym' }, profiles: { [OTHER_ORIGIN]: 'socks5' } }), 'the asking node\'s site has an entry of its own, which its sockets do not follow').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'nym' } }), 'the callee leaves by nym too: its own host answers').toEqual({ route: undefined, reached: true })
+    expect(await askedByNode({ bySetting: { [ORIGIN]: 'socks5' } }), 'a node the setting leaves direct serves no tunnel').toEqual({ route: undefined, reached: true })
   })
 
   it('is answered by an instance on the tunnel of a tab\'s choice for a website that has no tunnel of its own, and by the own host for a tab with no choice', async () => {
