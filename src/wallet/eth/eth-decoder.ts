@@ -124,7 +124,7 @@ export function readEthPayload (payload: Uint8Array, context: EthDecoderContext 
 export function createEthDecoder (context: EthDecoderContext): (payload: Uint8Array) => string | null {
   return (payload) => {
     const reading = readEthPayload(payload, context)
-    return reading === null ? null : reading.kind === 'sign-in' ? factsLine(reading, MAX_SIGN_IN_LINE) : factsLine(reading)
+    return reading === null ? null : factsLine(reading, reading.kind === 'sign-in' ? MAX_SIGN_IN_LINE : reading.maxLine)
   }
 }
 

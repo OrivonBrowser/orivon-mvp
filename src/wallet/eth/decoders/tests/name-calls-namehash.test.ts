@@ -1,5 +1,5 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { bytesToHex, encodeAbiParameters, encodeFunctionData, namehash, parseAbi, serializeTransaction } from 'viem'
+import { bytesToHex, encodeAbiParameters, encodeFunctionData, getAddress, namehash, parseAbi, serializeTransaction } from 'viem'
 import type { Hex, TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { NameCallArg, NameCallContract, NameCallFunction } from '../../../../contracts/integrations.js'
@@ -8,6 +8,7 @@ import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder } from '../../eth-decoder.js'
 import type { EthDecoderContext } from '../../eth-decoder.js'
+import { MAX_FACTS_LINE, MAX_NAME_CALL_LINE } from '../../eth-facts.js'
 import type { NameCallAnswer, NameCallContext } from '../name-calls.js'
 
 // A name given to a declared function only as its hash: shown as a name only when a candidate the chain carries hashes to it.
@@ -36,8 +37,8 @@ const hashOf = (address: string): Hex => {
 const nowIs = (address: string, proven = true): NameCallAnswer => ({ value: bytesOf(encodeAbiParameters([{ type: 'bytes' }], [hashOf(address)])), proven })
 const setContent = (name: string, address: string): Hex => encodeFunctionData({ abi, functionName: 'setContentByHash', args: [namehash(name), hashOf(address)] })
 
-function line (data: Hex, over: Partial<NameCallContext>): string {
-  const tx = { ...base, to: CONTRACT as Hex, data, value: 0n } as TransactionSerializable
+function line (data: Hex, over: Partial<NameCallContext>, fees: { maxFeePerGas?: bigint, maxPriorityFeePerGas?: bigint } = {}): string {
+  const tx = { ...base, ...fees, to: CONTRACT as Hex, data, value: 0n } as TransactionSerializable
   const nameCall: NameCallContext = { entry: ENTRY, siblings: [], integration: 'Fixture names', providers: ['Fixture provider'], code: 'proven', signer: SIGNER, ...over }
   const context: EthDecoderContext = { nameCall }
   const facts = createEthDecoder(context)(ethPayload('eth-transaction', bytesOf(serializeTransaction(tx))))
@@ -72,6 +73,15 @@ describe('a name given to a declared function as its hash', () => {
     expect(rowsOf(facts)).toContain(`Node: ${namehash('alice.fixturens')}`)
     expect(rowsOf(facts).some((row) => row.startsWith('Name: '))).toBe(false)
     expect(chipsOf(facts)).toContain(UNKNOWN_NAME)
+  })
+
+  it('writes a line that is past the built-in bound whole, the network and the contract first and the fee last', () => {
+    // The hash with no name, a value the node did not prove, one nobody published and a fee written with leading zeros: the longest reading this function gives.
+    const facts = line(data, { names: ['bob.fixturens'], now: nowIs(IPFS, false) }, { maxFeePerGas: 123_000_000n, maxPriorityFeePerGas: 1_000_000n })
+    expect(facts.length, 'the reading is longer than the line of any other call').toBeGreaterThan(MAX_FACTS_LINE)
+    expect(facts.length).toBeLessThanOrEqual(MAX_NAME_CALL_LINE)
+    expect(parts(facts).some((part) => part.includes('more facts are not shown'))).toBe(false)
+    expect(rowsOf(facts)).toEqual(['Network: Ethereum (1)', `Contract: ${getAddress(CONTRACT)}`, `Node: ${namehash('alice.fixturens')}`, `Now: ${IPFS} (not verified)`, `New: ${IPNS}`, 'Fee: up to 0.00000984 ETH'])
   })
 
   it('shows no name, and says so, when the chain carries none or an empty list', () => {
