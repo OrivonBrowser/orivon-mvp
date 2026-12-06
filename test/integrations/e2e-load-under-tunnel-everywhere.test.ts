@@ -4,7 +4,7 @@
 //   - a protocol integration serves `fixproto://hello/`, the page of the name that its row answers (the protocol answerer);
 //   - a name whose only record is an `ar://` transaction loads from an installed data source that runs as a page (the gather answerer), which reads its store over broker sockets
 //     through the tunnel: the store is named only inside the SOCKS5 fixture, so a read that reached it was sent to the tunnel.
-// Both are installed on one profile with no tunnel, then loaded in a second launch of that profile with the whole browser on the tunnel. Each page loads its body, and the log, which
+// Both are installed on one profile with no tunnel (their names have an owner, so the install proves who publishes the site and leaves its rows on), then loaded in a second launch of that profile with the whole browser on the tunnel. Each page loads its body, and the log, which
 // orivon://report shows, notes no problem and no mount denied.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-load-under-tunnel-everywhere.test.ts
@@ -21,7 +21,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
 import { startInstall } from './install-seam-support.js'
@@ -82,7 +82,7 @@ it('[app:load-rows-answer-under-the-whole-browser-tunnel] a protocol integration
     }, {})
     try {
       // The installs read both sites from the fixture gateway, which the tunnel does not map: they are made with no tunnel.
-      let app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SOURCE_SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SITE_A, SOURCE_SITE) })
       await stubNativeDialogs(app)
       await addFromSite(app, ORIGIN_A, 1)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
@@ -91,7 +91,7 @@ it('[app:load-rows-answer-under-the-whole-browser-tunnel] a protocol integration
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SOURCE_SITE]: 'v1', [SMALL_SITE]: { 'content.arw': `ar://${SMALL_ID}` } }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SOURCE_SITE]: 'v1', [SMALL_SITE]: { 'content.arw': `ar://${SMALL_ID}` } }, owners: ownedByPublisher(SITE_A, SOURCE_SITE), reuse: profile })
       const chrome = findChrome(app)
       const on = await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === 'on')
       check('the whole browser is on the tunnel: the tunnel button is on', on)

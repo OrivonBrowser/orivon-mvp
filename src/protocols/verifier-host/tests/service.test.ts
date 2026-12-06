@@ -354,9 +354,14 @@ describe('startHost', () => {
     // A typed address is read from the node alone: nothing is asked of a gateway the person has not allowed.
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
     const provenance = await host.answer({ kind: 'provenance', host: `${cid}.ipfs.orivon`, partition: `https://${cid}.ipfs.orivon` })
-    // A typed address served through the reader's claim has no pointer chain and no DDOC check: the mount reports the content it read, which the host holds to the forms of the claim's record type,
-    // and a reader that declares that type its identity hashes every block, so the page is checked by that row (what the row is rated at is main's to say).
-    expect(provenance).toMatchObject({ source: { name: 'IPFS' }, pointers: [], root: { identity: `cid:${cid}` }, servedFrom: { checks: 'verified', checkedBy: { id: expect.any(String) } } })
+    // A typed address served through the reader's claim has no DDOC check, and its one hop is the address itself: the mount reports the content it read, which the host holds to the forms of the claim's record type,
+    // and a reader that declares that type its identity hashes every block, so the page is checked by that row (what the row is rated at is main's to say) and the address is proven by itself.
+    expect(provenance).toMatchObject({
+      source: { name: 'IPFS' },
+      pointers: [{ step: 'contenthash', name: cid, pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }],
+      root: { identity: `cid:${cid}` },
+      servedFrom: { checks: 'verified', record: 'ipfs', checkedBy: { id: expect.any(String) } }
+    })
   })
 
   it('serves a fixture name from IPFS through the loopback server, and reports its provenance', async () => {
