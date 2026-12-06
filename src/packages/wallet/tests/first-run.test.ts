@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAIN_ACCOUNT_LABEL } from '../account/book.js'
-import { NEEDS_SETUP_ID, NEEDS_SETUP_WORDS, reportFirstRun, runFirst } from '../account/first-run.js'
+import { FIRST_RUN_WAIT_MS, NEEDS_SETUP_ID, NEEDS_SETUP_WORDS, answerAfterFirstRun, reportFirstRun, runFirst } from '../account/first-run.js'
 import { HARDHAT, fakeSecrets, rig } from './harness.js'
 
 describe('the first run of the Account', () => {
@@ -63,3 +63,31 @@ describe('what the first run tells the browser', () => {
   })
 })
 
+
+describe('the Account\'s list while its first run is under way', () => {
+  it('answers with the account the first run made, though the browser asked before it was made', async () => {
+    const { book, provider, store } = rig()
+    const list = async (): Promise<number> => (await store.list()).length
+    const firstRun = runFirst({ book, provider })
+    const asked = answerAfterFirstRun(list, firstRun)()
+    expect(await asked).toBe(1)
+    expect(await answerAfterFirstRun(list, firstRun)()).toBe(1)
+  })
+
+  it('answers after a bounded wait when the first run never ends, and after a first run that failed', async () => {
+    vi.useFakeTimers()
+    try {
+      const stuck = answerAfterFirstRun(async () => 'listed', new Promise<never>(() => {}))()
+      await vi.advanceTimersByTimeAsync(FIRST_RUN_WAIT_MS - 1)
+      let answered = false
+      void stuck.then(() => { answered = true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(answered).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await stuck).toBe('listed')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await answerAfterFirstRun(async () => 'listed', Promise.reject(new Error('the first run failed')))()).toBe('listed')
+  })
+})

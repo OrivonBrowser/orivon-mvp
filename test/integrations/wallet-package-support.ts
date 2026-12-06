@@ -136,6 +136,15 @@ export const accountsOf = async (app: ElectronApplication): Promise<readonly Lis
   return Array.isArray(listed) ? listed as Listed[] : []
 }
 
+/** The codes of the coins the wallet answers for, which the browser has a provider for only while an Account can answer them. */
+export const COIN_CODES = ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'] as const
+
+/** The coin codes `routing` lists a provider for now, read from the browser's own standards. */
+export const answeredCoins = async (app: ElectronApplication): Promise<readonly string[]> => await app.evaluate((_electron, codes) => {
+  const routing = (globalThis as unknown as { __orivonDevIntegrations?: { routing?: { answering: (code: string) => string[] } } }).__orivonDevIntegrations?.routing
+  return codes.filter((code) => (routing?.answering(code) ?? []).length > 0)
+}, [...COIN_CODES])
+
 /** Whether the wallet's host holds a view now. */
 export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seamRaw<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
 

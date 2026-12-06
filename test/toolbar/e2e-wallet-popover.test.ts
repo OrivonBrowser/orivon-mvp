@@ -19,9 +19,9 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
-import { accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, restartWithSecrets, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { COIN_CODES, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
-import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
 import { popupSized } from '../support/qa-visual.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -43,10 +43,7 @@ const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().
  * popover opened before then is built from what the wallet knew at that moment and draws no row for a coin that had no provider yet.
  */
 async function waitForWalletProviders (app: ElectronApplication): Promise<void> {
-  const ready = await waitFor(async () => await app.evaluate(() => {
-    const routing = (globalThis as unknown as { __orivonDevIntegrations?: { routing?: { answering: (code: string) => string[] } } }).__orivonDevIntegrations?.routing
-    return ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'].every((code) => (routing?.answering(code) ?? []).length > 0)
-  }), 90_000)
+  const ready = await waitFor(async () => (await answeredCoins(app)).length === COIN_CODES.length, 90_000)
   expect(ready, 'the browser has a provider for each coin of the popover').toBe(true)
 }
 
@@ -139,30 +136,13 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
   })
 }, QA_TEST_TIMEOUT_MS)
 
-/**
- * A profile whose wallet package keeps one account made in the run, which has not been backed up. The package adds its Crypto and Address list rows at a start where its Account answers, and the first
- * start of a profile has no `secrets` grant to seal a phrase with, so the account is made in one launch (the host is given `secrets` and restarted, as its install will) and the next start adds the rows.
- */
-async function profileKeepingAnAccount (env: Record<string, string>): Promise<string> {
-  const first = await launchShell({ env })
-  const dir = profileDirOf(first.app) as string
-  try {
-    await restartWithSecrets(first.app)
-    expect(await waitFor(async () => (await walletAccountsOf(first.app)).some((account) => !account.backedUp), 30_000), 'the wallet package kept an account that is not backed up').toBe(true)
-  } finally {
-    await closeElectron(first.app, { keepProfile: true })
-  }
-  return dir
-}
-
 it('offers to back up a kept Account that holds coins and has not been backed up', async () => {
   await withFixtures(async (fixtures) => {
-    // No phrase is handed to the launch and a keyring can seal, so the account the wallet package keeps is its own, made in the run.
-    const env = { ...chainEnv(fixtures), ORIVON_TEST_WALLET_MNEMONIC: '', ...FAKE_KEYRING }
-    const reuseProfile = await profileKeepingAnAccount(env)
-    const { app, chrome } = await launchShell({ env, reuseProfile })
+    // No phrase is handed to the launch and a keyring can seal, so the wallet package's first run keeps one account made here, which has not been backed up.
+    const { app, chrome } = await launchShell({ env: { ...chainEnv(fixtures), ORIVON_TEST_WALLET_MNEMONIC: '', ...FAKE_KEYRING } })
     try {
       await waitForWalletProviders(app)
+      expect(await waitFor(async () => (await walletAccountsOf(app)).some((account) => !account.backedUp), 60_000), 'the wallet package kept an account that is not backed up').toBe(true)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       await balanceOf(popover, 'ethereum').and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
@@ -174,7 +154,7 @@ it('offers to back up a kept Account that holds coins and has not been backed up
       await closeElectron(app)
     }
   })
-}, QA_TEST_TIMEOUT_MS * 2)
+}, QA_TEST_TIMEOUT_MS)
 
 it('closes the popover on a second press of the button, and does not read again within the half minute', async () => {
   await withFixtures(async (fixtures) => {
