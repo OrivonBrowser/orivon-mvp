@@ -67,6 +67,12 @@ describe('the answer a test launch gives the provider a built packet names', () 
     expect(bare).toEqual({})
   })
 
+  it('leaves a launch that asks for no answers an ordinary build, and does not pass the request on to the app', async () => {
+    const env: Record<string, string | undefined> = { ORIVON_TEST_PROVIDER_ANSWERS: 'off' }
+    expect(await answerPacketProviders(env, appWith(provider('https://scores.example.eth/score')))).toBeUndefined()
+    expect(env).toEqual({})
+  })
+
   it('leaves a launch whose list of pre-installed packets holds none, since nothing asks the provider and no fixture names are wanted', async () => {
     const app = appWith(provider('https://scores.example.eth/score'))
     const none = join(app, 'none.json')

@@ -206,7 +206,7 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page 
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
