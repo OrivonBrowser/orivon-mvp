@@ -76,7 +76,8 @@ it('holds a page opened from a record to the lower of its source and the name re
         names: { [RESOLVER_SITE]: 'resolver', [ENS_NAME]: 'ens' },
         // The resolver's site names the account that controls it, so its install proves who publishes it; the name it resolves stays a fixture no chain proved.
         owners: ownedByPublisher(RESOLVER_SITE),
-        env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS) },
+        // The fixture names answer at the turn of Orivon's own ENS resolver, so a name of `.eth` rests on it and not on the resolver the run adds.
+        env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS), ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' },
         seed: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } })) }
       })
       const live = app

@@ -209,9 +209,8 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
   })
 }, TEST_TIMEOUT_MS)
 
-/** The site of the unreadable-list phase: an address the packages the build carries do not serve (a DNS name whose DNSLink names the site), since an unreadable list refuses every packet, the ENS package too. */
-const DNS_SITE = 'scoresite.example'
-const DNS_ORIGIN = `https://${DNS_SITE}`
+/** The address of the unreadable-list phase's site: the one its content identifier gives, which no package the build carries serves, since an unreadable list refuses every packet, the ENS package too. */
+const contentOrigin = (rig: Rig, key: string): string => `https://${rig.gateway.roots[key] ?? ''}.ipfs.orivon`
 
 /** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */
 const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${ORIGIN}#other`, origin: ORIGIN, future: true }] })
@@ -223,7 +222,7 @@ it('refuses an install while the list of installed integrations is one another v
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await site('1.0.0'), provider: providerFiles(), feed }, {})
-      rig.dnslinks[DNS_SITE] = 'v1'
+      const origin = contentOrigin(rig, 'v1')
       app = await launchPhase(rig, {
         names: { [SITE]: 'v1', [PROVIDER]: 'provider' },
         seed: (dir) => {
@@ -235,7 +234,7 @@ it('refuses an install while the list of installed integrations is one another v
       const userData = profileOf(app)
       const file = join(userData, 'integrations', 'installed.json')
 
-      await startInstall(app, undefined, DNS_ORIGIN)
+      await startInstall(app, undefined, origin)
       const refused = await outcome(app, 1)
       const words = blockedWords(['installed.json'])
       check(`the install is refused before any question, as list-unreadable (${JSON.stringify(refused)})`, refused.outcome === 'refused' && refused.refusals?.length === 1 && refused.refusals[0]?.code === 'list-unreadable')
@@ -243,7 +242,7 @@ it('refuses an install while the list of installed integrations is one another v
       check('no question was opened', await questionGone(app))
       check('the list is byte for byte what the newer version wrote', readFileSync(file, 'utf8') === NEWER_INSTALLED)
       check('a copy of it was set aside beside it', existsSync(`${file}.corrupt`) && readFileSync(`${file}.corrupt`, 'utf8') === NEWER_INSTALLED)
-      check('nothing was added, no record of the site was written and no file of the site was kept', siteGrants(userData, DNS_ORIGIN).length === 0 && !existsSync(bundleDirectory(userData, DNS_ORIGIN)))
+      check('nothing was added, no record of the site was written and no file of the site was kept', siteGrants(userData, origin).length === 0 && !existsSync(bundleDirectory(userData, origin)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
 
       // Moved away, which a new list does from Health, the next start has no list and the install is asked as usual.
@@ -252,7 +251,7 @@ it('refuses an install while the list of installed integrations is one another v
       rmSync(file)
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, reuse: userData })
       await stubNativeDialogs(app)
-      await startInstall(app, undefined, DNS_ORIGIN)
+      await startInstall(app, undefined, origin)
       const asked = await openQuestion(app)
       check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 4 integrations from '))
       await answerQuestion(app, 'Cancel')

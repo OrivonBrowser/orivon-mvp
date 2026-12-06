@@ -147,12 +147,13 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await namesQuestion.waitForSelector('.q:not(.arming)')
       // The question lists both resolvers with the endings each serves, so the person is never told that one answers when the other will.
       const [namesRow] = await readRows(namesQuestion)
-      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Integration "
+      const ensLine = "Answered by Orivon's ENS resolver (a hidden page of ens.orivon.eth) for .eth · Integration "
       const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Integration '
       const lines = namesRow?.detail.split('\n') ?? []
-      const answerers = lines.slice(0, 2)
+      // One line for each name resolver the packets and the installed resolver hold, then the two lines that say how the ending picks.
+      const answerers = lines.slice(0, -2)
       check(`the question names Orivon's ENS resolver for .eth and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.some((line) => line.startsWith(ensLine)) && answerers.some((line) => line.startsWith(fixtureLine)))
-      check('it says that the ending of a name picks who answers it, and what it learns', lines[2] === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
+      check('it says that the ending of a name picks who answers it, and what it learns', lines.at(-2) === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines.at(-1) === 'What it learns: the names the site asks about', JSON.stringify(lines))
       const namesFit = await panelFits(namesQuestion)
       check('the question sits inside its view, uncut and unscrolled', namesFit.fits, namesFit.detail)
       check(`the title names what is asked (${(await readQuestion(namesQuestion)).title})`, (await readQuestion(namesQuestion)).title.endsWith('wants to use your Names'))

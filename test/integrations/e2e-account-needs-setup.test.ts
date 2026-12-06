@@ -24,6 +24,8 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const ROW = `${KEYS_ORIGIN}#keys`
+/** The row of the ENS package the build carries. */
+const ENS_ROW = 'https://ens.orivon.eth#ens'
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed with an Account that needs setup' }
 const OTHER_VERSION = '{"version":99}\n'
 
@@ -68,6 +70,8 @@ function allowInPrivate (profile: string): void {
   const row = record.entries.find((entry) => entry.id === ROW)
   expect(row, 'the Account is installed in the profile').toBeDefined()
   if (row !== undefined) row.privateWindows = true
+  // The Account's site is opened at a `.eth` name, which the ENS package the build carries answers in a private window only when its own switch is on.
+  for (const entry of record.entries) if (entry.id === ENS_ROW) entry.privateWindows = true
   writeFileSync(file, JSON.stringify(record))
 }
 
