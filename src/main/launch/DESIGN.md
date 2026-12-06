@@ -34,3 +34,9 @@ nothing stops the window from opening. The session reads those copies once and k
 take the focus. In this Electron the token is consumed before the main script runs, and the running browser's
 `second-instance` argv holds none, so a private session started from a launcher action cannot be passed one
 (`docs/open-questions.md` A386).
+
+**A second start does not read the `orivon:` links it carries; the running browser does.** Which names open is the registry's
+answer (a name resolver of `.eth` on the integration path, a claimed scheme), and a second start is a process that stops at
+once, with nothing installed: reading a link there names none, so a request it handed over opened nothing for a `.eth` link.
+`readLaunchRequest` reads the links of the second start's `argv` where the registry is, beside what the request carries, and
+an address both read opens once.

@@ -87,5 +87,8 @@ export function readLaunchRequest (data: unknown, argv: readonly string[]): Laun
   if (record?.['orivonLaunch'] !== 1 || !KINDS.includes(kind as LaunchKind) || !isAddressList(urls)) {
     return { kind: 'open', urls: argv.flatMap((argument) => [...urlsFromArgv([argument]), ...orivonLinkAddresses([argument])]).slice(0, MAX_ADDRESSES) }
   }
-  return { kind: kind as LaunchKind, urls: urls.map((url) => new URL(url).toString()) }
+  // The start that handed the request over has no name resolver and no claimed scheme loaded, so it read no `orivon:` link of a name or of a claimed scheme: the links of its command line are read here, by the browser that holds them, and an address both read opens once.
+  const handed = urls.map((url) => new URL(url).toString())
+  const links = argv.flatMap((argument) => orivonLinkAddresses([argument]))
+  return { kind: kind as LaunchKind, urls: [...new Set([...handed, ...links])].slice(0, MAX_ADDRESSES) }
 }
