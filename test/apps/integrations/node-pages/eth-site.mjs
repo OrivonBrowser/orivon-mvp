@@ -28,7 +28,7 @@ export const NODE_ADDRESSES = Object.freeze({
   /** The node asks the browser for a transaction of old history, with proof asked as `with` or as `only`, or not asked. */
   askHistoryWith: '0x00000000000000000000000000000000000000fe',
   askHistoryOnly: '0x00000000000000000000000000000000000000ff',
-  askHistoryPlain: '0x00000000000000000000000000000000000000fa'
+  askHistoryPlain: '0x00000000000000000000000000000000000000e0'
 })
 
 /** The words the node says while it answers `sayProgress`, and the hash of the transaction `askHistoryWith`, `askHistoryOnly` and `askHistoryPlain` read. */
