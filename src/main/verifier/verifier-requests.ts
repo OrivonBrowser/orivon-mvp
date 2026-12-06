@@ -54,6 +54,8 @@ export interface VerifierRequestInputs {
   readonly throughTunnel: () => boolean
   /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
   readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
+  /** Whether the name resolver row behind the handle a mount names (`SiteProvenance.nameRow`) is of a package the build itself carries: the one answer a pin records of a resolver. Absent: none is, and no installed resolver's answer is ever pinned. */
+  readonly resolverCarried?: (nameRow: string) => boolean
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
@@ -164,7 +166,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const routed = routeForProfile(inputs.profileOf(origin))
     const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs))
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs), inputs.resolverCarried)
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */

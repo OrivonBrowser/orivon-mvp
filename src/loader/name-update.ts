@@ -46,6 +46,7 @@ function offerOf (origin: string, read: ReadOffer, content: ContentAddress): Upd
     manifest: read.manifest,
     pointersVerified: content.pointersVerified,
     ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }),
+    ...(content.resolver === undefined ? {} : { resolver: { provider: content.resolver.provider, proven: content.resolver.proven } }),
     ...(read.integrationsChanged === undefined ? {} : { integrationsChanged: read.integrationsChanged })
   }
 }

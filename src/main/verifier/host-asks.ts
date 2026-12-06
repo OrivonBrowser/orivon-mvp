@@ -16,6 +16,8 @@ import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
 import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
+import { isListedOrigin } from '../integrations/listed-origins.js'
+import type { ListedNames } from '../integrations/listed-origins.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
@@ -65,8 +67,8 @@ export interface HostAsks {
   standardsFrom: (standards: () => StandardsService | undefined) => void
   /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
   nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
-  /** The registry of integrations the groups of name resolvers are read from, once it exists. */
-  integrationsFrom: (source: () => NameRouterSource | undefined) => void
+  /** The registry of integrations the groups of name resolvers are read from, once it exists, and the build's list of the packages it carries (`listed`): what tells a name resolver of the build's own from one a person or a site installed (`isListedOrigin`). */
+  integrationsFrom: (source: () => NameRouterSource | undefined, listed?: () => ListedNames | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
   /** Which provider answers for the row of a claimed scheme, read at each call. */
   protocolRowsFrom: (providerOf: ProtocolProviderOf, rowOf?: ProtocolRowOf) => void
@@ -85,6 +87,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let protocolRowOf: ProtocolRowOf = () => undefined
   let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
   let integrations: () => NameRouterSource | undefined = () => undefined
+  let listed: () => ListedNames | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
   const ethereumNodes = createEthereumNodes({
     standards: () => {
@@ -100,6 +103,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }, [], (options.pending ?? (() => PENDING_RESOLVERS.packets()))()) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
     standsIn: (id) => ethTestSeam()?.namesInPlaceOf === id,
+    carried: (entry) => isListedOrigin(listed(), entry.origin),
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
@@ -158,7 +162,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     }),
     standardsFrom: (found) => { standards = found },
     nodeStateFrom: (found) => { nodeState = found },
-    integrationsFrom: (found) => { integrations = found },
+    integrationsFrom: (found, names) => { integrations = found; if (names !== undefined) listed = names },
     sourcesFrom: (found) => { sourceOf = found },
     protocolRowsFrom: (found, rowOf) => { protocolProviderOf = found; protocolRowOf = rowOf ?? (() => undefined) },
     hostStarting () {

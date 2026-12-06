@@ -435,15 +435,18 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
 export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined): NameEvidence {
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
-  const provedBy = nodeRowsOf(content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
-  const unprovenBy = node.proven ? undefined : node.provider
+  const resolver = content.resolver
+  const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
+  const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node.proven ? undefined : node.provider
+  const kept = ' when it was kept offline'
+  const said = resolver === undefined ? nodeWords(node, content.block, kept) : `${resolverWords({ provider: resolver.provider, proven: resolver.proven, block: content.block })}${kept}`
   const name = unprovenBy !== undefined
-    ? nodeWords(node, content.block, ' when it was kept offline')
+    ? said
     : !content.pointersVerified
       ? 'Through a DNSLink, which anyone on the network path could forge'
       : address
         ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
-        : content.block === undefined ? 'A test fixture when it was kept offline, not proven' : nodeWords(node, content.block, ' when it was kept offline')
+        : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
     content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,

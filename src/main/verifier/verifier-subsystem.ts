@@ -325,7 +325,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   profileOf: (origin, webContentsId) => profileOf(origin, webContentsId),
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
-  outcomeAdmitted: hostAsks.nameResolvers.admits,
+  outcomeAdmitted: hostAsks.nameResolvers.admits, resolverCarried: hostAsks.nameResolvers.carried,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
@@ -382,7 +382,7 @@ export const verifierSubsystem: Subsystem = {
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
     installSwarmNodeKey(ctx.privateSession)
     configureIpfsPublishPort({ folder: ctx.privateSession ? undefined : app.getPath('userData') })
-    hostAsks.integrationsFrom(() => ctx.integrations)
+    hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
