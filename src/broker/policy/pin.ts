@@ -74,7 +74,7 @@ export interface ContentAddress {
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
   /**
    * The name resolver, from a package the build itself carries, that said what the name points to: the name its row gives it, its word on whether it proved the answer, and the handles of the
-   * Ethereum nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name. Absent: no resolver said it.
+   * nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name. Absent: no resolver said it.
    */
   readonly resolver?: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
 }
