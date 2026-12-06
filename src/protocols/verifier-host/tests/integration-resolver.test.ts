@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { varint } from 'multiformats'
 import { bytesToHex } from 'viem'
 import { encodeContenthash } from '../../ens/contenthash-encode.js'
-import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import { planWalk } from '../../resolution/walk.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { StepReport } from '../../resolution/progress.js'
 import type { NameRecord } from '../../resolution/records.js'
+import { DEFAULT_WITH_IPFS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { createRowAsker, recordsOfReply } from '../integration-resolver.js'
 import type { RowAskerOptions } from '../integration-resolver.js'
 import type { AskRow } from '../name-chain.js'
@@ -268,11 +268,11 @@ describe('recordsOfReply, a contentHash record', () => {
       ]
     })
     expect(found.map((record) => [record.type, record.pointer.kind])).toEqual([['contenthash', 'ipfs'], ['contenthash', 'swarm'], ['ipfs', 'ipfs'], ['contenthash', 'ipfs']])
-    // The Swarm row is a row of the Swarm package, an installed-style row that a profile holds On after the IPFS node.
+    // The IPFS node and the Swarm reader are rows of their packages, installed-style rows that a profile holds On, the Swarm one after the IPFS node.
     const swarmRow = 'https://swarm.orivon.eth#swarm@bzz'
-    const order = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: swarmRow, mode: 'on' as const }] : [row])
-    const plan = planWalk(found, order, { gathered: new Set(['ipfs-node', swarmRow]), installed: { [swarmRow]: { type: 'bzz', name: 'Swarm node' } } })
-    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([['ipfs-node', 'ipfs'], [swarmRow, 'swarm']])
+    const order = DEFAULT_WITH_IPFS.flatMap((row) => row.id === IPFS_NODE ? [row, { id: swarmRow, mode: 'on' as const }] : [row])
+    const plan = planWalk(found, order, { gathered: new Set([IPFS_NODE, swarmRow]), installed: { ...IPFS_INSTALLED_ROWS, [swarmRow]: { type: 'bzz', name: 'Swarm node' } } })
+    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([[IPFS_NODE, 'ipfs'], [swarmRow, 'swarm']])
   })
 
   it('counts a contentHash record among the sixteen read, before any is decoded', async () => {

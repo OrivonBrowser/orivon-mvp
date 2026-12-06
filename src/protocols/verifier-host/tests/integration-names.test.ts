@@ -18,7 +18,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry, TunnelRoute } from '../protocol.js'
-import { startHost } from '../service.js'
+import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
@@ -62,7 +62,7 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
-  const host = await startHost(config(configOverrides), deps)
+  const host = await startHostOverIpfs(config(configOverrides), deps)
   started = host
   running.push(host)
   return { host, calls, schemes }
@@ -166,7 +166,7 @@ describe('a name of an installed resolver\'s namespace', () => {
     }
     expect(uses.calls).toHaveLength(0)
     expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: true })
-    const plain = await hostWith()
+    const plain = await hostWith({ tunnelSitesReadIntegrations: { nym: true } })
     expect((await get(plain.host, 'site.fixturens', 'nym')).status).toBe(200)
   })
 })

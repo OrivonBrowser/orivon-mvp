@@ -96,8 +96,8 @@ describe('defineProtocol sources', () => {
   const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
 
   it('accepts the rows a protocol offers, and freezes them', () => {
-    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] })
-    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-node', 'https'])
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'owner', gatherer }, { row: 'https', gatherer }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['owner', 'https'])
     expect(Object.isFrozen(protocol.sources) && Object.isFrozen(protocol.sources[0])).toBe(true)
   })
 
@@ -116,8 +116,8 @@ describe('defineProtocol sources', () => {
 
   it('accepts the row an installed integration brought beside the built-in rows, with its type and name', () => {
     const row = 'https://fast.example#gateway'
-    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-gateways', gatherer }, { row, gatherer, installed: { type: 'ipfs', name: 'Fast gateway' } }] })
-    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-gateways', row])
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }, { row, gatherer, installed: { type: 'ipfs', name: 'Fast gateway' } }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['https', row])
     expect(protocol.sources[1]?.installed).toEqual({ type: 'ipfs', name: 'Fast gateway' })
     expect(Object.isFrozen(protocol.sources[1]?.installed)).toBe(true)
   })
@@ -125,7 +125,7 @@ describe('defineProtocol sources', () => {
   it('refuses an installed row that is not a registry id, one that is a built-in row, and one declared twice', () => {
     const installed = { type: 'ipfs', name: 'Fast gateway' } as const
     expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
-    expect(() => defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'https', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
     const row = 'https://fast.example#gateway'
     expect(() => defineProtocol(descriptor, { sources: [{ row, gatherer, installed }, { row, gatherer, installed }] })).toThrow(/twice/)
   })
@@ -138,19 +138,19 @@ describe('defineProtocol sources', () => {
     const own = { id: 'p', schemes: ['ipfs', 'ipns'], topLevelDomains: [] }
 
     it('is the first scheme of the protocol, unless the row names its own, and none for a protocol with no scheme', () => {
-      const protocol = defineProtocol(own, { sources: [{ row: 'ipfs-node', gatherer }, { row: 'ipfs-gateways', gatherer, scheme: 'ipns' }] })
+      const protocol = defineProtocol(own, { sources: [{ row: 'owner', gatherer }, { row: 'https', gatherer, scheme: 'ipns' }] })
       expect(protocol.sources.map((source) => source.scheme)).toEqual(['ipfs', 'ipns'])
       expect(defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }] }).sources[0]).not.toHaveProperty('scheme')
     })
 
     it('is none for a protocol whose scheme names one thing and never a name', () => {
-      const fixed = defineProtocol({ ...own, followsNames: false }, { sources: [{ row: 'ipfs-node', gatherer }] })
+      const fixed = defineProtocol({ ...own, followsNames: false }, { sources: [{ row: 'owner', gatherer }] })
       expect(fixed.sources[0]).not.toHaveProperty('scheme')
     })
 
     it('refuses a scheme that is not shaped as one, or is one the browser keeps', () => {
       for (const scheme of ['Not A Scheme', '1abc', 'http', 'file', 'orivon']) {
-        expect(() => defineProtocol(own, { sources: [{ row: 'ipfs-node', gatherer, scheme }] })).toThrow(/not one an address can have/)
+        expect(() => defineProtocol(own, { sources: [{ row: 'owner', gatherer, scheme }] })).toThrow(/not one an address can have/)
       }
     })
   })

@@ -4,6 +4,7 @@ import type { ContentPointer, NameRecord, RecordType } from '../resolution/recor
 import type { DataGatherer, MountedSite, ServedFrom } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 // An identity an installed reader reports for IPFS or Swarm content is its own word: no hash of the host covers those bytes. The walk takes it as the check only for a reader that says it hashes
 // every block itself (`InstalledRow.checksIdentity`), and names that reader on the answer, so that what the reader is rated at limits the page and the read that rest on it.
@@ -26,10 +27,10 @@ function reports (root: MountedSite['root'], servedFrom?: ServedFrom): DataGathe
 type Installed = Record<string, { type: RecordType, name: string, checksIdentity?: true }>
 const registryOf = (sources: Record<string, DataGatherer>, installed: Installed = {}): ProtocolRegistry =>
   new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
-    sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(installed[row] === undefined ? {} : { installed: installed[row] }) }))
+    sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(installed[row] === undefined ? asIpfsRow(row) : { installed: installed[row] }) }))
   })])
 
-const HOST_ROWS = ['ipfs-node', 'ipfs-gateways', 'https', 'http']
+const HOST_ROWS = [IPFS_NODE, IPFS_GATEWAYS, 'https', 'http']
 const order = (row: string): LoadRow[] => [{ id: 'owner', mode: 'on' }, ...(HOST_ROWS.includes(row) ? [] : [{ id: row, mode: 'on' as const }]), ...HOST_ROWS.map((id) => ({ id, mode: id === row ? 'on' as const : 'off' as const }))]
 const walk = async (registry: ProtocolRegistry, record: NameRecord, row: string) =>
   await registry.walk('a.eth', [record], { order: order(row), signal: new AbortController().signal, deadlineAt: Date.now() + 10_000 })
@@ -70,14 +71,14 @@ describe('an installed reader that does not say so', () => {
 
 describe('a source of the host\'s own', () => {
   it('cannot name the reader whose word its answer rests on: only the walk does', async () => {
-    const walked = await walk(registryOf({ 'ipfs-node': reports({ kind: 'ipfs', cid: CID }, { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }) }), ipfsRecord, 'ipfs-node')
+    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }, { checkedBy: { id: 'https://other.example#x', name: 'Someone' } }) }), ipfsRecord, IPFS_NODE)
     expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
   })
 
 
   it('is verified by the hashes the host made, and names no reader: its bytes are nobody\'s word', async () => {
-    const walked = await walk(registryOf({ 'ipfs-node': reports({ kind: 'ipfs', cid: CID }) }), ipfsRecord, 'ipfs-node')
-    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', checks: 'verified' })
+    const walked = await walk(registryOf({ [IPFS_NODE]: reports({ kind: 'ipfs', cid: CID }) }), ipfsRecord, IPFS_NODE)
+    expect(walked.site.servedFrom).toMatchObject({ source: IPFS_NODE, checks: 'verified' })
     expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
   })
 })

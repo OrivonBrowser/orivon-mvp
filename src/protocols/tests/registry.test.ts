@@ -5,6 +5,7 @@ import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { PLAIN_ORIGIN } from '../address.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -169,13 +170,13 @@ describe('ProtocolRegistry.shownSchemeOfRow', () => {
   /** The row of the Swarm package: an installed-style row, named by the registry's id for it. */
   const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
   const registry = new ProtocolRegistry([
-    defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { sources: [{ row: 'ipfs-node', gatherer }] }),
+    defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { sources: [{ row: NODE_ROW_ID, gatherer, ...asIpfsRow(NODE_ROW_ID) }] }),
     defineProtocol({ id: 'web', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: 'https', gatherer }, { row: 'http', gatherer }] }),
     defineProtocol({ id: 'rows', schemes: ['bzz'], topLevelDomains: [] }, { sources: [{ row: SWARM_ROW, gatherer, scheme: 'bzzx', installed: { type: 'bzz', name: 'Swarm node' } }] })
   ])
 
   it('is the scheme the source of the row names, whatever the row is called', () => {
-    expect(registry.shownSchemeOfRow('ipfs-node')).toBe('ipfs')
+    expect(registry.shownSchemeOfRow(NODE_ROW_ID)).toBe('ipfs')
     expect(registry.shownSchemeOfRow(SWARM_ROW)).toBe('bzzx')
   })
 
@@ -185,7 +186,7 @@ describe('ProtocolRegistry.shownSchemeOfRow', () => {
   })
 
   it('is undefined for a row no source loads through', () => {
-    expect(registry.shownSchemeOfRow('ipfs-gateways')).toBeUndefined()
+    expect(registry.shownSchemeOfRow(GATEWAYS_ROW_ID)).toBeUndefined()
     expect(registry.shownSchemeOfRow('nothing')).toBeUndefined()
   })
 })

@@ -1,7 +1,7 @@
 // The steps a load lists while ProtocolRegistry.resolve and walk run: one per resolver or (row, record) tried, opened and ended by the core.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, rowNameOf, setMode } from '../resolution/load-order.js'
+import { rowNameOf, setMode } from '../resolution/load-order.js'
 import { LoadProgress, NO_PROGRESS } from '../resolution/progress.js'
 import type { StepHandle, StepReport } from '../resolution/progress.js'
 import { ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
@@ -10,6 +10,7 @@ import type { DataGatherer, MountHints, MountedSite, NameResolver, Namespace } f
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const TOTAL_MS = 10_000
@@ -42,16 +43,16 @@ const waitsForAbort: Behaviour = async (_hints, signal) => await new Promise<nev
 
 function registryOf (sources: Record<string, Source> = {}, resolvers: NameResolver[] = []): ProtocolRegistry {
   const descriptor = { id: 'test', schemes: ['ipfs'], topLevelDomains: ['eth'] }
-  return new ProtocolRegistry([defineProtocol(descriptor, { resolvers, sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer })) })])
+  return new ProtocolRegistry([defineProtocol(descriptor, { resolvers, sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row) })) })])
 }
 
 const request = (overrides: Partial<WalkRequest> = {}): WalkRequest =>
-  ({ order: DEFAULT_LOAD_ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + TOTAL_MS, ...overrides })
+  ({ order: DEFAULT_WITH_IPFS, signal: new AbortController().signal, deadlineAt: Date.now() + TOTAL_MS, ...overrides })
 
 const resolverOf = (id: string, answer: (report: StepReport | undefined) => Promise<NameRecord[]>, namespaces: Namespace[] = ['.eth'], title?: string): NameResolver =>
   ({ id, namespaces, ...(title !== undefined && { title }), resolve: async (_name, _signal, report) => await answer(report) })
 
-const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+const GATEWAYS_ON = setMode(DEFAULT_WITH_IPFS, IPFS_GATEWAYS, 'on')
 const progressOf = (): LoadProgress => new LoadProgress(Date.now)
 
 /** A step list that throws when a step is opened, and one whose steps throw on every call. */
@@ -175,9 +176,9 @@ describe('ProtocolRegistry.resolve steps', () => {
 describe('ProtocolRegistry.walk steps', () => {
   it('lists the name step, a content step that did not answer in its row share of the time, then the content step that loaded', async () => {
     const ens = resolverOf('ens', async () => [contenthash()], ['.eth'], 'ENS')
-    const node = source('ipfs-node', hangs)
-    const gateways = source('ipfs-gateways')
-    const registry = registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }, [ens])
+    const node = source(IPFS_NODE, hangs)
+    const gateways = source(IPFS_GATEWAYS)
+    const registry = registryOf({ [IPFS_NODE]: node, [IPFS_GATEWAYS]: gateways }, [ens])
     const progress = progressOf()
     const resolved = await registry.resolve('a.eth', undefined, progress)
     const walking = registry.walk(resolved.name, resolved.records, request({ order: GATEWAYS_ON, progress }))
@@ -185,34 +186,34 @@ describe('ProtocolRegistry.walk steps', () => {
     await walking
     expect(progress.snapshot().steps).toEqual([
       { stage: 'name', by: 'ENS', label: 'Finding where a.eth points', state: 'done', detail: 'Found 1 record: IPFS', startedMs: 0, endedMs: 0 },
-      { stage: 'content', by: rowNameOf('ipfs-node'), label: 'Loading the content', state: 'failed', detail: 'did not answer within 5 s', startedMs: 0, endedMs: 5000, limitMs: 5000 },
-      { stage: 'content', by: rowNameOf('ipfs-gateways'), label: 'Loading the content', state: 'done', detail: 'verified', startedMs: 5000, endedMs: 5000, limitMs: 5000 }
+      { stage: 'content', by: rowNameOf(IPFS_NODE, IPFS_INSTALLED_ROWS), label: 'Loading the content', state: 'failed', detail: 'did not answer within 5 s', startedMs: 0, endedMs: 5000, limitMs: 5000 },
+      { stage: 'content', by: rowNameOf(IPFS_GATEWAYS, IPFS_INSTALLED_ROWS), label: 'Loading the content', state: 'done', detail: 'verified', startedMs: 5000, endedMs: 5000, limitMs: 5000 }
     ])
   })
 
   it('words a step by the failure the walk recorded, and by what stands behind the bytes it loaded', async () => {
     const progress = progressOf()
-    const registry = registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways', async () => mounted('ipfs-gateways', null)) })
+    const registry = registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS, async () => mounted(IPFS_GATEWAYS, null)) })
     await registry.walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON, progress }))
     expect(progress.snapshot().steps.map((step) => [step.state, step.detail])).toEqual([['failed', 'unavailable here'], ['done', 'not checked']])
   })
 
   it('hands the source the report of its step, which says what it is doing while it runs', async () => {
-    const node = source('ipfs-node', async (hints) => {
+    const node = source(IPFS_NODE, async (hints) => {
       hints?.report?.('3 of 4 blocks checked', 0.75)
       return await hangs(hints, undefined)
     })
     const progress = progressOf()
-    const walking = registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ progress })).catch((error: unknown) => error)
+    const walking = registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], request({ progress })).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(2500)
-    expect(progress.snapshot().steps).toEqual([{ stage: 'content', by: rowNameOf('ipfs-node'), label: 'Loading the content', state: 'running', detail: '3 of 4 blocks checked', fraction: 0.75, startedMs: 0, limitMs: TOTAL_MS }])
+    expect(progress.snapshot().steps).toEqual([{ stage: 'content', by: rowNameOf(IPFS_NODE, IPFS_INSTALLED_ROWS), label: 'Loading the content', state: 'running', detail: '3 of 4 blocks checked', fraction: 0.75, startedMs: 0, limitMs: TOTAL_MS }])
     await vi.advanceTimersByTimeAsync(TOTAL_MS)
     await walking
   })
 
   it('hands the source no report when nobody watches, whether no progress is given or it is NO_PROGRESS', async () => {
-    const node = source('ipfs-node')
-    const registry = registryOf({ 'ipfs-node': node })
+    const node = source(IPFS_NODE)
+    const registry = registryOf({ [IPFS_NODE]: node })
     await registry.walk('a.eth', [contenthash()], request())
     await registry.walk('a.eth', [contenthash()], request({ progress: NO_PROGRESS }))
     expect(node.hints[0]).not.toHaveProperty('report')
@@ -222,18 +223,18 @@ describe('ProtocolRegistry.walk steps', () => {
 
   it('lists the Ask row the walk stops at as asking for the person, with no limit', async () => {
     const progress = progressOf()
-    const registry = registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways') })
+    const registry = registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) })
     const error = await registry.walk('a.eth', [contenthash()], request({ progress })).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceOffered)
     expect(progress.snapshot().steps).toEqual([
-      { stage: 'content', by: rowNameOf('ipfs-node'), label: 'Loading the content', state: 'failed', detail: 'unavailable here', startedMs: 0, endedMs: 0, limitMs: TOTAL_MS },
-      { stage: 'content', by: rowNameOf('ipfs-gateways'), label: 'Loading the content', state: 'asking', detail: 'waiting for your answer', startedMs: 0 }
+      { stage: 'content', by: rowNameOf(IPFS_NODE, IPFS_INSTALLED_ROWS), label: 'Loading the content', state: 'failed', detail: 'unavailable here', startedMs: 0, endedMs: 0, limitMs: TOTAL_MS },
+      { stage: 'content', by: rowNameOf(IPFS_GATEWAYS, IPFS_INSTALLED_ROWS), label: 'Loading the content', state: 'asking', detail: 'waiting for your answer', startedMs: 0 }
     ])
   })
 
   it('does not list an Ask row the walk did not stop at to ask', async () => {
     const progress = progressOf()
-    const registry = registryOf({ 'ipfs-node': source('ipfs-node', fails('not-found')), 'ipfs-gateways': source('ipfs-gateways') })
+    const registry = registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('not-found')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) })
     const error = await registry.walk('a.eth', [contenthash()], request({ progress })).catch((e: unknown) => e)
     expect(error).not.toBeInstanceOf(SourceOffered)
     expect(progress.snapshot().steps.map((step) => step.state)).toEqual(['failed'])
@@ -247,15 +248,15 @@ describe('ProtocolRegistry.walk steps', () => {
     expect(https.hints).toEqual([])
     expect(progress.snapshot().steps).toEqual([{ stage: 'content', by: rowNameOf('https'), label: 'Loading the content', state: 'asking', detail: 'a source Orivon cannot check, held until you answer', startedMs: 0 }])
     const node = progressOf()
-    await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [contenthash(unprovenChain)], request({ progress: node, holdUnchecked: ['node'] })).catch((e: unknown) => e)
+    await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [contenthash(unprovenChain)], request({ progress: node, holdUnchecked: ['node'] })).catch((e: unknown) => e)
     expect(node.snapshot().steps).toMatchObject([{ state: 'asking', detail: 'the Ethereum node dRPC does not prove its answers' }])
   })
 
   it('does not open a step for a record already found missing', async () => {
     const progress = progressOf()
-    const registry = registryOf({ 'ipfs-node': source('ipfs-node', fails('not-found')), 'ipfs-gateways': source('ipfs-gateways') })
+    const registry = registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('not-found')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) })
     await registry.walk('a.eth', [contenthash()], request({ progress, order: GATEWAYS_ON })).catch(() => undefined)
-    expect(progress.snapshot().steps.map((step) => [step.by, step.state])).toEqual([[rowNameOf('ipfs-node'), 'failed']])
+    expect(progress.snapshot().steps.map((step) => [step.by, step.state])).toEqual([[rowNameOf(IPFS_NODE, IPFS_INSTALLED_ROWS), 'failed']])
   })
 
   it('opens one step for each record a row tries', async () => {
@@ -269,7 +270,7 @@ describe('ProtocolRegistry.walk steps', () => {
   it('fails the running step when the whole load is aborted', async () => {
     const controller = new AbortController()
     const progress = progressOf()
-    const walking = registryOf({ 'ipfs-node': source('ipfs-node', waitsForAbort) }).walk('a.eth', [contenthash()], request({ progress, signal: controller.signal })).catch((e: unknown) => e)
+    const walking = registryOf({ [IPFS_NODE]: source(IPFS_NODE, waitsForAbort) }).walk('a.eth', [contenthash()], request({ progress, signal: controller.signal })).catch((e: unknown) => e)
     await vi.advanceTimersByTimeAsync(300)
     controller.abort()
     await walking
@@ -280,24 +281,24 @@ describe('ProtocolRegistry.walk steps', () => {
   it('lists the Ask row as asking when the load is aborted before the walk reaches it, as when it stops there', async () => {
     const controller = new AbortController()
     const progress = progressOf()
-    const registry = registryOf({ 'ipfs-node': source('ipfs-node', waitsForAbort), 'ipfs-gateways': source('ipfs-gateways') })
+    const registry = registryOf({ [IPFS_NODE]: source(IPFS_NODE, waitsForAbort), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) })
     const walking = registry.walk('a.eth', [contenthash()], request({ progress, signal: controller.signal })).catch((e: unknown) => e)
     await vi.advanceTimersByTimeAsync(300)
     controller.abort()
     expect(await walking).toBeInstanceOf(SourceOffered)
     expect(progress.snapshot().steps).toMatchObject([
-      { by: rowNameOf('ipfs-node'), state: 'failed', endedMs: 300 },
-      { by: rowNameOf('ipfs-gateways'), state: 'asking', detail: 'waiting for your answer' }
+      { by: rowNameOf(IPFS_NODE, IPFS_INSTALLED_ROWS), state: 'failed', endedMs: 300 },
+      { by: rowNameOf(IPFS_GATEWAYS, IPFS_INSTALLED_ROWS), state: 'asking', detail: 'waiting for your answer' }
     ])
     const before = progressOf()
     const stopped = new AbortController()
     stopped.abort()
     expect(await registry.walk('a.eth', [contenthash()], request({ progress: before, signal: stopped.signal })).catch((e: unknown) => e)).toBeInstanceOf(SourceOffered)
-    expect(before.snapshot().steps).toMatchObject([{ by: rowNameOf('ipfs-gateways'), state: 'asking' }])
+    expect(before.snapshot().steps).toMatchObject([{ by: rowNameOf(IPFS_GATEWAYS, IPFS_INSTALLED_ROWS), state: 'asking' }])
   })
 
   it('lists a plain http row a site that keeps data is offered as asking, and loads it, with no stop, once the person said yes', async () => {
-    const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+    const order = setMode(DEFAULT_WITH_IPFS, 'http', 'on')
     const progress = progressOf()
     const registry = registryOf({ http: source('http', async () => mounted('http', null)) })
     const error = await registry.walk('a.eth', [server('http')], request({ progress, order, holdsSiteData: true })).catch((e: unknown) => e)
@@ -310,9 +311,9 @@ describe('ProtocolRegistry.walk steps', () => {
 
   it('lets a late report from a source whose time ran out change nothing', async () => {
     let late: StepReport | undefined
-    const node = source('ipfs-node', async (hints) => { late = hints?.report; return await hangs(hints, undefined) })
+    const node = source(IPFS_NODE, async (hints) => { late = hints?.report; return await hangs(hints, undefined) })
     const progress = progressOf()
-    const walking = registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ progress })).catch((e: unknown) => e)
+    const walking = registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], request({ progress })).catch((e: unknown) => e)
     await vi.advanceTimersByTimeAsync(TOTAL_MS)
     await walking
     const ended = progress.snapshot()
@@ -324,14 +325,14 @@ describe('ProtocolRegistry.walk steps', () => {
   it('is not failed by a listener that throws', async () => {
     const progress = progressOf()
     progress.onChange(() => { throw new Error('listener bug') })
-    const walked = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [contenthash()], request({ progress }))
-    expect(walked.site.servedFrom?.source).toBe('ipfs-node')
+    const walked = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [contenthash()], request({ progress }))
+    expect(walked.site.servedFrom?.source).toBe(IPFS_NODE)
   })
 
   it('loads, fails and stops to ask as it would whatever the step list does: one that throws on open or on any call of a step', async () => {
     for (const broken of [openFails(), callsFail()]) {
-      const sources = { 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways') }
-      expect((await registryOf(sources).walk('a.eth', [contenthash()], request({ progress: broken, order: GATEWAYS_ON }))).site.servedFrom?.source).toBe('ipfs-gateways')
+      const sources = { [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS) }
+      expect((await registryOf(sources).walk('a.eth', [contenthash()], request({ progress: broken, order: GATEWAYS_ON }))).site.servedFrom?.source).toBe(IPFS_GATEWAYS)
       expect(await registryOf(sources).walk('a.eth', [contenthash()], request({ progress: broken })).catch((e: unknown) => e)).toBeInstanceOf(SourceOffered)
       expect(await registryOf({ https: source('https') }).walk('a.eth', [server('https')], request({ progress: broken, holdUnchecked: ['https'] })).catch((e: unknown) => e)).toBeInstanceOf(SourceHeld)
     }
@@ -339,8 +340,8 @@ describe('ProtocolRegistry.walk steps', () => {
 
   it('leaves no step running when the callback that announces the row throws, and throws what it threw', async () => {
     const progress = progressOf()
-    const node = source('ipfs-node')
-    const error = await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ progress, loading: () => { throw new Error('announce bug') } })).catch((e: unknown) => e)
+    const node = source(IPFS_NODE)
+    const error = await registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], request({ progress, loading: () => { throw new Error('announce bug') } })).catch((e: unknown) => e)
     expect(error).toMatchObject({ message: 'announce bug' })
     expect(node.hints).toEqual([])
     expect(progress.snapshot().steps).toEqual([])

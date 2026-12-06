@@ -16,6 +16,8 @@ import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsRowSources, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swarm/integration/declaration.js'
+import { swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
@@ -25,7 +27,6 @@ const NODE = 'http://127.0.0.1:20123'
 const NODE_SALT = 'ab'.repeat(32)
 /** The waits the IPFS reader's gatherers give up after: a node that cannot serve is found out at once. */
 const FAST = { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 20_000 }
-const ENDPOINT = 'https://swarm.endpoint'
 const ROW = 'https://arweave.example#arw-source'
 const OTHER_ROW = 'https://second.example#arw-second'
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
@@ -66,6 +67,9 @@ const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => ipfsOr
 /** Main says per row whether its reader reaches a program on this computer: the package's node row does, its gateways row reads the network alone. */
 const nodeFlagged = (source: SchemeRowSource): SchemeRowSource => source.row === NODE_ROW_ID ? { ...source, reachesNode: true } : source
 
+/** Main says per row whether its reader checks the content against the identity it reports: the Swarm row does, as the declaration names its record type as the protocol's identity. */
+const swarmChecked = (source: SchemeRowSource): SchemeRowSource => source.record === SWARM_RECORD && SWARM_PROTOCOL_DECLARATION.identity === SWARM_RECORD ? { ...source, checksIdentity: true } : source
+
 const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
@@ -89,7 +93,7 @@ interface World {
 }
 
 /** A host whose sources are answered from `held`, the way main answers them (`answers` by row, the first source's for a row it does not list). */
-async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }, ipfsRows?: readonly LoadRow[], readerCounts: (row: string) => Promise<boolean> = async () => true): Promise<World & { readonly reader?: ReturnType<typeof ipfsWorld> }> {
+async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly<Record<string, Holding>> = { files: { [TXID]: { '/index.html': '<h1>from the source</h1>', '/doc.txt': 'the document' } } }, ipfsRows?: readonly LoadRow[], readerCounts: (row: string) => Promise<boolean> = async () => true, swarmReads = false): Promise<World & { readonly reader?: ReturnType<typeof ipfsWorld> }> {
   const calls: Message[] = []
   const posted: FromHost[] = []
   const reached: string[] = []
@@ -121,14 +125,18 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     reached.push(url)
     requests.push({ url, key: (init?.headers as Record<string, string> | undefined)?.['x-orivon-partition'] })
     const rest = { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }
-    return url.startsWith(ENDPOINT) ? await swarm.fetch(url, rest) : await gw.fetch(url, rest)
+    return await gw.fetch(url, rest)
   }
   // IPFS is read by the package's reader, over this same fetch, in the order the person has (the arweave rows after it).
   const reader = ipfsRows === undefined ? undefined : ipfsWorld({ fetch: fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, [...ipfsRows, { id: ROW, mode: 'on' }])
+  // Swarm is read by its package's reader over the node the spec fakes (`swarmReads`), and no IPFS reader stands beside it: each answers every call the host posts to the integration channel. A page's read walks Swarm
+  // only through a row that reaches the node (`codeOrderOf`), which the package's declaration does.
+  const swarmReader = ipfsRows === undefined && swarmReads ? swarmWorld({ feedIndexes: { highest: () => undefined, record: () => {} }, fetch: async (url, init) => await swarm.fetch(url, init) }, true) : undefined
+  const active = reader ?? swarmReader
   const deps: HostDeps = {
     fetch,
     resolveHost: async (name) => { reached.push(`resolve ${name}`); return ['93.184.216.34'] },
-    post: (reader?.post ?? ((forward) => forward ?? (() => {})))((message) => {
+    post: (active?.post ?? ((forward) => forward ?? (() => {})))((message) => {
       posted.push(message)
       if (message.type !== 'gather-call') return
       calls.push(message)
@@ -143,8 +151,8 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     readerCounts,
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  host = await startHost(config({ ...(reader === undefined ? {} : { ...reader.config, ...(reader.config.protocolRows !== undefined && { protocolRows: reader.config.protocolRows.map(nodeFlagged) }) }), ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
-  reader?.attach(host)
+  host = await startHost(config({ ...(active === undefined ? {} : { ...active.config, ...(active.config.protocolRows !== undefined && { protocolRows: active.config.protocolRows.map((source) => swarmChecked(nodeFlagged(source))) }) }), ...(active === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
+  active?.attach(host)
   running.push(host)
   return { host, calls, posted, gw, chunks, reached, requests, ...(reader === undefined ? {} : { reader }) }
 }
@@ -250,7 +258,7 @@ describe('a fetch of IPFS content by its content id', () => {
 
 describe('a fetch of Swarm content by its reference', () => {
   it('returns the bytes of a file under a reference given as hex or as a content id, every chunk checked', async () => {
-    const { host, chunks } = await started({ loadOrder: orderWith() })
+    const { host, chunks } = await started({}, undefined, undefined, undefined, true)
     const reference = buildSite({ 'index.html': '<h1>on swarm</h1>', 'docs/b.txt': 'bee' }, chunks)
     for (const form of [reference, referenceCid(reference)]) {
       const reply = await fetchOf(host, { recordType: 'bzz', value: form, path: 'docs/b.txt' })

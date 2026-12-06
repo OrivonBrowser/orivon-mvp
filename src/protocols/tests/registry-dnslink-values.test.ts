@@ -1,7 +1,7 @@
 // The registry walk over the real IPFS gatherer, for a DNS name whose DNSLink lists several values. Real timers: the gatherer waits
 // (hedge delay, passes) must run as they do, which registry-walk.test.ts's fake timers would hold.
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOAD_ORDER, setMode } from '../resolution/load-order.js'
+import { setMode } from '../resolution/load-order.js'
 import { shortDnslinkValue } from '../resolution/pointer-text.js'
 import type { NameRecord } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
@@ -10,11 +10,12 @@ import { ProtocolRegistry } from '../registry.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { memorySequenceStore } from '../ipfs/ipns.js'
 import { buildDag, fakeGateways } from '../ipfs/tests/dag.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const served = await buildDag({ 'index.html': '<h1>served</h1>' })
 const unserved = await buildDag({ 'index.html': '<h1>nobody has this</h1>' })
-const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+const order = setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on')
 
 /** The records `ipns://one.example` resolves to when its DNSLink lists these `/ipfs/` values, in DNSLink's order. */
 function valuesOf (...cids: string[]): NameRecord[] {
@@ -28,7 +29,7 @@ function valuesOf (...cids: string[]): NameRecord[] {
 
 function walkOf (gw = fakeGateways(served.blocks)): { registry: ProtocolRegistry, gw: ReturnType<typeof fakeGateways> } {
   const gatherer = createIpfsGatherer({ fetch: gw.fetch, gateways: [GATEWAY], resolveTxt: async () => [], ipnsSequences: memorySequenceStore() })
-  const protocol = defineProtocol({ id: 'ipfs', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: 'ipfs-gateways', gatherer }] })
+  const protocol = defineProtocol({ id: 'ipfs', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: GATEWAYS_ROW_ID, gatherer, ...asIpfsRow(GATEWAYS_ROW_ID) }] })
   return { registry: new ProtocolRegistry([protocol]), gw }
 }
 
@@ -48,7 +49,7 @@ describe('a DNS name whose DNSLink lists several /ipfs/ values', () => {
     expect(await text(walked.site)).toContain('served')
     expect(walked.site.pointers[0]).toMatchObject({ pointer: { kind: 'dnslink', target: `/ipfs/${served.root.toString()}` } })
     expect(walked.site.servedFrom?.failed).toEqual([expect.objectContaining({
-      source: 'ipfs-gateways',
+      source: GATEWAYS_ROW_ID,
       failure: 'unavailable',
       message: expect.stringContaining(`its DNSLink value ${shortDnslinkValue(`/ipfs/${unserved.root.toString()}`)}`) as string
     })])
@@ -79,7 +80,7 @@ describe('a DNS name whose DNSLink lists several /ipfs/ values', () => {
 
   it('checks the root of a value on a row the person said yes to, and goes on to the next value', async () => {
     const { registry } = walkOf()
-    const ask = { ...request(), order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'ask'), consent: () => true }
+    const ask = { ...request(), order: setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'ask'), consent: () => true }
     const walked = await registry.walk('one.example', valuesOf(unserved.root.toString(), served.root.toString()), ask)
     expect(await text(walked.site)).toContain('served')
     expect(walked.site.servedFrom?.failed).toEqual([expect.objectContaining({
