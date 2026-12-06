@@ -102,6 +102,8 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
       app = await launchPhase(rig, {
         names: { [SITE]: 'v1' },
         owners: ownedByPublisher(SITE),
+        // The node seals a secret, which needs a keyring: the test build's stand-in, so a computer with no OS keyring runs the spec as one with it.
+        env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
         seed: async (dir) => {
           mkdirSync(join(dir, 'wallet'), { recursive: true })
           writeFileSync(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${[NODE, SIBLING, ORIGIN].map(RECORD).join(',')}]}`)
