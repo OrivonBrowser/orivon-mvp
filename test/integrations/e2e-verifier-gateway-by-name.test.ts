@@ -59,12 +59,16 @@ async function install (app: ElectronApplication, site: string): Promise<void> {
   expect(installed, `${site} was installed`).toBe(true)
 }
 
-const outcomesOf = async (app: ElectronApplication, host: string): Promise<string[]> =>
+const askedAbout = async (app: ElectronApplication, host: string): Promise<Array<{ kind: string, reason?: string }>> =>
   (await app.evaluate(async () => {
     const found = (globalThis as unknown as { __orivonDevFrontEndpoints?: FrontEndpointsSeam }).__orivonDevFrontEndpoints
     if (found === undefined) throw new Error('the front endpoints seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
     return await found.outcomes()
-  })).filter((asked) => asked.host === host).map((asked) => asked.kind)
+  })).filter((asked) => asked.host === host)
+
+const outcomesOf = async (app: ElectronApplication, host: string): Promise<string[]> => (await askedAbout(app, host)).map((asked) => asked.kind)
+/** What each answer was and, for a stop, why: a failed check names the reason. */
+const reasonsOf = async (app: ElectronApplication, host: string): Promise<string[]> => (await askedAbout(app, host)).map((asked) => asked.reason === undefined ? asked.kind : `${asked.kind}: ${asked.reason}`)
 
 /** What the application's own network context, which the verifier host's requests use, says carries `url`. */
 const roadOf = async (app: ElectronApplication, url: string): Promise<string> => await app.evaluate(async ({ app: electron }, target) => await electron.resolveProxy(target), url)
@@ -122,7 +126,7 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a
       const proxiedAbove = proxied()
       const requestsAbove = gatewayRequests().length
       const above = await visitReporting(app, chrome, 'https://above.eth/', TITLES.above, 60_000)
-      report('above Orivon', { above, road: await roadOf(app, GATEWAY_URL), outcomes: await outcomesOf(app, GATEWAY_HOST) })
+      report('above Orivon', { above, road: await roadOf(app, GATEWAY_URL), outcomes: await reasonsOf(app, GATEWAY_HOST) })
       check(`a .eth page loads from the gateway the name front reached (${JSON.stringify(above)})`, above.result === 'page')
       check('the gateway served that page\'s root', gatewayRequests().slice(requestsAbove).some((line) => line.includes(rig.gateway.roots['above']!)))
       check('the verifier host answered the front the address the resolver gave', (await outcomesOf(app, GATEWAY_HOST)).at(-1) === 'address')
