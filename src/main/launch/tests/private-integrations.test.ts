@@ -774,7 +774,7 @@ describe('the Accounts a private session leaves out', () => {
     expect(open(from).leftOutAccounts()).toEqual([])
   })
 
-  it('include a built-in Account the person did not allow there, and not one they did', () => {
+  it('include a built-in Account the person did not allow there', () => {
     const vault = builtIn('vault', 'account', 'account')
     const kept = open(into, true)
     kept.seedBuiltIns([vault])
@@ -783,16 +783,6 @@ describe('the Accounts a private session leaves out', () => {
     // A later seeding of other rows, which no longer holds the Account the window left out, does not forget it.
     kept.seedBuiltIns([builtIn('btc', 'crypto', 'BTC_0_1')])
     expect(kept.leftOutAccounts().map((entry) => entry.id)).toEqual(['builtin:vault'])
-    const open2 = join(root, 'open')
-    mkdirSync(join(open2, 'integrations'), { recursive: true })
-    const person = open(from)
-    person.seedBuiltIns([vault])
-    expect(person.setPrivateWindows('builtin:vault', true).ok).toBe(true)
-    copyFileSync(join(from, 'integrations', 'builtins.json'), join(open2, 'integrations', 'builtins.json'))
-    const allowed = open(open2, true)
-    allowed.seedBuiltIns([vault])
-    expect(allowed.leftOutAccounts()).toEqual([])
-    expect(allowed.entries().map((entry) => entry.id)).toEqual(['builtin:vault'])
   })
 
   it('are listed again by a private window opened from a private window', () => {

@@ -208,11 +208,6 @@ there, as in a normal window; nor does a named group whose built-ins are all off
 private windows by its own switch is handed back the same way, with no entry in the list, because the session holds that row.
 A copy without the list hands nothing back for an installed row.
 
-The same file names, in a `leftOut` list of rows, each installed Account the person did not allow in private windows (and one it
-already listed, when a private window opens another). `leftOutAccounts()` gives them with the built-in Accounts the window does not
-run, and the page's list reply carries them, so the Accounts list can say that an Account is not available in a private window and
-where to turn it on. They are never run, asked or counted among the rows.
-
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows in any state, off and stopped ones included, that pass `routableResolverRow`. It does not check them
 against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
