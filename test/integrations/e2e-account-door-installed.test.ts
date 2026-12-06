@@ -19,7 +19,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { signingLog } from '../support/wallet-send-pays-support.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
@@ -44,7 +44,7 @@ let chrome: Page
 
 beforeAll(async () => {
   rig = await startRig({ site: await withDeclaredTree(onTheFlyCryptoSiteFiles({ net: true })), keys: await withDeclaredTree(testAccountSiteFiles({ siteCoin: true })) }, {})
-  app = await launchPhase(rig, { names: { [SITE]: 'site', [KEYS_SITE]: 'keys' }, env: { ORIVON_DEV_ORIGINS: '1' } })
+  app = await launchPhase(rig, { names: { [SITE]: 'site', [KEYS_SITE]: 'keys' }, owners: ownedByPublisher(SITE, KEYS_SITE), env: { ORIVON_DEV_ORIGINS: '1' } })
   chrome = findChrome(app)
   await devGrant(app, grantRequest(KEYS_ORIGIN, manifestOf('app.orivon.integrations.accounts.keys', 'Accounts keys')))
   await stubNativeDialogs(app)
