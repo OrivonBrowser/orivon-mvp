@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -25,6 +25,18 @@ describe('rootId', () => {
 describe('rootId, a reported identity', () => {
   it('is the identity text the source reported', () => {
     expect(rootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+  })
+})
+
+describe('pinnedRootId', () => {
+  it('is the bare CID of a root a gatherer reported and of the `cid:` identity a reader reported', () => {
+    expect(pinnedRootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
+    expect(pinnedRootId({ identity: 'cid:bafyipfs' })).toBe('bafyipfs')
+  })
+
+  it('is the root as `rootId` writes it for every other root', () => {
+    expect(pinnedRootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+    expect(pinnedRootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
   })
 })
 

@@ -4,7 +4,7 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { ResolutionError, rootId, SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, pinnedRootId, SourceOffered } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
@@ -333,7 +333,7 @@ export class Sites {
    */
   async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
     const names = (record: SiteRecord | undefined): record is SiteRecord =>
-      record?.site.root !== undefined && rootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
+      record?.site.root !== undefined && pinnedRootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
     for (const entry of this.entries.values()) {
       if (entry.held?.host !== host || entry.held.partition !== partition) continue
       if (names(entry.moved)) return entry.moved

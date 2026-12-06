@@ -113,6 +113,8 @@ const rootless: MountedSite = { ...rootlessBase, root: undefined, ddoc: () => ({
 /** A site anchored by a DDOC tree: its root is the tree's hash. */
 const BUNDLE = `sha256:${'ab'.repeat(32)}`
 const anchored: MountedSite = { ...site, root: { kind: 'ddoc', bundleHash: BUNDLE } }
+/** A site an installed reader read: it reports the CID it read as the identity `cid:<cid>`, as the IPFS reader does. */
+const reported: MountedSite = { ...site, root: { identity: `cid:${ROOT}` } }
 /** A site whose every opened file says when it is let go of unread, as a web server's response is. */
 const released: string[] = []
 const held: MountedSite = {
@@ -138,12 +140,12 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'held.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'held.eth' || name === 'reported.eth') return [record]
     if (name === 'ddoc.eth') return [serverRecord, treeRecord]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
-const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : site } }
+const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : _name === 'reported.eth' ? reported : site } }
 
 const registry = new ProtocolRegistry([
   defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer), { row: 'https', gatherer }] }),
@@ -236,6 +238,13 @@ describe('the .eth loopback server', () => {
     expect(reply.headers.etag).toBe(`"${BUNDLE}"`)
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect((await get('/app.js', { host: 'ddoc.eth', headers: { 'if-none-match': `"${BUNDLE}"` } })).status).toBe(304)
+  })
+
+  it('names the CID a reader reported as the identity `cid:<cid>` as a pin does, bare: a request pinned to it is served, and one pinned to another is refused', async () => {
+    expect((await get('/app.js', { host: 'reported.eth', headers: { 'x-orivon-content-root': ROOT } })).status).toBe(200)
+    const moved = await get('/app.js', { host: 'reported.eth', headers: { 'x-orivon-content-root': 'bafkqaaa' } })
+    expect(moved.status).toBe(409)
+    expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
   })
 
   it('refuses a request pinned to a root once the name loads from a source with no root', async () => {

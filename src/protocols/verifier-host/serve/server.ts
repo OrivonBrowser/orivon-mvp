@@ -14,7 +14,7 @@ import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
-import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import { integrationLabel } from '../../scheme-claims.js'
@@ -335,9 +335,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     askAfter = found.askAfter
     // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
     if (isDocumentLoad(req)) loading = found.progress
-    // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
+    // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one; a CID a reader reported is named as the pin names it, bare.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
-    root = site.root === undefined ? undefined : rootId(site.root)
+    root = site.root === undefined ? undefined : pinnedRootId(site.root)
     // The word of the reader that checked the bytes is the check only while main says it counts (`readerCounts`: how the person's Web3 Score providers rate it):
     // a reader whose word does not count, or one main did not answer for, checked nothing. The header is what the shell records a grant under and what a page's own read of the address is told, so it says so.
     // A file of a page takes main's answer of the last few seconds, so a page of many files costs main one question a row; what outlives the answer (a document, whose word its grants keep for the life of the tab, and a

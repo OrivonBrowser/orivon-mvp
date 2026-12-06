@@ -235,6 +235,14 @@ export function rootId (root: ContentRoot | ContentIdentity): string {
 }
 
 /**
+ * `rootId`, as a pin and the loader's requests name a root: the bare CID. A reader that read a CID reports it as the identity `cid:<cid>`, and a root of that shape is the same content as the
+ * `{ kind, cid }` root a gatherer of the host reports, which the pin of an install records.
+ */
+export function pinnedRootId (root: ContentRoot | ContentIdentity): string {
+  return 'identity' in root && root.identity.startsWith('cid:') ? root.identity.slice('cid:'.length) : rootId(root)
+}
+
+/**
  * What stands behind the bytes a source served: `verified`, every byte checked against hashes the name's proven records gave;
  * `ddoc`, checked against a DDOC bundle the name anchors; `unchecked`, nothing vouches for them (a web server's answer);
  * `unprotected`, sent over a channel anyone on the path can alter.
