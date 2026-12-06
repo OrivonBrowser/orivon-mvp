@@ -12,7 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { ElectronApplication } from 'playwright'
 
 afterAll(async () => {
@@ -69,10 +69,9 @@ it('carries the servers of an earlier version into the package once, asks them a
       await waitForAddressBarStable(findChrome(app))
       check('the fixtures are asked nothing before a name needs Ethereum', execution.paths.length === 0 && beacon.paths.length === 0)
 
-      // A .eth name makes the first call of the package's codes: its hidden page starts, imports the offered settings, and starts a client on them.
-      const chrome = findChrome(app)
-      await chrome.click('#address')
-      await chrome.fill('#address', 'carried-servers.eth')
+      // Opening a .eth name makes the first call of the package's codes: its hidden page starts, imports the offered settings, and starts a client on them. Typing it alone only wakes the verifier host,
+      // which runs no Ethereum client of its own, so the name is opened with Enter.
+      await clickAddressBarRetrying(findChrome(app), 'carried-servers.eth')
       const asked = await waitFor(() => execution.paths.length + beacon.paths.length > 0, 60_000)
       check(`the person's servers are asked (${String(execution.paths.length)} and ${String(beacon.paths.length)} requests)`, asked)
       check('every request is on the path that holds the key', execution.paths.every((path) => path === `/v3/${KEY}`) && beacon.paths.every((path) => path.startsWith(`/beacon/${KEY}/`)))
