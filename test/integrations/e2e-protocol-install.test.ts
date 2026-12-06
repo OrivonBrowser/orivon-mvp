@@ -12,7 +12,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { indexCount, indexRow, openFromIndex, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { rowIds, seam, startInstall } from './install-seam-support.js'
@@ -33,7 +33,7 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
     let app: ElectronApplication | undefined
     try {
       rig = await startProtocolSites()
-      app = await launchPhase(rig, { names: PROTOCOL_NAMES })
+      app = await launchPhase(rig, { names: PROTOCOL_NAMES, owners: ownedByPublisher(...Object.keys(PROTOCOL_NAMES)) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
