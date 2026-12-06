@@ -12,6 +12,7 @@ import { backLink, indexCount, openFromIndex, openIntegrations, openPlace } from
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ACCOUNT_NAME, WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
+import { answerQuestion } from '../support/question-support.js'
 import { launchWithRivals, seedRivals, seedVaultRow } from '../support/wallet-types-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -98,14 +99,17 @@ it('reads Default for the Crypto that answers, Idle with Make default for a riva
     expect(await nostr.locator('.back-to').count()).toBe(0)
     for (const code of ['ETH_0_1', 'BTC_0_1']) expect(await group(page, code).locator('.default-badge').count()).toBe(1)
 
+    // A Crypto decides what is signed, so making an installed one the default asks first, and nothing changes until Replace is pressed.
     await makeDefault(page, 'Other Nostr').click()
+    await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Other Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Orivon Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(await makeDefault(page, 'Orivon Nostr').count()).toBe(1)
 
-    // The wallet's own rules are an installed row like the rival, not a built-in: the group has nothing to go back to, and Make default on the wallet's row hands the code back to it.
+    // The wallet's own rules are an installed row like the rival, not a built-in: the group has nothing to go back to, and Make default on the wallet's row asks as it does for the rival, then hands the code back to it.
     expect(await nostr.locator('.back-to').count()).toBe(0)
     await makeDefault(page, 'Orivon Nostr').click()
+    await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Orivon Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Other Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(mainOutput(app)).not.toContain('uncaught exception')
