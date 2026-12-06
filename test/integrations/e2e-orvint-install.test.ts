@@ -61,7 +61,8 @@ it('[app:orvint-scheme-is-reserved-at-install] a site that offers a protocol for
 
       // ---- 4. nobody was asked, and nothing was written ----
       check('no question was opened', await questionGone(app))
-      check('no row and no grant was added, and no host of any was left', rowIds(userData).length === 0 && addedGrants(userData).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
+      const left = await seam<Array<{ url: string }>>(app, 'hosts')
+      check(`no row and no grant was added, and no host of any was left (${JSON.stringify([rowIds(userData), addedGrants(userData).map((record) => record.origin), left.map((host) => host.url)])})`, rowIds(userData).length === 0 && addedGrants(userData).length === 0 && left.length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()
