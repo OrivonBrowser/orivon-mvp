@@ -24,6 +24,7 @@ import { delay, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForC
 export { waitForChromeReady }
 import { ProtocolAddresses } from '../../src/protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../src/protocols/builtin.js'
+import { NameRouter } from '../../src/protocols/name-router.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
 
@@ -351,8 +352,13 @@ export async function asPage<T> (
   return outcome.result
 }
 
-/** Every fixture `.eth` name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. */
-const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+/**
+ * Every fixture name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves a top-level domain through the rows of the resolvers it
+ * carries (no descriptor of core names `.eth` or `.og`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
+ */
+const NAMES_ON_ROWS = new NameRouter()
+NAMES_ON_ROWS.setGroups(['.eth', '.og'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
+const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS, NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 
 /** The address the bar shows for `url` once a page served from IPFS has loaded: a `.eth` name under `ipfs://`. */
