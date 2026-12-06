@@ -43,8 +43,8 @@ export interface SwarmNodePageDeps {
   readonly onLog?: (line: string) => void
   readonly pollEveryMs?: number
   readonly apiPort?: number
-  /** Test seams of the component loader. */
-  readonly loader?: LoaderSeams
+  /** How the loader takes the glue as a module: a page's `script-src` takes no `data:` script, which is the loader's default, so the page names its way (`glue-import.ts`). */
+  readonly loader: LoaderSeams & { readonly instantiate: NonNullable<LoaderSeams['instantiate']> }
 }
 
 export interface RunningSwarmNode extends RunningNode {

@@ -2,23 +2,29 @@
 // none. Its sockets are `orivonIntegration.net`, its files this page's own storage, its chain the package's own call of `GNOSIS_NET_0_1`.
 import type { CodeHandle, OrivonIntegrationHost } from '../../../contracts/index.js'
 import manifest from '../../../../resources/swarm-node/swarm-node.json'
-import { SWARM_CHAIN_CODE } from './declaration.js'
+import { SWARM_API_PORT, SWARM_CHAIN_CODE, SWARM_READ_CODES } from './declaration.js'
 import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode } from '../node/import-offered.js'
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
+import { createApiPort } from './api-port.js'
 import { createCheckedReader } from './checked-bytes.js'
+import { glueFromOrigin } from './glue-import.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
+import { swarmWakeRow } from './wake-row.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
 const net = surface.net as PageNet | undefined
 if (net === undefined) throw new Error('the Swarm node needs the sockets its grants give it')
 
-const read = createCheckedReader(manifest.files, async (file) => new Uint8Array(await (await fetch(new URL(`/${file}`, location.href))).arrayBuffer()))
+/** Where the bundle serves one of the node's files. */
+const ownFile = (file: string): string => new URL(`/${file}`, location.href).href
+
+const read = createCheckedReader(manifest.files, async (file) => new Uint8Array(await (await fetch(ownFile(file))).arrayBuffer()))
 
 /** Where the sealed password is kept between starts. */
 const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (value: string) => { window.localStorage.setItem(KEY_SECRET_NAME, value) } }
@@ -41,16 +47,27 @@ const earlier = carryEarlierNode({
   failed: (words) => { surface.condition(WAITING_CONDITION, words) }
 })
 
+/** The node's API port is the page's from its start, and a connection to it starts the node, which then listens on it through this listener. */
+const api = createApiPort({ listen: async (options) => await net.listen(options), port: SWARM_API_PORT, wake: async () => await lifecycle.ensure(), condition: surface.condition })
+const nodeNet: PageNet = {
+  connect: async (options) => await net.connect(options),
+  listen: async (options) => options.port === SWARM_API_PORT ? api.listener() : await net.listen(options),
+  udpBind: async (options) => await net.udpBind(options),
+  lookup: async (options) => await net.lookup(options)
+}
+
 const lifecycle = createNodeLifecycle({
   start: async () => {
     await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
-    return await startSwarmNode({
-      net,
+    const node = await startSwarmNode({
+      net: nodeNet,
       files: await createPageFiles(store, { keep: keptInStorage }),
       secret,
       wallet: () => address,
       read,
+      // The page's `script-src` takes no `data:` script, so the glue is imported from the bundle's own file.
+      loader: { instantiate: glueFromOrigin(ownFile) },
       call: async (code, fn, args) => {
         const handle: CodeHandle | null = await surface.use(code as typeof SWARM_CHAIN_CODE)
         const member = handle?.[fn]
@@ -62,14 +79,15 @@ const lifecycle = createNodeLifecycle({
         else surface.condition('node')
       }
     })
+    void node.finished.then(api.release, api.release)
+    return { ...node, stop: async () => { await node.stop(); api.release() } }
   }
 })
 
-/** Wakes the node. The reads the package answers through it are provided with them; until then a call only starts the node and is answered `unavailable`. */
-surface.provide('SWARM_0_1', {
-  get: async () => {
-    await lifecycle.ensure()
-    lifecycle.touch()
-    throw surface.unavailable('the Swarm node is starting')
-  }
+/** Wakes the node. The reads the package answers through it are provided with them; until then a call only starts the node and is answered `unavailable`. Both codes the declaration lists are provided, so each is tested through its read. */
+const wake = swarmWakeRow(surface, async () => {
+  await lifecycle.ensure()
+  lifecycle.touch()
 })
+for (const code of SWARM_READ_CODES) surface.provide(code, wake)
+void api.hold()
