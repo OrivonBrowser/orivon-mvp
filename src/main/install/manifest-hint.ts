@@ -131,7 +131,7 @@ export function createManifestHintListener (
         const result = await visit.run(origin, hintedUrl, asker, host, screens?.signal)
         if (result.outcome === 'duplicate' || result.outcome === 'later') host.end()
         if (result.outcome === 'known') install()
-        else if (result.outcome !== 'entered' && result.outcome !== 'settling' && result.outcome !== 'duplicate') console.log(`[orivon] manifest hint from ${origin} did not install: ${result.outcome}`)
+        else if (result.outcome !== 'entered' && result.outcome !== 'settling' && result.outcome !== 'duplicate') console.log(`[orivon] manifest hint from ${origin} did not install: ${result.outcome}${result.outcome === 'plain' && result.reason !== undefined ? ` (${result.reason})` : ''}`)
       })
       .catch((error: unknown) => {
         console.error('[orivon] the first visit threw unexpectedly for a manifest hint', origin, error)

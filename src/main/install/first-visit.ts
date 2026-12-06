@@ -103,7 +103,7 @@ export type FirstVisitResult =
   | { readonly outcome: 'later', readonly keeper?: Keeper, readonly declares?: readonly string[] }
   /** The same tab already has a visit to this origin running (a reload, the page's own hint): this one was dropped. */
   | { readonly outcome: 'duplicate' }
-  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied', readonly declares?: readonly string[] }
+  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied', readonly declares?: readonly string[], /** Why the manifest could not be read, for the log; the read of an `unread` page. */ readonly reason?: string }
   | { readonly outcome: 'blocked', readonly differing: readonly string[] }
   | { readonly outcome: 'failed', readonly reason: string }
   | { readonly outcome: 'left' }
@@ -129,7 +129,7 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
   const read = await deps.loader.readManifest(hintedUrl, MANIFEST_PROBE_MS)
   if (gone()) return left()
   if (read.kind === 'website') { host.plain(); return { outcome: 'plain', why: 'website' } }
-  if (read.kind === 'unread') { host.plain(); return { outcome: 'plain', why: 'unread' } }
+  if (read.kind === 'unread') { host.plain(); return { outcome: 'plain', why: 'unread', reason: read.reason } }
   const { name } = read.manifest
 
   // From here, beside the question: the app is cached, and the tree it declares is read.
