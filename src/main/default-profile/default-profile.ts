@@ -61,7 +61,7 @@ export async function defaultBookmarks (dir: string): Promise<BookmarkTreeInput[
   })))
 }
 
-/** How long a new profile's bookmarks wait for the addresses they name to be served: the packets that serve `ipfs://` and `.eth` are added by the start's own pass, which a slow start may not have ended. *Provisional*. */
+/** How long a new profile's bookmarks wait for the addresses they name to be served: the packets that serve some of them are added by the start's own pass, which a slow start may not have ended. *Provisional*. */
 export const DEFAULT_BOOKMARKS_SERVED_WAIT_MS = 15_000
 const SERVED_POLL_MS = 100
 
