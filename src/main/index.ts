@@ -189,13 +189,7 @@ const SWEEP_DELAY_MS = 20_000
 /** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
 const APP_LISTENER_ROOM = 24
 
-/** Called by `start.ts` when an error ends the process: the crash record the next start offers a report for. An error of Orivon's own is not the WebGPU-on-X11 switches' doing, so a start it ends does not count against them. */
-export async function recordFatal (kind: string, error: unknown): Promise<void> {
-  x11VulkanStartAborted()
-  recordFatalCrash(kind, error)
-  // The one quit work an error that ends the process still does: the integration hosts' views closed and kept from opening again, which `app.exit` would leave alive.
-  await runBeforeQuit(subsystems.filter((subsystem) => subsystem.name === 'integration-host'))
-}
+export { recordFatal } from './startup/record-fatal.js'
 
 /** Starts the browser this process is. */
 export function boot (runtime: Runtime): void {
