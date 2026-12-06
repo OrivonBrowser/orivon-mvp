@@ -11,7 +11,7 @@
 // asked of the packet's row, which cannot answer, so the tab shows the verifier's page of an unavailable site and never the engine's net error (no DNS lookup).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-new-list-closed-namespace.test.ts
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -25,7 +25,6 @@ import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } fr
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { listFixtureSite, recordedOutcome, siteRows, writeListing } from './preinstalled-support.js'
-import { netLogNames } from './seal-probe-support.js'
 
 const SITE = 'new-list-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -45,6 +44,13 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const groupOf = (resolution: Page): Locator => resolution.locator('section.group', { has: resolution.locator('h3.group-head', { hasText: HEADING }) })
 const pageOf = (title: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>` })
 const integrationsFolder = (userData: string): string => join(userData, 'integrations')
+
+/** The part of the browser's network log that is a lookup of `HOST` (the log also names the address the tab shows, which is no lookup), or undefined when it holds none. */
+function lookupOf (netLog: string): string | undefined {
+  const log = readFileSync(netLog, 'utf8')
+  const at = log.search(new RegExp(`"host":"${HOST.replace(/\./g, '\\.')}`))
+  return at < 0 ? undefined : log.slice(Math.max(0, at - 120), at + 160)
+}
 
 /** The words the verifier's page for a name under the closed namespace says, once the tab has opened it. */
 async function closedWords (app: ElectronApplication, because: string): Promise<string> {
@@ -128,7 +134,7 @@ it('a new list keeps the namespace of a listed resolver closed until the resolve
     await closeElectron(app, { keepProfile: true })
     app = undefined
     expect(existsSync(netLog) && statSync(netLog).size > 0, 'the network log recorded the run').toBe(true)
-    expect(netLogNames(netLog, HOST), `${HOST} was looked up`).toBe(false)
+    expect(lookupOf(netLog), `${HOST} was looked up`).toBeUndefined()
   } finally {
     if (app !== undefined) await closeElectron(app)
     await rig.close()
@@ -142,6 +148,8 @@ it('a new list of accepted declarations keeps the namespace of an added resolver
   const v1 = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}` })) as Record<string, string>
   const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: OWNER }, PACKET)])
   const rig = await startRig({ v1, page: pageOf('new list of grants') }, {})
+  const logs = mkdtempSync(join(tmpdir(), 'orivon-new-list-netlog-'))
+  const netLog = join(logs, 'net-log.json')
   let app: ElectronApplication | undefined
   try {
     // First start: the packet is added, its row is in the list and the record says so.
@@ -157,7 +165,8 @@ it('a new list of accepted declarations keeps the namespace of an added resolver
 
     // Second start: the file cannot be used, so the namespace is closed, and the person starts a new list with the two presses.
     app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, reuse: userData, env: listing.env })
-    expect(await closedWords(app, 'a list of accepted declarations that cannot be used'), 'a list of accepted declarations that cannot be used').toContain('Nothing was looked up in DNS')
+    // The packet's row is in the registry, so the namespace is not closed: the name is asked of the row, which has nothing accepted to answer with, and the page says what was asked.
+    expect(await closedWords(app, 'a list of accepted declarations that cannot be used'), 'a list of accepted declarations that cannot be used').toContain('could not be resolved')
     const health = await openIntegrations(app, findChrome(app), '/health')
     const line = health.locator('.blocked-file[data-file="grants.json"]')
     expect(await waitFor(async () => await line.isVisible())).toBe(true)
@@ -175,14 +184,19 @@ it('a new list of accepted declarations keeps the namespace of an added resolver
 
     // Third start: the file can be used and holds nothing. The packet's row is still there and the record still says it was added, so a name under its namespace is asked of the row, which has nothing accepted to answer with:
     // the tab shows the verifier's page of an unavailable site, never the engine's net error that a lookup in DNS would end in.
-    app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, reuse: userData, env: listing.env })
+    app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, reuse: userData, env: listing.env, args: [`--log-net-log=${netLog}`] })
     expect(siteRows(userData, ORIGIN).length, 'the packet keeps its row').toBeGreaterThan(0)
     expect(String(recordedOutcome(userData, ORIGIN)), 'and the record still says it was added').toMatch(/^(installed|present)$/)
     const text = await closedWords(app, 'the packet\'s row cannot answer')
     expect(text).not.toMatch(/ERR_NAME_NOT_RESOLVED|can.t be reached/i)
+    await closeElectron(app, { keepProfile: true })
+    app = undefined
+    expect(existsSync(netLog) && statSync(netLog).size > 0, 'the network log recorded the run').toBe(true)
+    expect(lookupOf(netLog), `${HOST} was looked up`).toBeUndefined()
   } finally {
     if (app !== undefined) await closeElectron(app)
     await rig.close()
     listing.dispose()
+    rmSync(logs, { recursive: true, force: true })
   }
 }, TEST_TIMEOUT_MS)

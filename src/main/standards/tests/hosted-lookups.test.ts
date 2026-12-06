@@ -7,7 +7,7 @@ import type { SetupOptions } from './hosted-fakes.js'
 const NAMES = 'NAMES_0_1'
 const ETH = 'ETH_NET_0_1'
 const transaction = { to: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee' }
-const resolver: NonNullable<SetupOptions['mine']> = { declaration: { ...resolverDeclaration('mine', ['.eth']), uses: [{ code: ETH }] }, key: '.eth' }
+const resolver: NonNullable<SetupOptions['mine']> = { declaration: { ...resolverDeclaration('mine', ['.eth']), uses: [{ code: ETH, why: 'it reads the chain a name is kept on' }] }, key: '.eth' }
 
 /** The options a host following a lookup asks the broker to authorize: once while it answers a name's call, and once asking on its own behalf. */
 async function asked (options: SetupOptions): Promise<unknown[]> {
