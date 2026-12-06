@@ -4,8 +4,7 @@ import { serverAddressProblem } from '../../../protocols/servers/server-address.
 import { chooseRunTimeCheckpoint, slotTimestamp } from '../checkpoint.js'
 import { NotFoundAnswer } from '../checkpoint-fetch.js'
 import { GNOSIS_ENDPOINTS } from '../endpoints.js'
-import { createGnosisCheckpoints, fetchGnosisCheckpoint } from '../gnosis-checkpoint.js'
-import { FAILURE_WAIT, REUSE_MS } from '../testnet-checkpoints.js'
+import { FAILURE_WAIT, REUSE_MS, createGnosisCheckpoints, fetchGnosisCheckpoint } from '../gnosis-checkpoint.js'
 
 const GNOSIS = CHAIN_PARAMS.gnosis
 const [GBC, PUBLICNODE] = GNOSIS_ENDPOINTS.checkpointBeaconApis

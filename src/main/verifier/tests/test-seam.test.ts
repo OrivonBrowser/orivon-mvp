@@ -73,20 +73,15 @@ describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {
   })
 })
 
-describe('parseEthTestSeam -- a fixture Ethereum endpoint for each network', () => {
+describe('parseEthTestSeam -- a fixture Ethereum endpoint named for a network', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
   const parse = (value: string): ReturnType<typeof parseEthTestSeam> => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: value })
 
-  it('reads a network=url entry as that test network\'s node, and a bare address as mainnet\'s as ever', () => {
-    expect(parse('sepolia=http://127.0.0.1:8546')?.testnetRpcs).toEqual({ sepolia: 'http://127.0.0.1:8546' })
-    expect(parse('sepolia=http://127.0.0.1:8546')?.ethRpc).toBeUndefined()
-    expect(parse('http://127.0.0.1:8545,hoodi=http://localhost:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { hoodi: 'http://localhost:8547' } })
-    expect(parse('mainnet=http://127.0.0.1:8545, sepolia=http://127.0.0.1:8546 ,hoodi=http://[::1]:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { sepolia: 'http://127.0.0.1:8546', hoodi: 'http://[::1]:8547' } })
-  })
-
-  it('has no test network node unless a suite names one', () => {
-    expect(parse('http://127.0.0.1:8545')?.testnetRpcs).toBeUndefined()
-    expect(parseEthTestSeam(fixtures)?.testnetRpcs).toBeUndefined()
+  it('reads a bare address as mainnet\'s node, and leaves a test network\'s entry to the router (the fixture nodes of a suite name its code)', () => {
+    expect(parse('sepolia=http://127.0.0.1:8546')).not.toHaveProperty('ethRpc')
+    expect(parse('http://127.0.0.1:8545,hoodi=http://localhost:8547')?.ethRpc).toBe('http://127.0.0.1:8545')
+    expect(parse('mainnet=http://127.0.0.1:8545, sepolia=http://127.0.0.1:8546 ,hoodi=http://[::1]:8547')?.ethRpc).toBe('http://127.0.0.1:8545')
+    expect(parse('sepolia=http://127.0.0.1:8546')).not.toHaveProperty('testnetRpcs')
   })
 
   it.each(['sepolia=https://127.0.0.1:8546', 'sepolia=http://example.com:8546', 'hoodi=http://127.0.0.1', 'sepolia=', 'sepolia'])('refuses %s: a test node is on loopback', (entry) => {
@@ -120,7 +115,7 @@ describe('parseEthTestSeam -- fixture records', () => {
   })
 })
 
-describe('asksBeaconServers -- whether a test network\'s checkpoint is fetched', () => {
+describe('asksBeaconServers -- whether Gnosis Chain\'s checkpoint is fetched', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
 
   it('is so in an ordinary build, which has no seam', () => {

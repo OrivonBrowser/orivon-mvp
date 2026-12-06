@@ -20,6 +20,8 @@ export interface RoutedRequest {
   readonly args: readonly unknown[]
   /** The integration to ask, and no other; absent, the providers in the person's order, as a site's call goes. */
   readonly provider?: Principal
+  /** Asks as the wallet and the payments do: the answer comes back as `{ value, proven, block? }`, `'only'` passing over a provider that did not prove it. Absent, the plain value. */
+  readonly proof?: 'with' | 'only'
   /** The depth of the call this one is made inside: 0 for a call that is the first of its chain. */
   readonly parentDepth?: number
   /** Whom the chain serves. */
@@ -112,7 +114,7 @@ export function createHostCallSeam (deps: {
       deadlineAt: Date.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS) + HOP_MS
     }
     try {
-      const value = await deps.router.callInternal('internal:browser', request.code, request.fn, request.args, { ...(request.provider === undefined ? {} : { provider: request.provider }), parent, signal: asker.signal })
+      const value = await deps.router.callInternal('internal:browser', request.code, request.fn, request.args, { ...(request.provider === undefined ? {} : { provider: request.provider }), ...(request.proof === undefined ? {} : { proof: request.proof }), parent, signal: asker.signal })
       return { ok: true, value, ms: performance.now() - started }
     } catch (error) {
       const { code, message } = (error ?? {}) as { code?: unknown, message?: unknown }

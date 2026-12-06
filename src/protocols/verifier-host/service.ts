@@ -24,7 +24,7 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import { MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
 import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
@@ -65,7 +65,6 @@ import { lightClientOnly } from './lookup-following.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
-import { testnetSources } from './testnets.js'
 import { gnosisSources } from './gnosis-source.js'
 import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
@@ -168,7 +167,7 @@ export interface RunningHost {
   protocolReply: (message: Extract<ToHost, { type: 'protocol-reply' }>) => void
   /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
-  /** Main's answer to a test network's light client asking for a checkpoint. */
+  /** Main's answer to Gnosis Chain's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
   /** What the shell says about the hosts it serves from a copy it keeps: the set of them, or the answer to a request it was handed. */
   shell: (message: ShellServes | RelayToHost) => void
@@ -311,12 +310,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
   const checkpointAsker = createCheckpointAsker(deps.post)
-  const testnetSourceOf = testnetSources(config, deps, checkpointAsker)
   const gnosisSourceOf = gnosisSources(config, deps, checkpointAsker)
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`), and so has Gnosis Chain (`gnosis-source.ts`). */
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. Gnosis Chain has its own (`gnosis-source.ts`); a test network is no network of this host. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
     if (network === 'gnosis') return gnosisSourceOf(tunnel)
-    if (network !== undefined && network !== 'mainnet') return ETH_TEST_NETWORKS.includes(network) ? testnetSourceOf(network, tunnel) : offEthSource(`${String(network)} is not a network this browser reads`)
+    if (network !== undefined && network !== 'mainnet') return offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }

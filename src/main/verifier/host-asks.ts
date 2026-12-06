@@ -1,10 +1,10 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
 // which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
-// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint a test network's
+// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint Gnosis Chain's
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
-import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
 import type { CodeCall } from './code-call-answerer.js'
@@ -39,8 +39,8 @@ export type ProtocolRowOf = (handle: string, scheme: string) => CallRow | undefi
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
   readonly send?: (message: ToHost) => void
-  /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
-  readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
+  /** Finds a fresh checkpoint for the light client of Gnosis Chain that is starting; none when it may ask no server. */
+  readonly checkpoints?: { readonly fresh: (network: 'gnosis') => Promise<string | undefined> }
   /** The name resolvers the build lists that are not added, whose namespaces the host is told are closed: the running browser's own list unless a test gives one. */
   readonly pending?: () => readonly PendingPacket[]
 }

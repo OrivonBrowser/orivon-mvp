@@ -177,11 +177,6 @@ describe('buildHostConfig', () => {
     }
   })
 
-  it('hands the host no test network, whatever a test seam names for them: they are read through the nodes of the order too', async () => {
-    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
-    expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()
-  })
-
   it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
     expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
     chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
