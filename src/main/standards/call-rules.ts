@@ -3,6 +3,8 @@
 import { domainToASCII } from 'node:url'
 import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
+import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/resolution/offchain-words.js'
 import { noteRefusedCall } from './answer-form-notes.js'
 
 /** Why these arguments are refused before any provider is asked, or null. */
@@ -52,8 +54,35 @@ export function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-/** Whether `fn` of the module looks a name up, so the router counts how each of its calls ends. */
-export const isLookup = (moduleCode: string, fn: string): boolean => rulesOf(moduleCode, fn)?.lookup === true
+export interface LookupCount {
+  /** A provider is about to be asked; returns `at` for the line that notes when. */
+  reached (at: number): number
+  /** The call was answered. */
+  answered (): void
+  /** The walk ended without an answer, with the words the last provider gave. */
+  ended (words: string | undefined): void
+}
+
+/**
+ * How one call of a function that looks a name up ends, counted once for the report and only when a provider was asked: a call refused before that asked nobody, and a read
+ * main makes for work no tab caused (an install's publisher) is no lookup a page, an agent or the person asked. Any other function counts nothing.
+ */
+export function startLookupCount (moduleCode: string, fn: string, background: boolean, note: ((ending: NameLookupEnding) => void) | undefined): LookupCount {
+  const counting = rulesOf(moduleCode, fn)?.lookup === true && !background && note !== undefined
+  let asked = false
+  let counted = false
+  const count = (ending: NameLookupEnding): void => {
+    if (!counting || !asked || counted) return
+    counted = true
+    note?.(ending)
+  }
+  return {
+    reached: (at) => { asked = true; return at },
+    answered: () => { count('answered') },
+    // An installed resolver's words are said under its name, so the sentence is looked for within them.
+    ended: (words) => { count(words?.includes(OFFCHAIN_NOT_FOLLOWED) === true ? 'refusedOffchain' : 'failed') }
+  }
+}
 
 /** Whether the first provider of the call's key answers `fn` alone. */
 export const answersAlone = (moduleCode: string, fn: string): boolean => rulesOf(moduleCode, fn)?.alone === true
