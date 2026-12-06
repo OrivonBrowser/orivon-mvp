@@ -16,6 +16,7 @@ import { startIngest } from '../support/telemetry-ingest.js'
 import type { Ingest } from '../support/telemetry-ingest.js'
 import { delay, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { readReportPreview } from '../support/report-preview.js'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 
 const SHOTS_DIR = process.env['ORIVON_UI_SHOTS_DIR']
 const TOP_LEVEL = ['schema', 'reportId', 'description', 'contact', 'version', 'crash', 'diagnostics', 'log', 'page', 'dump']
@@ -137,9 +138,11 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect((body['diagnostics'] as { swarmNode: unknown }).swarmNode).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
-    // Integration hosts are stated by kind, whether they run in the background, source and state, and no host carries a name, a site or an address; a host the machine's memory put to sleep says only its kind and the memory it saw.
+    // Integration hosts are stated by kind, whether they run in the background, source, state and route, and no host carries a name, a site or an address; a host the machine's memory put to sleep says only its kind and the memory it saw.
     const hosts = (body['diagnostics'] as { integrationHosts: { hosts: Array<Record<string, unknown>>, lastSlept?: Record<string, unknown> } }).integrationHosts
-    expect(hosts.hosts.every((host) => Object.keys(host).join() === 'kind,background,source,state')).toBe(true)
+    expect(hosts.hosts.every((host) => Object.keys(host).join() === 'kind,background,source,state,route')).toBe(true)
+    // Nothing in this run goes through a tunnel, so every host takes the route its declaration has.
+    expect(hosts.hosts.every((host) => host['route'] === 'own')).toBe(true)
     expect(hosts.lastSlept === undefined || Object.keys(hosts.lastSlept).join() === 'kind,freeMb,lineMb').toBe(true)
     const scores = (body['diagnostics'] as { integrationScores: Array<{ row: string, filedBy: string }> }).integrationScores
     expect(scores.some((line) => line.filedBy === 'builtin' && line.row.startsWith('builtin:'))).toBe(true)
@@ -270,7 +273,9 @@ it('keeps what was typed when the report tab loads again, as a Report link elsew
 }, QA_TEST_TIMEOUT_MS)
 
 it('opens with nothing chosen when the address names a problem this run never noted', async () => {
-  const { app, chrome } = await launch()
+  // A run that adds no packet notes no problem of its own: the packets of a first start note theirs (a name resolver not yet added, an install check that failed) while they are added.
+  const noPackets = withoutPackets()
+  const { app, chrome } = await launch({ env: noPackets.env })
   try {
     await clickAddressBarRetrying(chrome, 'orivon://report/problem/ffffffffffffffff')
     const page = await pageAt(app, 'orivon://report/problem/')
@@ -281,6 +286,7 @@ it('opens with nothing chosen when the address names a problem this run never no
     expect((shown['diagnostics'] as { problems: unknown[] }).problems).toEqual([])
   } finally {
     await closeElectron(app)
+    noPackets.dispose()
   }
 }, QA_TEST_TIMEOUT_MS)
 
@@ -291,10 +297,10 @@ it('offers a report of the last run\'s fatal error at the next start, with the s
     await runCommand(first.chrome, 'report.open')
     const page = await pageAt(first.app, 'orivon://report')
     profile = await first.app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-    const exited = new Promise<number | null>((resolve) => { first.app.process().once('exit', (code) => { resolve(code) }) })
+    const exited = new Promise<{ code: number | null, signal: NodeJS.Signals | null }>((resolve) => { first.app.process().once('exit', (code, signal) => { resolve({ code, signal }) }) })
     await page.locator('#report-tests summary').click()
     await page.click('#report-test-main-error')
-    expect(await exited).toBe(1)
+    expect(await exited).toEqual({ code: 1, signal: null })
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
