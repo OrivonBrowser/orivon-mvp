@@ -18,7 +18,7 @@ import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
@@ -60,8 +60,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     const chrome = findChrome(app)
 
     // An address in the query opens an empty form, at the address with no query.
-    const wallet = await openWallet(app, chrome, '/send?to=pay.eth')
-    await wallet.waitForSelector('#send-to')
+    const wallet = await openSendView(app, chrome, '/send?to=pay.eth')
     expect(await wallet.inputValue('#send-to')).toBe('')
     expect(await wallet.locator('.send-card').count()).toBe(0)
     expect(await continueOff(wallet)).toBe(true)
