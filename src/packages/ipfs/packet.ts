@@ -4,11 +4,12 @@
 // takes Node's modules from `process.getBuiltinModule`, when it reads files, and imports none.
 import type { PacketContent } from '../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../protocols/local-node/protocol.js'
-import { NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from './node/declaration.js'
+import { IPFS_ICON, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from './node/declaration.js'
 import { NODE_PAGE } from './node/pages.js'
 import { READER_ENTRY, READER_SCRIPT_PATH } from './integration/declaration.js'
 import { READER_PAGE } from './integration/pages.js'
 import { ipfsManifest } from './manifest.js'
+import icon from './icon.svg?raw'
 import { NODE_PINS } from './node/pins.js'
 
 /** Where the node's files are: the folder `ORIVON_IPFS_NODE_DIR` names, else the build's own. */
@@ -38,7 +39,7 @@ export function nodeFiles (directory: string, pins: readonly PinnedFile[]): Reco
 /** The packet for the node files in `directory`: they are read when the build asks for the pages, so a module that only imports this reads none. */
 export function createPacket (directory: () => string, pins: readonly PinnedFile[] = NODE_PINS.files): PacketContent {
   return {
-    get pages () { return { [`/${NODE_ENTRY}`]: NODE_PAGE, [`/${READER_ENTRY}`]: READER_PAGE, ...nodeFiles(directory(), pins) } },
+    get pages () { return { [`/${NODE_ENTRY}`]: NODE_PAGE, [`/${READER_ENTRY}`]: READER_PAGE, [`/${IPFS_ICON}`]: icon, ...nodeFiles(directory(), pins) } },
     scripts: {
       [NODE_SCRIPT_PATH]: 'src/packages/ipfs/node/page.ts',
       [STORAGE_WORKER_PATH]: 'src/packages/ipfs/node/storage/worker.ts',

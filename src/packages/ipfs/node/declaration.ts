@@ -13,6 +13,8 @@ export const IPFS_NODE_DECLARATION_ID = 'ipfs-node'
 export const IPFS_NODE_NAME = "Orivon's IPFS node"
 
 export const NODE_ENTRY = 'node.html'
+/** The picture the node is drawn with, a file of the packet. */
+export const IPFS_ICON = 'icon.svg'
 /** The page's script and the Worker script that holds its files, as the paths they are served at. */
 export const NODE_SCRIPT_PATH = '/node.js'
 export const STORAGE_WORKER_PATH = '/storage.js'
@@ -33,6 +35,7 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   name: IPFS_NODE_NAME,
   hosting: 'page',
   entry: NODE_ENTRY,
+  icon: IPFS_ICON,
   // The codes the node's page provides: the store group of both, and the read group while the page answers it (`provided.ts`).
   codes: ['IPFS_0_1', 'IPFS_0_2'],
   local: true,

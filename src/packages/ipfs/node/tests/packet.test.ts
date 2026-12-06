@@ -1,6 +1,6 @@
 // test:changed reads scripts/build/ src/main/preinstalled/
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ import { assemblePacket, packetContent } from '../../../../../scripts/build/bund
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../declaration.js'
+import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_ICON, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../declaration.js'
 import { IPFS_DECLARATION, IPFS_DECLARATION_ID, READER_ENTRY, READER_SCRIPT_PATH } from '../../integration/declaration.js'
 import { ipfsManifest } from '../../manifest.js'
 import { NODE_PINS } from '../pins.js'
@@ -65,12 +65,17 @@ describe('the IPFS package as a packet', () => {
     expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION])
   })
 
-  it('assembles into a site named orivon.ipfs that carries the page, both scripts and every file of the node build, and lists the node to add', async () => {
+  it('is drawn with the IPFS cube, the file core carries as its mark, so the node\'s row shows a mark and not the letter tile', () => {
+    expect(IPFS_NODE_DECLARATION.icon).toBe(IPFS_ICON)
+    expect(readFileSync(`src/packages/ipfs/${IPFS_ICON}`).equals(readFileSync('src/renderer/assets/integrations/ipfs.svg'))).toBe(true)
+  })
+
+  it('assembles into a site named orivon.ipfs that carries the page, its picture, both scripts and every file of the node build, and lists the node to add', async () => {
     const { directory, pins } = pinned(['ipfs-node.js', 'ipfs-node.core.wasm', 'LICENSE-MIT'])
     const built = await assemblePacket(listing, createPacket(() => directory, pins), scripts)
     expect(built.store).toBe('ipfs')
     expect(built.site.ids).toEqual([IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID])
-    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${NODE_ENTRY}`, `/${READER_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
+    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${IPFS_ICON}`, `/${NODE_ENTRY}`, `/${READER_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
     const manifest = JSON.parse(new TextDecoder().decode(built.files.get('/.well-known/orivon.json'))) as { id: string, entry: string, integrations: Array<{ id: string, entry: string }> }
     expect(manifest).toMatchObject({ id: IPFS_APP_ID, entry: NODE_ENTRY })
     expect(manifest.integrations.map((each) => each.entry)).toEqual([NODE_ENTRY, READER_ENTRY])

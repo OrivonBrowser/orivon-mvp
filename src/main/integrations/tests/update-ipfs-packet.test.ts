@@ -1,8 +1,9 @@
 // A build that carries a newer version of the IPFS package's packet reaches a profile that already holds the earlier one only through the update path: a start
 // compares no files, and the page-hosted `network-node` is judged as any other (tested in a host, over the new files). This reads the real declaration, so a change to
 // it that the update path would refuse shows here.
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IPFS_NODE_DECLARATION, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../../../packages/ipfs/node/declaration.js'
+import { IPFS_ICON, IPFS_NODE_DECLARATION, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../../../packages/ipfs/node/declaration.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -17,8 +18,10 @@ afterEach(() => {
   for (const made of rigs.splice(0)) made.dispose()
 })
 
-const files = { [NODE_ENTRY]: '<!doctype html><title>node</title>', [NODE_SCRIPT_PATH.slice(1)]: 'page code 1', [STORAGE_WORKER_PATH.slice(1)]: 'worker code 1' }
-const nextFiles = { [NODE_ENTRY]: '<!doctype html><title>node, new</title>', [NODE_SCRIPT_PATH.slice(1)]: 'page code 2', [STORAGE_WORKER_PATH.slice(1)]: 'worker code 2' }
+/** The node's picture, a file its declaration names, as the packet ships it. */
+const icon = readFileSync(`src/packages/ipfs/${IPFS_ICON}`, 'utf8')
+const files = { [NODE_ENTRY]: '<!doctype html><title>node</title>', [IPFS_ICON]: icon, [NODE_SCRIPT_PATH.slice(1)]: 'page code 1', [STORAGE_WORKER_PATH.slice(1)]: 'worker code 1' }
+const nextFiles = { [NODE_ENTRY]: '<!doctype html><title>node, new</title>', [IPFS_ICON]: icon, [NODE_SCRIPT_PATH.slice(1)]: 'page code 2', [STORAGE_WORKER_PATH.slice(1)]: 'worker code 2' }
 
 /** What a correct node answers to the vectors of its standards that expect a shape, which the vectors do not state. */
 const SHAPES: Readonly<Record<string, unknown>> = {
