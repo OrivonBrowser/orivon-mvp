@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { startRig } from '../web3/app-update-support.js'
+import { ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
@@ -22,6 +22,8 @@ export const REPLACE_TITLE = 'Replace your AI agent?'
 export const BUILT_IN_NAME = 'Orivon AI agent'
 /** The names the rig's sites are published under, for `launchPhase`. */
 export const AGENT_NAMES = { [SITE_A]: 'a', [SITE_B]: 'b' }
+/** The account that controls each of those names, for `launchPhase`: the install proves who publishes a site by it, so the agent's rows are not stopped as an unproven publisher's are. */
+export const AGENT_OWNERS = ownedByPublisher(SITE_A, SITE_B)
 
 /** Serves the two sites, each offering one agent. */
 export async function startAgentSites (): Promise<Rig> {

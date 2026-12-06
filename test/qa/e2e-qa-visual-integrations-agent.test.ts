@@ -16,7 +16,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, REPLACE_TITLE, startAgentSites } from '../integrations/ai-agent-support.js'
+import { addFrom, AGENT_NAMES, AGENT_OWNERS, BUILT_IN_NAME, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, REPLACE_TITLE, startAgentSites } from '../integrations/ai-agent-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -42,7 +42,7 @@ for (const scheme of SCHEMES) {
     const rig = await startAgentSites()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: AGENT_NAMES, scheme })
+      app = await launchPhase(rig, { names: AGENT_NAMES, owners: AGENT_OWNERS, scheme })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

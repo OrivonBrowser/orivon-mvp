@@ -23,7 +23,7 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, ORIGIN_A, PRINCIPAL_A, REPLACE_TITLE, SITE_A, startAgentSites, storedSetting } from './ai-agent-support.js'
+import { addFrom, AGENT_NAMES, AGENT_OWNERS, BUILT_IN_NAME, installedOutcomes, NAME_A, ORIGIN_A, PRINCIPAL_A, REPLACE_TITLE, SITE_A, startAgentSites, storedSetting } from './ai-agent-support.js'
 import {
   framedOverlay, holdCall, hostPages, hostState, live, PANEL_URL, panelPage, panelPages, recordScores, reportedAgent, scoreCalls, sidePanel, slowCallOpen,
   slowCallsWithdrawn, SLOW_SITE, toggleAgent, viewAt
@@ -69,7 +69,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
     let app: ElectronApplication | undefined
     try {
       rig = await startAgentSites()
-      app = await launchPhase(rig, { names: AGENT_NAMES })
+      app = await launchPhase(rig, { names: AGENT_NAMES, owners: AGENT_OWNERS })
       const running = app
       const chrome = findChrome(app)
       await stubNativeDialogs(app)
