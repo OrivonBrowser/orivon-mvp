@@ -29,6 +29,8 @@ const OTHER = 'othernode.eth'
 const CODE = 'BTC_NET_0_1'
 const READ_CODE = 'ETH_NET_0_1_READONLY'
 const INSTALL_TIMEOUT_MS = 90_000
+/** The row of the ENS package the build carries: the resolver whose card asks for an Ethereum node. */
+const ENS_ROW = 'https://ens.orivon.eth#ens'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -163,8 +165,8 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await found
 
-    // The Ethereum read-only card of the Health list is unmet in this build: the code it names finds the entries that provide it.
-    const cardCode = await app.evaluate(() => (globalThis as unknown as { __orivonDevCatalogue: { cardCode: (id: string) => string | undefined } }).__orivonDevCatalogue.cardCode('builtin:ens'))
+    // The Ethereum read-only card of the Health list is unmet in this build: the resolver of `.eth` the build carries needs a node to read from, and the code it names finds the entries that provide it.
+    const cardCode = await app.evaluate((_, id) => (globalThis as unknown as { __orivonDevCatalogue: { cardCode: (id: string) => string | undefined } }).__orivonDevCatalogue.cardCode(id as string), ENS_ROW)
     expect(cardCode).toBe(READ_CODE)
     const foundRead = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, cardCode as string)
     const readSheet = await waitFindOneSheet(app, READ_CODE)

@@ -18,7 +18,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { startSeriesChain } from '../support/series-chain-fixture.js'
 import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { STORE_CODE, STORE_SITE, storeNodeBundle } from '../apps/integrations/store-node/site.mjs'
 import { bytesOf, openSite, runCode } from './code-support.js'
@@ -49,7 +49,8 @@ const servers: AppServer[] = []
 beforeAll(async () => {
   chain = await startSeriesChain()
   const rig = await startRig({ v1: await withDeclaredTree(storeNodeBundle()), v2: await withDeclaredTree(storeNodeBundle({ net: [{ server: 'relay.store-net.test:443', why: 'It sends the files to a relay.' }] })), v3: await withDeclaredTree(storeNodeBundle({ use: 'ETH_0_1' })) }, {})
-  app = await launchPhase(rig, { names: { [STORE_SITE]: 'v1', [NET_SITE]: 'v2', [ADDRESS_SITE]: 'v3' }, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
+  // The sites' names are the launch's fixture names, so the launch keeps them (no fixtures of its own to override them); an install proves who publishes its site by the owner of the site's name.
+  app = await launchPhase(rig, { names: { [STORE_SITE]: 'v1', [NET_SITE]: 'v2', [ADDRESS_SITE]: 'v3' }, owners: ownedByPublisher(STORE_SITE, NET_SITE, ADDRESS_SITE), env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_RPC: chain.url } })
   chrome = findChrome(app)
   stop = async () => { await closeElectron(app).catch(() => {}); await rig.close() }
   // A network node may use only a code whose definition the browser holds, so the standard goes in before the node that answers it.
