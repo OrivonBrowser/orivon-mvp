@@ -194,8 +194,8 @@ export interface LoadUpdateAvailable {
   readonly pointersVerified: boolean
   /** The Ethereum node that said where the name points, when it is not the light client; absent for Helios and for names that are not read from Ethereum. */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
-  /** The name resolver the build carries that said where the name points, when one did (`ContentAddress.resolver`). */
-  readonly resolver?: { readonly provider: string, readonly proven: boolean }
+  /** The name resolver the build carries that said where the name points, when one did (`ContentAddress.resolver`), with the handles of the nodes its reads went through. */
+  readonly resolver?: NonNullable<ContentAddress['resolver']>
   /** What the offered manifest declares that the pinned one did not; absent when nothing differs. */
   readonly integrationsChanged?: IntegrationsChanged
 }

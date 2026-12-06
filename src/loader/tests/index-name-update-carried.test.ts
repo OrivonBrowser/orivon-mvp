@@ -40,7 +40,7 @@ describe('createLoader: an installed app whose pin holds a carried resolver\'s a
     await installedV1(storage)
     const next = site('<!doctype html>v2', { version: '1.0.1' })
     const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
-    expect(result).toMatchObject({ outcome: 'update-available', fromCid: CID, toCid: NEXT_CID, pointersVerified: false, resolver: { provider: 'Names', proven: false }, manifest: { version: '1.0.1' } })
+    expect(result).toMatchObject({ outcome: 'update-available', fromCid: CID, toCid: NEXT_CID, pointersVerified: false, resolver: { provider: 'Names', proven: false, provedBy: ['nabc'] }, manifest: { version: '1.0.1' } })
     expect(next.requests).toEqual([MANIFEST_URL])
     expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content).toEqual(CONTENT)
   })

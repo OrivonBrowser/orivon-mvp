@@ -47,9 +47,9 @@ export interface UpdateOffer {
   readonly unprovenBy?: string
 }
 
-/** Who said where the name points without proving it: the node that answered, or the resolver the build carries. */
-const unprovenByOf = (result: LoadUpdateAvailable): string | undefined =>
-  result.answeredBy !== undefined && !result.answeredBy.proven ? result.answeredBy.provider : result.resolver !== undefined && !result.resolver.proven ? result.resolver.provider : undefined
+/** Who said where the name points without proving it: the node that answered, or the resolver the build carries, worded as `carriedWordsOf` words it. */
+const unprovenByOf = (result: LoadUpdateAvailable, carriedWordsOf: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string): string | undefined =>
+  result.answeredBy !== undefined && !result.answeredBy.proven ? result.answeredBy.provider : result.resolver !== undefined && !result.resolver.proven ? carriedWordsOf(result.resolver) : undefined
 
 /** `null` is a question nobody answered: the tab left, so the offer is raised again on the next visit. */
 export interface UpdatePrompts {
@@ -81,6 +81,8 @@ export interface AppUpdatesDeps {
   readonly coverTabs: (origin: string, offer: UpdateOffer) => UpdateCover
   /** False in a private session: a tick lasts the session and writes nothing. */
   readonly persistQuiet: boolean
+  /** How an offer words a name resolver of the build that said where the name points without proving it: the way a held question words it, the nodes it read through named. Left out, the resolver's own name. */
+  readonly carriedWordsOf?: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string
 }
 
 export type ApplyOutcome = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -126,7 +128,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
     const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(pin.content.cid))
     const at = shownAt(origin, cidId(result.toCid), false)
-    const unproven = unprovenByOf(result)
+    const unproven = unprovenByOf(result, deps.carriedWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({
       verdict,
       pinnedVerdict,

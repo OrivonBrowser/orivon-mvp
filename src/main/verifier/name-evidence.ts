@@ -397,17 +397,17 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   return `Name verified by ${answeredBy.provider} at block ${blockNumber(block)}, ${ago(now - provenance.mountedAt)}`
 }
 
-/** The name a carried resolver's word is shown under: the nodes its reads went through for a word it did not prove (the rows main holds for them), else the resolver by the build's name, never an installed one's. */
-function carriedProvider (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, nodeRowOf: NodeRowOf): string {
+/** What a carried resolver's word is said by, as a held question, a name line, a pin and an offered update all say it: the nodes its reads went through for a word it did not prove (the rows main holds for them, once each), else the resolver by the build's name, never an installed one's. */
+export function carriedWords (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, nodeRowOf: NodeRowOf): { readonly name: string, readonly throughNodes: boolean } {
   const nodes = new Set<string>()
   if (!said.proven) for (const handle of said.provedBy ?? []) { const found = nodeRowOf(handle); if (found !== undefined) nodes.add(found.name) }
-  return nodes.size > 0 ? [...nodes].join(' and ') : carriedResolverName(said.provider)
+  return nodes.size > 0 ? { name: [...nodes].join(' and '), throughNodes: true } : { name: carriedResolverName(said.provider), throughNodes: false }
 }
 
-/** `provenance` with a carried resolver's first hop worded by `carriedProvider`; the same object for any other. */
+/** `provenance` with a carried resolver's first hop worded by `carriedWords`; the same object for any other. */
 function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => boolean, nodeRowOf: NodeRowOf): SiteProvenance {
   if (provenance.nameRow === undefined || !carriedRow(provenance.nameRow)) return provenance
-  return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedProvider(step.provenance, nodeRowOf) } } : step) }
+  return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedWords(step.provenance, nodeRowOf).name } } : step) }
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. `carriedRow`: whether the name resolver behind a handle is of a package the build itself carries. */
@@ -450,7 +450,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
   // A pin records only the answer of a resolver the build carries (`./content-address.ts`).
-  const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: carriedProvider(content.resolver, nodeRowOf) }
+  const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: carriedWords(content.resolver, nodeRowOf).name }
   const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
   const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node.proven ? undefined : node.provider
   const kept = ' when it was kept offline'

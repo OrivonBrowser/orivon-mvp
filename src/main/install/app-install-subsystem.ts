@@ -43,6 +43,8 @@ import { localPartitionFor } from '../local-files/partition.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import { servedKnownToHostWithin } from '../verifier/shell-serves.js'
+import { carriedWords } from '../verifier/name-evidence.js'
+import { provingNodeRowOf } from '../verifier/verifier-subsystem.js'
 import { defaultSessionGrantedOriginCsp, GRANTED_ORIGIN_CSP_FILTER } from './granted-origin-csp.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
@@ -156,7 +158,8 @@ export const appInstallSubsystem: Subsystem = {
       verdictFor: async (id) => (await ctx.scoreVerdictFor?.(id))?.first ?? { status: 'off' },
       prompts: createUpdatePrompts(),
       coverTabs: createUpdateCover({ tabsOn: (origin) => ctx.openTabs?.on(origin) ?? [], screensFor: (contents, address) => tabSetupNow()?.(contents, address) }),
-      persistQuiet: !ctx.privateSession
+      persistQuiet: !ctx.privateSession,
+      carriedWordsOf: (resolver) => carriedWords(resolver, provingNodeRowOf).name
     })
     publishAppUpdates(ctx, updates)
     const installDeps: UpdateOutcomeDeps = {
