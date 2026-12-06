@@ -9,7 +9,7 @@ import { admittedAfterAsking, type AskingOptions } from './use-metering.js'
 /** The module code each refusal for "no provider answers this code" was made for, kept beside the error so the wait is only ever for what that call lacked. */
 const lacking = new WeakMap<object, string>()
 
-/** Marks `refusal`, the answer to a call no provider of `moduleCode` could take, as one the call may wait out (`createAdmission`). */
+/** Marks `refusal`, the answer to a call no provider of `moduleCode` could take, as one the call may wait out (`createAdmission`). A code with providers that only a tunnel's website excludes has them decided already, so only a code with none at all is marked. */
 export function lackingProvider<E extends object> (refusal: E, moduleCode: string): E {
   lacking.set(refusal, moduleCode)
   return refusal
@@ -43,25 +43,25 @@ export interface AdmissionOptions extends AskingOptions {
 }
 
 /**
- * The admission of a call: `admitNow` once, and again when its refusal passes. Two refusals pass:
+ * What a call does once `admit` refused it (`again` admits it afresh): a refusal that may pass makes it wait, and it is admitted again with everything checked afresh. Two pass:
  *  - no provider answers the code while the providers of that code are still being decided (`ProviderTable.settling`): the call waits for that to end, or for its own
  *    deadline (`timeout`) or its asker's leaving (`closed`), whichever comes first, with no time of its own added. Only a page's call, the first of its chain, waits: the
  *    browser's own call and a call made inside another may be part of the work the providers are waiting for, so each is refused at once, as a call is when nothing is being decided;
  *  - a site's spent figure (`admittedAfterAsking`).
+ * Any other refusal is thrown as it was. A call that is admitted at once never gets here, so its path has no wait and no tick added.
  */
-export function createAdmission (how: AdmissionOptions): <T>(admitNow: () => T, call: CallContext, abandoned: AbortSignal, internal: boolean) => Promise<T> {
-  return async <T>(admitNow: () => T, call: CallContext, abandoned: AbortSignal, internal: boolean): Promise<T> => {
-    let refusal: unknown
-    try { return admitNow() } catch (error) { refusal = error }
+export function createAdmission (how: AdmissionOptions): <T>(refusal: unknown, again: () => T, call: CallContext, abandoned: AbortSignal, internal: boolean) => Promise<T> {
+  return async <T>(first: unknown, again: () => T, call: CallContext, abandoned: AbortSignal, internal: boolean): Promise<T> => {
+    let refusal = first
     const code = typeof refusal === 'object' && refusal !== null ? lacking.get(refusal) : undefined
     const settling = code === undefined || internal || call.depth !== 1 ? undefined : how.providers.settling?.(code)
     if (settling !== undefined) {
       const began = how.now()
       const ended = await endedAs(settling, call.deadlineAt, how.now, abandoned)
-      how.say?.(`[standards] a call of ${code} found no provider while its providers were being decided, and waited ${String(how.now() - began)} ms: ${ended === 'settled' ? 'they were decided' : ended === 'deadline' ? 'its time ran out' : 'its asker left'}`)
+      how.say?.(`[standards] a call of ${String(code)} found no provider while its providers were being decided, and waited ${String(how.now() - began)} ms: ${ended === 'settled' ? 'they were decided' : ended === 'deadline' ? 'its time ran out' : 'its asker left'}`)
       if (ended === 'deadline') throw fail('timeout', wordsFor('timeout'))
-      try { return admitNow() } catch (error) { refusal = error }
+      try { return again() } catch (error) { refusal = error }
     }
-    return await admittedAfterAsking(refusal, admitNow, how, call, abandoned)
+    return await admittedAfterAsking(refusal, again, how, call, abandoned)
   }
 }
