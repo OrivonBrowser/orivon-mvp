@@ -33,6 +33,13 @@ export interface LoaderSeams {
   readonly wasm?: typeof WebAssembly
 }
 
+/**
+ * The glue's import for a node that runs in a page, whose policy admits the scripts of its own origin and not a `data:` URL: the glue is imported from the page's own origin, where the browser serves the file
+ * only from the bundle it verified (`file` is a name at the origin's root, as the page's checked reader fetches it), after the same bytes were read and checked by `loadComponentFrom`.
+ */
+export const instantiateFromOrigin: NonNullable<LoaderSeams['instantiate']> = async (_glue, file) =>
+  (await import(/* @vite-ignore */ `/${file}`) as { instantiate: Instantiate }).instantiate
+
 /** A module's text as a `data:` URL: a file in a directory with no `package.json` would make Node guess its module type and warn on stderr. */
 function dataUrl (text: string): string {
   const bytes = new TextEncoder().encode(text)

@@ -15,6 +15,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { createNodeReader } from './node-reader.js'
 import { createProvided } from './provided.js'
 import { createReads } from './read.js'
+import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { packedReader } from './packed.js'
 import { heldNetOf } from './net-guard.js'
 import type { Host } from './net-guard.js'
@@ -54,7 +55,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = publishPlanOf(options) === undefined ? undefined : await keySecretOf(host.secrets, cipher)
-      return await startPageNode({ apiPort: NODE_API_PORT, options, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said })
+      return await startPageNode({ apiPort: NODE_API_PORT, options, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
   })
 

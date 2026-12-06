@@ -8,6 +8,7 @@ import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
+import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
 import { createReader } from '../reader/row.js'
@@ -55,6 +56,7 @@ const lifecycle = createNodeLifecycle({
       secret,
       wallet: () => address,
       read,
+      loader: { instantiate: instantiateFromOrigin },
       call: async (code, fn, args) => {
         const handle: CodeHandle | null = await surface.use(code as typeof SWARM_CHAIN_CODE)
         const member = handle?.[fn]
