@@ -24,7 +24,7 @@ import { prepareWindow } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { openLoadedFrom } from '../support/site-info-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { outcomes, startInstall } from './install-seam-support.js'
@@ -105,9 +105,11 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
     }))
     const rig: Rig = await startRig({ a: protocol, resolver }, {})
     const sites = { [SITE_A]: 'a', [RESOLVER_SITE]: 'resolver' }
+    // The names have an owner, so an install proves who publishes its site and leaves its rows on at the next launch: a name with none has records no chain proved, and its install stops the rows.
+    const owners = ownedByPublisher(SITE_A, RESOLVER_SITE)
     try {
       // ---- 1. a fresh profile; the person moves the Swarm row down, among the sources tried after the first; the integrations are added ----
-      let app = await launchPhase(rig, { names: sites })
+      let app = await launchPhase(rig, { names: sites, owners })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const profile = profileOf(app)
@@ -137,7 +139,7 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // ---- 3. a name loads from the row ----
-      app = await launchPhase(rig, { names: sites, reuse: profile })
+      app = await launchPhase(rig, { names: sites, owners, reuse: profile })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const running = app
