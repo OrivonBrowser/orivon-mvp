@@ -48,6 +48,8 @@ export interface PreinstallDeps {
   readonly quit?: QuitNotice
   /** Takes every site of a pass for the length of the pass, so the person's Try again waits for it (`holds.ts`). */
   readonly holds?: Holds
+  /** The clock the pass times each site with, in milliseconds; absent, the real one. */
+  readonly now?: () => number
 }
 
 export interface Preinstaller {
@@ -185,16 +187,20 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
     const results: PreinstallResult[] = []
     if (deps.privateSession) return results
     const leave = deps.holds?.enter(originsOf(deps.sites))
+    const timings: string[] = []
+    const began = (deps.now ?? Date.now)()
     try {
-      return await tryEach(deps, again, results)
+      return await tryEach(deps, again, results, timings)
     } finally {
       leave?.()
+      // What a start waits for the sites it carries is a chain of tries, one after another: this line is what says which try held it, in a report or a log, with no build of its own.
+      if (timings.length > 0) deps.log?.(`[preinstalled] ${again ? 'the second round' : 'the pass'} took ${String((deps.now ?? Date.now)() - began)} ms: ${timings.join(', ')}`)
     }
   }
   return { run: async () => await pass(false), again: async () => await pass(true) }
 }
 
-async function tryEach (deps: PreinstallDeps, again: boolean, results: PreinstallResult[]): Promise<readonly PreinstallResult[]> {
+async function tryEach (deps: PreinstallDeps, again: boolean, results: PreinstallResult[], timings: string[]): Promise<readonly PreinstallResult[]> {
   for (const listed of deps.sites) {
     let origin: string
     try {
@@ -221,7 +227,9 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
       continue
     }
     const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
+    const tried = (deps.now ?? Date.now)()
     const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+    timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome})`)
     leave?.()
     // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
     if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
