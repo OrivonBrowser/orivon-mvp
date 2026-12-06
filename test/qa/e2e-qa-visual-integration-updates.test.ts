@@ -14,6 +14,7 @@ import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, re
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../src/main/integrations/tests/ens-row.test-helpers.js'
 import { describeUpdate } from '../../src/main/integrations/update-prompt.js'
 import type { UpdatePromptItem } from '../../src/main/integrations/update-prompt.js'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
@@ -37,11 +38,14 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 let server: FixtureServer
 beforeAll(async () => {
+  // The update question is worded here, outside the browser, from the origin the browser reads it for: a `.eth` name is shown bare once a resolver of `.eth` is on, as it is in the running browser.
+  ethOnTheIntegrationPath()
   server = await startServer((_req, res) => {
     html(res, '<!doctype html><meta charset="utf-8"><title>Fixture page</title><body style="font:16px sans-serif;margin:32px"><h1>Fixture page</h1><p>Plain content served from 127.0.0.1.</p>')
   })
 })
 afterAll(async () => {
+  noNamesOnThePath()
   await server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -146,19 +150,22 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1, 60_000)).toBe(true)
         const cards = await integrationCardsOf(popup)
         check('one card names the integration, what it is and why it waits', cards[0]?.name === 'Site search' && cards[0].state === 'Needs your OK: new publisher', JSON.stringify(cards))
-        const buttons = await popup.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card button')).filter((button) => button.offsetParent !== null).map((button) => button.textContent ?? ''))
+        // The cards the build's packets add may be listed above it (a node they need is not set up in this run): the card read below is the spec's own, found by its id.
+        const ownId = cards[0]?.id ?? ''
+        const buttons = await popup.evaluate((id) => Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card')).filter((card) => card.dataset['id'] === id).flatMap((card) => Array.from(card.querySelectorAll<HTMLElement>('button'))).filter((button) => button.offsetParent !== null).map((button) => button.textContent ?? ''), ownId)
         check('it offers Review and Remove, and not the button into the Integrations page', buttons.join('|') === 'Review|Remove', JSON.stringify(buttons))
         // The window is short for five groups of cards, so the popup scrolls inside itself: it is read at its end, where the group is.
         await popup.evaluate(() => { const page = document.querySelector('.page'); page?.scrollTo(0, page.scrollHeight) })
         await popup.mouse.move(1, 1)
-        const seen = await popup.evaluate(() => {
-          const card = document.querySelector('#integrations .integration-card')?.getBoundingClientRect()
-          const actions = document.querySelector('#integrations .stop-actions')?.getBoundingClientRect()
+        const seen = await popup.evaluate((id) => {
+          const own = Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card')).find((each) => each.dataset['id'] === id)
+          const card = own?.getBoundingClientRect()
+          const actions = own?.querySelector('.stop-actions')?.getBoundingClientRect()
           return { whole: card !== undefined && actions !== undefined && card.top >= 0 && actions.bottom <= window.innerHeight }
-        })
+        }, ownId)
         check('the card and its buttons are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
         await state(check, app, `health-new-publisher-${scheme}`, {
-          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge. The four node cards (Helios, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Site search" on the left and "search" in grey on the right, under them in bold amber-brown "Needs your OK: new publisher", and under that two small outlined buttons side by side, "Review" in the accent colour and "Remove" in red, both whole and above the popup\'s bottom edge. There is no "Open in Integrations" button. Nothing overlaps and no text is cut.',
+          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge. What shows is the end of the group "Integrations" ("Installed from a site, and not working now."): the last cards of the integrations the build\'s packets add, whose Ethereum node is not set up in this run, each with its name on the left, its kind in grey on the right, in bold amber-brown "Needs setup: no Ethereum node" and one small outlined button "Open in Integrations"; and under them the last card, the one this spec added: the name "Site search" on the left and "search" in grey on the right, under them in bold amber-brown "Needs your OK: new publisher", and under that two small outlined buttons side by side, "Review" in the accent colour and "Remove" in red, both whole and above the popup\'s bottom edge. The "Site search" card has no "Open in Integrations" button. Nothing overlaps and no text is cut.',
           action: 'Added a site\'s search integration, restarted the browser with the site\'s name controlled by another account, let the standing look at the site run, opened the Available networks popup from the toolbar and scrolled it to its end.',
           pointer: 'keep'
         })

@@ -70,17 +70,18 @@ async function askExtensions (app: ElectronApplication, command: object): Promis
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 
-/** What the Extensions view draws for uBlock Origin while it is installed: its switch, the source it names, and every Remove on the list and on its details. */
-async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, source: string, listRemoves: number, detailsRemoves: number }> {
+/** What the Extensions view draws for uBlock Origin while it is installed: its switch, the chips of its card (where it came from, how far it reaches, how it was judged), the source its details name, and every Remove on the list and on its details. */
+async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, chips: string, source: string, listRemoves: number, detailsRemoves: number }> {
   const list = await openExtensionsPage(app)
   const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
   await card.waitFor()
   const switches = await card.locator('.switch').count()
-  const source = (await card.locator('.ext-chip').allTextContents()).join('|')
+  const chips = (await card.locator('.ext-chip').allTextContents()).join('|')
   const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
   await card.locator('a', { hasText: 'Details' }).click()
   await list.locator('.d-head').waitFor()
-  return { switches, source, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
+  const source = await list.locator('.detail-row', { has: list.locator('.detail-label', { hasText: /^Source$/ }) }).locator('.detail-value').textContent() ?? ''
+  return { switches, chips, source, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
 }
 
 const cardCount = async (app: ElectronApplication): Promise<number> => {
@@ -102,8 +103,8 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     expect(await rowsOf(first)).toMatchObject([{ id: UBLOCK_ORIGIN_ROW, builtIn: false, state: 'on' }])
     expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
 
-    // The views give it a switch and a Remove, and name the site that carries it.
-    expect(await installedViewsOf(first)).toEqual({ switches: 1, source: expect.stringContaining('extensions.orivon.eth'), listRemoves: 1, detailsRemoves: 1 })
+    // The views give it a switch and a Remove: its card says it came from a site, and its details name the site that carries it and the file it pins.
+    expect(await installedViewsOf(first)).toEqual({ switches: 1, chips: expect.stringMatching(/^From a site\|/), source: `ublock-origin.crx carried by ${PACKET_ORIGIN}`, listRemoves: 1, detailsRemoves: 1 })
   } finally {
     await closeElectron(first, { keepProfile: true })
   }
