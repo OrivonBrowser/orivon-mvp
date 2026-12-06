@@ -2,6 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { BookmarkStore } from '../bookmarks.js'
 import { defaultBookmarks, DEFAULT_BOOKMARKS } from '../../default-profile/default-profile.js'
@@ -14,10 +16,11 @@ let file: string
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'bookmarks-first-launch-'))
   file = join(dir, 'bookmarks.json')
-  // The default bar names `.eth` sites, kept at their own origin while a name resolver of `.eth` is on the integration path.
+  // The default bar names `.eth` sites by `ipfs://`: the address is kept at the name's own origin while the IPFS package claims the scheme and a name resolver of `.eth` is on the integration path.
+  BUILTIN_ADDRESSES.claimSchemes(ipfsClaims())
   routeDomains('eth')
 })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); routeNothing() })
+afterEach(async () => { await rm(dir, { recursive: true, force: true }); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
 
 const seed = [{ kind: 'url' as const, title: 'One', url: 'https://one.example/' }, { kind: 'url' as const, title: 'Two', url: 'https://two.example/' }]
 const storeWith = (firstLaunch?: () => typeof seed): BookmarkStore => new BookmarkStore(file, randomId, Date.now, firstLaunch)

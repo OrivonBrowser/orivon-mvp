@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { currentDefault, currentSearchUrl, engineNames, resolveCurrent, web3EngineNow } from '../search-current.js'
 import type { SearchSources } from '../search-current.js'
@@ -11,9 +13,9 @@ const DUCK = rowOf('duckduckgo')
 const BRAVE = rowOf('brave')
 
 let stop: (() => void) | undefined
-// Explore is a `.eth` site: its address is the name's own origin while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); routeDomains('eth') })
-afterEach(() => { stop?.(); routeNothing() })
+// Explore is an `ipfs://` address of a `.eth` name: it is the name's own origin while the IPFS package claims the scheme and a name resolver of `.eth` is on the integration path.
+beforeEach(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()); routeDomains('eth') })
+afterEach(() => { stop?.(); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
 
 function sources (values: Record<string, string> = {}, engines: readonly EngineView[] = [...SHIPPED_VIEWS, ...SITE_SEEDS]): SearchSources {
   const all = { 'search.mode': 'web3', 'search.web3Engine': EXPLORE, 'search.engine': DUCK, 'search.customUrl': '', ...values }

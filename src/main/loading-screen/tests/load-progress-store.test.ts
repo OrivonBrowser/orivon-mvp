@@ -5,18 +5,24 @@ import { FILES_COUNTED_FOR_MS } from '../../../protocols/resolution/progress.js'
 import { LOAD_PROGRESS_INTERVAL_MS } from '../../../protocols/verifier-host/load-notices-protocol.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
 import { ethOnTheIntegrationPath, noNamesOnThePath, packetRowId } from '../../integrations/tests/ens-row.test-helpers.js'
+import { IPFS_DECLARATION, IPFS_DECLARATION_ID } from '../../../packages/ipfs/integration/declaration.js'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { IPFS_ORIGIN } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 
-/** The ids of the rows the packets of the build add: the `.eth` resolver's is one. */
+/** The ids of the rows the packets of the build add: the `.eth` resolver's is one, and the IPFS reader's. */
 const LISTED_ID = packetRowId({ address: 'names.example' }, 'resolver')
-const LISTED = new Set([LISTED_ID])
+const IPFS_ID = `${IPFS_ORIGIN}#${IPFS_DECLARATION_ID}`
+const LISTED = new Set([LISTED_ID, IPFS_ID])
 
-// A host reads as a name of `.eth` once a resolver of it is on the integration path, as the registry puts it there in a running browser.
-beforeEach(ethOnTheIntegrationPath)
-afterEach(noNamesOnThePath)
+// A host reads as a name of `.eth` once a resolver of it is on the integration path, and as a name of `ipfs:` once the reader claims the scheme, as the registry puts them in a running browser.
+beforeEach(() => { ethOnTheIntegrationPath(); BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { noNamesOnThePath(); BUILTIN_ADDRESSES.claimSchemes([]) })
 
-/** The registry as a browser holds it: a name resolver a packet of the build adds for `.eth`, and one the person added for `.sol`. */
+/** The registry as a browser holds it: a name resolver and the IPFS reader (a protocol row for each of its schemes) that packets of the build add, and a resolver the person added for `.sol`. */
 const REGISTRY: ReturnType<ShippedRows> = [
   { id: LISTED_ID, type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: false },
+  ...IPFS_DECLARATION.schemes.map((scheme) => ({ id: IPFS_ID, type: 'protocol' as const, key: scheme, name: IPFS_DECLARATION.name, builtIn: false, declaration: IPFS_DECLARATION })),
   { id: 'https://solana.example#names', type: 'name-resolution', key: '.sol', name: 'Solana names', builtIn: false }
 ]
 const storeOf = (now?: () => number, rows: ShippedRows = () => REGISTRY): LoadProgressStore => new LoadProgressStore(now, rows, LISTED)

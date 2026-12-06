@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PinningPart } from '../pinning-part.js'
 import { ipfsGui } from '../index.js'
+import { nodeSettings } from '../node-settings-section.js'
 import { pinning } from '../pinning-section.js'
 import type { OrivonInternal } from '../../../../renderer/pages/shared/bridge.js'
 
@@ -18,10 +19,10 @@ function part (replies: unknown[]): { part: PinningPart, request: ReturnType<typ
 }
 
 describe('the pinning service part of the IPFS package page', () => {
-  it('is the package\'s module under its own name, with the part registered and the two rows', () => {
+  it('is the package\'s module under its own name, with the parts registered beside the node\'s settings and the two rows', () => {
     expect(ipfsGui.name).toBe('orivon.ipfs')
-    expect(ipfsGui.parts.map((def) => def.name)).toEqual(['pinning'])
-    expect(ipfsGui.sections).toEqual([pinning])
+    expect(ipfsGui.parts.map((def) => def.name)).toEqual(['nodeSettings', 'pinning'])
+    expect(ipfsGui.sections).toEqual([nodeSettings, pinning])
     expect(pinning.rows.map((row) => row.id)).toEqual(['pinning-service', 'pinning-examples'])
   })
 

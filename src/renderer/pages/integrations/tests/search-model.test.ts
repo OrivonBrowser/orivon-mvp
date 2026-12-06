@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CUSTOM_SEARCH_ENGINE, isValidSearchTemplate } from '../../../../main/browsing/search-engines.js'
 import { searchFactsOf, servedBy } from '../../../../main/integrations/builtins/search.js'
 import { seeded } from '../../../../main/integrations/tests/support.js'
+import { ipfsClaims } from '../../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { SEARCH_ENGINES, rowOf, searchPacketRows } from '../../../../packages/search/main/tests/engine-rows.js'
 import { SETTINGS } from '../../../../main/settings/schema.js'
 import { CUSTOM_ENGINE, MODES, SEARCH_KEYS, customAddressProblem, engineProblem, engineRowOf, engineSmall, isOpen, modeOf, searchPage } from '../search-model.js'
@@ -206,8 +207,8 @@ describe('what the page copies from main', () => {
   it('is the id main keeps for the person\'s own address, the settings main holds, and the facts main sends of each engine the browser comes with', () => {
     expect(CUSTOM_ENGINE).toBe(CUSTOM_SEARCH_ENGINE)
     for (const key of SEARCH_KEYS) expect(Object.hasOwn(SETTINGS, key), key).toBe(true)
-    // Every engine row the browser comes with draws a mode, an id Settings keeps and an address a search can go to.
-    const shipped = seeded(...searchPacketRows()).map((entry) => searchFactsOf(entry, servedBy(new Set())))
+    // Every engine row the browser comes with draws a mode, an id Settings keeps and an address a search can go to, once the IPFS package's reader claims the schemes the Web3 engines are addressed in.
+    const shipped = seeded(...searchPacketRows()).map((entry) => searchFactsOf(entry, servedBy(new Set(ipfsClaims().map((claim) => claim.scheme)))))
     expect(shipped.map((facts) => facts?.engine)).toEqual(SEARCH_ENGINES.map((declaration) => rowOf(declaration.id)))
     expect(shipped.every((facts) => facts?.address?.includes('%s') === true)).toBe(true)
   })

@@ -2,10 +2,12 @@
 // host sends the whole list each time (`load-progress`, `host-messages.ts` checks it), so the store keeps the latest and never grows past its caps.
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { BUILTIN_ROW_IDS, installedRowName, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
+import type { RecordType } from '../../protocols/resolution/records.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { RESOLVER_TITLES } from '../../protocols/resolution/records.js'
 import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
@@ -18,7 +20,7 @@ export const MAX_KEPT_LOADS = 64
 export const REPORTED_LOADS = 20
 
 /** The rows the registry holds, as the store reads them: only the ones the browser ships itself decide what a report may say. */
-export type ShippedRows = () => readonly Pick<IntegrationEntry, 'id' | 'type' | 'key' | 'name' | 'builtIn'>[]
+export type ShippedRows = () => readonly Pick<IntegrationEntry, 'id' | 'type' | 'key' | 'name' | 'builtIn' | 'declaration'>[]
 /**
  * The ids of the rows the packets this build lists add at a profile's first start. Every build carries them, so a report that names one tells nothing of the person; a row
  * the person added is never among them, whatever it is called.
@@ -27,16 +29,22 @@ export type ListedRowIds = ReadonlySet<string>
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
 const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
-/** The address schemes the browser's own protocols serve, as namespaces; the top-level domains of its own name resolvers come from `ShippedRows`. */
+/** The address schemes the browser's own descriptors serve, as namespaces; the top-level domains of its own name resolvers and the schemes of its own protocol rows come from `ShippedRows`. */
 const SCHEME_NAMESPACES: readonly string[] = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes.map((scheme) => `${scheme}:`))
 const INSTALLED = 'installed'
+
+/** The names every surface gives the load-order rows a shipped declaration brings, which are what a step of a load through one says it was done by. */
+const loadRowNamesOf = (row: Pick<IntegrationEntry, 'declaration'>): string[] => {
+  const { declaration } = row
+  return declaration === undefined ? [] : declaredRowsOf(declaration).map((facts) => installedRowName({ type: facts.record as RecordType, name: declaration.name, source: facts.source }))
+}
 
 /** The words and namespaces a report may carry as the rows the browser ships hold them now: never an integration the person added, whatever it is called. */
 function reportable (rows: ShippedRows, listed: ListedRowIds): { readonly by: ReadonlySet<string>, readonly namespaces: ReadonlySet<string> } {
   const shipped = rows().filter((row) => row.builtIn || listed.has(row.id))
   return {
-    by: new Set([...LOAD_ORDER_BY, ...shipped.map((row) => row.name)]),
-    namespaces: new Set([...SCHEME_NAMESPACES, ...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key)])
+    by: new Set([...LOAD_ORDER_BY, ...shipped.flatMap((row) => [row.name, ...loadRowNamesOf(row)])]),
+    namespaces: new Set([...SCHEME_NAMESPACES, ...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key), ...shipped.filter((row) => row.type === 'protocol').map((row) => `${row.key}:`)])
   }
 }
 
