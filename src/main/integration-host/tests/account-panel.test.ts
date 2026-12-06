@@ -84,6 +84,15 @@ describe('what an Account\'s origin may hold beside a panel', () => {
     expect(originAllowsPanel(account(), [account(), cryptoDeclaration('c')])).toBe(true)
   })
 
+  it('for keys on this computer or on a device: a sibling may read through an official code\'s read-only profile, and nothing else', () => {
+    const reads = (code: string): Integration => ({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code, why: 'Read.' }] } as Integration)
+    expect(originAllowsPanel(account(), [account(), reads('ETH_NET_0_1_READONLY')])).toBe(true)
+    expect(originAllowsPanel(account(), [account(), reads('ETH_NET_0_1')])).toBe(false)
+    expect(originAllowsPanel(account(), [account(), reads('ETH_NET_0_1_READONLY@evil.eth')])).toBe(false)
+    expect(originAllowsPanel(account(), [account(), reads('ETH_NET_0_1_READONLY'), reads('BTC_PRICE_0_1')])).toBe(false)
+    expect(originAllowsPanel(account(), [account({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] })])).toBe(false)
+  })
+
   it('for keys held elsewhere: nothing beyond the one transport the Account names', () => {
     const elsewhere = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1')], uses: [{ code: 'BTC_NET_0_1', why: 'Reach the keys.' }] })
     expect(originAllowsPanel(elsewhere, [elsewhere])).toBe(true)

@@ -1,9 +1,10 @@
 // Which Account's panel a confirmation, or the person setting the Account up, may draw, read fresh from the registry and the record of
 // what the person accepted. Only an Account gets a body, and only while its origin holds nothing an Account's origin may not: keys on
-// this computer or on a device with a network, a code used or a second reach beside them; keys held elsewhere with a reach beyond the
-// one transport the Account names. Anything else draws the shell's own body. No Electron, so the rules run under plain vitest.
+// this computer or on a device with a network, a code the Account itself uses, a code a sibling uses beyond the read-only profile of an official one, or a second reach beside them;
+// keys held elsewhere with a reach beyond the one transport the Account names. Anything else draws the shell's own body. No Electron, so the rules run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { isOfficialCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { AccountIntegration, Integration } from '../../contracts/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -41,14 +42,21 @@ function declarationsOf (entries: readonly IntegrationEntry[], origin: string): 
 const transportsOf = (account: AccountIntegration): readonly string[] =>
   account.descriptors.flatMap((descriptor) => descriptor.key.held === 'elsewhere' && descriptor.key.transport !== undefined ? [descriptor.key.transport] : [])
 
+/** Whether `code` is an official code's read-only profile (`ETH_NET_0_1_READONLY`): the functions of it only read, so a use of it moves nothing. A code a third party defines carries no such promise. */
+const isOfficialRead = (code: string): boolean => isOfficialCode(code) && parseStandardCode(code)?.profile === 'READONLY'
+
 /**
  * Whether the declarations of an origin leave its Account a panel. Keys held here or on a device: none of the origin's declarations may
- * reach the network or use a code. Keys held elsewhere: none may use a code but the transport the Account names. A declaration "reaches the network" here by
+ * reach the network, the Account itself uses no code, and a sibling uses only official read-only codes: a sibling holds none of the Account's keys, so
+ * the chain reads of a Crypto beside its Account (the wallet package's) leave the panel, while an Account that could read through a code with its keys in its own host never does. Keys held elsewhere: none may use a code but the transport the Account names. A declaration "reaches the network" here by
  * its type's class (`REACH_CLASS_BY_TYPE`), not by what it declares today: an update of a sibling that adds a socket kind must not put a panel beside it.
  */
 export function originAllowsPanel (account: AccountIntegration, declarations: readonly Integration[]): boolean {
   const kept = account.descriptors.some((descriptor) => descriptor.key.held !== 'elsewhere')
-  if (kept) return declarations.every((each) => REACH_CLASS_BY_TYPE[each.type] !== 'egress' && (each.uses ?? []).length === 0)
+  if (kept) {
+    return declarations.every((each) => REACH_CLASS_BY_TYPE[each.type] !== 'egress' &&
+      (each.id === account.id ? (each.uses ?? []).length === 0 : (each.uses ?? []).every((use) => isOfficialRead(use.code))))
+  }
   const transports = transportsOf(account)
   if (transports.length === 0 || transports.length !== account.descriptors.length) return false
   const [transport] = transports
