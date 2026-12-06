@@ -46,7 +46,8 @@ export function schemeHostOf (addresses: Pick<ProtocolAddresses, 'integrationHos
 /**
  * The hold on a claimed host whose site holds a broad grant the person has not confirmed for a source nothing checks. A row's bytes travel over
  * https and no hash covers them, so the hold over https is the one that stops them; main stamps it only while the integration is not judged Web3
- * (`createUncheckedSource.holds`), and names the integration where a server would be.
+ * (`createUncheckedSource.holds`), and names the integration where a server would be. Where the scheme is read through its protocol's rows the hold waits for the
+ * mount (`schemeRecord`), since a row that checks the page against its address serves bytes something checks.
  */
 export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | undefined): SourceHeld | undefined {
   if (held?.includes('https') !== true) return undefined
@@ -58,13 +59,14 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
  * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
  * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`). The one exception is the walk of a typed
  * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`): a word of `verified` with no such
- * row is not taken, since nothing then limits what the page shows to what that row is rated at.
+ * row is not taken, since nothing then limits what the page shows to what that row is rated at. A `held` hold that the mount did not lift (a page nothing checked) is thrown.
  */
-export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress): SiteRecord {
+export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress, held?: SourceHeld): SiteRecord {
   const walked = site.servedFrom
   const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
     ? { source: at.claim.by.row, checks: 'verified', checkedBy: walked.checkedBy }
     : { source: at.claim.by.row, checks: 'unchecked' }
+  if (held !== undefined && servedFrom.checks !== 'verified') throw held
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }
 
