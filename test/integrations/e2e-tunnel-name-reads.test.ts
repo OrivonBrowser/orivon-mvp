@@ -3,7 +3,8 @@
 // website, and the read the resolver makes inside its answer carries the same website and the same tunnel, so the Ethereum provider it reaches reads by Nym and by no
 // other road. The proof is on the wire and in the page: the fixture chain was asked, and the stand-in for Nym records the connection it was asked through, while the
 // resolver's own page keeps what its read came back with. The same name on the host's own road is the control: the resolver answers it and its read is answered
-// without Nym.
+// without Nym. The Ethereum provider that holds a call in a tunnel is a node a site offers as a page (the browser's own row starts off in a test build, and a suite's
+// stand-in node holds no call in a tunnel): its host on Nym's route asks the fixture chain itself, so the stand-in is asked for the connection.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-name-reads.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,6 +19,8 @@ import type { FrontEndpoint, FrontEndpointsSeam } from '../../src/main/route/fro
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
+import { connectCapabilities } from '../apps/integrations/site-files.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -28,6 +31,8 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam as hosting } from './install-seam-support.js'
 
 const SITE = 'reading-resolver.eth'
+/** The site that offers the Ethereum node a call in the tunnel is answered by. */
+const NODE_SITE = 'reading-node.eth'
 const ORIGIN = `https://${SITE}`
 const READ = 'ETH_NET_0_1_READONLY'
 /** A name the resolver answers, and one it answers the same way for the host's own road. */
@@ -115,6 +120,8 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
     writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: { [`${rpc.hostname}:${rpc.port}`]: { host: rpc.hostname, port: Number(rpc.port) } } }))
     const dialledByNym = (): boolean => readFileSync(nymLog, 'utf8').split('\n').some((line) => line.startsWith('tcp ') && line.endsWith(`${rpc.hostname}:${rpc.port}`))
     const chainCalls = (): number => chain.calls.filter((call) => call.method === 'eth_chainId').length
+    /** What the chain was asked before the reads under test: the node's install tests ask it too. */
+    let before = 0
 
     const probe = await startFixtureGateway({ page: PAGE }, {})
     const cid = probe.roots['page']!
@@ -128,12 +135,13 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
       reads: { code: READ, fn: 'chainId' },
       names: { [ANSWERED]: { ownerDefault: { type: 'ipfs', value: content } }, [CONTROL]: { ownerDefault: { type: 'ipfs', value: content } } }
     }))
-    const rig = await startRig({ reading, page: PAGE }, {})
+    const node = await withDeclaredTree(ethNodePageSiteFiles({ appId: 'tunnel.reads.node', uses: [], capabilities: connectCapabilities(chain.url), forward: chain.url }))
+    const rig = await startRig({ reading, node, page: PAGE }, {})
     let app: ElectronApplication | undefined
     try {
       const live = await launchPhase(rig, {
-        names: { [SITE]: 'reading' },
-        owners: ownedByPublisher(SITE),
+        names: { [SITE]: 'reading', [NODE_SITE]: 'node' },
+        owners: ownedByPublisher(SITE, NODE_SITE),
         env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: nymConfig, ORIVON_TEST_ETH_RPC: chain.url },
         seed: (profile) => {
           // The website's entry is Nym, as a person's pick is saved: its traffic goes by the Nym profile, whose front the seam names.
@@ -143,9 +151,13 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
       app = live
       await stubNativeDialogs(live)
       await install(live, SITE)
+      // The node is added through the install the browser tests every declaration by, which asks no question; it is placed after the stand-in a test build puts first.
+      const node = await hosting<{ outcome: string }>(live, 'install', `https://${NODE_SITE}/`, ['node'])
+      expect(node.outcome, JSON.stringify(node)).toBe('installed')
       const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
       const reads = async (): Promise<Read[]> => await hosting<Read[]>(live, 'call', principal, 'askedReads')
 
+      before = chainCalls()
       const name = await front(live, 'name')
       const nym = await front(live, 'tunnel', NYM_ORIGIN)
       check('the name front listens and the Nym profile has a front of its own', name !== undefined && nym !== undefined && name.port !== nym.port)
@@ -158,7 +170,7 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
       check(`the name front opens a name its resolver answered (status ${String(direct.status)}, ${(await answers(CONTROL)).join(',')})`, direct.status === 200 && (await answers(CONTROL)).join(',') === 'own:content')
       const afterControl = await reads()
       check(`the resolver's read of Ethereum came back with the chain (${JSON.stringify(afterControl)})`, afterControl.length === 1 && afterControl[0]?.name === CONTROL && afterControl[0].error === undefined && afterControl[0].value !== undefined)
-      check('the chain was asked, and the Nym stand-in dialled nothing', chainCalls() === 1 && !dialledByNym())
+      check('the chain was asked, and the Nym stand-in dialled nothing', chainCalls() === before + 1 && !dialledByNym())
 
       // The website that has a tunnel: the same resolver, asked on Nym's route.
       const asked = chainCalls()

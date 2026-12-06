@@ -228,8 +228,15 @@ const leftOut = () => {
   try { return JSON.parse(localStorage.getItem('left-out') ?? '[]') } catch { return [] }
 }
 
+/** The chain id the JSON-RPC endpoint `window.forwardChain` (set by a site built with `forward`) answers, asked by the page's own request so that what its host opens leaves by the host's route. */
+async function forwardedChainId () {
+  const response = await fetch(window.forwardChain, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }) })
+  const answer = await response.json()
+  return Number(answer.result)
+}
+
 const readonly = {
-  chainId: () => CHAIN_ID,
+  chainId: () => window.forwardChain === undefined ? CHAIN_ID : forwardedChainId(),
   blockNumber: () => {
     state.blocks.push('latest')
     return HEAD

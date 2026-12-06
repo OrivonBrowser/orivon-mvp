@@ -37,6 +37,7 @@ async function checkpointRow (app: ElectronApplication, settings: Page): Promise
   const rowWords = async (): Promise<string> => ((await settings.locator('#row-web3-checkpoint').textContent()) ?? '').trim()
   await waitFor(async () => (await rowWords()).includes('Checkpoint '))
   await repaintWindow(app, settings)
+  await settings.locator('#row-web3-servers').waitFor({ state: 'visible' })
   const box = await settings.locator('#row-web3-servers').boundingBox() as Rect
   return { words: await rowWords(), picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
 }
@@ -63,6 +64,8 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 /** A row's box in window coordinates: the Settings page is a view of the window, so its own coordinates are moved by the view's. */
 async function rectOf (app: ElectronApplication, settings: Page, row: string): Promise<Rect> {
+  // The page is drawn again when the status of the Web3 nodes arrives, which a launch under load delays: the row is measured once it is drawn.
+  await settings.locator(`#row-${row}`).waitFor({ state: 'visible' })
   const box = await settings.locator(`#row-${row}`).boundingBox() as Rect
   const view = await app.evaluate(({ BaseWindow }) => {
     const [win] = BaseWindow.getAllWindows()
