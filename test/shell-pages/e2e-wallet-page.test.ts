@@ -11,7 +11,6 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { ACCOUNTS_ELSEWHERE, SITES_PRIVATE } from '../../src/renderer/pages/wallet/words.js'
 import { SEND_PRIVATE_WORDS } from '../../src/renderer/pages/wallet/views/send-words.js'
-import { WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
 import { MAIN_ACCOUNT, accountsOf as walletAccountsOf, closeSetup, filesHolding, launchWallet, openSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
 import type { WalletSetup } from '../integrations/wallet-package-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -299,7 +298,7 @@ it('answers the send form from main: the assets, the lines it pays from, a typed
     expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(context['isPrivate']).toBe(false)
     const from = context['from'] as Record<string, { label: string, address: string }>
-    expect(from['ETH_0_1']).toEqual({ label: `${MAIN_ACCOUNT} from ${WALLET_ADDRESS}`, address: HARDHAT_0 })
+    expect(from['ETH_0_1']).toEqual({ label: MAIN_ACCOUNT, address: HARDHAT_0 })
     expect(from['BTC_0_1']?.address).toMatch(/^bc1q/)
 
     const typed = await ask(page, { type: 'send.lookup', text: HARDHAT_0.toLowerCase(), asset: 'ETH' })

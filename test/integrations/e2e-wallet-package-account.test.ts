@@ -70,11 +70,11 @@ it('adds the packet at the first start under its package name, makes one account
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ type: 'mnemonic', label: MAIN_ACCOUNT, backedUp: false, state: 'ready' })])
 
-    // A site asked for its key: the wallet's own is the only Account, so the question lists none to pick from and names the one that answers, by where it is kept. The consent sheet signs.
+    // A site asked for its key: the wallet's own is the only Account, so the question lists none to pick from and names the one that answers by its label, which a package the build carries keeps whole. The consent sheet signs.
     const site = await newSite(run, 'wallet-package-sign')
     const picked = await connectAs(run, site, 0)
     expect(picked.options).toEqual([])
-    expect(picked.said).toContain(`from ${WALLET_PACKET.address})`)
+    expect(picked.said).toContain(`(${MAIN_ACCOUNT})`)
     const key = keyOf(await picked.run)
     expect(key).toMatch(/^[0-9a-f]{64}$/)
     expect((await signOnSheet(run, site)).pubkey).toBe(key)

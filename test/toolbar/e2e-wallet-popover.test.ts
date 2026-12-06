@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -87,7 +86,7 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
       await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
-      expect(await popover.locator('h1').textContent()).toBe(`Main account from ${WALLET_ADDRESS}`)
+      expect(await popover.locator('h1').textContent()).toBe('Main account')
       expect(await popover.locator('.row').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['chain']))).toEqual(['ethereum', 'bitcoin', 'nostr'])
       expect(await popover.locator('.row[data-chain="ethereum"] .address').textContent()).toBe('0x9858..da94')
       expect(await popover.locator('.row[data-chain="ethereum"] .address').getAttribute('title')).toBe(ETH_ADDRESS_0)
@@ -291,7 +290,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
         // The popover now shows the account the setup made, with its addresses.
         const again = await openPopover(run.app, run.chrome)
         await again.locator('.row[data-chain="nostr"]').waitFor()
-        expect(await again.locator('h1').textContent()).toBe(`Imported from ${WALLET_ADDRESS}`)
+        expect(await again.locator('h1').textContent()).toBe('Imported')
         expect(await again.locator('[data-key="set-up"]').count()).toBe(0)
       } finally {
         await closeElectron(run.app)
