@@ -164,7 +164,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   }
   const { address } = found
   const account = deps.service.accountOf(address.accountEntryId)
-  if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (account === undefined) {
+    console.warn(`[wallet] a call of ${code} found no Account behind its address`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const { scope, stop } = scopeOf(context)
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, scope)
   mustBeWanted(context)
@@ -173,6 +176,7 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
       tellNeedsSetup(deps, address.accountEntryId)
       if (use === 'key') await deps.needsSetup?.(parties, context)
     }
+    console.warn(`[wallet] a call of ${code} was refused its key by the Account: ${key.reason}`)
     throw fail('unavailable', 'no provider can answer this call now')
   }
   told.get(deps)?.delete(address.accountEntryId)

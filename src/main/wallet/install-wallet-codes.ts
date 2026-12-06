@@ -183,7 +183,12 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   followed = async () => { await follow(installedAccountsOf(ctx).settled) }
   // A call of a page that finds none of these codes' providers waits, once, while a pass is on its way or an Account's first list is being read (a host that is still starting has not
   // said whether an Account answers), as far as that read's own deadline and the call's: `ProviderBook.settling`.
-  standards.providers.settlesWith(providers.flatMap(({ provider }) => provider.codes), () => passes > 0 || installedAccountsOf(ctx).firstReadsOnTheirWay() ? follow(installedAccountsOf(ctx).firstReadsEnd) : undefined)
+  standards.providers.settlesWith(providers.flatMap(({ provider }) => provider.codes), (code) => {
+    if (passes > 0 || installedAccountsOf(ctx).firstReadsOnTheirWay()) return follow(installedAccountsOf(ctx).firstReadsEnd)
+    const rows = integrations.entries().filter((entry) => entry.type === 'account' && !entry.builtIn).map((entry) => entry.state)
+    console.warn(`[wallet] a call of ${code} found no provider and none is being decided: ${String(installedAccountsOf(ctx).sources().length)} Accounts are read, rows ${rows.length === 0 ? 'none' : rows.join(', ')}`)
+    return undefined
+  })
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,

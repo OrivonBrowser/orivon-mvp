@@ -158,7 +158,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
         if (last === undefined) {
           failedAt = now()
           if (ranOut(error)) missed += 1
-          if (following()) log(`its first list failed: ${reasonOf(error)}${rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
+          log(`its first list failed: ${reasonOf(error)}${!following() ? ', and is read when a question follows' : rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
         } else last = { at: now(), value: last.value }
       }
     ).finally(() => {
