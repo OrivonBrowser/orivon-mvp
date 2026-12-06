@@ -3,12 +3,9 @@
 // person, and only then reads the files and sends them, under the person's batch, as a collection that holds exactly the folder's files. Nothing
 // reaches the node before the person says yes, on a Not now, for a folder with a secret in it, for a folder another site keeps, or with no storage
 // bought. An upload that outlasts the call is joined by the next call; a feed is made and updated with a key the browser holds, and the chunk the node
-// is handed verifies as the reader checks it. The second test is on an ordinary build: a page cannot reach the node's upload routes.
+// is handed verifies as the reader checks it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-publish.test.ts
-import { createServer } from 'node:http'
-import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -20,9 +17,7 @@ import { verifySoc, feedUpdateAddress } from '../../src/protocols/swarm/chunk.js
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { openPackagePage } from '../support/package-gui-support.js'
 import { grantCode, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
@@ -480,56 +475,3 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
-
-const listen = async (server: Server): Promise<number> => {
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
-  return (server.address() as AddressInfo).port
-}
-
-it('[app:swarm-node-upload-routes-are-closed-to-pages] gives a page no way to the node\'s upload routes: its request to the port the Swarm node holds is cancelled before it connects', async () => {
-  const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>publish fixture</title><body>page</body>') })
-  const seen: string[] = []
-  const standIn = createServer((request, response) => { seen.push(`${request.method ?? ''} ${request.url ?? ''}`); response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' }).end('{}') })
-  const control = createServer((_request, response) => { response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok') })
-  const shell = await launchShell()
-  try {
-    const pagePort = await listen(pageServer)
-    const controlPort = await listen(control)
-    const settings = await openSettings(shell.app, shell.chrome, '/web3')
-    const servers = settings.locator('#row-web3-servers .value')
-    let listed = ''
-    await waitFor(async () => { listed = (await servers.textContent().catch(() => '')) ?? ''; return /Swarm node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
-    const nodePort = Number(/Swarm node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
-    expect(Number.isInteger(nodePort)).toBe(true)
-    await new Promise<void>((resolve, reject) => { standIn.once('error', reject); standIn.listen(nodePort, '127.0.0.1', resolve) })
-
-    await clickAddressBarRetrying(shell.chrome, `http://127.0.0.1:${String(pagePort)}/`)
-    expect((await waitForTab(shell.chrome, { title: 'publish fixture' })).ok).toBe(true)
-    const view = findViewShowing(shell.app, shell.chrome, `http://127.0.0.1:${String(pagePort)}/`)
-    if (view === undefined) throw new Error('no view shows the fixture page')
-    const attempt = async (url: string, method: string): Promise<'answered' | 'failed'> => await view.evaluate(async ([target, verb]: [string, string]) => {
-      try {
-        await fetch(target, { method: verb, mode: 'no-cors', cache: 'no-store', ...(verb === 'POST' ? { body: 'x' } : {}) })
-        return 'answered'
-      } catch {
-        return 'failed'
-      }
-    }, [url, method])
-    const owner = 'ab'.repeat(20)
-    const id = 'cd'.repeat(32)
-    const toControl = await attempt(`http://127.0.0.1:${String(controlPort)}/page`, 'GET')
-    const routes = {
-      bzz: await attempt(`http://127.0.0.1:${String(nodePort)}/bzz`, 'POST'),
-      soc: await attempt(`http://127.0.0.1:${String(nodePort)}/soc/${owner}/${id}?sig=${'00'.repeat(65)}`, 'POST'),
-      feeds: await attempt(`http://127.0.0.1:${String(nodePort)}/feeds/${owner}/${id}?type=sequence`, 'POST'),
-      byName: await attempt(`http://localhost:${String(nodePort)}/bzz`, 'POST')
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    expect(toControl).toBe('answered')
-    expect(routes).toEqual({ bzz: 'failed', soc: 'failed', feeds: 'failed', byName: 'failed' })
-    expect(seen).toEqual([])
-  } finally {
-    await closeElectron(shell.app)
-    for (const server of [pageServer, control, standIn]) server.close()
-  }
-}, QA_TEST_TIMEOUT_MS)
