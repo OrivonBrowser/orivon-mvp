@@ -18,7 +18,7 @@ import { answerQuestion, readQuestion, waitQuestion } from '../support/question-
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { rowNamed } from '../support/integrations-page-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
@@ -262,7 +262,7 @@ it('says how many saved keys of Accounts that are not installed are kept for now
 
 it('in a private window lists no card, draws a notice for the addresses, activity and send views, and refuses what reads or changes, whether the Account may be used there or not', async () => {
   for (const allowed of [false, true]) {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(allowed) })
+    const { app, chrome } = await launchPrivateWithWallet(allowed, { env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE } })
     try {
       const page = await openWallet(app, chrome)
       expect(await page.locator('.acard').count()).toBe(0)
@@ -292,11 +292,13 @@ it('answers the send form from main: the assets, the lines it pays from, a typed
   const { app, chrome } = await launchShell({ env: { ...FAKE_KEYRING, ...ethereumAt(rpc.url) } })
   try {
     const page = await openWallet(app, chrome)
-    const context = await ask(page, { type: 'send.context' })
+    let context = await ask(page, { type: 'send.context' })
+    // The lines the form pays from come from the wallet's Address lists, which the wallet package's first start describes some seconds in.
+    expect(await waitFor(async () => { context = await ask(page, { type: 'send.context' }); const lines = context['from'] as Record<string, unknown> | undefined; return lines?.['ETH_0_1'] !== undefined && lines['BTC_0_1'] !== undefined }, 60_000), JSON.stringify(context['from'])).toBe(true)
     expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(context['isPrivate']).toBe(false)
     const from = context['from'] as Record<string, { label: string, address: string }>
-    expect(from['ETH_0_1']).toEqual({ label: 'Main account', address: HARDHAT_0 })
+    expect(from['ETH_0_1']).toEqual({ label: MAIN_ACCOUNT, address: HARDHAT_0 })
     expect(from['BTC_0_1']?.address).toMatch(/^bc1q/)
 
     const typed = await ask(page, { type: 'send.lookup', text: HARDHAT_0.toLowerCase(), asset: 'ETH' })

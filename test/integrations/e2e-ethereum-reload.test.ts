@@ -15,7 +15,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { allowOnThisSite } from './ethereum-support.js'
+import { allowOnThisSite, waitForEthereumProvider } from './ethereum-support.js'
 import { startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -73,6 +73,7 @@ const statusOf = async (view: Page): Promise<string> => await view.evaluate(() =
 const drew = async (view: Page): Promise<boolean> => await view.evaluate(() => document.getElementById('root')?.dataset['hydrated'] === 'yes')
 
 it('[app:ethereum-reload-connected-dapp-renders] a dApp connected to the wallet draws again when it is reloaded, with its own inline script run and its account read with no question', async () => {
+  await waitForEthereumProvider(app, chrome)
   const view = await visit(app, chrome, `${site.origin}/`)
   const thrown: string[] = []
   view.on('pageerror', (error) => { thrown.push(error.message) })

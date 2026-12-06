@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { WALLET_ACCOUNT_ROW, seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
+import { WALLET_ACCOUNT_ROW, launchPrivateWithWallet, launchWithRivals } from '../support/wallet-types-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -266,7 +266,7 @@ for (const scheme of SCHEMES) {
 
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedRivals })
+    const { app, chrome } = await launchWithRivals({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
     try {
       await runPhase('visual states of the wallet types', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/account')
@@ -299,14 +299,14 @@ for (const scheme of SCHEMES) {
 
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations says in a private window that the wallet package\'s Account is not available there (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedAccountRow(false) })
+    const { app, chrome } = await launchPrivateWithWallet(false, { scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
     try {
       await runPhase('visual state of the Accounts list in a private window', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/account')
-        check('the list says the Account is not available', await waitFor(async () => (await page.locator('.irow.unavailable').count()) === 1))
+        check('the list says the two Accounts are not available', await waitFor(async () => (await page.locator('.irow.unavailable').count()) === 2))
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-accounts-private-${scheme}`, {
-          expected: 'orivon://settings/integrations is open in a private window on "Accounts": the section keeps its heading and the Settings sidebar keeps its one line "Integrations", highlighted with a small orange dot at its right end and no line nested under it; under the heading stand a small link "Integrations" with a chevron pointing left before it, and under it a framed lavender banner that reads "Integrations are added, removed and allowed in a normal window.". Under the heading "Accounts" and its grey line "Accounts hold your keys and sign what you confirm." stands one framed row: a round tile with the Orivon logo, the bold name "Orivon Wallet" over a small grey line that names where it is kept, and at the right, with a small grey dot, the words "Not available in a private window" with no switch and no button. Under the frame a grey line says where to turn it on: "To use it here, turn on Allow in private windows for it in a normal window, under Integrations.". The words are whole and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open in a private window on "Accounts": the section keeps its heading and the Settings sidebar keeps its one line "Integrations", highlighted with a small orange dot at its right end and no line nested under it; under the heading stand a small link "Integrations" with a chevron pointing left before it, and under it a framed lavender banner that reads "Integrations are added, removed and allowed in a normal window.". Under the heading "Accounts" and its grey line "Accounts hold your keys and sign what you confirm." stands one framed list of two rows, each with a round tile, a bold name over a small grey line that says what it keeps and where it comes from, and at the right, with a small grey dot, the words "Not available in a private window", with no switch and no button: the name "Saved passwords (this computer)" over "Saved passwords · Built in", and the name "Orivon Wallet" over a line that reads "Keys on this computer" and the site it comes from. Under the frame a grey line says where to turn it on: "To use it here, turn on Allow in private windows for it in a normal window, under Integrations.". The words are whole and nothing overlaps or is cut.',
           action: 'Started a private window on a profile whose wallet package\'s Account is not allowed there and opened orivon://settings/integrations at its Accounts list.'
         })
       })

@@ -10,7 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
 import { serveApp } from '../node-runtime/pinned-app.js'
 import type { Manifest } from '../../src/contracts/index.js'
@@ -40,7 +40,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** Types `typed` into the address bar and waits for the tab to land on `landed` with `title`; the view that shows it. */
 async function openAt (app: ElectronApplication, typed: string, landed: string, title: string): Promise<ReturnType<typeof findChrome>> {
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, typed)

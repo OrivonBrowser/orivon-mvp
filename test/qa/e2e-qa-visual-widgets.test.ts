@@ -13,6 +13,7 @@ import { createIntegrationsService } from '../../src/main/integrations/integrati
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, SITE, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -23,7 +24,11 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
   throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
 }
 
+/** The listing of a launch the build's packets are left out of: the dashboards a packet adds (the ENS record page) would stand in the choice of a new tab and in the list, and the page this spec draws holds the two it seeds. */
+const noPackets = withoutPackets()
+
 afterAll(async () => {
+  noPackets.dispose()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -44,7 +49,7 @@ function seed (dir: string): void {
 
 for (const scheme of SCHEMES) {
   it(`the Dashboard page draws an added widget under a heading of its own and offers it no radio (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, seedProfile: seed })
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seed, env: noPackets.env })
     try {
       await runPhase('visual state of a widget on the Dashboard type page', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/dashboard')

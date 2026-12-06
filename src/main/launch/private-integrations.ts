@@ -10,7 +10,8 @@
 // the Account to the same keys (a file of them that cannot be copied becomes a file the window cannot use, so it trusts none), and the folder
 // the copies were taken from is recorded, so the session can end a copy when the profile ends the original (`../integrations/private-follow.ts`).
 // The names the profile's packages were added under travel with them.
-// The file that lists them also names each exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
+// The file that lists them also names each exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else,
+// and each Account row the person did not allow in private windows, so the window can say that it is not available there.
 import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -187,6 +188,12 @@ function copyAccountKeys (from: string, into: string, copy: (from: string, to: s
   return target
 }
 
+/** The Account rows a private window leaves out because the person did not allow them there, with those the source already lists as left out (a private session's own copy carries them on). A row that is off is not named: it is off everywhere. */
+function accountsLeftOut (source: InstalledFile): IntegrationEntry[] {
+  const own = source.entries.filter((entry) => entry.type === 'account' && entry.widget === undefined && entry.state !== 'off' && !allowedInPrivateWindows(entry))
+  return [...own, ...(source.leftOut ?? [])]
+}
+
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
 function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { readonly rows: readonly IntegrationEntry[] }>): GroupRef[] {
   const left = source.entries.filter((entry) => entry.state === 'on' && groupOf(entry.type, entry.key) === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
@@ -284,14 +291,15 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       }
     }
     const handBack = groupsLeftOut(installed, kept)
-    if (kept.size === 0 && widgets.length === 0 && handBack.length === 0) return []
+    const leftOut = accountsLeftOut(installed)
+    if (kept.size === 0 && widgets.length === 0 && handBack.length === 0 && leftOut.length === 0) return []
     const principals = new Set([...kept.values()].map((held) => held.principal))
     const records = stored.filter((grant) => principals.has(grant.principal))
     const copiedKeys = [...kept.values()].some((held) => held.rows.some((row) => row.type === 'account')) ? copyAccountKeys(from, into, copy, log) : undefined
     try {
       mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
       if (records.length > 0) writeFileAtomic(join(into, INTEGRATIONS_DIR, GRANTS_FILE), serializeGrants(records))
-      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...[...kept.values()].flatMap((held) => held.rows), ...widgets], handBack))
+      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...[...kept.values()].flatMap((held) => held.rows), ...widgets], handBack, leftOut))
       // What the session follows is the profile these were first copied from: a private session writes none of its own changes to disk, so a window opened from it has nothing newer to follow there.
       if (kept.size > 0) writePrivateSource(into, readPrivateSource(from) ?? from)
     } catch (error) {

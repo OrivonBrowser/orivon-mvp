@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { startOwnServer } from '../support/freetube-fixture.js'
 import { startFakeIrc } from './irc-fake-server.mjs'
 import { generateSelfSignedFixture } from '../../src/broker/adapters/tests/tls-adapter.test-helpers.js'
@@ -46,7 +46,7 @@ async function openApp (reuseProfile?: string): Promise<{ app: Launched, chrome:
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], ...(reuseProfile === undefined ? {} : { reuseProfile }) })
   await answerConsent(app)
   const logs = collectPageLogs(app)
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, `${ORIGIN}/`)

@@ -5,7 +5,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 
 // Well under the gate's 10 s bound less a slow host start (~3 s): longer, and a slow machine releases the request before the host listens.
@@ -35,7 +35,7 @@ it('loads an ipfs:// address typed before the verifier host listens', async () =
         }
       })
       const running = app
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 

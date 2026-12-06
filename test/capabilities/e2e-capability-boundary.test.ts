@@ -79,7 +79,8 @@ import {
 } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, forwardOutput,
-  killChild, navigateToFixture, runPhase, waitForAddressBarStable, waitForTcpReady
+  killChild, navigateToFixture, runPhase, waitForAddressBarStable, waitForTcpReady,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import { clearFixtureAsPageScript, setFixtureAsPageScript, AS_PAGE_SCRIPT_URL } from './fixture-as-page.js'
 import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
@@ -227,11 +228,11 @@ it('Phase 1: the real shell launches, and a real net.connect through the full IP
         // documented C6 issue) to hang rather than reject, turning a fast
         // fixable race into a full test-timeout hang. Wait for the real
         // launch-time window count first, exactly as smoke.mjs does.
-        const windowsReady = await waitFor(() => app.windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app) === 2)
         check(
           'the real shell reaches its launch-time window count (chrome + one default tab)',
           windowsReady,
-          windowsReady ? undefined : `saw ${app.windows().length} window(s)`
+          windowsReady ? undefined : `saw ${await shellWindowCount(app)} window(s)`
         )
 
         const chrome = findChrome(app)

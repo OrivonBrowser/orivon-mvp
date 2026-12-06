@@ -37,7 +37,8 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, closeElectronApp, forwardOutput, killChild, runPhase,
-  waitForAddressBarStable, waitForTcpReady
+  waitForAddressBarStable, waitForTcpReady,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import {
   evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab
@@ -134,9 +135,9 @@ it('Phase 1: window.orivon.net.udpBind exists on a real page and is correctly de
   await runPhase('Phase 1 (udp)', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     try {
-      const windowsReady = await waitFor(() => app.windows().length === 2)
+      const windowsReady = await waitFor(async () => await shellWindowCount(app) === 2)
       check('the real shell reaches its launch-time window count', windowsReady,
-        windowsReady ? undefined : `saw ${String(app.windows().length)} window(s)`)
+        windowsReady ? undefined : `saw ${String(await shellWindowCount(app))} window(s)`)
 
       const chrome = findChrome(app)
       const addressBarStable = await waitForAddressBarStable(chrome)

@@ -42,13 +42,14 @@ import { THORCHAIN_NAMES, startThorchainNames } from '../support/devnets/thorcha
 import { serverIdentity } from '../support/integration-servers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { IPFS_NODE_ORIGIN } from '../web3/local-node-route-support.js'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeIntegrations, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 import { ETH, lifetimes, nodeSiteFiles } from './lifetime-support.js'
-import { seam } from './channel-support.js'
+import { seam, seamRaw } from './channel-support.js'
+import { isPacketHostUrl, isPacketPrincipal } from '../support/preinstalled-packets.js'
 
 const NOT_RUN = process.platform !== 'linux'
   ? 'it reads /proc, so it runs on Linux only'
@@ -134,6 +135,13 @@ class Names {
   }
 }
 
+/**
+ * The hosts that are running now, the ones of the packets a fresh profile runs aside: a host counts when the spec names it (`Names.add`) or is none of a packet's. The browser's own nodes and the IPFS
+ * node's page are packets' hosts, which this spec names where they are what it measures.
+ */
+const liveOf = async (app: ElectronApplication, names: Names): Promise<string[]> => (await seamRaw<string[]>(app, 'live')).filter((principal) => names.principals.has(principal) || !isPacketPrincipal(principal))
+const hostsOf = async (app: ElectronApplication, names: Names): Promise<HostFacts[]> => (await seamRaw<HostFacts[]>(app, 'hosts')).filter((host) => names.sessionOf(host.storagePath) !== undefined || !isPacketHostUrl(host.url))
+
 const readOr = (path: string): string => {
   try { return readFileSync(path, 'utf8') } catch { return '' }
 }
@@ -160,7 +168,7 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
       try { return [{ pid: contents.getOSProcessId(), url: contents.getURL().slice(0, 90) }] } catch { return [] }
     })
   }))
-  const hosts = await seam<HostFacts[]>(app, 'hosts').catch(() => [] as HostFacts[])
+  const hosts = await hostsOf(app, names).catch(() => [] as HostFacts[])
   const hostLabel = (host: HostFacts): string => `host ${names.sessionOf(host.storagePath) ?? host.url}`
   const processes: Reading[] = pids.map((pid) => {
     const metric = facts.metrics.find((candidate) => candidate.pid === pid)
@@ -181,7 +189,7 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
     add(byType, reading.type, reading.pssMb)
     if (reading.type === 'Utility') add(utilities, reading.name === '' ? 'unnamed' : reading.name, reading.pssMb)
   }
-  const live = (await seam<string[]>(app, 'live').catch(() => [] as string[])).map((principal) => names.principals.get(principal) ?? principal)
+  const live = (await liveOf(app, names).catch(() => [] as string[])).map((principal) => names.principals.get(principal) ?? principal)
   const workers: Record<string, number> = {}
   if (names.component) {
     for (const [principal, label] of names.principals) {
@@ -289,7 +297,7 @@ test(title('component network nodes: none, then one to as many as the ladder hol
     const [standard, node] = componentNodeIntegrations()
     const nodes = COMPONENT_INDEXES.map((index) => ({ ...node, id: `calc-net-${String(index)}`, name: `Calculator node ${String(index)}` }))
     const files = componentNodeSiteFiles({ integrations: [standard!, ...nodes] })
-    await withRig({ site: await withDeclaredTree(files) }, async (rig) => await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' } }), async (app) => {
+    await withRig({ site: await withDeclaredTree(files) }, async (rig) => await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' }, owners: ownedByPublisher(COMPONENT_NODE_SITE) }), async (app) => {
       await recordMachine(app)
       const names = new Names(true)
       await scene(app, 'component-hosts', 'no integration host', 0, names)
@@ -431,7 +439,7 @@ test(title('the processes core runs beside the hosts, and the IPFS node, a page 
       const names = new Names()
       // The node is the page of the IPFS package, a background host the browser starts with itself: it holds the node's API port and runs no node until a connection arrives.
       names.add(IPFS_NODE_ORIGIN, IPFS_NODE_DECLARATION_ID, 'IPFS node page')
-      const live = async (): Promise<number> => (await seam<string[]>(app, 'live')).length
+      const live = async (): Promise<number> => (await liveOf(app, names)).length
       const base = await scene(app, 'utility-processes', 'the browser at rest, the IPFS node\'s page holding its port and no node running', await live(), names)
       const verifier = Object.keys(base.idle60.utilities).filter((name) => name.includes('verifier'))
       record(`the verifier host is among the utility processes (${JSON.stringify(Object.keys(base.idle60.utilities))})`, verifier.length > 0)

@@ -15,7 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
-import { runPhase } from '../support/e2e-helpers.js'
+import { runPhase, shellWindowCount } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -77,7 +77,7 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual states of Settings > Web3sites with sites', async (check) => {
         const userData = await startVerifierHost(app)
-        check('the shell has its windows', await waitFor(() => app.windows().length >= 2))
+        check('the shell has its windows', await waitFor(async () => await shellWindowCount(app) >= 2))
         for (const key of ['alpha', 'bare']) await keepOffline(app, chrome, userData, gateway.roots[key] as string)
         await devGrant(app, grantRequest('http://127.0.0.1:47621', manifestOf('app.orivon.web3sites-visual.first', 'Permissions first site')))
         await devGrant(app, grantRequest('http://127.0.0.1:47622', manifestOf('app.orivon.web3sites-visual.second', 'A second site that names itself with many more words than a row has room for, and then goes on to say a great deal more about itself than anyone will ever read')))

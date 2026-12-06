@@ -26,17 +26,26 @@ import type { InstalledLayout } from './unread-rows.js'
 
 const FILE_VERSION = 1
 
-/** What the files hold. `handBack` is only ever in a private session's copy. */
+/** What the files hold. `handBack` and `leftOut` are only ever in a private session's copy. */
 export interface StoredRegistry {
   readonly choices: readonly BuiltInChoice[]
   readonly installed: readonly IntegrationEntry[]
   readonly handBack: readonly GroupRef[]
+  /** The Account rows the copy did not carry; absent when it left none out. */
+  readonly leftOut?: readonly IntegrationEntry[]
 }
 
-/** What `installed.json` of a folder holds: its rows, and the groups a private copy left without their active row. */
+/** What `installed.json` of a folder holds: its rows, the groups a private copy left without their active row, and the Account rows it did not carry. */
 export interface InstalledFile {
   readonly entries: readonly IntegrationEntry[]
   readonly handBack: readonly GroupRef[]
+  readonly leftOut?: readonly IntegrationEntry[]
+}
+
+/** The Account rows a private copy's file lists as left out, as an object to spread: nothing when it lists none. */
+function leftOutOf (list: unknown): { readonly leftOut?: readonly IntegrationEntry[] } {
+  const rows = parseInstalledEntries(list).entries.filter((entry) => entry.type === 'account')
+  return rows.length === 0 ? {} : { leftOut: rows }
 }
 
 /** What a save is given: the choices for the built-ins and the rows. */
@@ -70,7 +79,7 @@ export function readInstalledFile (userData: string, log: Log = () => {}): Insta
  */
 export function readInstalledFileIfPresent (userData: string, log: Log = () => {}): InstalledFile | undefined {
   const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false, list: 'entries' })
-  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : undefined
+  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack), ...leftOutOf(read.file.leftOut) } : undefined
 }
 
 /**
@@ -319,7 +328,7 @@ export class RegistryStore {
     if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, composeInstalled(parsed.entries, this.#layout).text)
-    return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [] }
+    return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [], ...(installed.kind === 'read' ? leftOutOf(installed.file.leftOut) : {}) }
   }
 
   /**

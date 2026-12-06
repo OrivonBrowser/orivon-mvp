@@ -15,7 +15,7 @@ import { build } from 'esbuild'
 import { keccak256 } from 'viem'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
@@ -126,7 +126,7 @@ describe.skipIf(!LIVE)('the Swarm node, live', () => {
     const componentDir = process.env['ORIVON_SWARM_NODE_DIR'] ?? resolve('resources/swarm-node')
     const shell = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_SWARM_NODE_DIR: componentDir } })
     try {
-      await waitFor(() => shell.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(shell) === 2)
       const chrome = findChrome(shell)
       await waitForAddressBarStable(chrome)
       const started = Date.now()

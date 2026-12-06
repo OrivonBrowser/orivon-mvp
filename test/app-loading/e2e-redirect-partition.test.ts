@@ -34,7 +34,8 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase,
-  waitForAddressBarStable
+  waitForAddressBarStable,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import { originFromUrl } from '../../src/broker/policy/origin.js'
 import { partitionFor } from '../../src/broker/grants/origin-hash.js'
@@ -125,7 +126,7 @@ it('a cross-origin HTTP redirect that lands on a CACHE-SERVED origin puts the ta
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-      const ready = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+      const ready = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
       check('the shell reaches its launch-time window count', ready)
 
       const userDataDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))

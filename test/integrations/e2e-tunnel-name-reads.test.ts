@@ -23,7 +23,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam as hosting } from './install-seam-support.js'
 
@@ -133,6 +133,7 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
     try {
       const live = await launchPhase(rig, {
         names: { [SITE]: 'reading' },
+        owners: ownedByPublisher(SITE),
         env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: nymConfig, ORIVON_TEST_ETH_RPC: chain.url },
         seed: (profile) => {
           // The website's entry is Nym, as a person's pick is saved: its traffic goes by the Nym profile, whose front the seam names.

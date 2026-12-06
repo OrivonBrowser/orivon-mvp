@@ -11,7 +11,7 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocol
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { selfSigned } from '../support/self-signed.js'
 import { answerAccepting, pressLabelled } from '../support/question-support.js'
@@ -165,7 +165,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
       })
       const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).

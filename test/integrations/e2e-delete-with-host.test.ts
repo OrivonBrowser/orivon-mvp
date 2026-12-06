@@ -14,7 +14,6 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { installedIds } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -23,10 +22,11 @@ import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.
 import { deleteButton, exportButton, removeChoice } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { sealProbeSiteFiles } from '../apps/integrations/seal-probe/site.mjs'
+import { seam } from './channel-support.js'
 
 const SITE = 'probesite.eth'
 const ORIGIN = `https://${SITE}`
@@ -38,14 +38,6 @@ const OPEN_NOTE = 'Close this site\'s tabs to import or delete its data.'
 const PAST_RESTART_MS = 2_500
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
 
 interface Facts { readonly url: string, readonly pid: number, readonly type: string, readonly storagePath: string | null }
 interface Started { readonly ok: boolean, readonly reason?: string, readonly detail?: string }
@@ -68,7 +60,7 @@ it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(sealProbeSiteFiles()) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       const running = app
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -78,7 +70,8 @@ it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['probe'])
       if (installed.outcome !== 'installed') throw new Error(`the integration was not installed: ${JSON.stringify(installed)}`)
       check(`the integration is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed' && installedIds(userData).join() === `${ORIGIN}#probe`)
-      check('no host runs until one is asked for: nothing starts hosts at launch', (await liveOf(app)).length === 0 && (await hostsOf(app)).length === 0)
+      const [runningAtLaunch, hostsAtLaunch] = [await liveOf(app), await hostsOf(app)]
+      check(`no host runs until one is asked for: nothing starts hosts at launch (${JSON.stringify([runningAtLaunch, hostsAtLaunch.map((host) => host.url)])})`, runningAtLaunch.length === 0 && hostsAtLaunch.length === 0)
 
       const started = await seam<Started>(app, 'start', PRINCIPAL)
       if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
@@ -87,8 +80,8 @@ it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs
       check(`one host is alive, a view that is no window, at the declared entry, in a session of its own (${JSON.stringify(host)})`,
         others.length === 0 && host?.type === 'offscreen' && host.url === `${ORIGIN}/index.html` && host.storagePath !== null && (await liveOf(app)).join() === PRINCIPAL)
       const surface = await seam<{ type: string, keys: string[], version: unknown, provide: string, use: string }>(app, 'surface', PRINCIPAL)
-      check(`the host page is handed the integration surface, with net and provideTunnel as the tunnel it is, and nothing else (${JSON.stringify(surface)})`,
-        surface.type === 'object' && surface.keys.join() === 'condition,net,provide,provideTunnel,refusal,secrets,unavailable,use,version' && surface.version === 0 && surface.provide === 'function' && surface.use === 'function')
+      check(`the host page is handed the integration surface, with no net and no provideTunnel, since its declaration names no socket, and nothing else (${JSON.stringify(surface)})`,
+        surface.type === 'object' && surface.keys.join() === 'condition,provide,refusal,secrets,unavailable,use,version' && surface.version === 0 && surface.provide === 'function' && surface.use === 'function')
       check(`the host is no page and no history row: the tracker counts none at its origin and the profile's history holds nothing under it (${JSON.stringify([await seam(app, 'pagesAt', ORIGIN), await seam(app, 'historyUnder', ORIGIN)])})`,
         await seam<number>(app, 'pagesAt', ORIGIN) === 0 && (await seam<string[] | null>(app, 'historyUnder', ORIGIN))?.length === 0)
       const filled = await seam<{ filled?: boolean }>(app, 'call', PRINCIPAL, 'fillStores', TOKEN)

@@ -16,7 +16,7 @@ import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { bzzWords, xdaiWords } from '../../src/protocols/swarm-node/storage-plan.js'
-import { runPhase } from '../support/e2e-helpers.js'
+import { runPhase, shellWindowCount } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -208,7 +208,7 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page 
       const controlPort = await listen(control)
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       const running = app
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome, ADDRESS_BAR_STABLE_TIMEOUT_MS)
       const settings = await openSettings(app, chrome, '/web3')

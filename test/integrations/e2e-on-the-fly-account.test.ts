@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
 import { onTheFlyCryptoSiteFiles, ONTHEFLY_CRYPTO_CODE, ONTHEFLY_CRYPTO_PATH } from '../apps/integrations/onthefly-crypto/site.mjs'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
@@ -18,10 +19,11 @@ import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { packetRowId } from '../support/preinstalled-packets.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { userDataOf } from '../support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
@@ -56,19 +58,23 @@ const grantsFile = (dir: string): string => join(dir, 'integrations', 'account-s
 const grantsOf = (dir: string): Array<{ principal: string, origin: string, account: { label: string }, duration?: string }> =>
   existsSync(grantsFile(dir)) ? (JSON.parse(readFileSync(grantsFile(dir), 'utf8')) as { grants?: Array<{ principal: string, origin: string, account: { label: string } }> }).grants ?? [] : []
 
-/** The rows of the registry a private window runs only when the person allowed them there: the standard that defines the coin, and an Account when one is installed. */
+/**
+ * The rows of the registry a private window runs only when the person allowed them there: the standard that defines the coin, an Account when one is installed, and the
+ * name resolver that opens the sites' names (a private window adds nothing of its own, so a `.eth` name opens there only through the resolver the person allowed). Every row of an id.
+ */
 function allowInPrivate (profile: string, ...rows: readonly string[]): void {
   const file = join(profile, 'integrations', 'installed.json')
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
   for (const wanted of rows) {
-    const row = record.entries.find((entry) => entry.id === wanted)
-    expect(row, `${wanted} is installed in the profile`).toBeDefined()
-    if (row !== undefined) row.privateWindows = true
+    const held = record.entries.filter((entry) => entry.id === wanted)
+    expect(held.length, `${wanted} is installed in the profile`).toBeGreaterThan(0)
+    for (const row of held) row.privateWindows = true
   }
   writeFileSync(file, JSON.stringify(record))
 }
 
 const STANDARD_ROW = `${ORIGIN}#token-standard`
+const NAMES_ROW = packetRowId(ENS_PACKET, 'ens')
 const KEYS_ROW = `${KEYS_ORIGIN}#keys`
 
 it('[app:integration-on-the-fly-account] asks "Account (specific)" the first time a site\'s own integration wants the account, confirms each signature, refuses a coin of Orivon\'s own, and forgets with Delete', async () => {
@@ -84,7 +90,7 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
         site: await withDeclaredTree(onTheFlyCryptoSiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
       }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, owners: ownedByPublisher(SITE, 'othersite.eth') })
       const running = app
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
@@ -268,15 +274,15 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ site: await withDeclaredTree(onTheFlyCryptoSiteFiles({ net: true })) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'site' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const installed = await seam<{ outcome: string }>(app, 'install', URL_OF_SITE, ['token-standard'])
       if (installed.outcome !== 'installed') throw new Error(`the standard was not installed: ${JSON.stringify(installed)}`)
       const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowInPrivate(kept, STANDARD_ROW)
+      allowInPrivate(kept, NAMES_ROW, STANDARD_ROW)
 
-      app = await launchPhase(rig, { names: { [SITE]: 'site' }, reuse: kept, args: ['--orivon-private'] })
+      app = await launchPhase(rig, { names: { [SITE]: 'site' }, owners: ownedByPublisher(SITE), reuse: kept, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
@@ -325,7 +331,7 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
       rig = started
       // The built-in Account makes nothing in a private window, so the account that answers there is an installed one, allowed there.
       const launch = async (options: { reuse?: string, args?: string[] }): Promise<ElectronApplication> => {
-        const launched = await launchPhase(started, { names: { [SITE]: 'site', [KEYS_SITE]: 'keys' }, env: { ORIVON_DEV_ORIGINS: '1' }, ...options })
+        const launched = await launchPhase(started, { names: { [SITE]: 'site', [KEYS_SITE]: 'keys' }, owners: ownedByPublisher(SITE, KEYS_SITE), env: { ORIVON_DEV_ORIGINS: '1' }, ...options })
         try {
           await devGrant(launched, grantRequest(KEYS_ORIGIN, manifestOf('app.orivon.integrations.accounts.keys', 'Accounts keys')))
         } catch (error) {
@@ -342,7 +348,7 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
       }
       const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowInPrivate(kept, STANDARD_ROW, KEYS_ROW)
+      allowInPrivate(kept, NAMES_ROW, STANDARD_ROW, KEYS_ROW)
 
       for (const session of [1, 2]) {
         app = await launch({ reuse: kept, args: ['--orivon-private'] })

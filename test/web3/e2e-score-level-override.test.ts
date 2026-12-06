@@ -24,7 +24,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { answerAndRead, noNativeDialogs, stubNativeDialogs, type QuestionText } from '../support/question-support.js'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 
 afterAll(async () => {
@@ -86,7 +86,7 @@ it(
 
         await stubNativeDialogs(running)
 
-        await waitFor(() => running.windows().length === 2)
+        await waitFor(async () => await shellWindowCount(running) === 2)
         const chrome = findChrome(running)
         await waitForAddressBarStable(chrome)
 

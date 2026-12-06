@@ -21,7 +21,7 @@ import { serializeRegistry } from '../../src/main/extensions/registry.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'
@@ -296,7 +296,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app
       const one = first
       await stubNativeDialogs(one)
       check('the verifier host listens', await waitListening(one))
-      await waitFor(() => one.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(one) >= 2)
       const chrome = findChrome(one)
       await waitForAddressBarStable(chrome)
       const userData = await one.evaluate(({ app }) => app.getPath('userData'))
@@ -321,7 +321,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app
       const two = second
       await stubNativeDialogs(two)
       check('the verifier host listens again', await waitListening(two))
-      await waitFor(() => two.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(two) >= 2)
       const chromeTwo = findChrome(two)
       await waitForAddressBarStable(chromeTwo)
       const recordPath = join(profile, 'carried-app-storage.json')
@@ -386,7 +386,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries the storage wi
       await stubNativeDialogs(one)
       check('the verifier host listens', await waitListening(one))
       check('the extension is loaded', await extensionsLoaded(one))
-      await waitFor(() => one.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(one) >= 2)
       const chrome = findChrome(one)
       await waitForAddressBarStable(chrome)
       const userData = await one.evaluate(({ app }) => app.getPath('userData'))
@@ -408,7 +408,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries the storage wi
       await stubNativeDialogs(two)
       check('the verifier host listens again', await waitListening(two))
       check('the extension is loaded again', await extensionsLoaded(two))
-      await waitFor(() => two.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(two) >= 2)
       const chromeTwo = findChrome(two)
       await waitForAddressBarStable(chromeTwo)
       const recordPath = join(profile, 'carried-app-storage.json')

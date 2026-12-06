@@ -28,7 +28,7 @@ import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, waitFor, waitForTab } f
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld } from '../web3/reask-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
@@ -161,6 +161,7 @@ it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it s
     try {
       app = await launchPhase(rig, {
         names: { [SITE]: 'twin' },
+        owners: ownedByPublisher(SITE),
         env: { ORIVON_TEST_ETH_RPC: chain.url, ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS) },
         seed: async (dir) => {
           await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } }))
@@ -188,7 +189,7 @@ it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it s
       await replacing.waitForSelector('.q:not(.arming)')
       check(`it is asked whether to open web3:// addresses with the copy (${(await replacing.textContent('.q'))?.slice(0, 120)})`, ((await replacing.textContent('.q')) ?? '').includes(REPLACE_TITLE))
       await answerQuestion(running, `Keep ${PACKET_NAME}`)
-      expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+      expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000), `the install ended with ${JSON.stringify(await installedOutcomes(running))}`).toBe(true)
       const page = await openIntegrations(running, chrome, '/type/protocol')
       await page.getByRole('button', { name: `Make ${TWIN_NAME} the default` }).click()
       await waitQuestion(running)

@@ -17,7 +17,7 @@ import { activeTabId } from '../support/web3site-data-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { arwSourceSiteFiles } from '../apps/integrations/arw-like-source/site.mjs'
 import { seam } from './channel-support.js'
@@ -54,7 +54,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
     const rig = await startRig({ v1: await withDeclaredTree(arwSourceSiteFiles({ store: `http://127.0.0.1:${String(store.port)}` })) }, {})
     let page: AppServer | undefined
     try {
-      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE) })
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${SOURCE_ORIGIN}/`, ['arw-liar', 'arw-source'])
       if (installed.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(installed)}`)
@@ -63,6 +63,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
 
       app = await launchPhase(rig, {
         names: { [SOURCE_SITE]: 'v1', [LOADED_SITE]: { 'content.arw': `ar://${LOADED_ID}` } },
+        owners: ownedByPublisher(SOURCE_SITE),
         reuse: profile,
         env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
       })

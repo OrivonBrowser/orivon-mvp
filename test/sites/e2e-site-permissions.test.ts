@@ -34,7 +34,7 @@ import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, HERMETIC_RESOLVER, delay, evaluateRetrying, findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { focusWebContents, underVirtualDisplay, webContentsFocused } from '../support/focus-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 
@@ -264,7 +264,7 @@ it('lists each site\'s notification answer under Settings, Sites, and Reset forg
       seedProfile: async (dir: string) => { writeFileSync(join(dir, 'notification-decisions.json'), JSON.stringify(decisions)) }
     })
     try {
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/sites') })

@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { Page } from 'playwright'
 import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
 
@@ -60,7 +60,7 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn) })
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 

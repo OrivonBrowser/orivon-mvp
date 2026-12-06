@@ -19,6 +19,7 @@ import { addressOfKey, sealKey } from '../../src/packages/swarm/node/keystore.js
 import { MOVE_STATE_FILE, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE } from '../../src/packages/swarm/main/move/previous-node.js'
 import { PREVIOUS_KEY_ID } from '../../src/packages/swarm/main/move/previous-key.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import type { ElectronApplication } from 'playwright'
@@ -28,6 +29,9 @@ const PASSWORD = process.env['ORIVON_EARLIER_SWARM_PASSWORD'] ?? 'ab'.repeat(24)
 const REAL_ADDRESS = process.env['ORIVON_EARLIER_SWARM_ADDRESS']
 const REAL_BATCH = process.env['ORIVON_EARLIER_SWARM_BATCH']
 const MOVED_BY_MS = 60_000
+const NOT_STARTED_FOR_MS = 15_000
+// A test launches the browser and then waits for the move, so it takes the suite's launch time and the wait it makes, not vitest's 5 s default.
+const TEST_TIMEOUT_MS = QA_TEST_TIMEOUT_MS + MOVED_BY_MS + NOT_STARTED_FOR_MS
 
 const KEY = Uint8Array.from(Buffer.from('11'.repeat(32), 'hex'))
 const BATCH = '9f'.repeat(32)
@@ -96,7 +100,7 @@ describe('an earlier profile\'s Swarm node', () => {
     expect(held?.sealed).not.toBeNull()
     expect(held?.sealed).not.toContain(PASSWORD)
     expect(held?.keystore).not.toContain(PASSWORD)
-  })
+  }, TEST_TIMEOUT_MS)
 
   it.skipIf(EARLIER_DIR === undefined || REAL_ADDRESS === undefined || REAL_BATCH === undefined)('starts the node with the earlier wallet\'s address and lists the earlier batch, as the earlier node did', async () => {
     const api = `http://127.0.0.1:${String(SWARM_API_PORT)}`
@@ -112,7 +116,7 @@ describe('an earlier profile\'s Swarm node', () => {
     expect(addresses.ethereum?.toLowerCase()).toBe((REAL_ADDRESS ?? '').toLowerCase())
     const stamps = await (await fetch(`${api}/stamps`, { signal: AbortSignal.timeout(MOVED_BY_MS) })).json() as { stamps?: Array<{ batchID?: string }> }
     expect((stamps.stamps ?? []).map((stamp) => stamp.batchID)).toContain(REAL_BATCH)
-  })
+  }, TEST_TIMEOUT_MS)
 })
 
 describe('an earlier profile\'s Swarm node that cannot be moved', () => {
@@ -144,7 +148,6 @@ describe('an earlier profile\'s Swarm node that cannot be moved', () => {
 
     // The browser's refusal is the door's "failed", never "none": the node page stays down, so it makes no wallet of its own beside the earlier one. The page's storage stays empty
     // and nothing answers on the node's API port, for as long as the page has to start the node in.
-    const NOT_STARTED_FOR_MS = 15_000
     const until = Date.now() + NOT_STARTED_FOR_MS
     while (Date.now() < until) {
       const held = await nodePage(app, READ_STORAGE)
@@ -155,5 +158,5 @@ describe('an earlier profile\'s Swarm node that cannot be moved', () => {
       await new Promise((resolve) => { setTimeout(resolve, 1_000) })
     }
     expect(JSON.parse(await readFile(state, 'utf8'))).toEqual({ state: 'failed', why: 'key-not-opened' })
-  })
+  }, TEST_TIMEOUT_MS)
 })

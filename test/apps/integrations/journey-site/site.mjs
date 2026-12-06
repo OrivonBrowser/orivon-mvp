@@ -48,7 +48,7 @@ export function journeySiteFiles ({ store, scoreAddress, names = {}, version = '
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'network-node', id: 'node', name: 'Journey node', codes: [JOURNEY_NODE_CODE], entry: 'node.html' },
+        { type: 'network-node', id: 'node', name: 'Journey node', codes: [JOURNEY_NODE_CODE], entry: 'node.html', capabilities: connectCapabilities(store) },
         { type: 'data-gathering', id: 'source', name: 'Journey source', records: ['arw'], entry: 'source.html', capabilities: connectCapabilities(store) },
         { type: 'web3-score', id: 'score', name: 'Journey score', address: scoreAddress },
         { type: 'name-resolution', id: 'names', name: 'Journey names', namespaces: [JOURNEY_NAMESPACE], entry: 'names.html' }

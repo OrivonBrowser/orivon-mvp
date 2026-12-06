@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { findPopup } from './score-provider-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
@@ -57,7 +57,7 @@ it('installs a .eth app from verified IPFS content, pins its CID, and opens it f
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
       const pinFile = join(userData, 'apps', originHash(ORIGIN), 'pin.json')
 
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
       await clickAddressBarRetrying(chrome, `${ORIGIN}/`)

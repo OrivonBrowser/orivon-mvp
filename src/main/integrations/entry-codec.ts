@@ -98,10 +98,10 @@ export interface GroupRef {
 
 /**
  * `handBack` is the groups a private session's copy left without the row the person had active, so the built-in beside it
- * may stand in; a profile's own file never has one.
+ * may stand in; `leftOut` is the Account rows the copy did not carry, kept so the window can say they are not available in it. A profile's own file never has either.
  */
-export const serializeInstalled = (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[] = []): string =>
-  JSON.stringify({ version: 1, entries: entries.map(storedInstalled), ...(handBack.length > 0 ? { handBack } : {}) })
+export const serializeInstalled = (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[] = [], leftOut: readonly IntegrationEntry[] = []): string =>
+  JSON.stringify({ version: 1, entries: entries.map(storedInstalled), ...(handBack.length > 0 ? { handBack } : {}), ...(leftOut.length > 0 ? { leftOut: leftOut.map(storedInstalled) } : {}) })
 
 /** The exclusive groups a file lists, in file order; anything else, or a repeat of an earlier one, is dropped. A file without the list names none. */
 export function parseHandBack (list: unknown): GroupRef[] {

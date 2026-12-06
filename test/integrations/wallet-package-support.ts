@@ -15,14 +15,14 @@ import { openIntegrations, rowNamed } from '../support/integrations-page-support
 import { closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
-import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
-import { seam } from './channel-support.js'
+import { seam, seamRaw } from './channel-support.js'
 import { waitForPageAt, windowViews } from './panel-support.js'
 import { writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
@@ -129,7 +129,7 @@ export const accountsOf = async (app: ElectronApplication): Promise<readonly Lis
 }
 
 /** Whether the wallet's host holds a view now. */
-export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seam<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
+export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seamRaw<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
 
 /** The files under `root` that hold `phrase` as text, in the encodings a profile writes one in, or its first words as a run; none for a phrase that is kept only as ciphertext or only in memory. */
 export function filesHolding (root: string, phrase: string): string[] {
@@ -150,20 +150,32 @@ export function filesHolding (root: string, phrase: string): string[] {
 }
 
 /** A loopback Web3site holding nothing, opened in the tab in front, so its first wallet call is asked. */
-export interface SigningSite { readonly server: AppServer, view: Page, readonly origin: string }
+export interface SigningSite { readonly server: AppServer, view: Page, readonly origin: string, tab: string | undefined }
 let inFront = ''
 
 export async function newSite (run: WalletRun, id: string): Promise<SigningSite> {
   const server = await startAppServer()
   await registerBareSite(run.app, server.origin, id)
   inFront = server.origin
-  return { server, view: await visit(run.app, run.chrome, `${server.origin}/`), origin: server.origin }
+  const view = await visit(run.app, run.chrome, `${server.origin}/`)
+  return { server, view, origin: server.origin, tab: (await activeTabInfo(run.chrome)).activeId }
 }
 
+/**
+ * Brings the site in front for its next call. A page that is still in its own tab is shown by pressing that tab, as a person comes back to it; opening the address again in the tab in front
+ * would leave two tabs of the site, and a signature asked from the second is given no sheet.
+ */
 async function enter (run: WalletRun, site: SigningSite): Promise<void> {
   if (inFront === site.origin) return
   inFront = site.origin
-  site.view = await visit(run.app, run.chrome, `${site.origin}/`)
+  const kept = site.tab !== undefined && !site.view.isClosed() && site.view.url().startsWith(site.origin) && (await tabIds(run.chrome)).includes(site.tab)
+  if (!kept) {
+    site.view = await visit(run.app, run.chrome, `${site.origin}/`)
+    site.tab = (await activeTabInfo(run.chrome)).activeId
+    return
+  }
+  await run.chrome.click(`.tab[data-id="${String(site.tab)}"]`)
+  expect(await waitFor(async () => (await evaluateRetrying(site.view, () => document.visibilityState)) === 'visible')).toBe(true)
 }
 
 /** The page's `orivon.use('NOSTR_0_1', { groups })` and the steps called on its handle, started now. */
@@ -173,26 +185,77 @@ export async function startCode (run: WalletRun, site: SigningSite, steps: Param
 }
 
 export interface Picked {
-  /** What the question said of each Account that could answer, in its order. */
+  /** What the question said of each Account that could answer, in its order: the browser lists them only when more than one could, and none when the wallet's own is the only one. */
   readonly options: ReadonlyArray<{ readonly message: string, readonly detail: string, readonly on: boolean }>
+  /** Everything the question said. With one Account the lines under its message name the address the site is given and whose Account holds it. */
+  readonly said: string
   readonly run: Promise<CodeRun>
 }
 
-/** Asks for the site's key, picks the Account at `at` of those the question lists (the wallet's own is the only one in a launch that installs no other), allows it on this site, and returns what the question said. */
-export async function connectAs (run: WalletRun, site: SigningSite, at: number): Promise<Picked> {
+/** What the use question says of a code nothing answers. */
+const NO_PROVIDER_WORDS = 'No provider yet'
+
+/** Whether a question's words name the Account that answers: it lists the Accounts to pick from or has a line with the address the site would be given. */
+const namesAnAccount = (said: string, options: number): boolean => options > 0 || /Address: /.test(said)
+
+/**
+ * Waits until the browser answers the Nostr code with the wallet's own Account, asking as a site does: a fresh loopback site asks, reads the question and says Not now. The wallet adds the providers
+ * of its Cryptos once it has read its Account and its Address lists, which a first start takes a few seconds to do, and the Account's part of a question is drawn from what it answered when the
+ * question opened; a question drawn before either says nothing answers the code, or names no Account, and keeps saying so.
+ */
+async function waitForProvider (run: WalletRun): Promise<void> {
+  let last = ''
+  const ready = await waitFor(async () => {
+    const probe = await newSite(run, `wallet-package-ready-${String(Date.now())}`)
+    try {
+      runCode(probe.server, probe.view, NOSTR, [{ fn: 'getPublicKey' }], { groups: GROUPS }).catch(() => {})
+      const panel = await waitQuestion(run.app)
+      await panel.waitForSelector('.q:not(.arming)')
+      let named = false
+      // The question may be drawn a moment before the Account's part of it, which then changes it.
+      await waitFor(async () => {
+        last = await panel.locator('body').innerText()
+        named = !last.includes(NO_PROVIDER_WORDS) && namesAnAccount(last, await panel.locator('.q .q-option').count())
+        return named
+      }, 4_000)
+      await answerQuestion(run.app, 'Not now')
+      return named
+    } finally {
+      await probe.server.close()
+    }
+  }, 120_000)
+  expect(ready, `the browser answers the Nostr code with the wallet's Account; the last question said: ${last}`).toBe(true)
+}
+
+/**
+ * Asks for the site's key and allows it on this site. When the question lists the Accounts that could answer (more than one could), picks the one at `at`; with the wallet's own as the only Account it
+ * lists none and names that Account in the lines under its message instead. Returns what the question said.
+ */
+export async function connectAs (run: WalletRun, site: SigningSite, at = 0): Promise<Picked> {
+  await waitForProvider(run)
   await enter(run, site)
   const pending = runCode(site.server, site.view, NOSTR, [{ fn: 'getPublicKey' }], { groups: GROUPS })
   const panel = await waitQuestion(run.app)
   await panel.waitForSelector('.q:not(.arming)')
-  const options = await panel.evaluate(() => Array.from(document.querySelectorAll('.q .q-option'), (option) => ({
-    message: option.querySelector('.q-option-message')?.textContent ?? '',
-    detail: option.querySelector('.q-option-detail')?.textContent ?? '',
-    on: option.classList.contains('on')
-  })))
-  expect(options.length, await panel.locator('body').innerText()).toBeGreaterThan(at)
-  await panel.locator('.q .q-option').nth(at).click()
+  const read = async () => ({
+    said: await panel.locator('body').innerText(),
+    options: await panel.evaluate(() => Array.from(document.querySelectorAll('.q .q-option'), (option) => ({
+      message: option.querySelector('.q-option-message')?.textContent ?? '',
+      detail: option.querySelector('.q-option-detail')?.textContent ?? '',
+      on: option.classList.contains('on')
+    })))
+  })
+  let seen = await read()
+  // The wallet's part of the question is drawn once its Account has answered; a question drawn a moment before says nothing of it, and changes when the Account has.
+  expect(await waitFor(async () => { seen = await read(); return seen.options.length > 0 || /Address: /.test(seen.said) }, 30_000), seen.said).toBe(true)
+  if (seen.options.length > 0) {
+    expect(seen.options.length, seen.said).toBeGreaterThan(at)
+    await panel.locator('.q .q-option').nth(at).click()
+  } else {
+    expect(at, 'the question lists no Account to pick from').toBe(0)
+  }
   await answerQuestion(run.app, 'Allow on this site')
-  return { options, run: pending }
+  return { ...seen, run: pending }
 }
 
 export const keyOf = (done: CodeRun): string => ((done.steps[0] as { value: { hex: string } }).value).hex
@@ -217,7 +280,9 @@ export async function openSetup (run: WalletRun): Promise<OpenSetup> {
   return await pressSetup(run, await openIntegrations(run.app, run.chrome, '/type/account'))
 }
 
+/** Closes the setup sheet. The Integrations page it was opened from stays in front of the site, so the next call of a site enters the site again. */
 export async function closeSetup (run: WalletRun, sheet: Page): Promise<void> {
   await sheet.getByRole('button', { name: 'Close' }).click()
   expect(await waitFor(async () => await confirmGone(run.app), 30_000)).toBe(true)
+  inFront = ''
 }

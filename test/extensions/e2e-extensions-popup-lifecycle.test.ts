@@ -26,7 +26,7 @@ import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { popupView } from './extensions-e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { focusWebContents } from '../support/focus-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 
@@ -117,7 +117,7 @@ it('closes an open browserAction popup the way Chrome does, and keeps window.clo
       await waitFor(async () => (await liveApp.evaluate(
         ({ session }) => session.defaultSession.extensions.getAllExtensions().length
       )) === 1)
-      await waitFor(() => liveApp.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(liveApp) === 2)
       const chrome = findChrome(liveApp)
       const chromeUrl = chrome.url()
 

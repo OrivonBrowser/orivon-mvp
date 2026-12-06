@@ -7,11 +7,11 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { isPageKey } from '../../src/integrations/registry-model.js'
+import { isDashboardChoice } from '../../src/integrations/registry-model.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { widgetSiteFiles } from '../apps/integrations/widget-fixture/site.mjs'
 import { runCommand } from '../support/auth-support.js'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { openIntegrations, namesUnder } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -29,9 +29,9 @@ afterAll(async () => {
 const widgetRows = async (app: ElectronApplication): Promise<Row[]> => await app.evaluate(() =>
   ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.widget !== undefined))
 
-/** The dashboards a new tab may open: the rows of the dashboard type that are neither a widget nor the page a package shows (the ENS package's record page is one). */
+/** The rows a new tab could open: the dashboards, but a widget and a package's own page (the ENS record page a fresh profile holds), which a new tab never opens. */
 const dashboardRows = async (app: ElectronApplication): Promise<Row[]> => (await app.evaluate(() =>
-  ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.type === 'dashboard' && entry.widget === undefined))).filter((entry) => !isPageKey(entry.key))
+  ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.type === 'dashboard' && entry.widget === undefined))).filter((entry) => isDashboardChoice({ type: 'dashboard', key: entry.key }))
 
 /** The rows the popover lists under 'Brings its own', as the person reads them. */
 async function bringsRows (popup: Page): Promise<string[]> {
@@ -54,7 +54,7 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       await stubNativeDialogs(running)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 

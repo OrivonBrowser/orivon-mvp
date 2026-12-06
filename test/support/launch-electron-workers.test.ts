@@ -1,7 +1,8 @@
 // `launchElectron` starts the service-worker watcher (resume-workers.mjs) for a launch that asks for it with `resumeWorkers`, and for
 // no other: a launch that does not ask has no second client of the browser. `electron.launch` is mocked, so nothing here opens
 // Electron or a window, so each launch says it may run on a desktop (the refusal of a visible window is not what is tried here); the
-// fake app's `context()` throws, which stops the launch right after the point where the watcher would start.
+// fake app's `context()` throws, which stops the launch right after the point where the watcher would start. The fake has the
+// methods of Playwright's ElectronApplication that the launch reaches before that point (`process`, `once`, `close`).
 import { spawn } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -18,7 +19,7 @@ const NO_WINDOW_OPENS = { ORIVON_ALLOW_VISIBLE_WINDOW: '1' }
 async function launchWith (options: { resumeWorkers?: boolean }): Promise<void> {
   mockWatchWorkersOf.mockClear()
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
-  const app = { process: () => child, close: async () => { child.kill() }, context: () => { throw new Error(STOPPED_AFTER_THE_WATCHER) } }
+  const app = { process: () => child, once: () => {}, close: async () => { child.kill() }, context: () => { throw new Error(STOPPED_AFTER_THE_WATCHER) } }
   mockElectronLaunch.mockClear()
   mockElectronLaunch.mockResolvedValueOnce(app)
   try {

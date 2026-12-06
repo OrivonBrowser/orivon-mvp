@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -95,7 +95,7 @@ it('[app:extensions-reach-an-allowed-site] runs the extensions\' content scripts
       const loaded = await waitFor(async () => (await running.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 2)
       check('both fixture extensions are loaded', loaded)
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(running) >= 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 
@@ -157,7 +157,7 @@ it('[app:extensions-reach-an-allowed-site] runs an allowed site with a tunnel en
       await stubNativeDialogs(running)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(running) >= 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 

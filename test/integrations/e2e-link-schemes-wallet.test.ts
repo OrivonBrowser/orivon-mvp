@@ -20,7 +20,7 @@ import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bun
 import { runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { LINKS_DECLARATION_ID, LINKS_NAME } from '../../src/packages/wallet/integration/declaration.js'
+import { ACCOUNT_DECLARATION_ID, BTC_CRYPTO_DECLARATION_ID, LINKS_DECLARATION_ID, LINKS_NAME } from '../../src/packages/wallet/integration/declaration.js'
 import { NO_ROUTE_WORDS } from '../../src/packages/wallet/links/plan.js'
 import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
 import { shortAddress } from '../../src/main/wallet/wallet-popover-view.js'
@@ -33,7 +33,7 @@ import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { choiceRadio, showScheme } from './link-scheme-support.js'
+import { choiceInUse, choiceRadio, linkChoiceOf, showScheme } from './link-scheme-support.js'
 import { writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { bech32Of } from '../../src/packages/wallet/tests/links/encode.js'
@@ -64,10 +64,11 @@ let rig: Rig
 let listing: Listing
 const scratch: string[] = []
 /**
- * The wallet packet listing the links row alone, so the Account the test build already holds is the one the payment is signed with. Its row starts as any added row does, idle until chosen:
- * the build's own choice of the row for `bitcoin:` is the ordinary listing's, which `e2e-pay-request.test.ts` runs.
+ * The wallet packet listing what a payment from a link needs and nothing more: the Account that signs it, the Bitcoin Crypto, the Native SegWit list its address comes from and the links row. A first start
+ * runs a page host for each row, and the listing keeps the start light enough for each list to describe itself in time. The links row starts as any added row does, idle until chosen: the build's own choice
+ * of the row for `bitcoin:` is the ordinary listing's, which `e2e-pay-request.test.ts` runs.
  */
-const LINKS_PACKET = { ...WALLET_PACKET, ids: [LINKS_DECLARATION_ID], starts: {} }
+const LINKS_PACKET = { ...WALLET_PACKET, ids: [ACCOUNT_DECLARATION_ID, BTC_CRYPTO_DECLARATION_ID, 'btc-bip84', LINKS_DECLARATION_ID], starts: {} }
 const OWNER = WALLET_PACKET.publisher.kind === 'owner' ? WALLET_PACKET.publisher.owner : ''
 
 beforeAll(async () => {
@@ -127,6 +128,9 @@ async function chooseLinksRow (app: ElectronApplication, chrome: Page): Promise<
   const detail = await showScheme(page, 'bitcoin')
   const opener = (await detail.locator('.ls-ix-name').allTextContents()).join()
   await choiceRadio(detail, 'bitcoin', 'Open through Orivon').click()
+  // The page closes only once main holds the choice: a press that has not reached main yet is lost with the page.
+  expect(await waitFor(async () => (await linkChoiceOf(page, 'bitcoin'))?.current === 'orivon', 30_000), 'main holds Open through Orivon for bitcoin:').toBe(true)
+  expect(await waitFor(async () => await choiceInUse(await showScheme(page, 'bitcoin')) === 'Open through Orivon', 30_000), 'the page marks it in use').toBe(true)
   await page.close()
   return opener
 }

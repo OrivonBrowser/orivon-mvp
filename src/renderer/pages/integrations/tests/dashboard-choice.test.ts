@@ -133,6 +133,14 @@ describe('the dashboard choice across a draw main announced', () => {
   })
 })
 
+describe('which rows a new tab can open', () => {
+  it('leaves out the page of a package and a widget a site offers, and keeps the dashboards a person can choose', () => {
+    const page = row('https://pack.eth#records', 1, { key: 'page:records' })
+    const widget = row('https://widgets.eth#clock', 2, { key: 'widget:clock', widget: true })
+    expect(choicesOf([...listed(), page, widget]).map((each) => each.id)).toEqual([NEW_TAB, FIRST, SECOND])
+  })
+})
+
 describe('Use across a draw', () => {
   it('asks for the picked row, and stays off through a draw until main answers', async () => {
     const sent: Sent[] = []

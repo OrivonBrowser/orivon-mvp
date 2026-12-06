@@ -21,7 +21,7 @@ import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { progressSourceSiteFiles } from '../apps/integrations/progress-source/site.mjs'
 import { seam } from './channel-support.js'
@@ -105,7 +105,7 @@ it('[app:installed-source-says-what-it-is-doing] an installed data source says w
     const gate = await startGate()
     const rig = await startRig({ v1: await withDeclaredTree(progressSourceSiteFiles({ store: `http://127.0.0.1:${String(store.port)}`, gate: gate.url })) }, {})
     try {
-      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE) })
       await stubNativeDialogs(app)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.chunks', 'Chunk reporter site')))
       const installed = await addFromSite(app, `${SOURCE_ORIGIN}/`)
@@ -114,7 +114,7 @@ it('[app:installed-source-says-what-it-is-doing] an installed data source says w
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
-      app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1', [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1', [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } }, owners: ownedByPublisher(SOURCE_SITE), reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', SOURCE)
       if (!started.ok) throw new Error(`the source did not start: ${JSON.stringify(started)}`)
 

@@ -2,8 +2,8 @@
 // its health, its grants (a mandatory one labelled, an optional one a switch), what it uses from the browser and the provider
 // the person gave it alone, the sites that use it, its update, and 'Allow in private windows', which is off for an installed
 // integration, settable in a normal window only and kept across a relaunch. A built-in has the same page with a switch and no
-// Remove, and a node Orivon runs has Restart. The providers are the standards' own, with a second one added through the dev
-// hook so an override changes who answers the integration's calls and nobody else's.
+// Remove, and a node Orivon runs has Restart. Two providers of the Ethereum code are added through the dev hook, one for each of the
+// two nodes the spec seeds, so an override changes who answers the integration's calls and nobody else's.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -17,6 +17,7 @@ import { BITCOIN_DECLARATION_ID, NODES_ORIGIN } from '../../src/packages/nodes/i
 import { THORNODE_ROW_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from './code-support.js'
@@ -55,18 +56,31 @@ const seedDesk = (dir: string, extra: Parameters<typeof seedGrant>[2] = {}, priv
 
 type Launch = Parameters<typeof launchShell>[0]
 
+/** The listing of a launch the build's packets are left out of: the rows the spec seeds and describes are the only rows of their groups, so a group's order and what its page offers are theirs alone. */
+const noPackets = withoutPackets()
+afterAll(() => { noPackets.dispose() })
+
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const shell = await launchShell({ ...options, env: { ...options.env, ...noPackets.env } })
+  await describeBuiltIns(shell.app, BUILT_INS)
+  return shell
+}
+
+/** A launch that adds the build's packets, for a page about a row a packet adds. The Bitcoin node it adds is switched off, so no node answers the Bitcoin codes. */
+async function launchWithPackets (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const shell = await launchShell(options)
   await describeBuiltIns(shell.app, BUILT_INS)
   await leaveBitcoinUnprovided(shell.app)
   return shell
 }
 
-/** The providers of the standards, with a second one of the Ethereum codes bound to the spare node's row. */
-async function addSpareProvider (app: ElectronApplication): Promise<void> {
+/** The providers of the standards hold none of an Ethereum node's: one of the Ethereum codes is bound to the first node's row, and a second to the spare node's. */
+async function addNodeProviders (app: ElectronApplication): Promise<void> {
   const added = await app.evaluate(() => {
     const routing = (globalThis as unknown as { __orivonDevIntegrations?: { routing?: { addProvider: (id: string, code: string) => void, bind: (row: string, provider: string) => void } } }).__orivonDevIntegrations?.routing
     if (routing === undefined) return false
+    routing.addProvider('first-eth', 'ETH_NET_0_1')
+    routing.bind('builtin:first-node', 'first-eth')
     routing.addProvider('spare-eth', 'ETH_NET_0_1')
     routing.bind('builtin:spare-node', 'spare-eth')
     return true
@@ -99,7 +113,7 @@ const request = async (page: Page, command: object): Promise<unknown> =>
 it('shows who an installed integration is, what it earned at install, what it may do and what it uses, and lets the person give it a provider of its own', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { version: '0.1.0' }) } })
   try {
-    await addSpareProvider(app)
+    await addNodeProviders(app)
     const page = await openEntry(app, chrome, DESK_ID)
 
     expect(await page.locator('h2.type-title').textContent()).toBe('Price desk')
@@ -327,7 +341,6 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await page.locator('#section-grants').count()).toBe(0)
     expect(await page.locator('#section-updates p').textContent()).toBe('Ships with Orivon')
     expect(await page.locator('.entry-actions').count()).toBe(0)
-    expect(await waitFor(async () => (await texts(page, '#section-used-by .entry-site-name')).join() === 'used.example')).toBe(true)
     expect(await page.locator('#section-health .entry-state input').getAttribute('aria-label')).toMatch(/ is (on|off)$/)
 
     // A built-in runs in a private window unless the person says otherwise.
@@ -335,14 +348,16 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await box.isChecked()).toBe(true)
     expect(await page.locator('#section-private-windows').textContent()).toContain('Orivon runs it there too.')
 
-    expect(await page.locator('#section-health').getByRole('button', { name: 'Restart' }).count()).toBe(1)
-
     // A node Orivon runs on this computer can be restarted from its page.
-    const node = await openEntry(app, chrome, 'builtin:ipfs-node')
-    const restart = node.locator('#section-health').getByRole('button', { name: 'Restart' })
+    const restart = page.locator('#section-health').getByRole('button', { name: 'Restart' })
     expect(await restart.count()).toBe(1)
     await restart.click()
     expect(await waitFor(async () => (await restart.count()) === 1)).toBe(true)
+
+    // The sites that use a built-in are the ones holding a code grant it answers: the Gnosis light client answers no Ethereum code, the first node does.
+    const first = await openEntry(app, chrome, 'builtin:first-node')
+    expect(await first.locator('.entry-origin').textContent()).toBe('Built in')
+    expect(await waitFor(async () => (await texts(first, '#section-used-by .entry-site-name')).join() === 'used.example')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -350,7 +365,7 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('reads the page of the Bitcoin node the browser ships as an installed node\'s: its rating is the Web3 Score\'s, not rated until it judges it', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchWithPackets()
   try {
     const page = await openEntry(app, chrome, `${NODES_ORIGIN}#${BITCOIN_DECLARATION_ID}`)
     expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
@@ -364,7 +379,7 @@ it('reads the page of the Bitcoin node the browser ships as an installed node\'s
 }, QA_TEST_TIMEOUT_MS)
 
 it('reads the page of the THORChain node the browser comes with as an installed node\'s, rated as one is, and removable', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchWithPackets()
   try {
     const page = await openEntry(app, chrome, THORNODE_ROW_ID)
     expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')

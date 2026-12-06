@@ -16,17 +16,17 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
 const HARDHAT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const PRIVATE_WORDS = 'Sending is not available in a private window. Open the wallet in a normal window to send.'
-const NOT_PROVEN_ORIVON = "Not proven. Orivon's ENS read it from fixture without the light client."
-const NOT_PROVEN_INSTALLED = 'Not proven. Fixture names, a name resolver you installed, answered, and Orivon cannot check its answer.'
+const NOT_PROVEN_FIXTURE = 'Not proven. fixture answered, and Orivon cannot check its answer.'
+const NOT_PROVEN_RESOLVER = 'Not proven. Fixture names answered, and Orivon cannot check its answer.'
 const CAUTION = 'This name has characters outside a to z, 0 to 9 and the hyphen. Some look like others: check every letter.'
 
 let rpc: RunningEthRpcFixture
@@ -60,8 +60,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     const chrome = findChrome(app)
 
     // An address in the query opens an empty form, at the address with no query.
-    const wallet = await openWallet(app, chrome, '/send?to=pay.eth')
-    await wallet.waitForSelector('#send-to')
+    const wallet = await openSendView(app, chrome, '/send?to=pay.eth')
     expect(await wallet.inputValue('#send-to')).toBe('')
     expect(await wallet.locator('.send-card').count()).toBe(0)
     expect(await continueOff(wallet)).toBe(true)
@@ -81,7 +80,7 @@ it('looks a name or an address up in the Send view and shows the account in full
 
     // A name of Orivon's own ENS: the account in full in EIP-55 case, who answered, and its words that it is not proven.
     await lookUp(wallet, 'pay.eth')
-    expect(await cardOf(wallet)).toEqual({ name: 'pay.eth', account: CHECKSUMMED, by: "fixture (Orivon's ENS)", proof: NOT_PROVEN_ORIVON, caution: '' })
+    expect(await cardOf(wallet)).toEqual({ name: 'pay.eth', account: CHECKSUMMED, by: 'fixture', proof: NOT_PROVEN_FIXTURE, caution: '' })
     expect(await continueOff(wallet)).toBe(true)
     await wallet.fill('#send-amount', '0.01')
     expect(await continueOff(wallet)).toBe(false)
@@ -104,7 +103,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     expect(await wallet.locator('.send-card').count()).toBe(0)
     expect(await continueOff(wallet)).toBe(true)
     await wallet.waitForSelector('.send-card, .send-refusal')
-    expect(await cardOf(wallet)).toMatchObject({ name: 'pay.eth', account: BITCOIN, proof: NOT_PROVEN_ORIVON })
+    expect(await cardOf(wallet)).toMatchObject({ name: 'pay.eth', account: BITCOIN, proof: NOT_PROVEN_FIXTURE })
     expect(await textOf(wallet, '.send-unit')).toBe('BTC')
     expect(await textOf(wallet, '.send-from')).toContain(from['BTC_0_1']?.address ?? 'no address')
     await wallet.selectOption('#send-asset', 'ETH')
@@ -113,7 +112,7 @@ it('looks a name or an address up in the Send view and shows the account in full
 
     // A name of an installed name resolver: its own row's name and words, never proven whatever the resolver wrote.
     await lookUp(wallet, 'shop.fixturens')
-    expect(await cardOf(wallet)).toEqual({ name: 'shop.fixturens', account: SHOP, by: 'Fixture names (a name resolver you installed)', proof: NOT_PROVEN_INSTALLED, caution: '' })
+    expect(await cardOf(wallet)).toEqual({ name: 'shop.fixturens', account: SHOP, by: 'Fixture names', proof: NOT_PROVEN_RESOLVER, caution: '' })
 
     // A name with a capital letter is looked up as it is typed, with a caution for the characters that look like others.
     await lookUp(wallet, 'Pay.eth')
@@ -158,7 +157,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     const said = await readConfirm(sheet)
     expect(said.asker).toContain('Your wallet')
     expect(said.asks).toBe('asks you to send 0.01 ETH')
-    expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: pay.eth', `Account: ${CHECKSUMMED}`, "Answered by: fixture (Orivon's ENS)", 'Proof: Not proven: the answer is the word of whoever answered'])
+    expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: pay.eth', `Account: ${CHECKSUMMED}`, 'Answered by: fixture', 'Proof: Not proven: the answer is the word of whoever answered'])
     expect(said.chips).toEqual(['Name answer not proven'])
     expect(await textOf(wallet, '.send-status')).toBe('Waiting for your answer in the payment sheet.')
     expect(await continueOff(wallet)).toBe(true)
@@ -197,7 +196,7 @@ it('looks a name or an address up in the Send view and shows the account in full
 
 it('in a private window draws one notice in place of the form, whether or not the Account is allowed there, and main answers no send request', async () => {
   for (const allowed of [false, true]) {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(allowed) })
+    const { app, chrome } = await launchPrivateWithWallet(allowed, { env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE } })
     try {
       const page = await openWallet(app, chrome)
       await page.waitForSelector('.private-words')

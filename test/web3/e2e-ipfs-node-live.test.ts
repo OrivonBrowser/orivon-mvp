@@ -15,7 +15,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER } from '../../src/protocols/ipfs-node/protocol.js'
 import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
@@ -244,7 +244,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     const componentDir = process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node')
     const shell = await launchElectron({ appPath: '.', env: { ORIVON_IPFS_NODE_DIR: componentDir } })
     try {
-      await waitFor(() => shell.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(shell) === 2)
       const chrome = findChrome(shell)
       await waitForAddressBarStable(chrome)
       const started = Date.now()

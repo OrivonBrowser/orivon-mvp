@@ -375,6 +375,11 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   }
 }
 
+/** The rows a private window leaves out (`leftOut` of the list reply), or nothing when it leaves none out. */
+export function leftOutRows (entries: readonly IntegrationEntry[], modules: readonly ModuleFacts[], healthOf: (entry: IntegrationEntry) => IntegrationHealth): { readonly leftOut?: readonly PageRow[] } {
+  return entries.length === 0 ? {} : { leftOut: pageList(entries, modules, healthOf).rows }
+}
+
 /** The rows of the registry in the order the page draws them, and the groups they fall into. A placeholder is none of them: it is a gap. */
 export function pageList (
   all: readonly IntegrationEntry[],
