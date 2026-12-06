@@ -21,6 +21,8 @@ const ENCRYPT: Row = [CODE, 'encrypt']
 export interface NostrCompatDeps {
   /** Whether an Account answers for `NOSTR_0_1` in this window now (`useRouter.hasProvider`). */
   readonly provided: (origin: string) => boolean
+  /** Resolves when the Accounts that are on have been read for the first time and the wallet has followed them, so an Account whose host is still starting is not taken for none. Left out, a request that finds none is told so at once. */
+  readonly settled?: () => Promise<void>
   /** Why none does, from the window's runtime and the wallet's own state; asked only when `provided` is false. */
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
@@ -111,6 +113,8 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
 
   /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no, at once for a repeat. */
   async function available (origin: string, tools: CompatTools, rows: readonly Row[]): Promise<void> {
+    if (deps.provided(origin)) return
+    await deps.settled?.()
     if (deps.provided(origin)) return
     const asked = askedBy(rows)
     if (tools.declined(asked.codes, asked.groups)) throw declined()

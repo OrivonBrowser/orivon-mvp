@@ -62,6 +62,8 @@ export interface InstalledAccounts {
   readonly follow: (listener: () => void) => () => void
   /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
   readonly refresh: () => void
+  /** Resolves once each Account that is on has answered its first list or its wait for it (`LIST_WAIT_MS`) ended, so a host still starting has had its say. Never rejects, and asks nothing of an Account already read. */
+  readonly settled: () => Promise<void>
 }
 
 interface Kept {
@@ -267,6 +269,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       }
     },
     refresh: () => { for (const held of kept.values()) held.refresh() },
+    settled: async () => { await Promise.allSettled(sources().map(async ({ provider }) => await provider.accountList())) },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)

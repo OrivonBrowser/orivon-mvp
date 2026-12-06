@@ -59,6 +59,28 @@ describe('the Accounts the person installed', () => {
     expect(other?.some((each) => 'carried' in each)).toBe(false)
   })
 
+  it('settles once each Account that is on has answered its first list, and does not wait on one that is off', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a'), row('b', { state: 'off' })], async () => await slow)
+    let done = false
+    const waiting = accounts.settled().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS - 100)
+    expect(done).toBe(false)
+    release(summary)
+    await waiting
+    expect(done).toBe(true)
+    expect(await accounts.sources()[0]?.provider.accountList()).toEqual(summary.map((each) => expect.objectContaining({ id: each.id })))
+  })
+
+  it('stops waiting for an Account that does not answer once its first wait is out, and settles at once with none installed', async () => {
+    const { accounts } = setup([row('a')], async () => await new Promise<unknown>(() => {}))
+    const waiting = accounts.settled()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    await waiting
+    await expect(setup([]).accounts.settled()).resolves.toBeUndefined()
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider
