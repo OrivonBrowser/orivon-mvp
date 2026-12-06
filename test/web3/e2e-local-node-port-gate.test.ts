@@ -1,6 +1,6 @@
 // A page can never reach a port a local node holds. The node keeps what it fetched, so a page that could time
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
-// is the one its declaration lists, and the install grants the node that listener: a fixture node is listed whose page holds the port its declaration lists and relays each connection to a
+// is the one its declaration lists, and the install grants the node that listener: a fixture node is listed (with the build's IPFS reader in its packet, which brings the node's row that Settings reads) whose page holds the port its declaration lists and relays each connection to a
 // stand-in server on another port, the install's grant serves the node's host that port and refuses it the next one, and a page in a tab asks the node's port, and asks a control server
 // beside it. Only the control answers; the stand-in, which anything that got through the node's port would reach, never sees the page. The same page, granted `tcp.connect` to every loopback port,
 // asks through `orivon.net` as well: the broker holds the node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
@@ -57,7 +57,7 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
-      listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn) })
+      listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn), reader: true })
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
       await waitFor(() => running.windows().length === 2)

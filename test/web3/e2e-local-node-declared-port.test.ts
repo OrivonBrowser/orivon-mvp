@@ -1,6 +1,6 @@
 // The IPFS reader reads the node at the loopback port its own declaration's `tcp.connect` pattern lists (the node's port), and at no other. The node is an installed integration's page:
-// a fixture packet declares that port in `tcp.listen.local` and its page holds it, relaying each connection to a fixture gateway on another port, and the build's reader (alone of the IPFS
-// package's packet) is installed beside it; an ipfs:// address loads through the node's port with no other source on the way (every public gateway the reader declares is a refused connection,
+// a fixture packet declares that port in `tcp.listen.local` and its page holds it, relaying each connection to a fixture gateway on another port, and the build's reader is offered by the
+// same packet (as the IPFS package offers its node and its reader), so the two are of one origin, the only one the broker lets reach a port the node's declaration holds; an ipfs:// address loads through the node's port with no other source on the way (every public gateway the reader declares is a refused connection,
 // so none can answer). A node that answers by pointing at a port the pattern does not list is not followed: that port's gateway holds the whole site, is never asked, and the page does not load.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-declared-port.test.ts
@@ -12,9 +12,6 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
-import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
@@ -23,12 +20,8 @@ import { gatewayEnvOf } from '../support/ipfs-gateway-names.js'
 const TITLE = 'declared port fixture'
 const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>declared</body>` }
 
-/** The listing of a launch whose node is a stand-in at the node's declared port: the fixture node packet, whose page holds that port and relays each connection to the gateway at `standIn`, beside the build's reader, and no other packet. */
-async function listNodeAndReader (standIn: number) {
-  const [reader] = await builtPackets(process.cwd(), { packets: [{ ...IPFS_PACKET, ids: [IPFS_DECLARATION_ID] }], sites: [] })
-  if (reader === undefined) throw new Error('the IPFS reader packet was not built')
-  return await listFixtureIpfsNode(NODE_API_PORT, { standIn, alongside: [reader] })
-}
+/** The listing of a launch whose node is a stand-in at the node's declared port: the fixture packet, whose page holds that port and relays each connection to the gateway at `standIn`, with the build's reader in the same packet, and no other packet. */
+const listNodeAndReader = async (standIn: number) => await listFixtureIpfsNode(NODE_API_PORT, { standIn, reader: true })
 
 /** Every public gateway the reader declares is refused a connection, so a page that loads came from the node. */
 const NO_GATEWAYS = gatewayEnvOf([])

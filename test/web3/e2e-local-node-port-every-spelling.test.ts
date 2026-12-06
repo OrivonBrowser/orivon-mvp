@@ -1,6 +1,6 @@
 // A page reaches no port of Orivon's own nodes by any spelling of this computer. The nodes bind 127.0.0.1 alone, and a page can write that address as
 // `localhost` or any name under it (with or without the dot that ends a name), as an IPv4 number in the forms a URL accepts, or as an IPv6 form of it. The fixture node's page holds the
-// IPFS node's port on 127.0.0.1 (the install's grant served the node's host that listener and refused it the next port) and relays each connection to a stand-in on another port; a second
+// IPFS node's port on 127.0.0.1 (its packet carries the build's IPFS reader too, which brings the node's row that Settings reads; the install's grant served the node's host that listener and refused it the next port) and relays each connection to a stand-in on another port; a second
 // stand-in takes the same port on ::1 where the system has it, and a control server sits beside them on the same hosts; the
 // run's resolver is told to resolve every spelling below, so a request that fails is stopped by the browser's gate and not by a name that went nowhere.
 // For each spelling a page asks both servers over http and over a WebSocket: the control must answer where the spelling is delivered, and the stand-in
@@ -100,7 +100,7 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
   const closers: Array<() => void> = [() => { pageServer.close() }]
   const standIn = await listenOnLoopback(standInSeen, 0, false)
   closers.push(standIn.close)
-  const listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: standIn.port })
+  const listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: standIn.port, reader: true })
   const launched = await launchShell({ args: [RESOLVER], env: listing.env })
   try {
     const { app, chrome } = launched
