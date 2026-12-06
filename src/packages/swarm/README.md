@@ -13,7 +13,8 @@
 | `integration/` | The Swarm node's declaration, its hidden page and what the page runs: the node over the page's sockets and files, its chain, its lifecycle | No: plain TypeScript for a Chromium page |
 | `main/move/` | An earlier version's node folder (keystore, stamp counters, chequebook) and key password, lent to the node's page while they are there and removed only after the page opened the key ([`previous-node.ts`](main/move/previous-node.ts)) | Only `install-move.ts` |
 | `node/` | What makes the node run: its YAML and arguments, data directory, peer readiness, chain import, the key password's sealing (`secret.ts`) and the keystore (`keystore.ts`) and the page's half of the move (`import-offered.ts`) | No |
-| `packet.ts` | The package as the build reads it, to make the site a browser can pre-install: the page, its script and the node's pinned files | No |
+| `icon.png` | The picture the node is drawn with: the Swarm icon, the same file as core's own mark ([`../../renderer/assets/integrations/README.md`](../../renderer/assets/integrations/README.md)), kept for this package | No |
+| `packet.ts` | The package as the build reads it, to make the site a browser can pre-install: the page, its script, its picture and the node's pinned files | No |
 
 **The node's page.** `integration/` runs the Swarm node in a hidden page of this package, declared as any network node a site offers declares itself (`declaration.ts`: a `page` node that runs on this computer, in
 the background, asking for public hosts, its two loopback ports, datagrams for its resolver, 300 sockets and `GNOSIS_NET_0_1`). `node-page.ts` is one run: it writes the node's YAML to the page's files (`page-fs.ts` over `page-store.ts`,

@@ -28,7 +28,8 @@ async function nodeTiles (page: Page): Promise<Tile[]> {
   const tiles: Tile[] = []
   for (const code of await page.locator('.code-line .code-key').allTextContents()) {
     await chooseCode(page, code)
-    expect(await waitFor(async () => (await tilesOf(page)).every((tile) => tile.tag === 'img' && tile.loaded), 15_000)).toBe(true)
+    const drawn = await waitFor(async () => (await tilesOf(page)).every((tile) => tile.tag === 'img' && tile.loaded), 15_000)
+    expect(drawn, `every row of ${code} draws its image (${JSON.stringify(await tilesOf(page))})`).toBe(true)
     tiles.push(...await tilesOf(page))
   }
   return tiles
