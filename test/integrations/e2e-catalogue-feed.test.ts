@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
@@ -98,7 +98,7 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
   try {
     rig = await startRig(sites, { [BEST]: 4, [OTHER]: 2 }, { [BEST]: [BEST], [OTHER]: [OTHER] })
     expect(rig.gateway.roots['feed'], 'the feed is served at the identifier the site names').toBe(cid)
-    app = await launchPhase(rig, { names: { [OFFERING]: OFFERING, [BEST]: BEST, [OTHER]: OTHER } })
+    app = await launchPhase(rig, { names: { [OFFERING]: OFFERING, [BEST]: BEST, [OTHER]: OTHER }, owners: ownedByPublisher(OFFERING, BEST, OTHER) })
     await stubNativeDialogs(app)
     await leaveBitcoinUnprovided(app)
     const chrome = findChrome(app)

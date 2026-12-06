@@ -17,7 +17,7 @@ import { visit } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { BIG_BYTES, installSite, lettersSha256, readAddress } from './orivon-fetch-support.js'
@@ -47,6 +47,7 @@ beforeAll(async () => {
   rig = await startRig({ protocol }, {})
   app = await launchPhase(rig, {
     names: { [PROTOCOL_SITE]: 'protocol' },
+    owners: ownedByPublisher(PROTOCOL_SITE),
     env: { ORIVON_DEV_ORIGINS: '1' },
     args: ['--js-flags=--expose-gc']
   })

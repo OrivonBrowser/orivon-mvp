@@ -116,7 +116,8 @@ it('answers in a private window only with its switch on, with the key it has in 
   // ---- 3. the switch turned on: the same key, and a signature that verifies ----
   allowInPrivate(home.dir)
   const on = await launch(home.dir, ['--orivon-private'])
-  const answered = await connect(on, [{ fn: 'getPublicKey' }])
+  // The Account is the only one on in a private window: it joins the question once its host has read its lists, so the pick waits for it.
+  const answered = await connect(on, [{ fn: 'getPublicKey' }], 0)
   expect(keyOf(answered)).toBe(home.key)
   const signing = runCode(server, on.view, 'NOSTR_0_1', [{ fn: 'signEvent', args: [event] }], { groups: GROUPS })
   const sheet = await waitConfirm(on.app)
@@ -132,7 +133,7 @@ it('answers in a private window only with its switch on, with the key it has in 
 
   // ---- 4. the next private session: the site is asked again, and the Account still has its key ----
   const next = await launch(home.dir, ['--orivon-private'])
-  const asked = await connect(next, [{ fn: 'getPublicKey' }])
+  const asked = await connect(next, [{ fn: 'getPublicKey' }], 0)
   expect(keyOf(asked)).toBe(home.key)
   expect(await noNativeDialogs(next.app)).toEqual([])
   await closeElectron(next.app)
