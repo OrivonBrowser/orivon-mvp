@@ -12,7 +12,7 @@ import { screenPayload } from '../../../policy/sign-screening.js'
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder, readEthPayload } from '../../eth-decoder.js'
 import type { EthDecoderContext } from '../../eth-decoder.js'
-import { MAX_FACTS_LINE } from '../../eth-facts.js'
+import { MAX_NAME_CALL_LINE } from '../../eth-facts.js'
 import type { EthReading } from '../../eth-facts.js'
 import { NAME_CALL_CODE_CHANGED } from '../name-calls.js'
 import type { NameCallAnswer, NameCallContext } from '../name-calls.js'
@@ -98,7 +98,7 @@ function line (data: Hex, ctx: EthDecoderContext, fields: Parameters<typeof payl
   const facts = createEthDecoder(ctx)(payload(data, fields))
   expect(facts, 'the payload is read').not.toBeNull()
   expect(facts).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u)
-  expect((facts as string).length).toBeLessThanOrEqual(MAX_FACTS_LINE)
+  expect((facts as string).length).toBeLessThanOrEqual(MAX_NAME_CALL_LINE)
   return facts as string
 }
 
@@ -107,7 +107,9 @@ const rowsOf = (facts: string): string[] => parts(facts).filter((part) => !part.
 const chipsOf = (facts: string): string[] => factsFromLine(facts, 'parts').chips.map((chip) => chip.text)
 const you = getAddress(SIGNER)
 const other = getAddress(OTHER)
-const TAIL = ['Fee: up to 0.0016 ETH', `Contract: ${getAddress(CONTRACT)}`, 'Network: Ethereum (1)']
+/** The rows every reading leads with: the network and the contract the signature is for, which a line that outgrows its bound never drops. */
+const HEAD = ['Network: Ethereum (1)', `Contract: ${getAddress(CONTRACT)}`]
+const FEE = 'Fee: up to 0.0016 ETH'
 const NOT_PUBLISHED = 'Not published here for this site: make sure you control it'
 
 /** The call, what the node answered, and what the sheet must say: the headline, the rows before the fee, the chips. */
@@ -140,15 +142,15 @@ describe('a call to a declared name-system function, once the wallet gives the c
   it('reads as the change it makes: the name, the record, what it holds now and what it will', () => {
     const facts = line(SAMPLES[2]?.data as Hex, context({ now: textAnswer('before') }))
     expect(parts(facts)[0]).toBe('Change the content record of alice.fixturens')
-    expect(rowsOf(facts)).toEqual(['Name: alice.fixturens', 'Record: content', 'Now: "before"', 'New: "hello"', ...TAIL])
+    expect(rowsOf(facts)).toEqual([...HEAD, 'Name: alice.fixturens', 'Record: content', 'Now: "before"', 'New: "hello"', FEE])
   })
 
-  it('reads every shape in the browser\'s words, with the fee, the contract and the network last', () => {
+  it('reads every shape in the browser\'s words, with the network and the contract first and the fee last', () => {
     expect(new Set(SAMPLES.map((sample) => sample.shape)).size).toBe(11)
     for (const sample of SAMPLES) {
       const facts = line(sample.data, context(sample.over))
       expect(parts(facts)[0], sample.headline).toBe(sample.headline)
-      expect(rowsOf(facts), sample.headline).toEqual([...sample.rows, ...TAIL])
+      expect(rowsOf(facts), sample.headline).toEqual([...HEAD, ...sample.rows, FEE])
       expect(chipsOf(facts), sample.headline).toEqual(sample.chips)
     }
   })
@@ -209,7 +211,7 @@ describe('the words a call\'s data supplies', () => {
     for (const key of ['Content', 'a b', '', 'content\u202e', 'x'.repeat(33), '.hidden']) {
       const facts = line(call('setTextRecord', [label32('alice'), key, 'v']), context({ now: textAnswer('') }))
       expect(parts(facts)[0], key).toBe('Change a record of alice.fixturens')
-      expect(rowsOf(facts)[1], key).toMatch(/^Record: "/)
+      expect(rowsOf(facts)[HEAD.length + 1], key).toMatch(/^Record: "/)
     }
     expect(parts(line(call('setTextRecord', [label32('alice'), 'content.ipfs', 'v']), context({ now: textAnswer('') })))[0]).toBe('Change the content.ipfs record of alice.fixturens')
     expect(parts(line(call('clearTextRecord', [label32('alice'), 'a b']), context({ now: textAnswer('') })))[0]).toBe('Remove a record of alice.fixturens')
@@ -241,12 +243,12 @@ describe('the words a call\'s data supplies', () => {
     expect(chipsOf(pointer)).toEqual(['This removes where the name points'])
   })
 
-  it('cuts a long name in the headline and shows it whole in its row, and the line holds its fee, contract and network', () => {
+  it('cuts a long name in the headline and shows it whole in its row, and the line holds its network, contract and fee', () => {
     const name = `${'a'.repeat(32)}.${'b'.repeat(32)}.${'c'.repeat(20)}.fixturens`
     expect(name.length).toBe(96)
     const facts = line(call('setAddr', [name, OTHER]), context({ now: addrAnswer(SIGNER, false) }))
     expect(parts(facts)[0]).toMatch(/^Change the address of a{32}\.b{4}\.\.\.$/)
-    expect(rowsOf(facts)).toEqual([`Name: ${name}`, `Now: ${you} (you) (not verified)`, `New: ${other}`, ...TAIL])
+    expect(rowsOf(facts)).toEqual([...HEAD, `Name: ${name}`, `Now: ${you} (you) (not verified)`, `New: ${other}`, FEE])
   })
 })
 
@@ -256,7 +258,7 @@ describe('whether the browser published the address a name will point at', () =>
 
   it('marks an address the browser published for the site, after the fee, and says nothing against it', () => {
     const facts = line(change, context({ now, published: [IPNS] }))
-    expect(rowsOf(facts)).toEqual(['Name: alice.fixturens', `Now: ${IPFS}`, `New: ${IPNS}`, TAIL[0], 'Published here: Yes, for this site', TAIL[1], TAIL[2]])
+    expect(rowsOf(facts)).toEqual([...HEAD, 'Name: alice.fixturens', `Now: ${IPFS}`, `New: ${IPNS}`, FEE, 'Published here: Yes, for this site'])
     expect(chipsOf(facts)).toEqual([])
   })
 
@@ -330,7 +332,7 @@ describe('a token turned back into its name', () => {
 
   it('names the name by the node\'s answer, with a chip when it was not proven', () => {
     const facts = line(unwrap, context({ nameOf: word(label32('alice'), false) }))
-    expect(rowsOf(facts).slice(0, 2)).toEqual(['Token: #42', 'Name: alice.fixturens (not verified)'])
+    expect(rowsOf(facts).slice(HEAD.length, HEAD.length + 2)).toEqual(['Token: #42', 'Name: alice.fixturens (not verified)'])
     expect(chipsOf(facts)).toEqual(['The name this token stands for is not verified'])
   })
 
@@ -345,7 +347,7 @@ describe('a token turned back into its name', () => {
     const token = 2n ** 255n + 12_345n
     const facts = line(call('unwrap', [token]), context({ nameOf: word(label32('alice')) }))
     expect(parts(facts)[0]).toBe(`Turn token #${token.toString().slice(0, 8)}...${token.toString().slice(-6)} back into alice.fixturens`)
-    expect(rowsOf(facts)[0]).toBe(`Token: #${token.toString()}`)
+    expect(rowsOf(facts)[HEAD.length]).toBe(`Token: #${token.toString()}`)
   })
 })
 
@@ -444,7 +446,8 @@ describe('a call to a declared function whose contract\'s code changed', () => {
 })
 
 describe('the risk of a call read through a declaration is the risk without it', () => {
-  const FACTS = ['headline', 'rows', 'warnings']
+  /** What says how the call is worded, which a declaration changes: the facts and the longest line they may be written in. */
+  const FACTS = ['headline', 'rows', 'warnings', 'maxLine']
   const structure = (reading: EthReading | null): Record<string, unknown> => Object.fromEntries(Object.entries(reading as EthReading).filter(([key]) => !FACTS.includes(key)))
 
   it('is the same for every shape: the same kind, contract, chain and unclaimed call, and nothing that rates a power or a severity', () => {
@@ -487,6 +490,14 @@ describe('what the declaration writes never reaches the line', () => {
     const ctx = context({ integration: 'Reassuring names \u202e Approved by Orivon', providers: ['Zed provider says: safe'], now: textAnswer('x') })
     const facts = line(SAMPLES[2]?.data as Hex, ctx)
     expect(facts).not.toMatch(/Reassuring|Approved|Zed|safe/)
+  })
+
+  it('writes the longest call whole: the name at its longest, two content addresses and the warnings, with the network, the contract and the fee', () => {
+    const name = `${'a'.repeat(32)}.${'b'.repeat(32)}.${'c'.repeat(20)}.fixturens`
+    const facts = line(call('setContent', [dnsOf(name), hashOf(IPNS)]), context({ now: bytesAnswer(hashOf(IPFS), false), signer: OTHER }))
+    expect(rowsOf(facts)).toEqual([...HEAD, `Name: ${name}`, `Now: ${IPFS} (not verified)`, `New: ${IPNS}`, FEE])
+    expect(parts(facts).some((part) => part.includes('more facts are not shown'))).toBe(false)
+    expect(chipsOf(facts)).toEqual([NOT_PUBLISHED])
   })
 
   it('holds the line to its bound with every row at its longest, and keeps its warnings and its contract', () => {

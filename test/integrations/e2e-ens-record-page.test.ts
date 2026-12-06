@@ -1,12 +1,18 @@
 // The record page of the ENS package, opened from the package's own page, `orivon://integrations/GUI/orivon.ens`: the browser opens it as a tab of its own in the session its dashboard rows have, so it
 // runs as its site, and pressing Change on it draws the wallet's sheet on that tab with the name, what it points at now, the new address, whether this browser published that address for the site, and
 // the fee. Not now answers declined with nothing signed or sent. The spec ends at the sheet: nothing is mined, signed or sent. The page is no new-tab choice and holds no list of integrations.
+// The sheet words a change only for a contract the package declares and whose code the node shows to be the declared code, and only when every Web3 Score provider the person uses lists the
+// declaration: the chain serves the code mainnet holds at a declared resolver's address (`ens-chain-fixture.ts`), and one provider, installed as any is, rates the declared resolvers and lists them.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ens-record-page.test.ts
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
+import { ENS_CONTRACTS } from '../../src/packages/ens/integration/declaration.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
@@ -16,11 +22,16 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { openPackagePage } from '../support/package-gui-support.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { selfSigned } from '../support/self-signed.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode, verifierListening } from './code-support.js'
+import { hashOf, operationFiles } from './name-call-support.js'
+import { seedProviders, startProvider } from './score-providers-support.js'
+import type { Provider } from './score-providers-support.js'
 
 const ME = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const ENS_ORIGIN = 'https://ens.orivon.eth'
+const PROVIDER = 'Fixture provider'
 const RECORDS_URL = `${ENS_ORIGIN}/records.html`
 /** An IPNS name nobody made on this computer, so the sheet cannot call it published here. */
 const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
@@ -41,6 +52,7 @@ let app: ElectronApplication
 let chrome: Page
 let chain: RunningEnsChain
 let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let provider: Provider
 let records: Page
 
 beforeAll(async () => {
@@ -50,7 +62,11 @@ beforeAll(async () => {
     'declined.eth': { owner: ME, resolver: RESOLVER, contenthash: OLD_HEX },
     'garden.eth': { owner: ME, resolver: V2_RESOLVER, contenthash: '0x', v2: { roles: [ME], fallback: OLD_HEX } }
   })
+  const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-ens-record-page-')), ['127.0.0.1'])
+  provider = await startProvider(tls, PROVIDER, {}, operationFiles(ENS_CONTRACTS.map((contract) => contract.address), Object.fromEntries(ENS_CONTRACTS.map((contract) => [contract.address, hashOf(contract)]))))
   const launched = await launchShell({
+    args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
+    seedProfile: async (dir: string) => { seedProviders(dir, [provider], [PROVIDER]) },
     env: {
       ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
@@ -69,6 +85,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
+  await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
   await Promise.all([gateway.close(), chain.close()])
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -119,7 +136,7 @@ it('[app:names-record-page-opens-from-its-package-page] draws the sheet of the c
 it('[app:names-record-page-opens-from-its-package-page] shows the node of an ENSv1 name no candidate name hashes to, and Not now leaves that name as it was', async () => {
   const { sheet, said } = await changing('declined.eth', FOREIGN, 'reject')
   expect(sheet.headline).toBeTruthy()
-  expect(sheet.payloadRows.join('\n')).toMatch(/Node 0x[0-9a-f]+/)
+  expect(sheet.payloadRows.join('\n')).toMatch(/Node: 0x[0-9a-f]+/)
   expect(said).toBe('You did not confirm the change: nothing was signed or sent.')
   expect(chain.contenthashOf('declined.eth')).toBe(OLD_HEX)
 }, QA_TEST_TIMEOUT_MS)

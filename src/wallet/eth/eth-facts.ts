@@ -38,11 +38,19 @@ export interface EthReading extends Facts {
   readonly unclaimed?: { readonly data: Uint8Array, readonly value: bigint }
   /** The domain a sign-in message names, as the message writes it. */
   readonly signInDomain?: string
+  /** The longest line this reading may be written in when it needs more than `MAX_FACTS_LINE`: the reading of a call to a declared name-system contract (`MAX_NAME_CALL_LINE`). */
+  readonly maxLine?: number
   readonly chainId?: number
 }
 
 /** The longest line a built-in decoder may return, unless it is registered for more. */
 export const MAX_FACTS_LINE = 500
+/**
+ * The longest line the reading of a declared name-system call may be written in. That reading holds the name, the record, the value it holds now and the
+ * value the call writes (each a content address of some seventy characters, or more when it is not verified), the warnings, the network, the contract
+ * and the fee: a long one runs past `MAX_FACTS_LINE`, and a line cut at that bound drops the value the call writes or the fee. A test holds the longest such call under it.
+ */
+export const MAX_NAME_CALL_LINE = 1000
 /**
  * The most a message can draw for one part. A message holds at most `MAX_MESSAGE_BYTES` bytes, and a byte is drawn as five characters at
  * the most: a sign-in may hold a tab or a carriage return, which `visible` spells `\u{9}` and `\u{d}`, and every other control byte makes the
