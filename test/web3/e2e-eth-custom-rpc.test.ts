@@ -66,11 +66,12 @@ const startBeaconFixture = async (): Promise<Fixture> => await startFixture('/be
   response.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"unauthorized"}')
 })
 
-/** Types a .eth name without pressing Enter, which makes the first call of the package's codes ahead of the request. */
-async function typeEthAddress (app: ElectronApplication, name: string): Promise<void> {
+/** Types a .eth name and opens it, which asks the name resolver package for it, and that package reads Ethereum through the Helios package. Typing alone only wakes the verifier host, which holds no light client. */
+async function openEthAddress (app: ElectronApplication, name: string): Promise<void> {
   const chrome = findChrome(app)
   await chrome.click('#address')
   await chrome.fill('#address', name)
+  await chrome.press('#address', 'Enter')
 }
 
 const HELIOS_PAGE_URL = 'https://helios.orivon.eth/about.html'
@@ -125,8 +126,8 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       const listed = await waitFor(async () => { saved = (await page.locator('#saved').textContent()) ?? ''; return saved.includes(masked) && saved.includes(beaconMasked) }, 15_000)
       check(`the page says what it asks, masked, with no key (${saved})`, listed && !saved.includes(KEY))
 
-      // A .eth name makes the first call of the package's codes: the client starts on the person's server, whose chain id is asked on the key path.
-      await typeEthAddress(app, 'custom-rpc.eth')
+      // Opening a .eth name makes the first call of the package's codes: the client starts on the person's server, whose chain id is asked on the key path.
+      await openEthAddress(app, 'custom-rpc.eth')
       const asked = await waitFor(() => fixture.paths.length > 0 && beacon.paths.length > 0, 60_000)
       check(`the fixtures are asked on the paths that hold the key (${fixture.paths.join(',')} and ${beacon.paths.join(',')})`, asked && fixture.paths.every((path) => path === `/v3/${KEY}`) && fixture.methods.includes('eth_chainId') && beacon.paths.every((path) => path.startsWith(`/beacon/${KEY}/`)))
       check('the beacon fixture was asked for the bootstrap, which it refuses, and for nothing outside its path', beacon.paths.some((path) => path.startsWith(`/beacon/${KEY}/eth/v1/beacon/light_client/bootstrap/`)))
@@ -149,7 +150,7 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       await again.locator('#servers button[type="submit"]').click()
       const cleared = await waitFor(async () => ((await again.locator('#saved').textContent()) ?? '') === '', 15_000)
       check('the page no longer says it asks the person\'s servers', cleared)
-      await typeEthAddress(app, 'orivon-servers.eth')
+      await openEthAddress(app, 'orivon-servers.eth')
       await delay(ABSENCE_SETTLE_MS)
       check(`the fixtures are asked nothing more (${String(fixture.paths.length)} and ${String(beacon.paths.length)} requests, ${String(before)} and ${String(beaconBefore)} before)`, fixture.paths.length === before && beacon.paths.length === beaconBefore)
       expect([listed, asked, previewed, cleared]).toEqual([true, true, true, true])
