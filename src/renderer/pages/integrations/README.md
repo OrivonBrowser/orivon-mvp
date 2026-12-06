@@ -127,8 +127,7 @@ Default or Make default, and shows Remove on the row itself when it is installed
 
 **A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
 'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
-Moves and switches still work and last until that window closes. A Crypto, an AI agent and a protocol are replaced by a question
-main refuses in a private window, so their rows offer no Make default there (`offersMakeDefault`): the choice is made in a normal window.
+Moves and switches still work and last until that window closes.
 
 **An integration's page draws what main sends and decides nothing.** `entry` returns the whole detail (the words for its grants
 and uses, its install verdict, who answers each code for it, the sites that use it), and the page asks again
