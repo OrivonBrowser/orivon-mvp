@@ -23,13 +23,16 @@ export const SWARM_CONCURRENT_SOCKETS = 300
 /** The code the node's chain reads and its broadcasts go through. */
 export const SWARM_CHAIN_CODE = 'GNOSIS_NET_0_1'
 
+/** The codes the node provides: the declaration's `codes`. */
+export const SWARM_READ_CODES = ['SWARM_0_1', 'SWARM_0_2'] as const
+
 export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
   type: 'network-node',
   id: SWARM_NODE_ID,
   name: SWARM_NODE_NAME,
   hosting: 'page',
   entry: SWARM_NODE_ENTRY,
-  codes: ['SWARM_0_1', 'SWARM_0_2'],
+  codes: [...SWARM_READ_CODES],
   local: true,
   background: true,
   uses: [{ code: SWARM_CHAIN_CODE, why: 'Reads Gnosis Chain for the node, and sends the purchases of storage you confirm.' }],

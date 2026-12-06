@@ -57,9 +57,9 @@ export function accountWhere (summary: Pick<AccountSummary, 'providerOrigin'>): 
   return URL.canParse(summary.providerOrigin) ? new URL(summary.providerOrigin).host : 'a site'
 }
 
-/** The account as a line of the question names it: `Main account` for the built-in, `Savings from shop.example` for an installed Account's. */
-export function accountName (summary: Pick<AccountSummary, 'label' | 'providerOrigin'>): string {
-  return summary.providerOrigin === 'builtin' ? summary.label : `${summary.label} from ${accountWhere(summary)}`
+/** The account as a line of the question names it: `Main account` for the built-in and for an Account of a package the build carries, `Savings from shop.example` for an installed Account's. */
+export function accountName (summary: Pick<AccountSummary, 'label' | 'providerOrigin' | 'carried'>): string {
+  return summary.providerOrigin === 'builtin' || summary.carried === true ? summary.label : `${summary.label} from ${accountWhere(summary)}`
 }
 
 export interface ListView {

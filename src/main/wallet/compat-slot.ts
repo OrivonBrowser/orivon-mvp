@@ -59,9 +59,9 @@ export interface BitcoinWallet {
 /**
  * Builds the shims over this process's standards and wallet and publishes them. Throws when the standards have not started.
  * `webln` is the payments' answer to `window.webln`, left out where there are no payments. A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
- * grants (a site-info switch revokes through the broker, not through the wallet).
+ * grants (a site-info switch revokes through the broker, not through the wallet). `settled` is what a request that finds no Account waits for before it says there is none (each shim's `settled` dep).
  */
-export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet, webln?: WeblnHandler): Pick<CompatEvents, 'touched'> {
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet, webln?: WeblnHandler, settled?: () => Promise<void>): Pick<CompatEvents, 'touched'> {
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const events = createCompatEvents()
@@ -79,6 +79,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
     events,
     ethereum: {
       provided: (origin) => standards.useRouter.hasProvider('ETH_0_1', origin),
+      ...(settled === undefined ? {} : { settled }),
       whyUnavailable: () => whyUnavailable(ctx),
       notice,
       chain,
@@ -86,6 +87,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
     },
     nostr: {
       provided: (origin) => standards.useRouter.hasProvider('NOSTR_0_1', origin),
+      ...(settled === undefined ? {} : { settled }),
       whyUnavailable: () => whyUnavailable(ctx),
       notice
     },
@@ -94,6 +96,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       : {
           bitcoin: {
             provided: (origin: string) => standards.useRouter.hasProvider('BTC_0_1', origin),
+            ...(settled === undefined ? {} : { settled }),
             whyUnavailable: () => whyUnavailable(ctx),
             notice,
             site: createSiteBitcoin(bitcoin.site),

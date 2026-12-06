@@ -337,9 +337,12 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   const read = await readConfirm(sheet)
   expect(read.asker).toContain(new URL(where.server.origin).host)
   expect(read.headline).toContain('Send 1 ETH')
-  expect(read.shellRows.join(' ').toLowerCase()).toContain(RECIPIENT)
+  // The wallet package's Ethereum Crypto reads the transaction, so its rows are the request's own as an installed integration's are: drawn as the payload's, never as the shell's, whatever their labels say.
+  expect(read.readBy).toContain('Read by Orivon Ethereum')
+  expect(read.shellRows.filter((row) => /^(To|Fee):/.test(row))).toEqual([])
+  expect(read.payloadRows.join(' ').toLowerCase()).toContain(RECIPIENT)
   // The fee is a ceiling written in at most three significant digits, not the eighteen places of gas times the fee cap.
-  const fee = /^Fee: up to ([\d.]+) ETH$/.exec(read.shellRows.find((row) => row.startsWith('Fee: ')) ?? '')?.[1] ?? ''
+  const fee = /^Fee: up to ([\d.]+) ETH$/.exec(read.payloadRows.find((row) => row.startsWith('Fee: ')) ?? '')?.[1] ?? ''
   expect(Number(fee)).toBeGreaterThan(0)
   expect(fee.replace('.', '').replace(/^0+/, '').length).toBeLessThanOrEqual(3)
   await pressConfirm(sheet)

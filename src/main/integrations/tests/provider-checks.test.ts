@@ -61,17 +61,38 @@ describe('checkScoreProvider', () => {
   })
 
   it.each([
-    ['no description', {}],
-    ['a server that fails', { [`${BASE}/provider.json`]: { kind: 'failed', reason: 'down' } satisfies FetchedJson }],
-    ['a description that is not the format', { [`${BASE}/provider.json`]: served({ standard: 'something/1' }) }],
-    ['a description with a bucket size the format does not allow', { [`${BASE}/provider.json`]: served({ ...descriptor, bucketHexChars: 3 }) }]
-  ])('refuses %s as a provider that did not answer', async (_what, files) => {
-    expect(await checkScoreProvider(provider, depsOver(files))).toEqual({ ok: false, refusal: { code: 'provider-silent', words: 'This score provider did not answer.' } })
+    ['no description', {}, `${BASE}/provider.json does not exist`],
+    ['a server that fails', { [`${BASE}/provider.json`]: { kind: 'failed', reason: 'down' } satisfies FetchedJson }, 'down'],
+    ['a description that is not the format', { [`${BASE}/provider.json`]: served({ standard: 'something/1' }) }, `${BASE}/provider.json is not a Web3 Score provider description`],
+    ['a description with a bucket size the format does not allow', { [`${BASE}/provider.json`]: served({ ...descriptor, bucketHexChars: 3 }) }, `${BASE}/provider.json is not a Web3 Score provider description`]
+  ])('refuses %s as a provider that did not answer, and says what it met', async (_what, files, met) => {
+    expect(await checkScoreProvider(provider, depsOver(files))).toEqual({ ok: false, refusal: { code: 'provider-silent', words: 'This score provider did not answer.', detail: met } })
   })
 
   it('refuses a provider that does not answer within the time it has', async () => {
     const result = await checkScoreProvider(provider, depsOver({ [`${BASE}/provider.json`]: 'hang' }, [], 20))
-    expect(result).toMatchObject({ ok: false, refusal: { code: 'provider-silent' } })
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'provider-silent', detail: 'nothing answered within 0 s' } })
+  })
+
+  it('ends at once on a read that answered it could not reach the provider, long before the time it has', async () => {
+    const lines: string[] = []
+    const reason = `${BASE}/provider.json could not be reached.`
+    const deps: ProviderCheckDeps = { ...depsOver({ [`${BASE}/provider.json`]: { kind: 'failed', reason, transient: true } }, [], 60_000), log: (line) => { lines.push(line) } }
+    const began = Date.now()
+    expect(await checkScoreProvider(provider, deps)).toEqual({ ok: false, refusal: { code: 'provider-silent', words: 'This score provider did not answer.', detail: reason } })
+    expect(Date.now() - began).toBeLessThan(5_000)
+    expect(lines).toEqual([expect.stringMatching(new RegExp(`^\\[integrations\\] score provider check of ${BASE}: refused provider-silent in \\d+ ms \\(${reason.replace(/\./g, '\\.')}\\)$`))])
+  })
+
+  it('never passes a provider whose read ended with an error, and says so', async () => {
+    const deps: ProviderCheckDeps = { isDevEthName: () => false, fetchJson: () => Promise.reject(new Error('socket hang up')) }
+    expect(await checkScoreProvider(provider, { ...deps, log: () => {} })).toMatchObject({ ok: false, refusal: { code: 'provider-silent', detail: 'a read ended with an error: Error: socket hang up' } })
+  })
+
+  it('says in one line how a check that passed ended, and how long it took', async () => {
+    const lines: string[] = []
+    expect(await checkScoreProvider(provider, { ...depsOver(FULL), log: (line) => { lines.push(line) } })).toEqual({ ok: true })
+    expect(lines).toEqual([expect.stringMatching(new RegExp(`^\\[integrations\\] score provider check of ${BASE}: answered in \\d+ ms$`))])
   })
 
   it('refuses an address that cannot be opened', async () => {
