@@ -24,6 +24,7 @@ import { delay, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForC
 export { waitForChromeReady }
 import { ProtocolAddresses } from '../../src/protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../src/protocols/builtin.js'
+import { installedNamesDescriptor } from '../../src/protocols/installed-names.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
 
@@ -351,8 +352,12 @@ export async function asPage<T> (
   return outcome.result
 }
 
-/** Every fixture `.eth` name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. */
-const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+/**
+ * Every fixture `.eth` name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves `.eth` through the resolver its package claims
+ * (an installed namespace), so the addresses here are given the same descriptor of it.
+ */
+const ETH_NAMES = installedNamesDescriptor(['.eth'])
+const ADDRESSES_ON_IPFS = new ProtocolAddresses(ETH_NAMES === undefined ? BUILTIN_PROTOCOLS : [...BUILTIN_PROTOCOLS, ETH_NAMES])
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 
 /** The address the bar shows for `url` once a page served from IPFS has loaded: a `.eth` name under `ipfs://`. */
