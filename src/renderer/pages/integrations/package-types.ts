@@ -30,6 +30,8 @@ export interface PackageCard {
   readonly site?: string
   /** The name is the site's own reversed host or under it, and the site is https. */
   readonly verified: boolean
+  /** The build carries this package (`carried` of `PackageCard` in `src/main/integrations/packages.ts`): its GUI is the build's own module, as a built-in's is. */
+  readonly carried?: true
   readonly mark?: string
   /** The Web3 mark of a package whose integrations that wear a mark are all at Level 4 (`levelMark` of `PackageCard` in `src/main/integrations/packages.ts`); absent for any other package. */
   readonly levelMark?: IntegrationMark

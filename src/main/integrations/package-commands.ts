@@ -44,6 +44,8 @@ export interface PackageFacts {
   readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
   /** The browser extensions the installed package at `origin` carries in its own files, and whether each is added. Without it no Info page offers Add. */
   readonly carriedFor?: (origin: string) => Promise<readonly CarriedOffer[]>
+  /** Whether the build's own list of packets pairs `origin` with a package name: that package's card says the build carries it. Without it no card does. */
+  readonly carried?: (origin: string) => boolean
 }
 
 /**
@@ -136,7 +138,7 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     if (facts === undefined) return undefined
     const pictures = withPictures ? await picturesOf() : undefined
     const { markOf, folderName } = extras
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }) })
+    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }), ...(facts.carried === undefined ? {} : { carried: facts.carried }) })
   }
 
   async function pictureReply (request: Request): Promise<PackagePictureReply> {
