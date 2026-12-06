@@ -37,14 +37,16 @@ function nodesOver (): Record<string, (...args: unknown[]) => Promise<unknown>> 
 
 interface Seen { readonly uses: Array<[string, unknown]>, readonly sent: Uint8Array[], readonly signed: unknown[] }
 
-function rig (over: { readonly account?: string, readonly signs?: (tx: { to: string, data: string }) => Promise<unknown> } = {}): { readonly context: IntegrationCallContext, readonly deps: SetRecordDeps, readonly seen: Seen } {
+function rig (over: { readonly account?: string, readonly signs?: (tx: { to: string, data: Uint8Array }) => Promise<unknown> } = {}): { readonly context: IntegrationCallContext, readonly deps: SetRecordDeps, readonly seen: Seen } {
   const seen: Seen = { uses: [], sent: [], signed: [] }
-  const unsigned = (tx: { to: string, data: string }): Uint8Array => hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 0, gas: 90_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: tx.to as Address, data: tx.data as Hex, value: 0n }))
+  const unsigned = (tx: { to: string, data: Uint8Array }): Uint8Array => hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 0, gas: 90_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: tx.to as Address, data: bytesToHex(tx.data), value: 0n }))
   const handles: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {
     ETH_0_1: {
       getAddresses: async () => [over.account ?? ME],
       signTransaction: async (...args: unknown[]) => {
-        const tx = args[0] as { to: string, data: string }
+        const tx = args[0] as { to: string, data: Uint8Array }
+        // The broker refuses the data of a transaction that is not bytes (`bytes` in the code's module), so a fake that took a string would hide the refusal.
+        if (!(tx.data instanceof Uint8Array)) throw Object.assign(new Error('signTransaction: transaction.data: not bytes of at most 65536'), { code: 'invalid' })
         seen.signed.push(tx)
         return over.signs === undefined ? unsigned(tx) : await over.signs(tx)
       }
@@ -75,7 +77,7 @@ describe('the ENS record page changing where a name points', () => {
     const answer = await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)
     expect(answer).toMatchObject({ status: 'sent', value: NEW_ADDRESS, transaction: expect.stringMatching(/^0x[0-9a-f]{64}$/) as string })
     const wanted = setContenthashCall(NAME, NEW_HASH, 'node')
-    expect(seen.signed).toEqual([{ from: ME, to: LEGACY, data: wanted.data, chainId: 1 }])
+    expect(seen.signed).toEqual([{ from: ME, to: LEGACY, data: hexToBytes(wanted.data), chainId: 1 }])
     // Said with the call, and as the word the resolver gives for a name that holds records of its own.
     expect(seen.uses).toContainEqual(['ETH_0_1', { groups: ['addresses', 'sign'], otherRecords: 'set' }])
     expect(seen.sent).toHaveLength(1)

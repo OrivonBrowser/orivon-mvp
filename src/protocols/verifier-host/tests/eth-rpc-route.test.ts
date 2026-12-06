@@ -92,6 +92,18 @@ describe('the light client a read goes through', () => {
     expect(await balance(host, 'socks5')).toEqual(expected)
   })
 
+  it('answers a read that names a test network unavailable, starting no client: the Ethereum package\'s page reads those', async () => {
+    const { deps, clients } = world()
+    const host = await startHost(config(), deps)
+    running.push(host)
+    const startedBefore = clients.started.length
+    for (const network of ['sepolia', 'hoodi'] as const) {
+      expect(await host.answer({ kind: 'eth-rpc', method: 'eth_getBalance', params: [ACCOUNT, 'latest'], network })).toMatchObject({ ok: false, failure: 'unavailable', reason: `${network} is not a network this browser reads` })
+    }
+    expect(clients.asked).toEqual({})
+    expect(clients.started.length).toBe(startedBefore)
+  })
+
   it('refuses a read it does not serve, without asking the client', async () => {
     const { deps, clients } = world()
     const host = await startHost(config(), deps)

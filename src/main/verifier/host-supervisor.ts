@@ -44,7 +44,7 @@ export interface SupervisorEvents extends ProcessEvents {
   codeCancel?: (id: number) => void
   /** What Gnosis Chain's light client is doing (`gnosis-status`): it runs only while something reads the chain, so it is `off` most of the time. */
   gnosisStatus?: (status: LightClientState) => void
-  /** A test network's light client, or Gnosis Chain's, is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  /** Gnosis Chain's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>

@@ -86,16 +86,13 @@ export interface CodeCallMessage {
 export interface CodeCancelMessage { readonly type: 'code-cancel', readonly id: number }
 
 /**
- * The Ethereum networks a page's read may name. Mainnet is the default; a test network answers only while the person has them on
- * (`HostConfig.ethTestnets`), and each has a light client of its own that starts at the first read of that network.
+ * The Ethereum networks a read may name. Mainnet is the default; this host runs no light client of a test network, which the Ethereum package's page runs
+ * for the wallet's reads, so a read of one is answered `unavailable`.
  */
 export const ETH_NETWORKS = ['mainnet', 'sepolia', 'hoodi'] as const
 export type EthNetwork = typeof ETH_NETWORKS[number]
 export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
 export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
-
-/** What a read of a test network is answered while the person has them off. */
-export const TESTNETS_OFF_REASON = 'test networks are off'
 
 /**
  * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),

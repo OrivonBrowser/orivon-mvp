@@ -37,23 +37,25 @@ function plainNodes (): Handle {
 interface Rig {
   readonly use: OrivonUse
   readonly asked: string[]
-  readonly signed: Array<{ from: string, to: string, data: string }>
+  readonly signed: Array<{ from: string, to: string, data: Uint8Array }>
   readonly sent: Uint8Array[]
 }
 
 function rig (over: { readonly nodes?: Handle | null, readonly refuses?: boolean } = {}): Rig {
   const asked: string[] = []
-  const signed: Array<{ from: string, to: string, data: string }> = []
+  const signed: Array<{ from: string, to: string, data: Uint8Array }> = []
   const sent: Uint8Array[] = []
   const handles: Record<string, Handle | null> = {
     ETH_NET_0_1_READONLY: over.nodes === undefined ? plainNodes() : over.nodes,
     ETH_0_1: {
       getAddresses: async () => [ME],
       signTransaction: async (...args: unknown[]) => {
-        const tx = args[0] as { from: string, to: string, data: string }
+        const tx = args[0] as { from: string, to: string, data: Uint8Array }
+        // The broker refuses the data of a transaction that is not bytes (`bytes` in the code's module), so a fake that took a string would hide the refusal.
+        if (!(tx.data instanceof Uint8Array)) throw Object.assign(new Error('signTransaction: transaction.data: not bytes of at most 65536'), { code: 'invalid' })
         signed.push(tx)
         if (over.refuses === true) throw Object.assign(new Error('denied'), { code: 'denied' })
-        return hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 0, gas: 90_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: tx.to as Address, data: tx.data as Hex }))
+        return hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 0, gas: 90_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: tx.to as Address, data: bytesToHex(tx.data) }))
       }
     },
     ETH_NET_0_1: { sendRawTransaction: async (...args: unknown[]) => { sent.push(args[0] as Uint8Array); return {} } }
@@ -79,7 +81,7 @@ describe('the record page', () => {
     const encoded = signed[0]
     expect(signed).toHaveLength(1)
     expect(encoded).toMatchObject({ from: ME, to: LEGACY })
-    expect(encoded?.data.startsWith(setContenthashCall(NAME, '0xe501017200', 'node').data.slice(0, 10))).toBe(true)
+    expect(bytesToHex(encoded?.data ?? new Uint8Array()).startsWith(setContenthashCall(NAME, '0xe501017200', 'node').data.slice(0, 10))).toBe(true)
     expect(sent).toHaveLength(1)
   })
 

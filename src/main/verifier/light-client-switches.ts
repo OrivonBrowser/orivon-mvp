@@ -21,8 +21,8 @@ export function createLightClientSwitches (deps: LightClientSwitchesDeps) {
   const forcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT_CLIENT'] === 'off'
   const switchedOff = (): boolean => forcedOff() || !enabledByPerson()
   /**
-   * The person switched the light client or the Ethereum test networks on or off: applied at once. The host builds its config
-   * when it starts, so it sleeps (the test networks' light clients live in it and give their memory back) and its next request
+   * The person switched the light client on or off: applied at once. The host builds its config
+   * when it starts, so it sleeps (Gnosis Chain's light client lives in it and gives its memory back) and its next request
    * rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it does after ten idle minutes:
    * each starts again at the next ask. A `.eth` page open now says why it cannot load until the light client is on again.
    */

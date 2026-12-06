@@ -1,8 +1,12 @@
-// The Ethereum test networks behind Settings > Developer, in the real shell against fixture JSON-RPC endpoints standing in for the networks' nodes:
-// with the setting off (as it starts) a read of Sepolia or Hoodi is answered `unavailable` and no endpoint is asked; switched on from the page,
-// a read of Sepolia is answered by Sepolia's endpoint alone, saying it proved nothing and which network it is of, and a signed transaction
-// reaches that endpoint once and mainnet's never; switched off again, the answers stop. A page names no network, so the reads are asked of the
-// verifier as the wallet will ask them: through the test build's `ethRpc` hook.
+// The Ethereum test networks, in the real shell against fixture JSON-RPC endpoints standing in for the networks' nodes. Sepolia and Hoodi are the codes SEPOLIA_NET_0_1 and HOODI_NET_0_1
+// (`browserOnly`: no page reads them), so the spec asks them as the browser's own code does, through the standards router as the browser principal, in the form the wallet reads with
+// (`proof: 'with'`, the answer and whether the node proved it): a read of Sepolia is answered by Sepolia's endpoint alone, saying it proved nothing, and a signed transaction reaches that
+// endpoint once; mainnet's endpoint is asked by a read of mainnet and never by one of Sepolia; Hoodi has no node in this run, so a read of it is `unavailable` and asks no endpoint.
+// The setting under Settings > Developer is the wallet's: the router answers a test network's code whatever it says, and the wallet and the payments offer a test network only while it is on.
+// That half is covered where it is made: `test/toolbar/e2e-wallet-popover.test.ts` ("offers the Ethereum networks only while test networks are on", the popover lists Mainnet alone with the setting
+// off), `src/main/wallet/tests/wallet-summary.test.ts` (a test network named while it is off is read as mainnet), `src/main/payments/executors/tests/ethereum-transfer.test.ts` ("test networks are
+// off" refuses a test asset and a receipt) and `src/main/payments/tests/holdings.test.ts` (no holding of a test network while it is off). Here the person's own switch is what is read: off as a
+// profile starts, on once switched, off again.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-testnets.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -13,13 +17,15 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
-import { verifierListening } from './code-support.js'
-import type { EthNetwork, EthRpcReply } from '../../src/protocols/verifier-host/protocol.js'
+import type { Routed, RoutedRequest } from '../../src/main/dev/dev-integration-calls.js'
 
+/** The signed transaction a page of the wallet would send, as the hexadecimal text the fixture records and as the bytes the code takes. */
 const RAW = '0x02f8b0018405f5e100'
-const OFF = { ok: false, failure: 'unavailable', reason: 'test networks are off' }
 const ROW = '#row-developer-eth-testnets'
 const TOGGLE = `${ROW} input[type=checkbox]`
+/** The profile the wallet reads a network through: a read, in the form that says whether the node proved the answer. */
+const READ = { fn: 'getBalance', args: [ACCOUNT], proof: 'with' } as const
+const UNPROVEN = { ok: true, value: { value: BALANCE, proven: false } }
 
 let app: ElectronApplication
 let chrome: Page
@@ -29,10 +35,12 @@ let sepolia: RunningEthRpcFixture
 beforeAll(async () => {
   mainnet = await startEthRpcFixture()
   sepolia = await startEthRpcFixture()
-  const launched = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: `${mainnet.url},sepolia=${sepolia.url}` } })
+  const nodes = { ETH_NET_0_1: { endpoint: mainnet.url }, SEPOLIA_NET_0_1: { endpoint: sepolia.url } }
+  const launched = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_NODE_RPC: JSON.stringify(nodes) } })
   app = launched.app
   chrome = launched.chrome
-  expect(await verifierListening(app)).toBe(true)
+  const ready = await waitFor(async () => await app.evaluate(() => typeof (globalThis as { __orivonDevIntegrationHosting?: { routed?: unknown } }).__orivonDevIntegrationHosting?.routed === 'function'), 60_000)
+  expect(ready, 'the standards router has started (the test build\'s integration hosting seam)').toBe(true)
 }, 120_000)
 
 afterAll(async () => {
@@ -41,61 +49,65 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A read on `network`, asked of the verifier host the way the wallet will. */
-async function ask (network: EthNetwork, method: string, params: readonly unknown[]): Promise<EthRpcReply> {
+/** A call of the standards router made as the browser, the way the wallet and the payments make theirs. An argument of the form `{ hex }` reaches the router as the bytes of that hexadecimal text. */
+async function ask (code: string, call: { readonly fn: string, readonly args: readonly unknown[], readonly proof?: RoutedRequest['proof'] }): Promise<Routed> {
   return await app.evaluate(async (_electron, request) => {
-    const seam = (globalThis as { __orivonDevEthFixtures?: { ethRpc?: (network: string, method: string, params: readonly unknown[]) => Promise<unknown> } }).__orivonDevEthFixtures
-    if (seam?.ethRpc === undefined) throw new Error('globalThis.__orivonDevEthFixtures.ethRpc is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
-    return await seam.ethRpc(request.network, request.method, request.params)
-  }, { network, method, params }) as EthRpcReply
+    const seam = (globalThis as { __orivonDevIntegrationHosting?: { routed?: (request: unknown) => Promise<unknown> } }).__orivonDevIntegrationHosting
+    if (seam?.routed === undefined) throw new Error('globalThis.__orivonDevIntegrationHosting.routed is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
+    const args = request.args.map((arg) => typeof arg === 'object' && arg !== null && 'hex' in arg ? Buffer.from(String((arg as { hex: string }).hex).slice(2), 'hex') : arg)
+    return await seam.routed({ code: request.code, fn: request.fn, args, ...(request.proof === undefined ? {} : { proof: request.proof }) })
+  }, { code, fn: call.fn, args: call.args, ...(call.proof === undefined ? {} : { proof: call.proof }) }) as Routed
 }
 
 const methods = (fixture: RunningEthRpcFixture): string[] => fixture.calls.map((call) => call.method)
 
-it('answers a read of a test network unavailable while the setting is off, as it starts, and asks no endpoint', async () => {
+it('offers the switch for the test networks, off as a profile starts', async () => {
   const settings = await openSettings(app, chrome, '/developer')
   await settings.waitForSelector(ROW)
   expect(await settings.locator(ROW).innerText()).toContain('Ethereum test networks in the wallet (Sepolia, Hoodi)')
   expect(await settings.locator(TOGGLE).isChecked()).toBe(false)
-
-  expect(await ask('sepolia', 'eth_getBalance', [ACCOUNT])).toEqual(OFF)
-  expect(await ask('hoodi', 'eth_getBalance', [ACCOUNT])).toEqual(OFF)
-  expect(await ask('sepolia', 'eth_sendRawTransaction', [RAW])).toEqual(OFF)
-  expect(sepolia.calls, 'Sepolia\'s endpoint was never asked').toEqual([])
-
-  // Mainnet is as it was: the endpoint of the plain form answers it, named or not.
-  expect(await ask('mainnet', 'eth_getBalance', [ACCOUNT])).toEqual({ ok: true, result: BALANCE, answeredBy: { provider: 'fixture', proven: false } })
-  expect(methods(mainnet)).toEqual(['eth_getBalance'])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('answers from the network\'s own endpoint once the person switches the setting on, and from no other', async () => {
-  const settings = await openSettings(app, chrome, '/developer')
-  await settings.locator(`${ROW} .switch`).click()
-  expect(await waitFor(async () => await settings.locator(TOGGLE).isChecked())).toBe(true)
+it('answers a read of Sepolia from Sepolia\'s own node, saying it proved nothing, and a read of mainnet from mainnet\'s alone', async () => {
+  const sepoliaBefore = methods(sepolia).length
+  const mainnetBefore = methods(mainnet).length
 
-  expect(await ask('sepolia', 'eth_getBalance', [ACCOUNT])).toEqual({ ok: true, result: BALANCE, answeredBy: { provider: 'fixture', proven: false, network: 'sepolia' } })
-  expect(methods(sepolia)).toEqual(['eth_getBalance'])
-  expect(methods(mainnet), 'a read of Sepolia reached mainnet\'s endpoint').toEqual(['eth_getBalance'])
+  expect(await ask('SEPOLIA_NET_0_1_READONLY', READ)).toMatchObject(UNPROVEN)
+  expect(methods(sepolia).slice(sepoliaBefore), 'Sepolia\'s node was asked once').toEqual(['eth_getBalance'])
+  expect(methods(mainnet).slice(mainnetBefore), 'a read of Sepolia reached mainnet\'s node').toEqual([])
 
-  // Hoodi has no endpoint in this run and the light client is off in a test build, so it says why instead of reading another network.
-  expect(await ask('hoodi', 'eth_getBalance', [ACCOUNT])).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Helios, the Ethereum light client, is switched off') })
+  expect(await ask('ETH_NET_0_1_READONLY', READ)).toMatchObject(UNPROVEN)
+  expect(methods(mainnet).slice(mainnetBefore), 'mainnet\'s node was asked once').toEqual(['eth_getBalance'])
+  expect(methods(sepolia).slice(sepoliaBefore), 'a read of mainnet reached Sepolia\'s node').toEqual(['eth_getBalance'])
+}, QA_TEST_TIMEOUT_MS * 2)
 
-  // A signed transaction of the test network reaches its endpoint once, and never mainnet's.
-  expect(await ask('sepolia', 'eth_sendRawTransaction', [RAW])).toEqual({ ok: true, result: hashOfRaw(RAW), answeredBy: { provider: 'fixture', proven: false, network: 'sepolia' } })
+it('has no node for Hoodi in this run, so says unavailable instead of reading another network', async () => {
+  const sepoliaBefore = methods(sepolia).length
+  const mainnetBefore = methods(mainnet).length
+  expect(await ask('HOODI_NET_0_1_READONLY', READ)).toMatchObject({ ok: false, code: 'unavailable' })
+  expect(await ask('HOODI_NET_0_1', { fn: 'sendRawTransaction', args: [{ hex: RAW }] })).toMatchObject({ ok: false, code: 'unavailable' })
+  expect(methods(sepolia).length, 'a read of Hoodi reached Sepolia\'s node').toBe(sepoliaBefore)
+  expect(methods(mainnet).length, 'a read of Hoodi reached mainnet\'s node').toBe(mainnetBefore)
+  expect(sepolia.sends).toEqual([])
+  expect(mainnet.sends).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('sends a signed transaction of Sepolia to Sepolia\'s node once, and never to mainnet\'s', async () => {
+  expect(await ask('SEPOLIA_NET_0_1', { fn: 'sendRawTransaction', args: [{ hex: RAW }] })).toMatchObject({ ok: true, value: hashOfRaw(RAW) })
   expect(sepolia.sends).toEqual([RAW])
   expect(mainnet.sends).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('stops answering when the person switches the setting off again', async () => {
+it('keeps the person\'s switch for the test networks: on once switched on, off again once switched off', async () => {
   const settings = await openSettings(app, chrome, '/developer')
   await settings.waitForSelector(ROW)
-  expect(await settings.locator(TOGGLE).isChecked()).toBe(true)
+  expect(await settings.locator(TOGGLE).isChecked()).toBe(false)
+  await settings.locator(`${ROW} .switch`).click()
+  expect(await waitFor(async () => await settings.locator(TOGGLE).isChecked())).toBe(true)
+
+  // The router is not the setting's reader: the wallet is, so the same read is answered with the setting on as with it off.
+  expect(await ask('SEPOLIA_NET_0_1_READONLY', READ)).toMatchObject(UNPROVEN)
+
   await settings.locator(`${ROW} .switch`).click()
   expect(await waitFor(async () => !(await settings.locator(TOGGLE).isChecked()))).toBe(true)
-
-  const before = methods(sepolia).length
-  expect(await ask('sepolia', 'eth_getBalance', [ACCOUNT])).toEqual(OFF)
-  expect(await ask('sepolia', 'eth_sendRawTransaction', [RAW])).toEqual(OFF)
-  expect(methods(sepolia).length).toBe(before)
-  expect(sepolia.sends).toEqual([RAW])
 }, QA_TEST_TIMEOUT_MS * 2)
