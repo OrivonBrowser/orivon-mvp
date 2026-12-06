@@ -17,6 +17,8 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { startSeriesChain } from '../support/series-chain-fixture.js'
+import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { NANO_STOP_MS, SEED_ADDRESS, plugEmulatedNanoX, review, speculosAvailable } from '../support/speculos/speculos.ts'
 import type { EmulatedNanoX } from '../support/speculos/speculos.ts'
@@ -48,6 +50,7 @@ interface Operated { readonly ok: boolean, readonly signature?: unknown, readonl
 interface Listed { readonly id: string, readonly label: string, readonly state: string }
 
 let nano: EmulatedNanoX
+let chain: RunningSeriesChain
 let run: PanelRun
 let app: ElectronApplication
 const servers: AppServer[] = []
@@ -84,7 +87,9 @@ async function signer (type: Payload, body: Uint8Array, said: Operated): Promise
 suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skipped: ${availability}`, () => {
   beforeAll(async () => {
     nano = await plugEmulatedNanoX({ serial: 'SN-LEDGER' })
-    run = await launchLedgerSite()
+    // The site that connects to window.ethereum needs a node to read the chain from: the Helios package's row is off in a test launch, so the suite stands one.
+    chain = await startSeriesChain()
+    run = await launchLedgerSite({ env: { ORIVON_TEST_ETH_RPC: chain.url } })
     app = run.app
     await stubNativeDialogs(app)
   }, FIRST_RUN_MS)
@@ -92,6 +97,7 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
   afterAll(async () => {
     await Promise.all(servers.map(async (server) => { await server.close() }))
     await run?.close().catch(() => {})
+    await chain?.close().catch(() => {})
     await nano?.stop().catch(() => {})
     expect(await assertNoElectronSurvivors()).toEqual([])
   }, TEARDOWN_MS)

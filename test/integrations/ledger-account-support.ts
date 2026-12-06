@@ -28,7 +28,7 @@ export function ledgerSiteFiles (): Record<string, string> {
 }
 
 /** Launches the shell on the site, installs the Account and leaves its host stopped. */
-export async function launchLedgerSite (options: { readonly scheme?: 'light' | 'dark' } = {}): Promise<PanelRun> {
+export async function launchLedgerSite (options: { readonly scheme?: 'light' | 'dark', readonly env?: Record<string, string> } = {}): Promise<PanelRun> {
   return await launchPanelSite({ ...options, site: { name: LEDGER_SITE, files: ledgerSiteFiles(), appId: 'app.orivon.integrations.ledger' }, ids: ['ledger'] })
 }
 
