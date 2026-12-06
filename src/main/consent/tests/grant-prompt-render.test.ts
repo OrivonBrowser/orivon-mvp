@@ -3,10 +3,11 @@ import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path; a protocol address shows as written while the IPFS package's claim is in the table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 // The prompt's hard requirement, checked directly: a narrow declaration and
 // an unlimited one are unmistakably different to look at. Every manifest

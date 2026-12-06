@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { FLAVOUR_ID, MAX_ORIVON_LINK, openableOrivonLink, orivonLinkAddresses, parseOrivonLink } from '../orivon-link.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dm0v7zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'
 
-// A name under `.eth` opens only while a name resolver of `.eth` is on the integration path, as one of `.og` does.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A name under `.eth` opens only while a name resolver of `.eth` is on the integration path, as one of `.og` does; an ipfs:// or ipns:// address only while the IPFS package's claim is in the address table.
+beforeEach(() => { routeDomains('eth'); BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { routeNothing(); BUILTIN_ADDRESSES.claimSchemes([]) })
 
 describe('parseOrivonLink: the forms that open something', () => {
 
@@ -258,7 +259,7 @@ describe('orivonLinkAddresses', () => {
 
 describe('an orivon:open link that names a scheme an integration claims', () => {
   afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
 
   it('opens while the scheme is claimed, with a qualifier of digits, and is refused before and after', () => {
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()

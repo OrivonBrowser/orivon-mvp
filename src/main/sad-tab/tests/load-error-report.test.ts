@@ -4,9 +4,11 @@ import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
 import type { LoadRefusal } from '../../route/load-refusals.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// An `ipfs://`, `ipns://` or `bzz://` address is one Orivon resolves itself while the packages' claims are in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 const fails = (code: number, url: string, refusal?: LoadRefusal): boolean => mayBeOrivonsFailure({ code, url, refusal })
 

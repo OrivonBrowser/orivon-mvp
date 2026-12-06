@@ -10,13 +10,15 @@ import { MENU_LAYOUT, menuItems, runnableIds } from '../menu-layout.js'
 import type { MenuEntry, MenuItemView } from '../menu-layout.js'
 import type { WindowContext } from '../window-context.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
 // The gateways in force for this file: the two a name resolver of `.eth` lists, so a `.eth` page has a web link.
 GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 let dir: string
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-menu-layout-')) })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table.
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-menu-layout-')); claimIpfsAndSwarm() })
+afterEach(async () => { releaseSchemes(); await rm(dir, { recursive: true, force: true }) })
 
 interface Setup { shortcuts: ShortcutService, ctx: WindowContext, closedTabs: ClosedStack, bar: { mode: string, items: number } }
 

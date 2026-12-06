@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtocolAddresses } from '../address.js'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
+import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
 import { MAX_CLAIM_LABEL, acceptedClaims, integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { routeDomains, routeNothing } from './name-router.test-helpers.js'
@@ -10,7 +10,9 @@ beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-/** A Swarm reference: `bzz` is the one scheme a descriptor serves, which a claim never replaces. */
+/** The one descriptor these specs hand the table: it serves `bzz`, a scheme a claim never replaces. */
+const DESCRIPTORS = [SWARM]
+/** A Swarm reference, which the descriptor's scheme names. */
 const REF = 'ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e'
 
 function claim (scheme: string, extra: Partial<SchemeClaim> = {}): SchemeClaim {
@@ -18,7 +20,7 @@ function claim (scheme: string, extra: Partial<SchemeClaim> = {}): SchemeClaim {
 }
 
 function table (...claims: SchemeClaim[]): ProtocolAddresses {
-  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const addresses = new ProtocolAddresses(DESCRIPTORS)
   addresses.claimSchemes(claims)
   return addresses
 }
@@ -68,7 +70,7 @@ describe('the scheme set of the address table', () => {
   })
 
   it('tells a listener after each call that changed the claimed set, and after a change of namespaces too', () => {
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const addresses = new ProtocolAddresses(DESCRIPTORS)
     const listener = vi.fn()
     const stop = addresses.onClaimsChanged(listener)
     addresses.claimSchemes([claim('one')])

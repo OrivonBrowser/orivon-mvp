@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { openShortcutSheet, shortcutAddressFor, shortcutHint, SHORTCUT_OVERLAY } from '../shortcut-open.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+
+// A tab shown as `ipfs://` is a protocol address, not a web page, while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
 
 const page = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): { isNewTab: boolean, isInternal: boolean, displayUrl: string, url: string } => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 

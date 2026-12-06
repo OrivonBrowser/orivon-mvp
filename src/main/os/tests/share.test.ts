@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_SUBJECT, mailtoFor, shareAddressFor, subjectFrom } from '../share.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
 
 const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 

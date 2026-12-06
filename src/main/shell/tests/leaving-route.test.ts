@@ -2,10 +2,11 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path, and an `ipfs://` address is served while the IPFS package's claim is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 // A page of a routed app that starts a navigation outside the app's sessions is stopped and asked about; what the
 // answer does to the tab is checked here against fakes of the question and of the tab's moves.

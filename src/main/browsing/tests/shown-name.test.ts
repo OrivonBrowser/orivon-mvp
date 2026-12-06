@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { shownAt } from '../shown-name.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { claimIpfsAndSwarm } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { canonicalCid, canonicalKey } from '../../../protocols/ipfs/names.js'
 import { CID as Cid } from 'multiformats/cid'
@@ -14,6 +15,10 @@ const PEER_ID = '12D3KooWD3bfmNbuuuVCYwZjnqcSUvkgu4KmtXu8X3Go5GULdqMj'
 const REFERENCE = 'ab'.repeat(32)
 
 describe('shownAt', () => {
+  // `ipfs://`, `ipns://` and `bzz://` are served while the packages' claims are in the table.
+  beforeEach(() => { claimIpfsAndSwarm() })
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
   it('names a top-level-domain name as itself', () => {
     expect(shownAt('https://bisq.eth', undefined, false)).toEqual({ kind: 'name', name: 'bisq.eth' })
     expect(shownAt('https://Sub.Bisq.ETH', undefined, false)).toEqual({ kind: 'name', name: 'sub.bisq.eth' })

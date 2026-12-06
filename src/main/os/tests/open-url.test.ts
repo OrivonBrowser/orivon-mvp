@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { handleOpenUrl } from '../open-url.js'
 
-// A link to a `.eth` name is read only while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A link to a `.eth` name is read only while a name resolver of `.eth` is on the integration path, and one to an `ipns://` address while the IPFS package's claim is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 function run (url: string): { queue: ReturnType<typeof vi.fn>, prevented: () => boolean } {
   const queue = vi.fn()

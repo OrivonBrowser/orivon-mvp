@@ -3,9 +3,11 @@ import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { servedOrigin } from '../served-origin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing(); BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+// A protocol address is served while the packages' claims are in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes(); BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
 
 describe('the address Orivon serves itself', () => {
   it('reads a protocol address as a person typed it', () => {

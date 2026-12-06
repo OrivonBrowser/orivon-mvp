@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { atStartup, readLaunchRequest, requestFromArgv } from '../launch-request.js'
 
-// A `.eth` name opens only while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A `.eth` name opens only while a name resolver of `.eth` is on the integration path, and an `ipfs://` address only while the IPFS package's claim is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 const SOURCE = ['/usr/lib/electron', '/home/p/orivon']
 const PACKAGED = ['/opt/Orivon/orivon']

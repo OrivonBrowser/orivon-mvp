@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { loadTarget } from '../../browsing/load-target.js'
 import { typedAddress } from '../../browsing/typed-address.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
@@ -26,8 +27,8 @@ function depsFor (choice?: TabTunnelChoice, gateway: PlanDeps['gateway'] = undef
   return { typedAddress, loadTarget, partitionForTab, gateway, choice }
 }
 
-// A `.eth` name is its own origin while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }); routeDomains('eth') })
+// A `.eth` name is its own origin while a name resolver of `.eth` is on the integration path, and an `ipfs://` address is a scheme the tab loads while the IPFS package's claim is in the address table.
+beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }); routeDomains('eth'); claimIpfsAndSwarm() })
 afterEach(() => { setSiteRoutes(undefined); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
 
 describe('planning a read from the text a page gave', () => {

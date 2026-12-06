@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, readableScheme, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
 import { fakeTab } from './fake-tab.js'
+
+// An address scheme a protocol serves is never handed to another app while the IPFS package's claim for it is in the address table.
+afterEach(() => { releaseSchemes() })
 
 const WINDOW = { id: 'window' }
 const PAGE = 'https://shop.example/checkout'
@@ -40,6 +44,7 @@ describe('askableScheme', () => {
   })
 
   it("never offers a protocol's address scheme, which loads in the browser whatever app claims it", () => {
+    claimIpfsAndSwarm()
     for (const url of ['ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/', 'ipns://docs.ipfs.tech', 'IPFS://not-even-a-cid']) {
       expect(askableScheme(url), url).toBeNull()
     }
@@ -298,6 +303,7 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
 
 describe('isHandableScheme', () => {
   it('is the scheme half of askableScheme: nothing the browser serves, nothing that runs code', () => {
+    claimIpfsAndSwarm()
     expect(isHandableScheme('magnet')).toBe(true)
     for (const scheme of ['http', 'https', 'file', 'javascript', 'data', 'orivon', 'orivon-app', 'orvint', 'orvints', 'orvint-x', 'ipfs', 'Magnet', '', '1x']) expect(isHandableScheme(scheme), scheme).toBe(false)
   })

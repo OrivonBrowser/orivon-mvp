@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BaseWindow } from 'electron'
 import type { ShellServices } from '../../shell/shell-services.js'
 import type { SubsystemContext } from '../../registry.js'
 import { openWebContent } from '../../startup/web-ready.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
 // Web pages may load: the web-ready tests are the ones that hold the gate shut.
 openWebContent()
@@ -113,10 +114,13 @@ describe('extension-host: the session\'s extensions emitter', () => {
 })
 
 describe('extension-host: createTab', () => {
+  // An `ipfs://` target is served while the IPFS package's claim is in the address table.
   beforeEach(() => {
     capturedOptions = undefined
     getExtension.mockReset()
+    claimIpfsAndSwarm()
   })
+  afterEach(() => { releaseSchemes() })
 
   it('refuses a chrome-extension URL whose id Electron reports as null (getExtension answers null, not undefined, for an unloaded id)', async () => {
     getExtension.mockReturnValue(null)

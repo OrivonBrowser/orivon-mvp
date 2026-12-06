@@ -22,7 +22,7 @@ const LINK_FORM = /^orivon:(?:\/\/open\/?|open)\?(.*)$/
 /** Whitespace, controls, bidirectional and invisible formatting, surrogates and unassigned or private-use code points, and the characters a path must not hold. */
 const FORBIDDEN_IN_TARGET = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Z}\\"<>]/u
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/
-/** The schemes of the descriptors a link may name; the schemes integrations claim are read when the link is, since they come and go while the browser runs. */
+/** The schemes a link has always read, whose names never carry a qualifier: a link names one only while a claim serves it, as for any claimed scheme. The other claimed schemes are read when the link is, since they come and go while the browser runs. */
 const ADDRESS_SCHEMES: ReadonlySet<string> = new Set(['ipfs', 'ipns'])
 const NAME_SHAPE = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}$`)
 /** What a claimed scheme's name may end in: a colon and digits, a qualifier the integration reads itself. */
@@ -60,7 +60,7 @@ function canonicalTarget (target: string): string | undefined {
   const scheme = SCHEME.exec(target)?.[1]?.toLowerCase()
   if (scheme !== undefined) {
     // A claim limited to one site's tabs is that site's own address, not one another program may hand to the browser.
-    const claimed = BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+    const claimed = !ADDRESS_SCHEMES.has(scheme) && BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
     if (!ADDRESS_SCHEMES.has(scheme) && !claimed) return undefined
     const match = /^[^:]+:\/\/([^/?#]+)([/?#][^]*)?$/.exec(target)
     const name = match?.[1]

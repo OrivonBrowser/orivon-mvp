@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // popups.ts constructs WebContentsView when it adopts a popup; routePopup
 // itself is pure, but the module cannot load without the mock.
@@ -6,6 +6,11 @@ vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
 
 const { routePopup } = await import('../popups.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
+const { claimIpfsAndSwarm, releaseSchemes } = await import('../../../protocols/tests/package-schemes.test-helpers.js')
+
+// A protocol address opens in a new tab while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
 
 const APP = 'https://app.example/'
 const APP_PARTITION = 'persist:app'
