@@ -87,10 +87,18 @@ function fileHandle (real: BackendFile, name: string, writable: boolean, append:
   }
 }
 
-/** The WasiFs over `backend`. */
-export function createPageFs (backend: FileBackend): WasiFs {
+/** The node's files as the WASI host reads them, and the one call beyond it: what a component leaves open when it ends. */
+export interface PageFs extends WasiFs {
+  /** Closes every file opened through this file system that is still open. A component that ends leaves its descriptors behind, and a file held open cannot be deleted. */
+  readonly closeOpen: () => Promise<void>
+}
+
+/** The files over `backend`. */
+export function createPageFs (backend: FileBackend): PageFs {
   let openFiles = 0
+  const held = new Set<FileHandle>()
   return {
+    closeOpen: async () => { await Promise.allSettled([...held].map(async (handle) => { await handle.close() })) },
     open: async (path, flags) => await guarded(async () => {
       const kind = FLAGS[flags]
       if (kind === undefined) throw fail('invalid', 'unsupported open flags')
@@ -99,7 +107,9 @@ export function createPageFs (backend: FileBackend): WasiFs {
       if (openFiles >= MAX_OPEN_FILES) throw fail('limit', 'too many open files')
       openFiles += 1
       try {
-        return fileHandle(await backend.open(where, kind.mode), where.slice(where.lastIndexOf('/') + 1), kind.writable, kind.append, () => { openFiles -= 1 })
+        const handle: FileHandle = fileHandle(await backend.open(where, kind.mode), where.slice(where.lastIndexOf('/') + 1), kind.writable, kind.append, () => { openFiles -= 1; held.delete(handle) })
+        held.add(handle)
+        return handle
       } catch (error) {
         openFiles -= 1
         throw error

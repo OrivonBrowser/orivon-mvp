@@ -76,6 +76,17 @@ describe('the page filesystem', () => {
     await expect(fs.open('one-more', 'w')).resolves.toBeDefined()
   })
 
+  it('closes every file still open when asked, which gives their places back', async () => {
+    const fs = createPageFs(memoryBackend())
+    const open = []
+    for (let index = 0; index < MAX_OPEN_FILES; index++) open.push(await fs.open(`f${String(index)}`, 'w'))
+    await open[1]?.close()
+    await fs.closeOpen()
+    await Promise.all(open.map(async (file) => await file.closed))
+    for (let index = 0; index < MAX_OPEN_FILES; index++) await fs.open(`g${String(index)}`, 'w')
+    await expect(fs.closeOpen()).resolves.toBeUndefined()
+  })
+
   it('makes, lists, moves and removes, and never removes or moves its own directory', async () => {
     const fs = createPageFs(memoryBackend())
     await fs.mkdir('locks', { recursive: true })

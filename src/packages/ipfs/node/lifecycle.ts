@@ -12,6 +12,8 @@ import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js
 const QUEUE_MAX = 16
 /** After the node ends on its own, the next start waits this long, so a node that cannot run does not restart at every connection. */
 const RESTART_BACKOFF_MS = 5_000
+/** A stopped component is given this long to end before what it still holds is taken from it. */
+const END_WAIT_MS = 10_000
 
 export interface NodeRun {
   readonly finished: Promise<number>
@@ -29,6 +31,8 @@ export interface LifecycleDeps {
   /** What the person reads of how the node stands: `words` to report under `id`, none to clear it. */
   readonly condition: (id: string, words?: string) => void
   readonly now?: () => number
+  /** Called once a stopped component has ended, or has not within `END_WAIT_MS`, to let go of what it left behind (the files it opened: WASI closes none at exit). A start waits for it, so it never lets go of what the next node opened. */
+  readonly released?: () => Promise<void>
 }
 
 export interface NodeLifecycle {
@@ -62,6 +66,8 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   let holdOff: Promise<void> | undefined
   /** Counts the stops: a listener the node was given before a stop hands out nothing after it. */
   let generation = 0
+  /** Settles when the component of the latest stop has ended and what it left is let go of; no start begins before it. */
+  let letting: Promise<void> = Promise.resolve()
   const opened = new Set<Handle>()
 
   const forget = (handle: Handle): void => { opened.delete(handle) }
@@ -160,18 +166,31 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
     idle = undefined
     const stopping = run
     run = undefined
-    if (stopping === undefined) return
+    if (stopping === undefined) { await letting; return }
     generation += 1
     stopping.stop()
     for (const waiter of waiters.splice(0)) waiter(undefined)
     await Promise.allSettled([...opened].map(async (handle) => { await handle.close() }))
     opened.clear()
     active = 0
+    const ended = endedAndReleased(stopping)
+    letting = ended
+    await ended
+  }
+
+  /** Waits for the component a stop made to end (within `END_WAIT_MS`), then lets go of what it left open. Nothing is waited for when the page holds nothing to let go of. */
+  async function endedAndReleased (stopped: NodeRun): Promise<void> {
+    if (deps.released === undefined) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([stopped.finished.then(() => undefined, () => undefined), new Promise<void>((resolve) => { timer = setTimeout(resolve, END_WAIT_MS) })])
+    clearTimeout(timer)
+    await deps.released().catch(() => {})
   }
 
   function ensureStarted (): Promise<void> {
     if (run !== undefined) return Promise.resolve()
     starting ??= (async () => {
+      await letting
       while (holdOff !== undefined) await holdOff
       const wait = blockedUntil - now()
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))

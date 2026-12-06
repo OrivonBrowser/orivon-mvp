@@ -271,3 +271,76 @@ describe('stopping the node while its store is worked on', () => {
   })
 })
 
+
+describe('what a stopped component leaves behind', () => {
+  it('is let go of once the component has ended, before the work a stop was made for runs', async () => {
+    const world = rig()
+    const events: string[] = []
+    const runs: Array<ReturnType<typeof node>> = []
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, released: async () => { events.push('released') }, start: async () => { const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    const stopped = lifecycle.whileStopped(async () => { events.push('work') })
+    await settle()
+    expect(events).toEqual([])
+    runs[0]?.end(0)
+    await stopped
+    expect(events).toEqual(['released', 'work'])
+    await lifecycle.close()
+  })
+
+  it('is let go of when the component has not ended within the wait, which a component that never ends cannot hold back', async () => {
+    const world = rig()
+    const released = vi.fn(async () => {})
+    const runs: Array<ReturnType<typeof node>> = []
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, released, start: async () => { const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    const stopped = lifecycle.whileStopped(async () => {})
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(released).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await stopped
+    expect(released).toHaveBeenCalledOnce()
+    for (const run of runs) run.end(0)
+    await lifecycle.close()
+  })
+
+  it('is let go of when the node ends on its own and when it idles out, and a node started after waits for it', async () => {
+    const world = rig()
+    const events: string[] = []
+    let letGo: () => void = () => {}
+    const holding = new Promise<void>((resolve) => { letGo = resolve })
+    const runs: Array<ReturnType<typeof node>> = []
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 1_000, condition: () => {}, released: async () => { events.push('released'); await holding }, start: async () => { events.push('start'); const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    const first = socket()
+    world.arrive(first)
+    await settle()
+    first.end()
+    await vi.advanceTimersByTimeAsync(1_500)
+    runs[0]?.end(0)
+    await settle()
+    world.arrive(socket())
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(events).toEqual(['start', 'released'])
+    letGo()
+    await vi.advanceTimersByTimeAsync(0)
+    await settle()
+    expect(events).toEqual(['start', 'released', 'start'])
+    for (const run of runs) run.end(0)
+    await lifecycle.close()
+  })
+
+  it('is not asked for when nothing ran', async () => {
+    const world = rig()
+    const released = vi.fn(async () => {})
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, condition: () => {}, released, start: async () => node() })
+    await lifecycle.hold()
+    await lifecycle.whileStopped(async () => {})
+    await lifecycle.close()
+    expect(released).not.toHaveBeenCalled()
+  })
+})

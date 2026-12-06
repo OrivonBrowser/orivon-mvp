@@ -52,6 +52,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     net: socketNetOf(net),
     apiPort: NODE_API_PORT,
     idleMs: IDLE_MS,
+    released: async () => { await fs.closeOpen() },
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = publishPlanOf(options) === undefined ? undefined : await keySecretOf(host.secrets, cipher)
