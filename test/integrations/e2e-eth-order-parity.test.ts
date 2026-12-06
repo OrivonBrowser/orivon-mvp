@@ -11,7 +11,7 @@ import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -92,7 +92,9 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       check('the rig serves the installed resolver\'s page at the identifier it names', rig.gateway.roots['installed'] === cid)
 
       // The resolver is installed in the run that opens its names: both of its namespaces are routed as soon as its row is on.
-      const app = await launchPhase(rig, { names })
+      // Orivon's ENS resolver is a package the build carries and a test build gives it no chain, so the fixture names stand in at its turn, as it would answer them.
+      // An install proves who publishes its site by the owner of the site's name, so the installed resolver's site has one.
+      const app = await launchPhase(rig, { names, owners: ownedByPublisher(INSTALL_SITE), env: { ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' } })
       await stubNativeDialogs(app)
       await install(app, INSTALL_SITE)
       expect(await noNativeDialogs(app)).toEqual([])

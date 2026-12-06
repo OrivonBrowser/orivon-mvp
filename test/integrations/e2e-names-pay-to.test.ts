@@ -18,7 +18,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { seam } from './install-seam-support.js'
@@ -81,7 +81,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
     const site = await startAppServer()
     try {
       // The run that installs the resolver; the site asks in a second run on the same profile, so what the install kept is what it reads.
-      let app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      let app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await app.evaluate((_, url) => {
@@ -94,7 +94,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // The next start on the same profile: a bare site asks for the code and the person lets it use it through the real question.
-      app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE), reuse: profile })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       await registerBareSite(app, site.origin, 'names-pay-to-asks')
@@ -214,14 +214,14 @@ it('[app:names-pay-to-ends-at-a-stopped-first-resolver] when Orivon turns off th
     const names = { [FIRST_SITE]: 'first', [SECOND_SITE]: 'second' }
     const FIRST_ROW = { id: `https://${FIRST_SITE}#fixturens`, key: '.fixturens' }
     try {
-      let app = await launchPhase(rig, { names, env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
+      let app = await launchPhase(rig, { names, owners: ownedByPublisher(...Object.keys(names)), env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await addResolver(app, FIRST_SITE, 1)
       await addResolver(app, SECOND_SITE, 2)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
-      app = await launchPhase(rig, { names, reuse: profile, env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
+      app = await launchPhase(rig, { names, owners: ownedByPublisher(...Object.keys(names)), reuse: profile, env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       await registerBareSite(app, site.origin, 'names-pay-to-first-resolver')

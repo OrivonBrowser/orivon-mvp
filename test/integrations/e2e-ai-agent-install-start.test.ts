@@ -17,7 +17,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { rowsOf } from './builtin-agent-codes-support.js'
-import { AGENT_NAMES, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, addFrom, installedOutcomes } from './ai-agent-support.js'
+import { AGENT_NAMES, AGENT_OWNERS, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, addFrom, installedOutcomes } from './ai-agent-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 4 + 300_000
 
@@ -59,7 +59,7 @@ it('[app:ai-agent-install-ticks-only-what-reads] an AI agent a site offers is ad
         a: await withDeclaredTree(agentSiteFiles({ appId: 'agent.a.example', agentId: 'helper', agentName: NAME_A, optionalKeep: true })),
         b: await withDeclaredTree(agentSiteFiles({ appId: 'agent.b.example', agentId: 'second', agentName: NAME_B, optionalKeep: true }))
       }, {})
-      app = await launchPhase(rig, { names: AGENT_NAMES })
+      app = await launchPhase(rig, { names: AGENT_NAMES, owners: AGENT_OWNERS })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 

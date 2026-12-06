@@ -15,7 +15,7 @@ import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, SITE_PUBLISHER } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { labelFor } from '../../src/protocols/address.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -67,7 +67,8 @@ it('[app:web3-name-opens-from-its-web3-record] web3://x.<namespace>/ opens the c
     const rig = await startRig({ resolver }, {})
     const env = (): Record<string, string> => ({
       ORIVON_TEST_ETH_RPC: chain.url,
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [ENS_NAME]: { contentcontract: MANUAL_SITE } })
+      // The resolver's site names the account that controls it, so the install proves who publishes it and its row is not stopped as an unproven publisher's.
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: { contenthash: `ipfs://${rig.gateway.roots['resolver']!}`, owner: SITE_PUBLISHER }, [ENS_NAME]: { contentcontract: MANUAL_SITE } })
     })
     try {
       // The resolver is installed in the run that opens its names: its namespace reaches the router as soon as its row is on.

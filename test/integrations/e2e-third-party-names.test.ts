@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { grantCode, runCode } from './code-support.js'
@@ -101,7 +101,7 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       check('the rig serves the pages at the identifiers the resolver names', rig.gateway.roots['page'] === ids.page && rig.gateway.roots['plain'] === ids.plain)
 
       // The resolver is installed in the run that opens its names: its namespace is routed as soon as its row is on.
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)

@@ -18,7 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { rowIds, startInstall } from './install-seam-support.js'
@@ -68,7 +68,7 @@ it('[app:protocol-address-opens-from-every-path] an address in a scheme a protoc
         a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A })),
         link: await withDeclaredTree(fixtureLinkSchemeSiteFiles({ appId: 'fixture.claimed.example', integrationId: 'fixproto-links', name: 'Fixproto links', scheme: 'fixproto' }))
       }, {})
-      app = await launchPhase(rig, { names: NAMES })
+      app = await launchPhase(rig, { names: NAMES, owners: ownedByPublisher(...Object.keys(NAMES)) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
