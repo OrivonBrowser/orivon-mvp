@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import type { EntryState, IntegrationRow, PageContext } from '../types.js'
-import { choiceState, dashboardChoice, dashboardView } from '../views/dashboard.js'
+import { choiceState, choicesOf, dashboardChoice, dashboardView } from '../views/dashboard.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what a draw of the choice shows.
 beforeEach(() => {
@@ -188,5 +188,15 @@ describe('choiceState', () => {
 
   it('answers the first row when none is on', () => {
     expect(choiceState(listed('nothing'), { pick: null, using: false }).active.id).toBe(NEW_TAB)
+  })
+})
+
+describe('what a new tab can open', () => {
+  it('lists neither the page a package shows nor a widget, which main refuses as a choice', () => {
+    const page = row('https://ens.eth#ens-records', 3, { key: 'page:ens-records', state: 'on' })
+    const widget = row('https://first.eth#widget:clock', 4, { key: 'widget:clock', widget: true, state: 'on' })
+    expect(choicesOf([...listed(), page, widget]).map((each) => each.id)).toEqual([NEW_TAB, FIRST, SECOND])
+    const { radios } = draw(contextOf([...listed(), page, widget]))
+    expect([...radios.keys()]).toEqual([NEW_TAB, FIRST, SECOND])
   })
 })
