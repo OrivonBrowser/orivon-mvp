@@ -5,7 +5,8 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, safeStorage, session } from 'electron'
 import { BookmarkStore } from '../browsing/bookmarks.js'
-import { defaultBookmarks } from '../default-profile/default-profile.js'
+import { defaultBookmarksWhenServed } from '../default-profile/default-profile.js'
+import { sanitizeBrowserUrl } from '../browsing/local-file-input.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
 import { HidApprovals, integrationHidApprovals } from '../devices/hid-approvals.js'
@@ -198,7 +199,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
-    bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
+    bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarksWhenServed(currentDefaultProfileDir(), (url) => sanitizeBrowserUrl(url) !== null) : undefined),
     closedTabs,
     commands: new CommandBus(),
     devtools: new DevToolsService(settings, {

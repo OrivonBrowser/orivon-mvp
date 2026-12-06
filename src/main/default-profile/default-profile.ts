@@ -60,3 +60,18 @@ export async function defaultBookmarks (dir: string): Promise<BookmarkTreeInput[
     kind: 'url', title: entry.title, url: entry.url, favicon: await iconOf(dir, entry.icon)
   })))
 }
+
+/** How long a new profile's bookmarks wait for the addresses they name to be served: the packets that serve `ipfs://` and `.eth` are added by the start's own pass, which a slow start may not have ended. *Provisional*. */
+export const DEFAULT_BOOKMARKS_SERVED_WAIT_MS = 15_000
+const SERVED_POLL_MS = 100
+
+/**
+ * `defaultBookmarks`, handed over once `served` holds for every address (the store drops one it cannot open, and a file written without it never gets it back), or when `waitMs` has passed: a start whose
+ * packets are not added in time keeps the bookmarks that open and goes on, as a browser that will not start over its bookmarks is the worse failure.
+ */
+export async function defaultBookmarksWhenServed (dir: string, served: (url: string) => boolean, waitMs: number = DEFAULT_BOOKMARKS_SERVED_WAIT_MS, pollMs: number = SERVED_POLL_MS): Promise<BookmarkTreeInput[]> {
+  const items = await defaultBookmarks(dir)
+  const until = Date.now() + waitMs
+  while (!items.every((item) => item.kind !== 'url' || item.url === undefined || served(item.url)) && Date.now() < until) await new Promise<void>((resolve) => { setTimeout(resolve, pollMs) })
+  return items
+}

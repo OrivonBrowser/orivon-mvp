@@ -6,7 +6,8 @@ import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { BookmarkStore } from '../bookmarks.js'
-import { defaultBookmarks, DEFAULT_BOOKMARKS } from '../../default-profile/default-profile.js'
+import { defaultBookmarks, defaultBookmarksWhenServed, DEFAULT_BOOKMARKS } from '../../default-profile/default-profile.js'
+import { sanitizeBrowserUrl } from '../local-file-input.js'
 import { randomId } from '../bookmark-tree.js'
 
 const REAL_DEFAULT_PROFILE = join(import.meta.dirname, '../../../../resources/default-profile')
@@ -71,5 +72,27 @@ describe('the bookmarks a new profile starts with', () => {
       'https://app.uniswap.org/', 'https://jamescarnley.eth/', 'https://ensinterviews.eth/', 'https://web3compass.net/', 'https://vitalik.eth/'
     ])
     for (const page of pages) expect(page.favicon, page.title).toMatch(/^data:image\/png;base64,/)
+  })
+
+  describe('when the packets that serve the `ipfs://` addresses are added after the store began to load', () => {
+    const KEPT = ['https://app.uniswap.org/', 'https://jamescarnley.eth/', 'https://ensinterviews.eth/', 'https://web3compass.net/', 'https://vitalik.eth/']
+    const served = (url: string): boolean => sanitizeBrowserUrl(url) !== null
+    const later = async (ms: number, then: () => void): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }); then() }
+
+    it('are kept, all five in order, once the IPFS package has claimed its scheme: the store waits for the claim', async () => {
+      BUILTIN_ADDRESSES.claimSchemes([])
+      const store = new BookmarkStore(file, randomId, Date.now, () => defaultBookmarksWhenServed(REAL_DEFAULT_PROFILE, served, 5000, 5))
+      const loading = store.load()
+      await later(60, () => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
+      await loading
+      expect(store.getAll().map((page) => page.url)).toEqual(KEPT)
+    })
+
+    it('that are never served in time are left out, and the rest are kept: the start goes on', async () => {
+      BUILTIN_ADDRESSES.claimSchemes([])
+      const store = new BookmarkStore(file, randomId, Date.now, () => defaultBookmarksWhenServed(REAL_DEFAULT_PROFILE, served, 40, 5))
+      await store.load()
+      expect(store.getAll().map((page) => page.url)).toEqual(['https://app.uniswap.org/', 'https://web3compass.net/'])
+    })
   })
 })
