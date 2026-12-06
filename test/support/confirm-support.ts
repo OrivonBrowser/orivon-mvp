@@ -183,6 +183,8 @@ export async function confirmGone (app: App): Promise<boolean> {
 export interface ConfirmText {
   readonly asker: string
   readonly asks: string
+  /** The line under the asker that names the site the asker works for (`for <site>`), or an empty string when it works for none. */
+  readonly onBehalfOf: string
   readonly operation: string
   readonly headline: string
   /** The line that names who read the request, or an empty string when none did. */
@@ -200,7 +202,7 @@ export interface ConfirmText {
   readonly bodyTitle: string
   /** The framed block a provider's words go in, or `null` when the sheet draws none. */
   readonly explain: ConfirmExplainText | null
-  /** The rows of the Details list, as "label: value". */
+  /** The rows of the Details list, as "label: value": only a sheet with no Account's panel draws the list, so it is empty on the sheet of an Account that draws one. */
   readonly details: string[]
 }
 
@@ -213,6 +215,8 @@ export interface ConfirmExplainText {
   readonly params: string[]
   readonly tags: string[]
   readonly more: string
+  /** A provider's note on the call, `<label> <note>`: drawn in the block where the sheet has no Details to hold it, which is the sheet of an Account that draws a panel. */
+  readonly note: string
   /** The sentence of each call the call makes, in the order drawn, and the line that counts the calls not listed. */
   readonly items: string[]
   readonly itemsMore: string
@@ -231,6 +235,7 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
     return {
       asker: text('.cs-asker'),
       asks: text('.cs-asks'),
+      onBehalfOf: text('.cs-onbehalf'),
       operation: text('.cs-op'),
       headline: text('.cs-headline'),
       readBy: text('.cs-readby'),
@@ -252,6 +257,7 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
         params: Array.from(block.querySelectorAll('.cs-explain-params dt'), (dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`),
         tags: Array.from(block.querySelectorAll('.cs-tag'), (tag) => tag.textContent ?? ''),
         more: within('.cs-explain-more'),
+        note: within('.cs-explain-note'),
         items: Array.from(block.querySelectorAll('.cs-explain-item'), (item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()),
         itemsMore: within('.cs-explain-items-more'),
         shown: visible(block.querySelector('.cs-explain-params')),

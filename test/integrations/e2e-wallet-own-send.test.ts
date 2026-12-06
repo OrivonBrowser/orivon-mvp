@@ -69,7 +69,8 @@ it('asks a send on the wallet page as the wallet, by direct transfer, and Cancel
     expect(said.asker).toContain('Your wallet')
     expect(said.asks).toBe('asks you to send 0.01 ETH')
     expect(said.headline).toBe('Send 0.01 ETH')
-    expect(said.readBy, 'the wallet package\'s Ethereum Crypto read the request and is named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
+    // The payment sheet is the browser's own and no Crypto has read anything on it: the Crypto that reads the request is named on the signature sheet, which a confirmed send reaches.
+    expect(said.readBy).toBe('')
     expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: An address you typed', `Account: ${ETH_TO}`])
     expect(said.payloadRows).toEqual([])
     expect(said.chips).toEqual([])
@@ -138,6 +139,7 @@ it('signs only the send the wallet holds: the signature sheet of a confirmed sen
     const signing = await waitConfirm(app, true, 60_000)
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
+    expect(said.readBy, 'the wallet package\'s Ethereum Crypto read the request and is named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
     expect([...said.shellRows, ...said.payloadRows].join('\n')).toContain(ETH_TO)
     await pressReject(signing)
     expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
