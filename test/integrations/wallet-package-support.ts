@@ -22,7 +22,7 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
-import { seam } from './channel-support.js'
+import { seam, seamRaw } from './channel-support.js'
 import { waitForPageAt, windowViews } from './panel-support.js'
 import { writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
@@ -129,7 +129,7 @@ export const accountsOf = async (app: ElectronApplication): Promise<readonly Lis
 }
 
 /** Whether the wallet's host holds a view now. */
-export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seam<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
+export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seamRaw<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
 
 /** The files under `root` that hold `phrase` as text, in the encodings a profile writes one in, or its first words as a run; none for a phrase that is kept only as ciphertext or only in memory. */
 export function filesHolding (root: string, phrase: string): string[] {

@@ -9,7 +9,6 @@ import { closeElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
-import { isPacketPrincipal, PACKET_ORIGINS } from '../support/preinstalled-packets.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
@@ -120,9 +119,8 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
 }
 
 export const startHost = async (app: ElectronApplication, principal: string): Promise<{ ok: boolean, reason?: string }> => await seam(app, 'start', principal)
-// The hosts of the integrations the build adds at a profile's first start may run in a fresh profile; these two name the spec's own.
-export const liveHosts = async (app: ElectronApplication): Promise<string[]> => (await seam<string[]>(app, 'live')).filter((principal) => !isPacketPrincipal(principal))
-export const hostPids = async (app: ElectronApplication): Promise<number[]> => (await seam<Array<{ pid: number, url: string }>>(app, 'hosts')).filter((host) => !PACKET_ORIGINS.includes(new URL(host.url).origin)).map((host) => host.pid)
+export const liveHosts = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
+export const hostPids = async (app: ElectronApplication): Promise<number[]> => (await seam<Array<{ pid: number }>>(app, 'hosts')).map((host) => host.pid)
 
 /**
  * The pid of a host's renderer once it is a process of the system. A host's web contents answers pid 0 while its renderer is being made and after it ended,

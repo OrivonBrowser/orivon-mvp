@@ -5,6 +5,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Routed, RoutedRequest, ScoreCall, TrackedWait } from '../../src/main/dev/dev-integration-calls.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { closeElectron } from '../support/launch-electron.mjs'
+import { isPacketHostUrl, isPacketPrincipal } from '../support/preinstalled-packets.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -25,7 +26,19 @@ export function toldBy (value: unknown): string | undefined {
 export const HOP_MS = 250
 export const MAX_DEPTH = 4
 
+/**
+ * A call of the host seam. The hosts the pool holds (`live`, `hosts`) are the spec's own: the hosts of the integrations the build adds at a profile's first start are left out, since a fresh profile
+ * runs some at once (a package's host starts when a call reaches it, and the Wallet System's first read of its address lists reaches the wallet package's). A spec about those hosts asks `seamRaw`.
+ */
 export async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
+  const answer = await seamRaw<unknown>(app, method, ...args)
+  if (method === 'live') return (answer as string[]).filter((principal) => !isPacketPrincipal(principal)) as T
+  if (method === 'hosts') return (answer as Array<{ url: string }>).filter((host) => !isPacketHostUrl(host.url)) as T
+  return answer as T
+}
+
+/** A call of the host seam that leaves nothing out. */
+export async function seamRaw<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
   return await app.evaluate(async (_electron, [name, params]) => {
     const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
     if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')

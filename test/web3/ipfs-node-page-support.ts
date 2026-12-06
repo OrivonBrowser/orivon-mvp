@@ -7,7 +7,7 @@ import { expect } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
-import { seam } from '../integrations/channel-support.js'
+import { seam, seamRaw } from '../integrations/channel-support.js'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -24,13 +24,13 @@ interface HostFacts { readonly url: string, readonly pid: number, readonly stora
 /** The page that runs the node, as the test build's hosting seam lists it, or undefined while it is not running. */
 async function nodeHost (app: ElectronApplication): Promise<HostFacts | undefined> {
   const session = (hostPartition(IPFS_NODE_ORIGIN, IPFS_NODE_DECLARATION_ID) ?? '').replace(/^persist:/, '')
-  const hosts = await seam<HostFacts[]>(app, 'hosts').catch(() => [] as HostFacts[])
+  const hosts = await seamRaw<HostFacts[]>(app, 'hosts').catch(() => [] as HostFacts[])
   return session === '' ? undefined : hosts.find((host) => host.storagePath?.endsWith(session) === true)
 }
 
 /** Whether the node's page runs: the package's page is a background one, started with the browser, and is started here when it is not. */
 export async function nodePageRuns (app: ElectronApplication, withinMs = 60_000): Promise<boolean> {
-  if (await waitFor(async () => (await seam<string[]>(app, 'live').catch(() => [] as string[])).includes(NODE_PRINCIPAL), withinMs / 2)) return true
+  if (await waitFor(async () => (await seamRaw<string[]>(app, 'live').catch(() => [] as string[])).includes(NODE_PRINCIPAL), withinMs / 2)) return true
   const started = await seam<{ ok: boolean }>(app, 'start', NODE_PRINCIPAL)
   return started.ok && await waitFor(async () => await nodeHost(app) !== undefined, withinMs / 2)
 }
