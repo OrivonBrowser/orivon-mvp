@@ -296,6 +296,16 @@ describe('the browser extensions a package carries', () => {
     expect(page.root.text()).toContain('Added')
   })
 
+  it('are all a package that holds no integration shows: no list of integrations, "0 integrations" in its details, and the card of what it carries', async () => {
+    const EMPTY: PackageDetail = { name: 'orivon.fresh', title: 'Fresh', builtIn: false, verified: true, origin: 'https://fresh.orivon.eth', site: 'fresh.orivon.eth', carried: true, hasGui: false, members: [], carries: [{ id: 'blocker', name: 'Blocker', added: false }] }
+    const page = open('orivon.fresh', { 'orivon.fresh': { ok: true, package: EMPTY } })
+    await loaded(page)
+    expect(page.root.text()).not.toContain('Integrations in this package')
+    expect(page.root.text()).toContain('0 integrations')
+    expect(page.root.text()).toContain('Browser extensions')
+    expect(page.root.nodes().filter((node) => node.tag === 'button' && node.textContent === 'Add')).toHaveLength(1)
+  })
+
   it('draw no card for a package that carries none', async () => {
     const page = open('com.example.shelf', { 'com.example.shelf': { ok: true, package: SHELF } }, { finder: entry('finder') })
     await loaded(page)

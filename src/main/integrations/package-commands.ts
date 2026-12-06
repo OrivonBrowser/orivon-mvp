@@ -16,7 +16,7 @@ import type { CarriedOffer } from './carried-offers.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { liveOriginsOf } from './package-names.js'
-import type { PackageNames } from './package-names.js'
+import type { ListedPackage, PackageNames } from './package-names.js'
 import { packagesOf, toCard } from './packages.js'
 import type { CarriedMember, PackageCard, PackageDetail } from './packages.js'
 import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
@@ -46,6 +46,8 @@ export interface PackageFacts {
   readonly carriedFor?: (origin: string) => Promise<readonly CarriedOffer[]>
   /** Whether the build's own list of packets pairs `origin` with a package name: that package's card says the build carries it. Without it no card does. */
   readonly carried?: (origin: string) => boolean
+  /** The packages the build's own list of packets pairs with an origin and the profile added, read at each ask: each stays a package while its origin holds nothing. Without it a package exists only while its origin holds a row. */
+  readonly listed?: () => readonly ListedPackage[]
 }
 
 /**
@@ -138,7 +140,9 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     if (facts === undefined) return undefined
     const pictures = withPictures ? await picturesOf() : undefined
     const { markOf, folderName } = extras
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }), ...(facts.carried === undefined ? {} : { carried: facts.carried }) })
+    // A private window adds no packet and draws no package that holds nothing, as it never did: only a package with a row there is one.
+    const listed = service.privateSession ? undefined : facts.listed?.()
+    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }), ...(facts.carried === undefined ? {} : { carried: facts.carried }), ...(listed === undefined ? {} : { listed }) })
   }
 
   async function pictureReply (request: Request): Promise<PackagePictureReply> {

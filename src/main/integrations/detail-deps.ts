@@ -26,7 +26,8 @@ export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDo
     candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
     carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? [],
     // Read at each ask, as the names are: false while the install is not published, so nothing is carried that the list does not say.
-    carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin)
+    carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin),
+    listed: () => ctx.integrationInstall?.packageNames.listed() ?? []
   }
 }
 

@@ -11,6 +11,7 @@ import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
+import type { ListedPackage } from '../integrations/package-names.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
@@ -57,18 +58,29 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
 }
 
 /**
- * The package names the list pairs with an origin: `orivon.<name>` with the origin of the packet's site, for each packet, and only these. The packet's manifest `id` is
- * that name, and no other site is read as holding it.
+ * The packages the list pairs with an origin: `orivon.<name>` with the origin of the packet's site, for each packet, and only these, each with the manifest's own name for the package as the
+ * build embedded it. Read from the list alone, never from what a profile holds, so a package whose origin holds nothing is still one of them.
  */
-export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
-  const pairs = new Map<string, string>()
-  for (const { site } of packets) {
+export function listedPackagesOf (packets: readonly ListedSite[]): readonly ListedPackage[] {
+  return packets.flatMap(({ site, look }): ListedPackage[] => {
     try {
-      pairs.set(`${RESERVED_PACKAGE_PREFIX}${site.folder}`, originOf(site))
+      const title = look?.names[0]
+      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it pairs nothing.
+      return []
     }
-  }
+  })
+}
+
+/** The packages of `listedPackagesOf` whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal does not unsay): a packet that was refused or never tried is none. */
+export function addedPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean): readonly ListedPackage[] {
+  return listedPackagesOf(packets).filter(({ origin }) => added(origin))
+}
+
+/** The package names the list pairs with an origin, as a question: `listedPackagesOf`, and no other site is read as holding a packet's name. */
+export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
+  const pairs = new Map(listedPackagesOf(packets).map(({ name, origin }) => [name, origin]))
   return (name, origin) => pairs.get(name) === origin
 }
 

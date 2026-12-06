@@ -204,6 +204,46 @@ describe('a package the build carries as a packet', () => {
     expect(packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).some((each) => each.carried !== undefined)).toBe(false)
   })
 
+  describe('whose origin holds nothing', () => {
+    const listed = [{ name: 'orivon.nodes', origin: NODES, title: 'Nodes' }, { name: 'orivon.fresh', origin: FRESH, title: 'Fresh' }]
+    const names = (): PackageNames => createPackageNames({ userData: undefined, paired, listed: () => listed })
+
+    it('stays a card of the shelf, carried and with no member, after the packages that hold something, from the list alone: no record is read', () => {
+      const service = open()
+      install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+      const list = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed })
+      const fresh = list.find((each) => each.name === 'orivon.fresh')
+      expect(fresh).toMatchObject({ title: 'Fresh', builtIn: false, origin: FRESH, site: 'fresh.orivon.eth', verified: true, carried: true, members: [], hasGui: false })
+      expect(toCard(fresh as PackageDetail)).toMatchObject({ name: 'orivon.fresh', carried: true, members: [] })
+      expect(list.slice(-2).map((each) => each.origin)).toEqual([PRICES, FRESH])
+    })
+
+    it('is the same card of a name the table holds, joined with its rows, when the packet holds nothing', () => {
+      const service = open()
+      const held = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed }).filter((each) => each.name === 'orivon.nodes')
+      expect(held).toHaveLength(1)
+      expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, carried: true })
+      expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(['builtin:gnosis-light-client'])
+    })
+
+    it('is no second card for a package whose origin holds a row, or whose name another card has, and is none while the list is not given', () => {
+      const service = open()
+      install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', FRESH)
+      const kept = names()
+      expect(kept.keep({ origin: FRESH, name: 'orivon.fresh', title: 'Fresh' }, () => true)).toBeDefined()
+      const list = packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS, listed, carried: (origin) => isListedOrigin(kept, origin) })
+      expect(list.filter((each) => each.name === 'orivon.fresh')).toHaveLength(1)
+      expect(list.find((each) => each.name === 'orivon.fresh')?.members).toHaveLength(1)
+      expect(packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS }).some((each) => each.name === 'orivon.nodes' && !each.builtIn)).toBe(false)
+    })
+
+    it('reads its title as the site when the build embedded none', () => {
+      const service = open()
+      const list = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed: [{ name: 'orivon.fresh', origin: FRESH }] })
+      expect(list.find((each) => each.name === 'orivon.fresh')).toMatchObject({ title: 'fresh.orivon.eth' })
+    })
+  })
+
   it('is not told apart from a site that merely offers a name under the browser\'s prefix: the list pairs no such name, and the site is named by its address', () => {
     const service = open()
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
