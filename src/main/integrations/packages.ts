@@ -14,7 +14,7 @@ import { BUILTIN_ORDER, BUILTIN_PACKAGES, packagesHolding } from './builtins/pac
 import type { BuiltinPackage } from './builtins/packages.js'
 import { packageMarkOf } from './package-mark.js'
 import { nameOfOrigin, originOfRow } from './package-names.js'
-import type { PackageNames } from './package-names.js'
+import type { ListedPackage, PackageNames } from './package-names.js'
 import { siteOf } from './page-rows.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 
@@ -94,6 +94,11 @@ export interface PackagesInput {
   readonly folderName?: (origin: string) => string | undefined
   /** Whether the build's own list of packets pairs `origin` with its package name. Without it, or while the list is not known, no package is carried. */
   readonly carried?: (origin: string) => boolean
+  /**
+   * The packages the build's own list of packets pairs with an origin and the profile added (`PackageNames.listed`). One whose origin holds nothing here is still a card, carried, with no member: the page of
+   * the package stays reachable and offers what it carries. Without it, or while the list is not known, a package exists only while its origin holds a row.
+   */
+  readonly listed?: readonly ListedPackage[]
 }
 
 const TYPE_ORDER: ReadonlyMap<IntegrationType, number> = new Map(INTEGRATION_TYPES.map((type, at) => [type, at]))
@@ -180,6 +185,12 @@ function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>):
     })
 }
 
+/** The card of a package the build carries whose origin holds nothing: the build's list gives its name, origin and title, and a card has nothing else to say. */
+function emptyCard (pair: ListedPackage): PackageDetail {
+  const site = siteOf(pair.origin)
+  return { name: pair.name, title: pair.title ?? site, builtIn: false, origin: pair.origin, site, verified: isVerifiedName(pair.name, pair.origin, () => true), carried: true, members: [], hasGui: false }
+}
+
 function installedPackages (input: PackagesInput): Held[] {
   const byOrigin = new Map<string, IntegrationEntry[]>()
   for (const row of input.entries) {
@@ -187,7 +198,7 @@ function installedPackages (input: PackagesInput): Held[] {
     if (origin !== undefined) byOrigin.set(origin, [...byOrigin.get(origin) ?? [], row])
   }
   const named = new Set<string>()
-  return [...byOrigin]
+  const held = [...byOrigin]
     .sort(([, a], [, b]) => Math.min(...a.map((row) => row.installedAt)) - Math.min(...b.map((row) => row.installedAt)))
     .flatMap(([origin, rows]): Held[] => {
       const name = nameOfOrigin(input.names, origin)
@@ -221,6 +232,9 @@ function installedPackages (input: PackagesInput): Held[] {
         rows
       }]
     })
+  // After the packages that hold something, in the list's order: a package of the build's list whose origin holds nothing, and whose name no other card has.
+  const empty = (input.listed ?? []).flatMap((pair): Held[] => byOrigin.has(pair.origin) || named.has(pair.name) ? [] : [{ detail: emptyCard(pair), rows: [] }])
+  return [...held, ...empty]
 }
 
 /**

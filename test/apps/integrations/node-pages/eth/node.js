@@ -33,7 +33,7 @@ const SAY_PROGRESS = '0x00000000000000000000000000000000000000fd'
 /** Addresses that make the node ask the browser for a transaction of old history with proof asked as `with` or `only`, and record what came back (`nodeState().asked`). */
 const ASK_HISTORY_WITH = '0x00000000000000000000000000000000000000fe'
 const ASK_HISTORY_ONLY = '0x00000000000000000000000000000000000000ff'
-const ASK_HISTORY_PLAIN = '0x00000000000000000000000000000000000000fa'
+const ASK_HISTORY_PLAIN = '0x00000000000000000000000000000000000000e0'
 /** The transaction the nodes hold for those reads, and its hash. */
 const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 /** What the node says while it answers `SAY_PROGRESS`. */

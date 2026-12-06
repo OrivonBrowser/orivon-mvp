@@ -9,7 +9,7 @@ import { decodeArguments, parseSignature, selectorOf } from '../abi-read.js'
 import type { AbiType, AbiValue } from '../abi-read.js'
 import { readDnsName } from '../dns-name.js'
 import { nodeOf } from '../eth-contenthash.js'
-import { quoted, shortAddress, visible } from '../eth-facts.js'
+import { MAX_NAME_CALL_LINE, quoted, shortAddress, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName } from '../eth-known.js'
 import { wordsOf as contenthashWords } from './contenthash-words.js'
@@ -357,7 +357,8 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
     return { seen, text: seen === null ? UNREAD : `${seen.text}${proven ? '' : NOT_VERIFIED}` }
   }
   const now = answer(fn.now, match.context.now)
-  const rows: FactRow[] = []
+  /** Which network and which contract the signature is for lead the rows, as every other reading's network does: a facts line that outgrows its bound drops its last rows, and these are never a fact a sheet may drop. */
+  const rows: FactRow[] = [{ label: 'Network', value: chainName(chainId) }, { label: 'Contract', value: contract }]
   /** The rows drawn after the fee: what the browser knows of the call and the bytes do not say. */
   const afterFee: FactRow[] = []
   const warnings: string[] = []
@@ -464,6 +465,6 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
       break
     }
   }
-  rows.push(fee, ...afterFee, { label: 'Contract', value: contract }, { label: 'Network', value: chainName(chainId) })
-  return { kind: 'contract-call', contract, headline, rows, warnings, unclaimed: { data, value } }
+  rows.push(fee, ...afterFee)
+  return { kind: 'contract-call', contract, headline, rows, warnings, maxLine: MAX_NAME_CALL_LINE, unclaimed: { data, value } }
 }

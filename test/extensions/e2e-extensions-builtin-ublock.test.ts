@@ -1,7 +1,8 @@
 // uBlock Origin is the extension the Default Extensions package (`orivon.extensions`, which the build carries as the site `https://extensions.orivon.eth`) carries, not a row of its own: a new profile starts with it
 // installed, on and pinned, added with no question and recorded as carried by that site and the file its declaration pins. A profile that held the copy an earlier start loaded from the build's unpacked folder has
 // that copy taken over, with its extension id, its time of install and its choice to be off, and gets no second one. It is removed on the Extensions page like any extension, the next starts do not bring it back, and the
-// package's page offers Add for it, which asks the extension install question naming the site: Cancel adds nothing, and Add installs it again, pinned.
+// package's page offers Add for it, which asks the extension install question naming the site: Cancel adds nothing, and Add installs it again, from the files the build holds for the site, pinned to the toolbar only as
+// the person's own setting says (`extensions.pinInstalled`, off here): only the first start's install pins it.
 // Every launch here has the default profile's switch on (`ORIVON_DEFAULT_PROFILE`), which the suite's launches leave off: with it off a start adds no extension a packet carries, and writes nothing about the packet.
 // An extension a profile held before the registry of integrations existed has the one row any extension has, uBlock Origin's included.
 //
@@ -70,17 +71,18 @@ async function askExtensions (app: ElectronApplication, command: object): Promis
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 
-/** What the Extensions view draws for uBlock Origin while it is installed: its switch, the source it names, and every Remove on the list and on its details. */
-async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, source: string, listRemoves: number, detailsRemoves: number }> {
+/** What the Extensions view draws for uBlock Origin while it is installed: its switch, the chips of its card (where it came from, how far it reaches, how it was judged), the source its details name, and every Remove on the list and on its details. */
+async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, chips: string, source: string, listRemoves: number, detailsRemoves: number }> {
   const list = await openExtensionsPage(app)
   const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
   await card.waitFor()
   const switches = await card.locator('.switch').count()
-  const source = (await card.locator('.ext-chip').allTextContents()).join('|')
+  const chips = (await card.locator('.ext-chip').allTextContents()).join('|')
   const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
   await card.locator('a', { hasText: 'Details' }).click()
   await list.locator('.d-head').waitFor()
-  return { switches, source, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
+  const source = await list.locator('.detail-row', { has: list.locator('.detail-label', { hasText: /^Source$/ }) }).locator('.detail-value').textContent() ?? ''
+  return { switches, chips, source, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
 }
 
 const cardCount = async (app: ElectronApplication): Promise<number> => {
@@ -102,8 +104,8 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     expect(await rowsOf(first)).toMatchObject([{ id: UBLOCK_ORIGIN_ROW, builtIn: false, state: 'on' }])
     expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
 
-    // The views give it a switch and a Remove, and name the site that carries it.
-    expect(await installedViewsOf(first)).toEqual({ switches: 1, source: expect.stringContaining('extensions.orivon.eth'), listRemoves: 1, detailsRemoves: 1 })
+    // The views give it a switch and a Remove: its card says it came from a site, and its details name the site that carries it and the file it pins.
+    expect(await installedViewsOf(first)).toEqual({ switches: 1, chips: expect.stringMatching(/^From a site\|/), source: `ublock-origin.crx carried by ${PACKET_ORIGIN}`, listRemoves: 1, detailsRemoves: 1 })
   } finally {
     await closeElectron(first, { keepProfile: true })
   }
@@ -140,7 +142,8 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     }
   }
 
-  // The package's page offers it, and Add asks the extension install question, naming the site: Cancel adds nothing, Add installs it, pinned.
+  // The package's page offers it, and Add asks the extension install question, naming the site: Cancel adds nothing, Add installs it, and the toolbar follows the person's setting, which is off.
+  // The page is there with no integration, since the build lists the package, and what it carries is read from the files the build holds, which this run's resolver could not look up.
   const last = await launched({ reuseProfile: dir })
   try {
     await stubNativeDialogs(last)
@@ -168,7 +171,7 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)?.source).toEqual(CARRIED)
     expect(await waitFor(async () => (await loadedIds(last)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
     expect(await waitFor(async () => (await ublockRow(last))?.state === 'on')).toBe(true)
-    expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
+    expect(await waitFor(async () => await pinnedOnDisk(dir) === false)).toBe(true)
 
     // The page reads Added, and the row is the one of any extension, listed under the package.
     await page.waitForFunction(() => [...document.querySelectorAll('.pwo-card')].some((card) => card.textContent?.includes('Browser extensions') === true && card.textContent.includes('Added')), undefined, { timeout: 60_000 })

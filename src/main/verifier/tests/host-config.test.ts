@@ -214,11 +214,6 @@ describe('buildHostConfig', () => {
     }
   })
 
-  it('hands the host no test network, whatever a test seam names for them: they are read through the nodes of the order too', async () => {
-    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
-    expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()
-  })
-
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.ipfsNode).toBeDefined()

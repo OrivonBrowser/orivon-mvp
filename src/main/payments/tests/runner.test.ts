@@ -514,6 +514,39 @@ describe('a refund', () => {
     expect(relaunched.runner.view().items[0]).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
   })
 
+  it('is tried again when the wallet could not be asked yet, with no answer of the person\'s, and ends refunded without an Ask again', async () => {
+    const executor = fakeExecutor('fake', { ...locks, refund: (state, call) => {
+      if (call < 3) throw new LegError('unavailable', 'the wallet could not ask for the signature')
+      return { ...state, phase: 'refunded' as const }
+    } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(executor.refunds).toHaveLength(3)
+    expect(executor.started).toHaveLength(1)
+    expect(ctx.runner.problems()).toEqual([])
+    expect(ctx.runner.view().items[0]?.legs[0]?.icon).toBe('refunded')
+  })
+
+  it('is tried again when the failure is no leg error either, and waits for the person\'s Ask again once the tries are used', async () => {
+    const executor = fakeExecutor('fake', { ...locks, refund: () => { throw new Error('the Account is not there yet') } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(executor.refunds).toHaveLength(6)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-refund' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again'] })
+  })
+
+  it('is not tried again after the person closed its sheet', async () => {
+    const executor = fakeExecutor('fake', { ...locks, refund: () => closes() })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(executor.refunds).toHaveLength(1)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-refund' }])
+  })
+
   it('is done by the executor\'s refund step when the person agrees, and the payment ends refunded', async () => {
     const executor = fakeExecutor('fake', locks)
     const ctx = rig({ executors: [executor] })

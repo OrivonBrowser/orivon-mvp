@@ -11,10 +11,15 @@ import { chooseRunTimeCheckpoint } from './checkpoint.js'
 import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { FetchOutcome } from './checkpoint-fetch.js'
 import { GNOSIS_ENDPOINTS } from './endpoints.js'
-import { FAILURE_WAIT, REUSE_MS } from './testnet-checkpoints.js'
 
 /** How long the beacon servers are given: a client waits for the answer as it starts. */
 const FETCH_DEADLINE_MS = 10_000
+
+/** A checkpoint fetched this recently is given again: the client of each route and a host that asks over and over do not each cost the servers an attempt. */
+export const REUSE_MS = 5_000
+
+/** After a failed attempt, none for this long (doubling to the longest), so a person who is offline is not asked of the servers at each retry of a client. */
+export const FAILURE_WAIT = { firstMs: 10_000, maxMs: 60_000 } as const
 
 /** One attempt to fetch a checkpoint: from Orivon's two beacon servers, which must agree, or from `ownConsensusRpc` alone when the person named one, and then from no other server. */
 export async function fetchGnosisCheckpoint (get: (url: string) => Promise<unknown>, nowSeconds: number, ownConsensusRpc?: string): Promise<FetchOutcome> {

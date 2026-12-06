@@ -106,15 +106,15 @@ let hostDown: string | undefined
 /** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
 const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now(), note: (line) => { console[line.level](`[verifier] ${line.text}`) } })
 /**
- * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. The light clients of the test networks
- * and of Gnosis Chain ask for a checkpoint each time they start: the test networks' only while the person has them on, and none in a test build, which asks no server.
+ * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. Gnosis Chain's light client asks for a
+ * checkpoint each time it starts: none in a test build, which asks no server.
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
   mountSpace: (origin, route) => verifierMountSpace(origin, route),
   partitionSalt: () => verifierStore().partitionSalt(),
   inFlight: (origin, route) => loadsInFlight.has(origin, route),
-  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : undefined },
+  checkpoints: { fresh: async () => await gnosis.checkpoints.fresh() },
   relayLookup
 })
 

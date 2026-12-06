@@ -101,6 +101,16 @@ describe('readLaunchRequest', () => {
     expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: ['file://server/share/a.html'] }, argv)).toEqual({ kind: 'open', urls: ['https://from-argv.example/'] })
   })
 
+  it('reads the orivon: links of the second start\'s command line itself, which the second start had no resolver to read, and opens an address both read once', () => {
+    const withLinks = [...argv, 'orivon:open?u=vitalik.eth/page', 'orivon:open?u=https://evil.example']
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: [] }, withLinks)).toEqual({ kind: 'open', urls: ['https://vitalik.eth/page'] })
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: ['https://from-argv.example/'] }, withLinks)).toEqual({ kind: 'open', urls: ['https://from-argv.example/', 'https://vitalik.eth/page'] })
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: ['https://vitalik.eth/page'] }, withLinks)).toEqual({ kind: 'open', urls: ['https://vitalik.eth/page'] })
+    // A link no resolver here serves is refused as it is at the second start: the request still brings the window forward.
+    routeNothing()
+    expect(readLaunchRequest({ orivonLaunch: 1, kind: 'open', urls: [] }, withLinks)).toEqual({ kind: 'open', urls: [] })
+  })
+
   it('falls back to opening the addresses on the command line for anything else', () => {
     const fallback = { kind: 'open', urls: ['https://from-argv.example/'] }
     expect(readLaunchRequest(undefined, argv)).toEqual(fallback)

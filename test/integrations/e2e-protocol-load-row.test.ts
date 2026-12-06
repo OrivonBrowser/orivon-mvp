@@ -24,7 +24,7 @@ import { prepareWindow } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { openLoadedFrom } from '../support/site-info-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { outcomes, startInstall } from './install-seam-support.js'
@@ -107,9 +107,11 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
     }))
     const rig: Rig = await startRig({ a: protocol, resolver }, {})
     const sites = { [SITE_A]: 'a', [RESOLVER_SITE]: 'resolver' }
+    // The names have an owner, so an install proves who publishes its site and leaves its rows on at the next launch: a name with none has records no chain proved, and its install stops the rows.
+    const owners = ownedByPublisher(SITE_A, RESOLVER_SITE)
     try {
       // ---- 1. a fresh profile; the person moves the Swarm row down, among the sources tried after the first; the integrations are added ----
-      let app = await launchPhase(rig, { names: sites })
+      let app = await launchPhase(rig, { names: sites, owners })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const profile = profileOf(app)
@@ -133,13 +135,15 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       check(`the row stands right after the row of its record type, not ahead of it, and above the Swarm row the person had moved down (${JSON.stringify(await idsOf(page))})`, (await idsOf(page)).join() === landed.join())
       check('it starts in the mode its declaration gives', (await loadRowModes(page)).includes(`${FIXTURE_ROW_ID}:${FIXTURE_ROW.mode}`))
       const row = page.locator(`.load-order .lo-row[data-id="${FIXTURE_ROW_ID}"]`)
-      check('it is worded as its declaration words it: the source beside its badge, and the note', (await row.textContent())?.includes(FIXTURE_ROW.source) === true && (await row.locator('.lo-note-text').textContent()) === FIXTURE_ROW.note)
+      // The table says which site brought the row, then quotes the words the integration gave it, so that a row never reads as one of the browser's own.
+      const noted = await row.locator('.lo-note-text').textContent()
+      check(`it is worded as its declaration words it: the source beside its badge, and the note quoted after the site that brought it (${JSON.stringify(noted)})`, (await row.textContent())?.includes(FIXTURE_ROW.source) === true && noted === `Brought by ${SITE_A}, which says: "${FIXTURE_ROW.note}"`)
       const kept = readInstalledEntries(profile).find((entry) => entry.id === FIXTURE_ROW_ID)
       check(`the registry keeps it as a source of the integration that declared it (${JSON.stringify(kept)})`, kept?.type === 'data-gathering' && kept.key === FIXTURE_ROW_RECORD && kept.state === 'on')
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // ---- 3. a name loads from the row ----
-      app = await launchPhase(rig, { names: sites, reuse: profile })
+      app = await launchPhase(rig, { names: sites, owners, reuse: profile })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const running = app
@@ -192,6 +196,9 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       check(`a name no longer loads from it (${JSON.stringify(gone)})`, gone !== undefined && !gone.text.includes(SERVED_TEXT) && gone.title !== SERVED_TITLE)
 
       // ---- 6. added again: the row of its record type is where the person put it, and the row lands right after that one ----
+      // The name of step 5 loaded in the tab that held the Integrations page, so the page is opened again.
+      page = await openIntegrations(running, chrome, '/loading')
+      await page.waitForSelector('.load-order .lo-row')
       await dragBefore(page, ETHFS_ROW, 'https')
       await page.mouse.up()
       const moved = ['owner', IPFS_NODE, IPFS_GATEWAYS, WEB3_ROW, SWARM_ROW, ETHFS_ROW, 'https', 'http']

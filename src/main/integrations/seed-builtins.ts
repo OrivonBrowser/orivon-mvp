@@ -47,14 +47,18 @@ export function seedBuiltins (service: IntegrationsService, env: BuiltinEnv): vo
   service.seedBuiltIns(describeBuiltins(env))
 }
 
-/** Applies `change` when it would alter a row; a refusal is logged and the registry is left as it was. */
+/**
+ * Applies `change` when it would alter a row; a refusal is logged and the registry is left as it was. Judged on the rows the registry keeps, which `change` edits, and not on `entries()`:
+ * that reads a row waiting for its publisher as off, so an edit that is the identity on the rows (the setting's tunnel put on while the installed one the person chose is on) would
+ * differ from it every time, be made, and be announced, and the announcement is what runs the mirror again.
+ */
 function follow (service: IntegrationsService, change: (entries: readonly IntegrationEntry[]) => RegistryEdit, log: (message: string) => void): void {
-  const edit = change(service.entries())
-  if (!edit.ok) {
-    log(`[integrations] a built-in could not follow its setting: ${edit.reason}`)
+  const outlook = service.wouldChange(change)
+  if (!outlook.ok) {
+    log(`[integrations] a built-in could not follow its setting: ${outlook.reason}`)
     return
   }
-  if (JSON.stringify(edit.entries) === JSON.stringify(service.entries())) return
+  if (!outlook.changes) return
   const result = service.change(change)
   if (!result.ok) log(`[integrations] a built-in could not follow its setting: ${result.reason}`)
 }

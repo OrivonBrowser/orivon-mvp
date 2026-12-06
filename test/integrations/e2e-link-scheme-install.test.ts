@@ -15,8 +15,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
@@ -54,9 +54,9 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The link scheme rows the registry holds, as `[name, key, state]` in the order of their rows. */
+/** The link scheme rows the spec's installs added, as `[name, key, state]` in the order of their rows: the rows of the packets of this build (the wallet's `bitcoin:` links), which every profile holds from its first start, are left out. */
 const linkRows = (userData: string): Array<[string, string, string]> =>
-  readInstalledEntries(userData).filter((entry) => entry.type === 'link-scheme').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
+  installedRows(userData).filter((entry) => entry.type === 'link-scheme').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
 
 it('[app:scheme-link-installed-site-takes-links] a site that declares a link scheme is added as a candidate beside Ask each time, opens its links once chosen, and is no link scheme once a protocol serves the scheme', async () => {
   await runPhase('link-scheme-install', async (check) => {

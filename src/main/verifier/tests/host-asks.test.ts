@@ -255,18 +255,18 @@ describe('what the verifier host asks of an installed name resolver main reaches
   })
 })
 
-describe('a test network\'s light client asking for a checkpoint', () => {
+describe('Gnosis Chain\'s light client asking for a checkpoint', () => {
   const ROOT = `0x${'77'.repeat(32)}`
-  const wanted = (id: number, network: 'sepolia' | 'hoodi' = 'sepolia'): Extract<FromHost, { type: 'checkpoint-wanted' }> => ({ type: 'checkpoint-wanted', id, network })
+  const wanted = (id: number): Extract<FromHost, { type: 'checkpoint-wanted' }> => ({ type: 'checkpoint-wanted', id, network: 'gnosis' })
 
   it('answers with the root main has for that network, to the host that asked', async () => {
     const fresh = vi.fn(async () => ROOT)
     const asks = createHostAsks({ checkpoints: { fresh } })
     const replies: ToHost[] = []
     asks.hostStarting()
-    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(4, 'hoodi'))
+    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(4))
     await vi.waitFor(() => { expect(replies).toHaveLength(1) })
-    expect(fresh).toHaveBeenCalledWith('hoodi')
+    expect(fresh).toHaveBeenCalledWith('gnosis')
     expect(replies[0]).toEqual({ type: 'checkpoint-given', id: 4, root: ROOT })
   })
 

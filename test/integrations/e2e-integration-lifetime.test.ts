@@ -11,6 +11,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../s
 import type { ElectronApplication, Page } from 'playwright'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 import { seam } from './channel-support.js'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { ETH, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHostPid, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
@@ -118,7 +119,9 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
       console.log(`[lifetime-crash] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const run = await launchSites({ nodeBackground: false })
+    // No packet is added: a packet row that needs a node shows its own card, and the toolbar dot is amber while any card shows, so this spec's card and dot would not be told from it.
+    const noPackets = withoutPackets()
+    const run = await launchSites({ nodeBackground: false, env: noPackets.env })
     try {
       const { app } = run
       const first = await startHost(app, run.node)
@@ -158,6 +161,7 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
       check('and the toolbar dot is amber while it shows', dot)
     } finally {
       await run.close()
+      noPackets.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)
@@ -168,7 +172,9 @@ it('a node that does not answer three times is failing, skipped by the router, s
       console.log(`[lifetime-timeouts] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const run = await launchSites({ nodeBackground: false, secondNode: true })
+    // No packet is added, as in the test above: the toolbar dot is amber while any card shows.
+    const noPackets = withoutPackets()
+    const run = await launchSites({ nodeBackground: false, secondNode: true, env: noPackets.env })
     try {
       const { app } = run
       const started = await startHost(app, run.node)
@@ -215,6 +221,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check('the card is gone and the dot with it', await waitFor(async () => await dotOf() !== 'amber', 10_000))
     } finally {
       await run.close()
+      noPackets.dispose()
     }
   })
 }, TEST_TIMEOUT_MS + RETRY_AFTER_MS * 2)

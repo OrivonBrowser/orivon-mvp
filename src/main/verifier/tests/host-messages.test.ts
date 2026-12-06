@@ -660,14 +660,15 @@ describe('isFromHost gnosis-status', () => {
 })
 
 describe('isFromHost checkpoint-wanted', () => {
-  const wanted = { type: 'checkpoint-wanted', id: 3, network: 'sepolia' }
+  const wanted = { type: 'checkpoint-wanted', id: 3, network: 'gnosis' }
 
-  it.each(['sepolia', 'hoodi', 'gnosis'])('accepts a question for %s', (network) => {
-    expect(isFromHost({ ...wanted, network })).toBe(true)
+  it('accepts a question for Gnosis Chain', () => {
+    expect(isFromHost({ ...wanted, network: 'gnosis' })).toBe(true)
   })
 
   it.each([
     ['mainnet, whose client is never given a checkpoint this way', { network: 'mainnet' }],
+    ['a test network, whose light client is the Ethereum package\'s', { network: 'sepolia' }],
     ['a network that is not one', { network: 'goerli' }],
     ['no network', { network: undefined }],
     ['an id that is not a count', { id: -1 }],

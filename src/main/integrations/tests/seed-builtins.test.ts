@@ -16,7 +16,7 @@ import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
 import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
-import { installed, profile } from './support.js'
+import { grantFor, installed, profile } from './support.js'
 
 /** The sources the mirrors read, with the means to change them and to say so. */
 function sourcesOf (settings: Record<string, unknown>): MirrorSources & { set: (key: string, value: unknown) => void } {
@@ -130,6 +130,28 @@ describe('the rows that mirror a setting', () => {
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }))
     expect(stateOf(service, 'https://site.example#mytunnel')).toBe('on')
     expect(stateOf(service, NYM_ID)).toBe('idle')
+  })
+
+  it('settle while the active installed tunnel waits for its publisher to be accepted, and edit nothing again and again', () => {
+    const lines: string[] = []
+    const note = (line: string): void => { lines.push(line) }
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: note })
+    seedBuiltins(service, envOf())
+    expect(service.install(installed(TUNNEL, 'browser')).ok).toBe(true)
+    const mine = { id: 'https://site.example#mytunnel', key: 'browser' }
+    service.change((rows) => setState(rows, mine, 'on'))
+    mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }), note)
+    let heard = 0
+    service.onChange(() => { heard += 1 })
+    // The row reads off now, so the mirror finds the setting's built-in tunnel not on; the rows hold the installed one on, and that is the person's choice.
+    service.grants.put(grantFor(TUNNEL, undefined, { stopped: { reason: 'new-publisher', at: 1 } }))
+    expect(lines).toEqual([])
+    expect(heard).toBe(1)
+    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['off', 'idle'])
+    service.grants.put(grantFor(TUNNEL))
+    expect(lines).toEqual([])
+    expect(heard).toBe(2)
+    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['on', 'idle'])
   })
 
   it('start the loading rows in the recommended order and modes, and no setting moves them', () => {

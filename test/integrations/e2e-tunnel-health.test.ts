@@ -18,7 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, run
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { refusingRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/refusing-site.mjs'
 import { seam } from './channel-support.js'
@@ -82,7 +82,7 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
     const rig = await startRig({ v1: await withDeclaredTree(refusingRelayTunnelSiteFiles({ connect: [`127.0.0.1:${String(echo.port)}`, `127.0.0.1:${String(closed)}`] })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       const running = app
       const chrome = findChrome(running)
       await devGrant(running, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.tunnel', 'Refusing relay tunnel site')))

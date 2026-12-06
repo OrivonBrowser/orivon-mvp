@@ -6,7 +6,7 @@
 
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, EthTestNetwork, FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -54,9 +54,7 @@ export interface EthTestSeam {
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
-  /** The same for a test network, in place of that network's light client, and only while test networks are on. */
-  readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
-  /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
+  /** Gnosis Chain's light client asks the real beacon servers for a checkpoint, as an ordinary build's does, so a suite can prove the fetch. */
   readonly liveTestnetCheckpoints?: true
   /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
   readonly swarmStorage?: { readonly node: string, readonly rpc: string, readonly address: string }
@@ -64,7 +62,7 @@ export interface EthTestSeam {
   readonly gnosisClockMs?: number
 }
 
-/** Whether the beacon servers are asked for the checkpoint of a test network or of Gnosis Chain: always in an ordinary build, in a test build only when a suite opts in. */
+/** Whether the beacon servers are asked for the checkpoint of Gnosis Chain's light client: always in an ordinary build, in a test build only when a suite opts in. */
 export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
   return seam === undefined || seam.liveTestnetCheckpoints === true
 }
@@ -81,10 +79,11 @@ function isFixtureEntry (entry: unknown): boolean {
 const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/
 
 /**
- * `ORIVON_TEST_ETH_RPC`: loopback origins separated by commas, each bare (mainnet's node) or `network=origin` (mainnet's, or a test network's,
- * answering that network alone). Throws on an entry that is not a loopback origin, names a network twice, or names one that is not read.
+ * `ORIVON_TEST_ETH_RPC`: loopback origins separated by commas, each bare (mainnet's node) or `network=origin`. Only mainnet's answers a read of this host; a test network's
+ * entry is the router's (`test/support/fixture-nodes-env.mjs` turns it into the node of that network's code). Throws on an entry that is not a loopback origin, names a network
+ * twice, or names one that is not read.
  */
-function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string, readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>> } {
+function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string } {
   const named = new Map<EthNetwork, string>()
   for (const entry of raw?.split(',').map((item) => item.trim()).filter((item) => item !== '') ?? []) {
     const prefixed = /^([a-z]+)=(.*)$/.exec(entry)
@@ -95,8 +94,8 @@ function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string, read
     if (named.has(network as EthNetwork)) throw new Error(`ORIVON_TEST_ETH_RPC names ${network} twice`)
     named.set(network as EthNetwork, origin)
   }
-  const { mainnet, ...rest } = Object.fromEntries(named)
-  return { ...(mainnet !== undefined && { ethRpc: mainnet }), ...(Object.keys(rest).length > 0 && { testnetRpcs: rest as Readonly<Partial<Record<EthTestNetwork, string>>> }) }
+  const mainnet = named.get('mainnet')
+  return mainnet === undefined ? {} : { ethRpc: mainnet }
 }
 
 /**

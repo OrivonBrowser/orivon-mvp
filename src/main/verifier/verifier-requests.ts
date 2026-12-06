@@ -5,8 +5,8 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, EthTestNetwork, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { fetchPartyOf } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LoadsInFlight } from './loads-in-flight.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
@@ -26,11 +26,6 @@ export { codePartition }
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
-
-/** How many different failures of the test networks one run writes to the log (*provisional*: a developer reads a handful of reasons, and a page that varies a word of one can make thousands). */
-const MAX_LOGGED_TESTNET_FAILURES = 32
-
-const isEthTestNetwork = (network: LightClientNetwork): network is EthTestNetwork => (ETH_TEST_NETWORKS as readonly string[]).includes(network)
 
 /** The outcomes no group needs to allow: a page the verifier serves. */
 const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kind === 'content' || outcome.kind === 'stop'
@@ -221,33 +216,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
    * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
-   * a refusal or a failure of the read itself is the reply. `network` is mainnet unless a test network is named, which the host answers
-   * only while the person has test networks on. `tunnel`: the read serves the load of a website in that tunnel's profile, which no origin names (the host walked its name), so it leaves by that tunnel whatever the origin's own route is. `unprovenHistory`: the caller asked for proof, so a read of history the light client cannot prove may be answered by the execution servers, marked unproven.
+   * a refusal or a failure of the read itself is the reply. `network` is mainnet unless one is named: Gnosis Chain is answered by its own light client, and a test network, which this
+   * host runs no light client of, is answered `unavailable`. `tunnel`: the read serves the load of a website in that tunnel's profile, which no origin names (the host walked its name), so it leaves by that tunnel whatever the origin's own route is. `unprovenHistory`: the caller asked for proof, so a read of history the light client cannot prove may be answered by the execution servers, marked unproven.
    */
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    const reply = fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }), ...(unprovenHistory === true && { unprovenHistory: true as const }) }, deadlineMs, signal))
-    if (network !== undefined && isEthTestNetwork(network) && !reply.ok) noteTestnetFailure(network, reply.reason)
-    return reply
-  }
-
-  /**
-   * The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each
-   * reason, not for each read, and for at most `MAX_LOGGED_TESTNET_FAILURES` reasons, since a page chooses some of the words (the block it asked for) and a log line
-   * for each would push every other line out of the ring the report reads. Gnosis Chain is not here: it reports its own status.
-   */
-  const loggedTestnetFailures = new Set<string>()
-  let furtherNoted = false
-  function noteTestnetFailure (network: EthTestNetwork, reason: string): void {
-    const key = `${network}/${reason}`
-    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(key)) return
-    if (loggedTestnetFailures.size >= MAX_LOGGED_TESTNET_FAILURES) {
-      if (!furtherNoted) console.error('[verifier] further test network failures are not logged')
-      furtherNoted = true
-      return
-    }
-    loggedTestnetFailures.add(key)
-    console.error(`[verifier] ${network}: ${reason}`)
+    return fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }), ...(unprovenHistory === true && { unprovenHistory: true as const }) }, deadlineMs, signal))
   }
 
   /**

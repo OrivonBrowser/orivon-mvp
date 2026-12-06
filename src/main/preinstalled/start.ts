@@ -3,21 +3,17 @@
 // recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
-import { originFromUrl } from '../../broker/policy/origin.js'
 import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
-import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
-import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
-import { createInstalledIcons } from '../integrations/installed-icons.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
-import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 import { answerAsDrawn } from './as-drawn.js'
 import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
+import { overFiles } from './over-files.js'
 import { createPreinstallRecord } from './record.js'
 import { createPreinstaller, isPassingOutcome } from './run.js'
 import type { PreinstallResult, Preinstaller } from './run.js'
@@ -66,29 +62,16 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
         }
       }
     },
-    runnerFor: (site, origin, files, notices) => {
-      const fetch = filesFetch(origin, files)
-      const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: FILES_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })
-      return createInstallRunner({
-        ...base,
-        loader: {
-          ...(base.loader.pinFor === undefined ? {} : { pinFor: base.loader.pinFor }),
-          readManifest: async (hintedUrl) => {
-            if (originFromUrl(hintedUrl) !== origin) return { kind: 'unread', reason: `${hintedUrl} is not the site this snapshot holds` }
-            const read = await fetchManifestAtRoot(fetch, FILES_RESOLVER, origin, undefined)
-            return read.kind === 'app' ? { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content: undefined } : read
-          }
-        },
-        bundles,
-        ...(carried === undefined ? {} : { siteExtensions: carried }),
-        icons: createInstalledIcons(bundles, base.packageNames),
-        ask: async (_caller, spec) => {
-          if (spec.kind === 'notice') notices.push(spec.message)
-          return answerAsDrawn(spec)
-        },
-        publisher: async () => ({ ok: true, publisher: site.publisher })
-      }, deps.turns)
-    }
+    runnerFor: (site, origin, files, notices) => createInstallRunner({
+      ...base,
+      ...overFiles(base, deps.userData, origin, files),
+      ...(carried === undefined ? {} : { siteExtensions: carried }),
+      ask: async (_caller, spec) => {
+        if (spec.kind === 'notice') notices.push(spec.message)
+        return answerAsDrawn(spec)
+      },
+      publisher: async () => ({ ok: true, publisher: site.publisher })
+    }, deps.turns)
   })
 }
 

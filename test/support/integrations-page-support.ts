@@ -96,7 +96,9 @@ export async function turnOff (app: ElectronApplication, reasons: Readonly<Recor
 /**
  * Presses the menu button of `row`. A click that has to scroll the page to the button opens the menu before the page's scroll event
  * arrives, and the menu closes on that event; so the row goes to the upper part of the window first and the scroll is let through.
- * Settings scrolls its `.content`, not the window.
+ * Settings scrolls its `.content`, not the window. A list that stands at a fractional offset after that is moved by a pixel when the menu
+ * is added to the page, and that scroll event closes the menu once; the offset is whole after it, so the menu is pressed for again (at most
+ * three presses, without scrolling again) and the call ends only on a menu that has stayed open.
  */
 export async function pressRowMenu (row: Locator): Promise<void> {
   await row.evaluate(async (element) => {
@@ -104,7 +106,11 @@ export async function pressRowMenu (row: Locator): Promise<void> {
     document.querySelector('.content')?.scrollBy(0, -96)
     await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
   })
-  await row.locator('.btn.icon').click()
+  for (let press = 1; ; press++) {
+    await row.locator('.btn.icon').click()
+    await row.page().waitForTimeout(400)
+    if (press >= 3 || await row.page().locator('.row-menu').count() > 0) return
+  }
 }
 
 /**

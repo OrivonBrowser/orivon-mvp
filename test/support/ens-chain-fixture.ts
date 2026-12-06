@@ -3,6 +3,8 @@
 // ENSv2 reaches through the mirror; a name on ENSv2 has an entry that names its owner and the permissioned resolver, whose roles say who may
 // change it and which may serve a default record to a name with none of its own. A node takes a signed change and mines it at once. It is the
 // JSON-RPC fixture (eth-rpc-fixture.ts) with the calls of the registries and the resolvers answered from a table that a change updates.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { decodeFunctionData, encodeErrorResult, keccak256, parseAbi, parseTransaction, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
@@ -11,8 +13,12 @@ import type { World } from '../../src/packages/ens/integration/tests/ens-chain-m
 import { startEthRpcFixture } from './eth-rpc-fixture.js'
 import type { Reply, RpcCall, RunningEthRpcFixture } from './eth-rpc-fixture.js'
 
-/** The resolver of the names held in ENSv1. */
-export const RESOLVER = '0x00000000000000000000000000000000000000c3'
+/**
+ * The resolver of the names held in ENSv1: the address of one of the public resolvers the ENS package declares, and the chain serves the code mainnet holds there (the
+ * signing sheet words a change only for a declared contract whose code the node shows to be the declared code).
+ */
+export const RESOLVER = '0xf29100983e058b709f3d539b0c765937b804ac15'
+const RESOLVER_CODE = (JSON.parse(readFileSync(join(import.meta.dirname, '../../src/packages/ens/integration/tests/mainnet-public-resolver.json'), 'utf8')) as { readonly address: string, readonly code: Hex }).code
 /** The permissioned resolver of the names on ENSv2. */
 export const V2_RESOLVER = '0x00000000000000000000000000000000000000c8'
 /** ENSv2's public resolver, which takes a change only for a name the name wrapper has seen: none of the fixture's. */
@@ -148,6 +154,9 @@ export async function startEnsChain (names: Readonly<Record<string, FixtureName>
 
   const fixture = await startEthRpcFixture({
     handle (rpc: RpcCall): Reply | undefined {
+      // As mainnet holds that resolver: its code, and both ERC-1967 slots empty, since it is no proxy.
+      if (String(rpc.params[0]).toLowerCase() === RESOLVER && rpc.method === 'eth_getCode') return { result: RESOLVER_CODE }
+      if (String(rpc.params[0]).toLowerCase() === RESOLVER && rpc.method === 'eth_getStorageAt') return { result: `0x${'00'.repeat(32)}` }
       if (rpc.method === 'eth_call') return call(rpc.params[0] as { to?: string, data?: string, from?: string })
       if (rpc.method === 'eth_sendRawTransaction') return take(String(rpc.params[0]))
       if (rpc.method === 'eth_getTransactionReceipt' && hashes.has(String(rpc.params[0]))) {

@@ -1,10 +1,10 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
 // which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
-// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint a test network's
+// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint Gnosis Chain's
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
-import type { EthNodeState, EthTestNetwork, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import type { StandardsService } from '../standards/standards-service.js'
@@ -53,8 +53,8 @@ export type ChosenProtocolRowOf = (handle: string, scheme: string, chosen: Chose
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
   readonly send?: (message: ToHost) => void
-  /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
-  readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
+  /** Finds a fresh checkpoint for the light client of Gnosis Chain that is starting; none when it may ask no server. */
+  readonly checkpoints?: { readonly fresh: (network: 'gnosis') => Promise<string | undefined> }
   /** The name relay's lookup while it runs, read at each ask; none while no relay does, and the host then looks the name up itself. */
   readonly relayLookup?: () => RelayHostLookup | undefined
   /** The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it (`verifierMountSpace`); without it a row is handed the host's key. */

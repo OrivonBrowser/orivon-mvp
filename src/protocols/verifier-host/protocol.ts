@@ -15,7 +15,7 @@ import type { GnosisHostConfig, LightClientConfig, LightClientState } from './li
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
-import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
@@ -244,17 +244,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
-  /**
-   * Present while the person has Ethereum test networks on (`developer.ethTestnets`); absent otherwise, and a read that names a test network
-   * is then answered `unavailable` and starts nothing. `clients`: the light client of each network that may start, which does so at the first
-   * read of that network and sleeps with the host. `off`: why a network has none, in words for the page. `fixtureRpcs`: test builds only, the
-   * loopback endpoints that answer a network's reads in place of its light client, proving nothing.
-   */
-  readonly ethTestnets?: {
-    readonly clients: Readonly<Partial<Record<EthTestNetwork, LightClientConfig>>>
-    readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
-    readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
-  }
   /** Gnosis Chain's light client, started by a read that names `gnosis` and stopped after a while with none. */
   readonly gnosis?: GnosisHostConfig
 }

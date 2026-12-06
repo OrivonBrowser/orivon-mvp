@@ -11,7 +11,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { digestOf } from '../../integrations/icon-vetting.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
-import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, readListed, shippedListensOf } from '../listed.js'
+import { addedPackagesOf, listSites, listedDeclarations, listedListens, listedPackagesOf, listedSites, pairedNamesOf, readListed, shippedListensOf } from '../listed.js'
 import { NO_LOOK } from '../look.js'
 import type { ShippedListens } from '../../integrations/listen-claims.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
@@ -86,6 +86,20 @@ describe('the package names the packets pair with their origins', () => {
   it('pair nothing for a packet whose address is none a site can have', () => {
     const bad = listSites([{ ...packet, address: 'not an address' }], [], [], '/nowhere')
     expect(pairedNamesOf(bad.packets)('orivon.fixture', 'https://fixture.orivon.eth')).toBe(false)
+    expect(listedPackagesOf(bad.packets)).toEqual([])
+  })
+
+  it('are listed with the manifest\'s own name for each package as the build embedded it, from the list alone', () => {
+    expect(listedPackagesOf(listed === undefined ? [] : [listed])).toEqual([{ name: 'orivon.fixture', origin: 'https://fixture.orivon.eth' }])
+    const [named] = listSites([packet], [], [{ store: 'fixture', bundleHash: 'a'.repeat(64), namespaces: [], look: { names: ['Fixture package', 'Trade'], marks: [], words: [] } }], '/nowhere').packets
+    expect(listedPackagesOf(named === undefined ? [] : [named])).toEqual([{ name: 'orivon.fixture', origin: 'https://fixture.orivon.eth', title: 'Fixture package' }])
+  })
+
+  it('stay the ones the profile added: a packet the record does not say was added, or was refused, is no package of the profile', () => {
+    const second: PacketListing = { ...packet, name: 'second', address: 'second.orivon.eth' }
+    const both = listSites([packet, second], [], [], '/nowhere').packets
+    expect(addedPackagesOf(both, (origin) => origin === 'https://second.orivon.eth')).toEqual([{ name: 'orivon.second', origin: 'https://second.orivon.eth' }])
+    expect(addedPackagesOf(both, () => false)).toEqual([])
   })
 })
 

@@ -37,7 +37,8 @@ vi.mock('../../preinstalled/listed.js', () => ({
   readListed: async () => ({ declarations: [], look: { names: [], marks: [] } }),
   rowCarriesOf: () => [],
   shippedListensOf: () => async () => ({ origins: new Set<string>(), claims: [] }),
-  pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
+  pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`),
+  addedPackagesOf: (packets: typeof built.listed.packets, added: (origin: string) => boolean) => packets.map((each) => ({ name: `orivon.${each.site.folder}`, origin: `https://${each.site.folder}.orivon.eth` })).filter(({ origin }) => added(origin))
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
@@ -285,6 +286,8 @@ describe('the integration install subsystem', () => {
     expect(names.paired('orivon.one', 'https://one.orivon.eth')).toBe(true)
     expect(names.paired('orivon.one', 'https://evil.example')).toBe(false)
     expect(names.paired('orivon.two', 'https://one.orivon.eth')).toBe(false)
+    // The profile's pre-install record says which of the build's packages were added; this profile's says none.
+    expect((built.deps?.['packageNames'] as { listed: () => unknown }).listed()).toEqual([])
   })
 
   it('gives the install the list of releases owed, kept in the profile, and in a private session one that writes nothing', async () => {

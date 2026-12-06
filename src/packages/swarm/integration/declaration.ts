@@ -10,6 +10,8 @@ export const SWARM_VERSION = '1.0.0'
 export const SWARM_NODE_ID = 'swarm-node'
 export const SWARM_NODE_NAME = 'Swarm node'
 export const SWARM_NODE_ENTRY = 'node.html'
+/** The picture the node is drawn with, a file of the packet. */
+export const SWARM_ICON = 'icon.png'
 export const SWARM_NODE_SCRIPT_PATH = '/node.js'
 
 /** The ports the node listens on, on this computer only: its API, which the package's readers use, and the one it accepts peers on. The declaration holds them fixed, so a grant can name them. */
@@ -36,6 +38,7 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
   name: SWARM_NODE_NAME,
   hosting: 'page',
   entry: SWARM_NODE_ENTRY,
+  icon: SWARM_ICON,
   codes: ['SWARM_0_1', 'SWARM_0_2'],
   local: true,
   background: true,

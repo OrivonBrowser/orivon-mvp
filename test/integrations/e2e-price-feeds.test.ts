@@ -143,13 +143,16 @@ it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink pr
   expect(await ether.locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
   expect(await ether.locator('.row-note').count()).toBe(0)
   expect(await ether.locator('.irow.served-row').count()).toBe(0)
+  // The page draws one code at a time, so the Ether price's grips are counted while it is drawn, to be compared with the Bitcoin price's once that one is.
+  const etherGrips = await ether.locator('.drag-grip').count()
+  expect(etherGrips).toBe(1)
   await chooseCode(page, BTC_PRICE)
   const bitcoin = group(BTC_PRICE)
   expect(await bitcoin.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])
   expect(await bitcoin.locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
   // The prices node holds a row for each code it answers, so under neither is the row a copy that serves the group from another key.
   expect(await bitcoin.locator('.irow.served-row').count()).toBe(0)
-  expect(await bitcoin.locator('.drag-grip').count()).toBe(await ether.locator('.drag-grip').count())
+  expect(await bitcoin.locator('.drag-grip').count()).toBe(etherGrips)
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)
   expect(await bitcoin.getByRole('button', { name: /^Find one/ }).count()).toBe(0)
   expect(await page.getByText(/Answered by/).count()).toBe(0)

@@ -3,7 +3,7 @@
 // `contracts`, which is how the sheet words it), sends what was signed through the person's nodes, and reads the name again once the nodes report the transaction as mined. A read through a site's `use` (the record page's) carries no proof and no block, so it is not ordered after the block that holds the transaction; one through an integration's own `use` is. It says, with
 // the call it asks the wallet to sign, what the name's other records are (`UseOptions.otherRecords`): an integration's own `use` honours it, a site's ignores it, and the sheet then draws the
 // cautious words as the browser's own. It holds no key and no node.
-import { keccak256, parseTransaction } from 'viem'
+import { hexToBytes, keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { contenthashAddress } from '../../../protocols/ens/contenthash-encode.js'
@@ -81,7 +81,8 @@ export async function setRecord (context: Pick<IntegrationCallContext, 'use' | '
   const signTransaction = await functionOf(context, deps, 'ETH_0_1', 'signTransaction', { groups: KEYS_GROUPS, otherRecords: managed.otherRecords ?? 'set' })
   let signed: unknown
   try {
-    signed = await signTransaction({ from: account, to: managed.resolver, data: managed.data, chainId: MAINNET })
+    // `ETH_0_1.signTransaction` takes the call's data as bytes, as every function of the code does: the broker refuses a hexadecimal string there.
+    signed = await signTransaction({ from: account, to: managed.resolver, data: hexToBytes(managed.data), chainId: MAINNET })
   } catch (error) {
     if (codeOf(error) === 'denied') return { status: 'declined' }
     throw error
