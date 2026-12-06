@@ -310,7 +310,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       if (question !== undefined) await pressHeld(question, 'Not now')
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       const stays = (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok
-      check(`the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes('Orivon cannot check what the integration that serves web3:// addresses sends') && stays)
+      check(`the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what the integration ${WEB3_ROW_NAME} sends`) && stays)
 
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       await closeElectronApp(running)
