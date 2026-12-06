@@ -103,3 +103,23 @@ export async function cardOf (wallet: Page): Promise<{ name: string, account: st
 }
 
 export const continueOff = async (wallet: Page): Promise<boolean> => await wallet.locator('#send-continue').isDisabled()
+
+/**
+ * Opens the wallet page at the Send form once the Wallet System's first reads have given it the lines it pays from. The wallet package's Address lists are described some seconds after a profile's
+ * first start, and the page keeps the context it read when the view was opened: a form opened earlier says no account can pay yet, or has no line for one chain and so keeps Continue off. The
+ * page is therefore asked for the context until both lines are there, and opened again at `path`, which draws the form from them.
+ */
+export async function openSendView (app: ElectronApplication, chrome: Page, path = '/send'): Promise<Page> {
+  const wallet = await openWallet(app, chrome, path)
+  let lines: unknown
+  const read = async (): Promise<boolean> => {
+    const context = await ask(wallet, { type: 'send.context' })
+    lines = context['from']
+    const held = lines as Record<string, unknown> | undefined
+    return held?.['ETH_0_1'] !== undefined && held['BTC_0_1'] !== undefined
+  }
+  expect(await waitFor(read, 60_000), `the lines the form pays from: ${JSON.stringify(lines)}`).toBe(true)
+  await wallet.goto(`orivon://wallet${path}`)
+  await wallet.waitForSelector('#send-to')
+  return wallet
+}
