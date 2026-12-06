@@ -277,7 +277,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     const settings = await openSettings(app, chrome, '/web3')
     await settings.waitForSelector('#row-web3-load-order')
     const line = settings.locator('#row-web3-load-order .value')
-    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
+    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then IPFS Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
     expect(await settings.locator('#row-web3-load-order .lo-row').count()).toBe(0)
 
     await settings.locator('#row-web3-load-order button', { hasText: 'Change in Integrations' }).click()
