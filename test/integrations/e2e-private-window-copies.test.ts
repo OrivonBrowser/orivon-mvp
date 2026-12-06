@@ -21,7 +21,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { grantApp } from '../app-behaviours/app-behaviour-support.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
 import { seam } from './channel-support.js'
@@ -70,9 +70,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** A type page drawn: its rows, or what it draws with none (the words of an empty list, the search page's panels with no engine in them), which a private window shows for a type whose every row is one the person did not allow there. */
 async function listed (app: ElectronApplication, chrome: Page, type: string): Promise<{ page: Page, names: () => Promise<string[]> }> {
   const page = await openIntegrations(app, chrome, `/type/${type}`)
-  await page.waitForSelector('.irow .row-name')
+  await page.waitForSelector('.irow .row-name, .empty-state, .empty-key, .engine-panel')
   return { page, names: async () => (await page.locator('.irow .row-name').allTextContents()).map((name) => name.trim()) }
 }
 
@@ -171,9 +172,10 @@ it('[app:private-window-copy-opens-and-never-seals] the copy of an integration t
   const secretsManifest: Manifest = { ...manifestOf('app.orivon.integrations.private-secrets', 'Secrets probe'), capabilities: { secrets: {} } }
   const grantSecrets = async (app: ElectronApplication): Promise<void> => { await grantApp(app, NODE_PRINCIPAL, secretsManifest, [{ capability: 'secrets', patterns: [] }]) }
   const names = { [SECRETS_SITE]: 'v1' }
+  const owners = ownedByPublisher(SECRETS_SITE)
   try {
     // ---- 1. a normal window: the node is installed and seals ----
-    const normal = await launchPhase(rig, { names, env: KEYRING })
+    const normal = await launchPhase(rig, { names, owners, env: KEYRING })
     let home = ''
     let sealed: number[] = []
     try {
@@ -197,7 +199,7 @@ it('[app:private-window-copy-opens-and-never-seals] the copy of an integration t
     const before = readFileSync(seed, 'utf8')
 
     // ---- 2. a private window lent the profile's identity: it opens, and seals nothing ----
-    const lent = await launchPhase(rig, { names, reuse: home, env: KEYRING, args: ['--orivon-private', `--orivon-private-identity=${seed}`] })
+    const lent = await launchPhase(rig, { names, owners, reuse: home, env: KEYRING, args: ['--orivon-private', `--orivon-private-identity=${seed}`] })
     try {
       await grantSecrets(lent)
       expect((await seam<{ ok: boolean }>(lent, 'start', NODE_PRINCIPAL)).ok).toBe(true)
@@ -210,7 +212,7 @@ it('[app:private-window-copy-opens-and-never-seals] the copy of an integration t
     expect(readFileSync(seed, 'utf8'), 'the lent identity is read and never written').toBe(before)
 
     // ---- 3. a private window lent nothing: its own seed is new, so it opens nothing ----
-    const bare = await launchPhase(rig, { names, reuse: home, env: KEYRING, args: ['--orivon-private'] })
+    const bare = await launchPhase(rig, { names, owners, reuse: home, env: KEYRING, args: ['--orivon-private'] })
     try {
       await grantSecrets(bare)
       expect((await seam<{ ok: boolean }>(bare, 'start', NODE_PRINCIPAL)).ok).toBe(true)
