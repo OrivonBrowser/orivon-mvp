@@ -17,6 +17,9 @@ export interface SourceHeldNotice {
   /** The Ethereum node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
   readonly node?: string
   readonly resolver?: true
+  /** With `resolver`: the handle main gave that name resolver, and the handles main gave the providers its own reads went through. Main's words, which main checks against the lists it handed out before it words a question. */
+  readonly resolverRow?: string
+  readonly readThrough?: readonly string[]
   readonly navigation: boolean
 }
 

@@ -27,6 +27,7 @@ import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
+import { heldWordsOf } from './held-words.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { hostForker } from '../diagnostics/host-fork.js'
 import { HOST_LOGIN_FORK } from './host-login-fork.js'
@@ -271,7 +272,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
-  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: (notice) => heldWordsOf(notice, { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf }) })
 }
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
@@ -311,7 +312,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by: what a proving node named on an answer is held to. */
 export const provingNodeRowOf = hostAsks.ethereumNodes.rowOf

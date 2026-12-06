@@ -451,7 +451,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (res.headersSent) cutOff(res)
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
-      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
+      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
       sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by, registry.installedRows())
     }
   } finally {

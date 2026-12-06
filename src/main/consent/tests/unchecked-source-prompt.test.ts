@@ -59,6 +59,12 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.doublePressNote).toBe('Press Load what the resolver says twice: it keeps every permission still switched on.')
   })
 
+  it('says a name resolver the build carries is carried by this browser, never one the person installed', () => {
+    const spec = uncheckedSourceQuestion(facts({ node: "Orivon's ENS resolver", resolver: true, carried: true }))
+    expect(spec.message).toContain("Orivon's ENS resolver is a name resolver this browser carries, and it does not prove its answers")
+    expect(spec.message).not.toContain('you installed')
+  })
+
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
     const spec = uncheckedSourceQuestion(facts())
     expect(spec.buttons).toEqual(['Not now', 'Load from the server'])

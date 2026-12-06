@@ -42,6 +42,8 @@ export interface SiteEvidenceInputs {
   readonly nameRowOf?: ResolverRowOf
   /** The registry row of the Ethereum node a handle of the node list stands for (`ethereum-nodes.ts`); without it no handle is a row main holds, and a name read through a node is held to a node nobody rated. */
   readonly nodeRowOf?: NodeRowOf
+  /** Whether the name resolver behind a handle of the list (`name-resolvers.ts`) is of a package the build itself carries; without it none is, and a resolver's word is shown as an installed one's. */
+  readonly carriedRowOf?: (handle: string) => boolean
   /** The integration that served the document the tab `webContentsId` shows at `origin` (`document-loads.ts`), which is not the mount the site holds when the scheme is served by another row by now. Absent: the mount's. */
   readonly documentServedBy?: (webContentsId: number, origin: string) => ServingIntegration | undefined
 }
@@ -114,7 +116,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf)
+    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }
