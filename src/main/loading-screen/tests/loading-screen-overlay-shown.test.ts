@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { loadReadings, recordLoadProgress, recordPageShown } from '../load-progress-store.js'
@@ -33,8 +35,9 @@ const closeReady = (rigged: ReturnType<typeof rig>, tabId = 'tab-1'): void => {
 beforeEach(() => {
   vi.useFakeTimers()
   told.mockClear()
+  BUILTIN_ADDRESSES.claimSchemes(ipfsClaims())
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); BUILTIN_ADDRESSES.claimSchemes([]) })
 
 describe('the loading-screen overlay: telling a report when the page was shown', () => {
   /** A show, and the turn after it in which the store's steps are handed over. */
