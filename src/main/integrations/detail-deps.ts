@@ -12,6 +12,7 @@ import { integrationHid } from '../sessions/integration-hid.js'
 import { detailFactsOf } from './detail-facts.js'
 import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
+import { isListedOrigin } from './listed-origins.js'
 import { defaultHealth } from './page-rows.js'
 import { holdersFactsOf } from './standard-holders.js'
 import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
@@ -23,7 +24,9 @@ export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDo
     protocols: BUILTIN_PROTOCOLS,
     picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
     candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
-    carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? []
+    carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? [],
+    // Read at each ask, as the names are: false while the install is not published, so nothing is carried that the list does not say.
+    carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin)
   }
 }
 

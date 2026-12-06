@@ -7,6 +7,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { focusedContents } from '../support/focus-helpers.js'
 import { hoverWithoutPage, html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findViewShowing, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -373,7 +374,7 @@ it('does not close an open menu, lies under it, and leaves the keyboard in the p
     await tab.click('#field')
     await chrome.click('#menu')
     expect(await waitFor(async () => await popoverShown(app, 'overlay=menu'))).toBe(true)
-    const focusedBefore = await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.id)
+    const focusedBefore = (await focusedContents(app))[0]?.id
 
     await tab.hover('#top')
     await bubbleUp(app, `${server.origin}/one/top-link`)
@@ -387,7 +388,7 @@ it('does not close an open menu, lies under it, and leaves the keyboard in the p
     expect(menuIndex).toBeGreaterThan((await bubbleView(app))?.index ?? Number.POSITIVE_INFINITY)
     // The keyboard is where it was: in the page's field, never in the bubble.
     expect(await tab.evaluate(() => document.activeElement?.id)).toBe('field')
-    expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.id)).toBe(focusedBefore)
+    expect((await focusedContents(app))[0]?.id).toBe(focusedBefore)
     expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.getURL().includes('overlay=link-status'))?.isFocused())).toBe(false)
 
     // The menu closes as it always did, and the bubble still works after it.

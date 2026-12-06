@@ -12,6 +12,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-storage.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -196,17 +197,34 @@ const listen = async (server: Server): Promise<number> => {
   return (server.address() as AddressInfo).port
 }
 
+/** Whether something holds `port` on the loopback address: a bind that fails with EADDRINUSE. A free port is bound and given back at once. */
+async function portIsHeld (port: number): Promise<boolean> {
+  return await new Promise<boolean>((resolve) => {
+    const probe = createNetServer()
+    probe.once('error', (error: NodeJS.ErrnoException) => { resolve(error.code === 'EADDRINUSE') })
+    probe.listen(port, '127.0.0.1', () => { probe.close(() => { resolve(false) }) })
+  })
+}
+
+/** A port nothing holds: bound, read and given back. */
+async function freePort (): Promise<number> {
+  const probe = createNetServer()
+  await new Promise<void>((resolve) => { probe.listen(0, '127.0.0.1', resolve) })
+  const { port } = probe.address() as AddressInfo
+  await new Promise<void>((resolve) => { probe.close(() => { resolve() }) })
+  return port
+}
+
 it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page no way to the node\'s storage routes: its request to the port the Swarm node holds is cancelled before it connects', async () => {
   await runPhase('a page and the Swarm node\'s storage routes', async (check) => {
     const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>storage fixture</title><body>page</body>') })
-    const seen: string[] = []
-    const standIn = createServer((request, response) => { seen.push(`${request.method ?? ''} ${request.url ?? ''}`); response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' }).end('{}') })
     const control = createServer((_request, response) => { response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok') })
     let app: ElectronApplication | undefined
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      const idlePort = await freePort()
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
@@ -217,12 +235,23 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page 
       await waitFor(async () => { listed = (await servers.textContent().catch(() => '')) ?? ''; return /Swarm node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
       const nodePort = Number(/Swarm node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
       check(`Settings names the port the Swarm node holds (${String(nodePort)})`, Number.isInteger(nodePort))
-      await new Promise<void>((resolve, reject) => { standIn.once('error', reject); standIn.listen(nodePort, '127.0.0.1', resolve) })
+      // The node is the Swarm package's page, which takes its port when it starts: the check is made on a port the node holds, never on one it has not taken yet.
+      const state = settings.locator('#row-web3-swarm-node .value')
+      let words = ''
+      const held = await waitFor(async () => { words = (await state.textContent().catch(() => '')) ?? ''; return /Running/.test(words) && await portIsHeld(nodePort) }, 60_000)
+      check(`the Swarm node's page holds that port (Settings says ${JSON.stringify(words.trim())})`, held)
 
       await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
       check('a page is open in a tab', (await waitForTab(chrome, { title: 'storage fixture' })).ok)
       const view = findViewShowing(app, chrome, `http://127.0.0.1:${String(pagePort)}/`)
       if (view === undefined) throw new Error('no view shows the fixture page')
+      // Why a request failed is read from the network log: a request the browser cancelled before it connected ends ERR_BLOCKED_BY_CLIENT, one that reached a port nothing holds ends in a refused connection.
+      const cdp = await view.context().newCDPSession(view)
+      await cdp.send('Network.enable')
+      const urls = new Map<string, string>()
+      const failures = new Map<string, string>()
+      cdp.on('Network.requestWillBeSent', (event: { requestId: string, request: { url: string } }) => { urls.set(event.requestId, event.request.url) })
+      cdp.on('Network.loadingFailed', (event: { requestId: string, errorText: string }) => { failures.set(urls.get(event.requestId) ?? event.requestId, event.errorText) })
       const attempt = async (url: string, method: string): Promise<'answered' | 'failed'> => await view.evaluate(async ([target, verb]: [string, string]) => {
         try {
           await fetch(target, { method: verb, mode: 'no-cors', cache: 'no-store' })
@@ -231,16 +260,26 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page 
           return 'failed'
         }
       }, [url, method])
-      const toControl = await attempt(`http://127.0.0.1:${String(controlPort)}/page`, 'GET')
-      const quote = await attempt(`http://127.0.0.1:${String(nodePort)}/v0/storage/quote?depth=18&days=30`, 'GET')
-      const buy = await attempt(`http://127.0.0.1:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`, 'POST')
-      const buyByName = await attempt(`http://localhost:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`, 'POST')
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      const controlUrl = `http://127.0.0.1:${String(controlPort)}/page`
+      const quoteUrl = `http://127.0.0.1:${String(nodePort)}/v0/storage/quote?depth=18&days=30`
+      const buyUrl = `http://127.0.0.1:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`
+      const buyByNameUrl = `http://localhost:${String(nodePort)}/v0/storage/buy?depth=18&amountPerChunk=1&immutable=true`
+      const idleUrl = `http://127.0.0.1:${String(idlePort)}/v0/storage/quote`
+      const toControl = await attempt(controlUrl, 'GET')
+      const quote = await attempt(quoteUrl, 'GET')
+      const buy = await attempt(buyUrl, 'POST')
+      const buyByName = await attempt(buyByNameUrl, 'POST')
+      const toIdle = await attempt(idleUrl, 'GET')
+      await waitFor(() => [quoteUrl, buyUrl, buyByNameUrl, idleUrl].every((url) => failures.has(url)), 8_000)
+      await cdp.detach()
       check(`the page reached the control server (${toControl}) and neither storage route of the node (${quote}, ${buy}, ${buyByName})`, toControl === 'answered' && quote === 'failed' && buy === 'failed' && buyByName === 'failed')
-      check(`the node's port saw nothing from the page (${JSON.stringify(seen)})`, seen.length === 0)
+      const cancelled = (url: string): boolean => /ERR_BLOCKED_BY_CLIENT/.test(failures.get(url) ?? '')
+      check(`each request to the node's port was cancelled by the browser before it connected (${JSON.stringify([...failures])})`, [quoteUrl, buyUrl, buyByNameUrl].every(cancelled))
+      check(`a request to a port nothing holds is not cancelled but refused by the network (${toIdle}, ${failures.get(idleUrl) ?? 'no failure'}), so the check tells the two apart`, toIdle === 'failed' && failures.has(idleUrl) && !cancelled(idleUrl))
+      check('a request to the control server was not cancelled', !failures.has(controlUrl))
     } finally {
       if (app !== undefined) await closeElectron(app)
-      for (const server of [pageServer, control, standIn]) server.close()
+      for (const server of [pageServer, control]) server.close()
     }
   })
 }, QA_TEST_TIMEOUT_MS)
