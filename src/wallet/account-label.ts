@@ -48,9 +48,12 @@ export function isReservedLabel (label: string): boolean {
   return RESERVED.some((name) => key.includes(name))
 }
 
-/** A label to show for an Account's account: `label` cleaned and cut, or `fallback` when nothing is left or the label is reserved. */
-export function cleanAccountLabel (label: unknown, fallback: string = FALLBACK_LABEL): string {
+/**
+ * A label to show for an Account's account: `label` cleaned and cut, or `fallback` when nothing is left or the label is reserved.
+ * `carried` is the browser's own say, never the Account's: an Account of a package the build carries keeps a reserved label (`Main account`), since the build wrote the Account that says it.
+ */
+export function cleanAccountLabel (label: unknown, fallback: string = FALLBACK_LABEL, carried: boolean = false): string {
   if (typeof label !== 'string') return fallback
   const text = [...stripped(label.slice(0, MAX_LABEL_CHARS * 4))].slice(0, MAX_LABEL_CHARS).join('').trim()
-  return text === '' || isReservedLabel(text) ? fallback : text
+  return text === '' || (!carried && isReservedLabel(text)) ? fallback : text
 }

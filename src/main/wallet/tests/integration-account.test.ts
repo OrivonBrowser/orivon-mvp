@@ -95,6 +95,31 @@ describe('an installed Account as the wallet sees an Account', () => {
     ])
   })
 
+  it('keeps the label of an Account of a package the build carries, marked so, and holds every other to the names the browser keeps for itself', async () => {
+    const raw = { accountList: [
+      { id: 'one', type: 'test', label: 'Main account', createdAt: 5, backedUp: true, state: 'ready' },
+      { id: 'two', type: 'test', label: 'M\u0430in account', createdAt: 6, backedUp: true, state: 'ready' },
+      { id: 'three', type: 'test', label: 'Pay\u202Eme', createdAt: 7, backedUp: true, state: 'ready', carried: true }
+    ] }
+    const carried = createIntegrationAccount({ entry: () => entry(), call: account({ raw }).call, strike: vi.fn(), carried: () => true })
+    expect((await carried.accountList()).map(({ label, carried: mark }) => [label, mark])).toEqual([['Main account', true], ['M\u0430in account', true], ['Pay me', true]])
+    for (const deps of [{}, { carried: () => false }]) {
+      const other = createIntegrationAccount({ entry: () => entry(), call: account({ raw }).call, strike: vi.fn(), ...deps })
+      const listed = await other.accountList()
+      expect(listed.map((each) => each.label)).toEqual(['Account', 'Account', 'Pay me'])
+      expect(listed.some((each) => 'carried' in each), 'a reply cannot mark its own Account').toBe(false)
+    }
+  })
+
+  it('asks whether the build carries the Account at each list, so an Account that stops being one loses the label it kept', async () => {
+    let listedByBuild = true
+    const raw = { accountList: [{ id: 'one', type: 'test', label: 'Main account', createdAt: 5, backedUp: true, state: 'ready' }] }
+    const provider = createIntegrationAccount({ entry: () => entry(), call: account({ raw }).call, strike: vi.fn(), carried: () => listedByBuild })
+    expect(await provider.accountList()).toMatchObject([{ label: 'Main account', carried: true }])
+    listedByBuild = false
+    expect(await provider.accountList()).toEqual([expect.objectContaining({ label: 'Account' })])
+  })
+
   it('drops a listed account that is not in shape, one whose id repeats and the lot past the limit, and counts the shape against it', async () => {
     const good = { id: 'one', type: 'test', label: 'a', createdAt: 5, backedUp: true, state: 'ready' }
     const { provider, strike } = setup({ raw: { accountList: [good, { ...good, id: 'one' }, { ...good, id: 'bad id' }, { ...good, state: 'sleeping', id: 'x' }, { ...good, createdAt: -1, id: 'y' }, 5] } })

@@ -47,6 +47,18 @@ describe('the Accounts the person installed', () => {
     expect(accounts.sources().map((source) => source.entryId)).toEqual([`${ORIGIN}#a`, `${ORIGIN}#f`])
   })
 
+  it('marks the accounts of an Account whose origin the build carries and keeps their label, and no other\'s', async () => {
+    const CARRIED = 'https://wallet.carried.example'
+    const main = [{ id: 'one', type: 'test', label: 'Main account', createdAt: 5, backedUp: true, state: 'ready' }]
+    const rows = [row('a', { origin: CARRIED, id: `${CARRIED}#a`, principal: `integration:${CARRIED}#a` }), row('b')]
+    const accounts = createInstalledAccounts({ entries: () => rows, revocationOf: () => undefined, callFor: () => async () => main, strike: vi.fn(), carried: (origin) => origin === CARRIED })
+    const [carried, installed] = accounts.sources()
+    expect(await carried?.provider.accountList()).toMatchObject([{ label: 'Main account', carried: true }])
+    const other = await installed?.provider.accountList()
+    expect(other).toEqual([expect.objectContaining({ label: 'Account', providerOrigin: ORIGIN })])
+    expect(other?.some((each) => 'carried' in each)).toBe(false)
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider
