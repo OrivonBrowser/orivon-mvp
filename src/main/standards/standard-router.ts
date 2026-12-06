@@ -258,8 +258,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
-    // A lookup of a name is counted once, by how it ended, when a provider was asked: a call refused before that asked nobody.
-    const noteEnding = isLookup(found.moduleCode, fn) ? noteLookup?.() : undefined
+    // A lookup of a name is counted once, by how it ended, when a provider was asked: a call refused before that asked nobody, and a read main makes for work no tab caused
+    // (an install's publisher) is no lookup a page, an agent or the person asked.
+    const noteEnding = isLookup(found.moduleCode, fn) && context.background !== true ? noteLookup?.() : undefined
     let counted = false
     const countAs = (ending: Parameters<NonNullable<typeof noteEnding>>[0]): void => {
       if (counted) return

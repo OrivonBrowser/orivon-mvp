@@ -27,7 +27,7 @@ import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integra
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
@@ -197,7 +197,7 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
       let running: ElectronApplication | undefined
       try {
         const { env, seed } = computer.settings(behind)
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env, ...(seed === undefined ? {} : { seed }) }))
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE), env, ...(seed === undefined ? {} : { seed }) }))
         running = app
         await recordLoadFailures(app)
         await stubNativeDialogs(app)
@@ -293,7 +293,7 @@ describe('a name no resolver answers, above Orivon', () => {
       const rig = await resolverRig()
       let running: ElectronApplication | undefined
       try {
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' } }))
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) }))
         running = app
         await recordLoadFailures(app)
         await stubNativeDialogs(app)

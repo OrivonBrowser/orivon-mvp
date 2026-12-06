@@ -37,7 +37,10 @@ function world (providers: readonly CodeProvider[]) {
   })
   const call = async (code: string, fn: string, args: readonly unknown[]): Promise<unknown> =>
     await router.forBroker.call({ ...topLevel(SITE, Date.now(), 10_000), code, fn, args }, never).then((value) => value, (error: unknown) => error)
-  return { endings, call }
+  /** A read main makes for work no tab caused, as an install's publisher is read. */
+  const background = async (code: string, fn: string, args: readonly unknown[]): Promise<unknown> =>
+    await router.callInternal('internal:payments', code, fn, args, { onBehalfOf: SITE, background: true }).then((value) => value, (error: unknown) => error)
+  return { endings, call, background }
 }
 
 describe('the lookups of a name', () => {
@@ -65,6 +68,12 @@ describe('the lookups of a name', () => {
     const words = world([resolver('only', async () => { throw failedSaying('Some resolver: the server is down') })])
     await words.call('NAMES_0_1', 'resolve', [NAME])
     expect(words.endings).toEqual(['failed'])
+  })
+
+  it('counts nothing for a read main makes for work no tab caused', async () => {
+    const reading = world([resolver('only', { owner: null, provenance })])
+    expect(await reading.background('NAMES_OWNER_0_1', 'owner', [NAME])).toMatchObject({ owner: null })
+    expect(reading.endings).toEqual([])
   })
 
   it('counts nothing for a call refused before any provider was asked, or for a function that looks nothing up', async () => {
