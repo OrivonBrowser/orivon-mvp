@@ -72,6 +72,8 @@ export async function signingLog (app: ElectronApplication): Promise<Array<{ out
 export async function toSignature (app: ElectronApplication, wallet: Page, text: string, amount = '0.01'): Promise<{ payment: ConfirmText, signing: Page }> {
   await wallet.fill('#send-amount', amount)
   await lookUp(wallet, text)
+  // A lookup the form refused says why in its own words; the button stays off, so the words are read before it is pressed.
+  expect(await wallet.locator('.send-refusal').count() === 0 ? '' : await textOf(wallet, '.send-refusal'), `the form's answer to ${text}`).toBe('')
   await wallet.click('#send-continue')
   const first = await waitConfirm(app)
   await settledSheet(first)

@@ -29,7 +29,7 @@ import type { AskedContext, AskedPayment } from '../support/wallet-send-pays-sup
 const NOT_PROVEN_WORDS = 'Proof: Not proven: the answer is the word of whoever answered'
 const NOT_PROVEN_CHIP = 'Name answer not proven'
 const TYPED_ROW = 'Paid to: An address you typed'
-const ANSWERED_BY_RESOLVER = 'Answered by: Fixture names (a name resolver you installed)'
+const ANSWERED_BY_RESOLVER = 'Answered by: Fixture names'
 const CHANGED_ON_SHEET = 'The account a name is paid to changed after the person looked it up, so the send was stopped and nothing was sent.'
 const UNREAD_ON_SHEET = 'A name could not be looked up again right before a send was signed, so the send was stopped and nothing was sent.'
 const CENT = 10n ** 16n
@@ -136,7 +136,8 @@ it('sends to a typed address: both sheets name the account, and the chain receiv
     expect(said.headline).toBe('Send 0.01 ETH to 0xd8dA...6045')
     expect(said.shellRows).toContain(TYPED_ROW)
     expect(said.shellRows).toContain(`Account: ${CHECKSUMMED}`)
-    expect(said.shellRows).toContain('Amount: 0.01 ETH')
+    // The wallet package's Crypto reads the transaction, so the amount is a row of its reading: the sheet draws every row of an installed Crypto as the request's own, never as the browser's.
+    expect(said.payloadRows).toContain('Amount: 0.01 ETH')
     expect(said.shellRows.some((row) => row.startsWith('Answered by') || row.startsWith('Proof'))).toBe(false)
     expect(mainnet.sends).toHaveLength(start)
 
