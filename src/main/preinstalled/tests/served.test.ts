@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { CarriedFile, SiteExtensions } from '../../integrations/carried-extensions.js'
+import type { CarriedOffers } from '../../integrations/carried-offers.js'
+import type { InstallEntryPoints } from '../../integrations/install-entry-points.js'
 import { createTurns } from '../../integrations/turns.js'
 import { ORIGIN, createRig, sha256 } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
@@ -16,7 +18,7 @@ const BYTES = new Uint8Array([1, 2, 3])
 const extension: Integration = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: sha256(BYTES) }
 
 /** The site the build lists, and a profile whose network serves nothing of it. */
-async function served (over: { readonly held?: () => SiteExtensions['installed'], readonly install?: SiteExtensions['install'] } = {}) {
+async function served (over: { readonly held?: SiteExtensions['installed'], readonly install?: SiteExtensions['install'] } = {}) {
   const source = rig({ site: { integrations: [extension], files: { 'blocker.crx': BYTES } } })
   const listed = await listedFrom(source, ['blocker'])
   const made = rig()
@@ -70,7 +72,7 @@ describe('a package the build carries, read from the build\'s files', () => {
     const bare = createServed({ install: made.deps, turns: createTurns(), userData: made.userData, sites: [listed] })
     expect(await bare.offers(ORIGIN)).toBeUndefined()
     const { served: own } = await served()
-    const ordinary = { carriedOffers: vi.fn(async () => [{ id: 'x', name: 'X', added: false }]), addOne: vi.fn(async () => ({ outcome: 'cancelled' }) as const) }
+    const ordinary = { carriedOffers: vi.fn<CarriedOffers['of']>(async () => [{ id: 'x', name: 'X', added: false }]), addOne: vi.fn<InstallEntryPoints['addOne']>(async () => ({ outcome: 'cancelled' })) }
     const joined = withServed(ordinary, own)
     expect(await joined.carriedOffers?.(ORIGIN)).toEqual([{ id: 'blocker', name: 'Blocker', added: false }])
     expect(await joined.carriedOffers?.('https://elsewhere.example')).toEqual([{ id: 'x', name: 'X', added: false }])
