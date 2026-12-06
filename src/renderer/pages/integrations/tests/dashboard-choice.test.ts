@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import type { EntryState, IntegrationRow, PageContext } from '../types.js'
-import { choiceState, dashboardChoice, dashboardView } from '../views/dashboard.js'
+import { choiceState, choicesOf, dashboardChoice, dashboardView } from '../views/dashboard.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what a draw of the choice shows.
 beforeEach(() => {
@@ -130,6 +130,14 @@ describe('the dashboard choice across a draw main announced', () => {
     pick(draw(contextOf(listed())).radios, FIRST)
     expect(dashboardChoice(contextOf(listed().slice(0, 1)))).toBeNull()
     expect(checkedOf(draw(contextOf(listed())).radios)).toEqual([NEW_TAB])
+  })
+})
+
+describe('which rows a new tab can open', () => {
+  it('leaves out the page of a package and a widget a site offers, and keeps the dashboards a person can choose', () => {
+    const page = row('https://pack.eth#records', 1, { key: 'page:records' })
+    const widget = row('https://widgets.eth#clock', 2, { key: 'widget:clock', widget: true })
+    expect(choicesOf([...listed(), page, widget]).map((each) => each.id)).toEqual([NEW_TAB, FIRST, SECOND])
   })
 })
 
