@@ -281,6 +281,15 @@ describe('connecting', () => {
     expect(world.calls).toEqual([])
   })
 
+  it('waits for the Accounts to be read before it says there is none: one that arrives meanwhile is asked, with no notice', async () => {
+    let arrived = false
+    const { handle, noticed } = handlerOf({ provided: () => arrived, settled: async () => { arrived = true } })
+    const world = worldOf({ ask: () => {} })
+    await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    expect(noticed).toEqual([])
+    expect(world.asks.length).toBeGreaterThan(0)
+  })
+
   it('holds the frame\'s question place while the notice is open, and gives it back when it closes', async () => {
     let close: () => void = () => {}
     const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })

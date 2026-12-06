@@ -40,6 +40,8 @@ type Row = readonly [code: string, group: string]
 export interface EthereumCompatDeps {
   /** Whether an Account answers for `ETH_0_1` in this window now (`useRouter.hasProvider`). */
   readonly provided: (origin: string) => boolean
+  /** Resolves when the Accounts that are on have been read for the first time and the wallet has followed them, so an Account whose host is still starting is not taken for none. Left out, a request that finds none is told so at once. */
+  readonly settled?: () => Promise<void>
   /** Why none does, from the window's runtime and the wallet's own state; asked only when `provided` is false. */
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
@@ -147,8 +149,15 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     return accounts
   }
 
+  /** Whether an Account answers now: once the Accounts' first reads are in, since one still starting is not none. */
+  async function arrived (origin: string): Promise<boolean> {
+    if (deps.provided(origin)) return true
+    await deps.settled?.()
+    return deps.provided(origin)
+  }
+
   async function connect (origin: string, tools: CompatTools): Promise<readonly string[]> {
-    if (!deps.provided(origin)) {
+    if (!await arrived(origin)) {
       // The notice takes the place a question would, and ends and is remembered as the question's Not now would be, so a page cannot
       // tell this window from one with a wallet by what a repeat does or by how long the first call waits.
       if (tools.declined(CONNECT_CODES, CONNECT_GROUPS)) throw userRejected()

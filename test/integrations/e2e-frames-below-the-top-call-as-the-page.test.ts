@@ -14,6 +14,8 @@ import { cancelOffered, confirmGone, pressConfirm, waitConfirm } from '../suppor
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { startSeriesChain } from '../support/series-chain-fixture.js'
+import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
@@ -43,6 +45,7 @@ window.addEventListener('message', async (event) => {
 `
 
 const servers: AppServer[] = []
+let chain: RunningSeriesChain
 let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
@@ -51,7 +54,9 @@ let other: AppServer
 let view: Page
 
 beforeAll(async () => {
-  run = await launchAccountRig()
+  // The page connects to window.ethereum, which needs a node to read the chain from: the Helios package's row is off in a test launch, so the suite stands one.
+  chain = await startSeriesChain()
+  run = await launchAccountRig({ env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
@@ -91,6 +96,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await run?.close().catch(() => {})
+  await chain?.close().catch(() => {})
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
