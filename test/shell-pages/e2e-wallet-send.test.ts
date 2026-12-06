@@ -16,10 +16,10 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
@@ -197,7 +197,7 @@ it('looks a name or an address up in the Send view and shows the account in full
 
 it('in a private window draws one notice in place of the form, whether or not the Account is allowed there, and main answers no send request', async () => {
   for (const allowed of [false, true]) {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(allowed) })
+    const { app, chrome } = await launchPrivateWithWallet(allowed, { env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE } })
     try {
       const page = await openWallet(app, chrome)
       await page.waitForSelector('.private-words')

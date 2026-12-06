@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { WALLET_ACCOUNT_ROW, seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
+import { WALLET_ACCOUNT_ROW, launchPrivateWithWallet, launchWithRivals } from '../support/wallet-types-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -266,7 +266,7 @@ for (const scheme of SCHEMES) {
 
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedRivals })
+    const { app, chrome } = await launchWithRivals({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
     try {
       await runPhase('visual states of the wallet types', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/account')
@@ -299,7 +299,7 @@ for (const scheme of SCHEMES) {
 
 for (const scheme of SCHEMES) {
   it(`orivon://settings/integrations says in a private window that the wallet package\'s Account is not available there (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedAccountRow(false) })
+    const { app, chrome } = await launchPrivateWithWallet(false, { scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
     try {
       await runPhase('visual state of the Accounts list in a private window', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/account')

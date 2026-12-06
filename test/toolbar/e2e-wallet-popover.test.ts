@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -20,7 +21,7 @@ import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/pay
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
 import { accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
 import { popupSized } from '../support/qa-visual.js'
@@ -37,6 +38,18 @@ afterAll(async () => {
 })
 
 const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
+
+/**
+ * Waits until the browser has a provider for each coin the popover lists. The wallet package's first start adds them some seconds in, once its Account and its Address lists have answered, and a
+ * popover opened before then is built from what the wallet knew at that moment and draws no row for a coin that had no provider yet.
+ */
+async function waitForWalletProviders (app: ElectronApplication): Promise<void> {
+  const ready = await waitFor(async () => await app.evaluate(() => {
+    const routing = (globalThis as unknown as { __orivonDevIntegrations?: { routing?: { answering: (code: string) => string[] } } }).__orivonDevIntegrations?.routing
+    return ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'].every((code) => (routing?.answering(code) ?? []).length > 0)
+  }), 90_000)
+  expect(ready, 'the browser has a provider for each coin of the popover').toBe(true)
+}
 
 async function openPopover (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.locator('#identity').click()
@@ -71,9 +84,10 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
-      expect(await popover.locator('h1').textContent()).toBe('Main account')
+      expect(await popover.locator('h1').textContent()).toBe(`Main account from ${WALLET_ADDRESS}`)
       expect(await popover.locator('.row').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['chain']))).toEqual(['ethereum', 'bitcoin', 'nostr'])
       expect(await popover.locator('.row[data-chain="ethereum"] .address').textContent()).toBe('0x9858..da94')
       expect(await popover.locator('.row[data-chain="ethereum"] .address').getAttribute('title')).toBe(ETH_ADDRESS_0)
@@ -131,6 +145,7 @@ it('closes the popover on a second press of the button, and does not read again 
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const first = await openPopover(app, chrome)
       await balanceOf(first, 'bitcoin').and(first.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
       const read = fixtures.esplora.requests.length
@@ -167,6 +182,7 @@ it('opens the wallet page at orivon://wallet/send in a tab of its own when Send 
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       await recordLoadStarts(app)
@@ -197,6 +213,7 @@ it('offers the Ethereum networks only while test networks are on, and prices not
   await withFixtures(async (fixtures) => {
     const plain = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(plain.app)
       const popover = await openPopover(plain.app, plain.chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       expect(await popover.locator('.networks').count()).toBe(0)
@@ -205,6 +222,7 @@ it('offers the Ethereum networks only while test networks are on, and prices not
     }
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures), seedProfile: withTestnets })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.networks').waitFor()
       expect(await popover.locator('.network').allTextContents()).toEqual(['Mainnet', 'Sepolia', 'Hoodi'])
@@ -273,7 +291,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
         // The popover now shows the account the setup made, with its addresses.
         const again = await openPopover(run.app, run.chrome)
         await again.locator('.row[data-chain="nostr"]').waitFor()
-        expect(await again.locator('h1').textContent()).toBe('Imported')
+        expect(await again.locator('h1').textContent()).toBe(`Imported from ${WALLET_ADDRESS}`)
         expect(await again.locator('[data-key="set-up"]').count()).toBe(0)
       } finally {
         await closeElectron(run.app)
@@ -286,7 +304,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
 
 it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
   await withFixtures(async (fixtures) => {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(false) })
+    const { app, chrome } = await launchPrivateWithWallet(false, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
     try {
       const popover = await openPopover(app, chrome)
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
@@ -303,7 +321,7 @@ it('in a private window says only that the wallet is not available, tells how to
 
 it('in a private window where the Account is allowed says it works on sites there, without a hint, and still reads nothing', async () => {
   await withFixtures(async (fixtures) => {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(true) })
+    const { app, chrome } = await launchPrivateWithWallet(true, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
     try {
       const popover = await openPopover(app, chrome)
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)

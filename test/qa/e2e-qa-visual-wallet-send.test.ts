@@ -12,12 +12,12 @@ import { runPhase, APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-he
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { WRONG_CHECKSUM, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
 import { CHANGED_TABLE, PAY_TABLE, resolverSeam, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -175,7 +175,7 @@ it('orivon://wallet/send draws the signature sheet of a send by name, the sheet 
 
 for (const scheme of SCHEMES) {
   it(`orivon://wallet/send draws one notice in a private window (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedAccountRow(true) })
+    const { app, chrome } = await launchPrivateWithWallet(true, { scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
     try {
       await runPhase('visual state of the Send view in a private window', async (check) => {
         const page: Page = await openWallet(app, chrome)
