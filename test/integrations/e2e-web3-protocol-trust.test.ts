@@ -18,11 +18,11 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN } from '../../src/packages/web3/integration/declaration.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { builtIn, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
@@ -36,7 +36,7 @@ import { seam, startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
-import { builtWeb3Packet, ETHEREUM_CODE, originOf, packetWeb3Id, WEB3_PACKET_SITE, WEB3_ROW_ID, WEB3_ROW_NAME } from './web3-protocol-support.js'
+import { builtWeb3Packet, ETHEREUM_CODE, originOf, packetWeb3Id, WEB3_PACKET_SITE, WEB3_ROW_NAME } from './web3-protocol-support.js'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 24 + DEFAULT_ACTION_TIMEOUT_MS * 80 + APP_CLOSE_RACE_MS * 4 + LOAD_TIMEOUT_MS * 16 + HELD_BACK_MS * 4 + 600_000
@@ -173,8 +173,8 @@ it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it s
       await stubNativeDialogs(running)
       await describeBuiltIns(running, [ETHEREUM_NODE])
       const userData = profileOf(running)
-      // The rows the person added are in the profile's store, the packet's row, which every profile holds from its first start, apart.
-      const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn && entry.id !== WEB3_ROW_ID).map((entry) => [entry.id, entry.state])
+      // The rows the person added are in the profile's store, the rows of the packets every profile holds from its first start (web3://'s, eth://'s) apart.
+      const added = (): Array<[string, string]> => installedRows(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn).map((entry) => [entry.id, entry.state])
 
       // ---- 1. the packet's row serves: no provider rates it ----
       check(`nothing is added, and the packet's row serves (${JSON.stringify(added())})`, added().length === 0)

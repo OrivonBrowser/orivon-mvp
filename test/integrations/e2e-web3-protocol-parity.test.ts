@@ -12,13 +12,13 @@
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { WEB3_DECLARATION } from '../../src/packages/web3/integration/declaration.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { builtIn, describeBuiltIns, entryPath, openIntegrations, rowFacts } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
@@ -110,8 +110,8 @@ it('[app:web3-installed-copy-serves-as-the-packet-row] a site that offers the sa
     await stubNativeDialogs(running)
     await describeBuiltIns(running, [ETHEREUM_NODE])
     const userData = profileOf(running)
-    // The rows the person added are in the profile's store, the packet's row, which every profile holds from its first start, apart.
-    const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn && entry.id !== WEB3_ROW_ID).map((entry) => [entry.id, entry.state])
+    // The rows the person added are in the profile's store, the rows of the packets every profile holds from its first start (web3://'s, eth://'s) apart.
+    const added = (): Array<[string, string]> => installedRows(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn).map((entry) => [entry.id, entry.state])
     const groupRows = async (count: number): Promise<Awaited<ReturnType<typeof rowFacts>>> => {
       const page = await openIntegrations(running, chrome, '/type/protocol')
       await waitFor(async () => (await rowFacts(page, WEB3_HEADING)).length === count, 20_000)
