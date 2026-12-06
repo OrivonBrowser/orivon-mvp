@@ -1,5 +1,5 @@
 // What a package the build carries reads of its own site when the person looks at its page or presses Add: the files the build holds for the site, checked against the hash it embedded,
-// and never the network. A package whose integrations were all removed keeps no pin and no row, and its name is one a lookup may not answer (an ENS name, offline); the build still holds
+// and never the network. A package whose integrations were all removed keeps no pin and no row, and its name is one a lookup may not answer (a name only a network resolves, offline); the build still holds
 // every file, so the extensions the package carries are offered and added from them, through the install every Add takes, with the question drawn in the tab that asked. Any origin the
 // build does not list, and a listed one whose files cannot be read or are not the ones the build embedded, is left to the ordinary read (`undefined` here). Nothing names a package.
 import type { DialogCaller } from '../consent/request-grant.js'
