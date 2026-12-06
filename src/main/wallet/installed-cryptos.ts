@@ -215,28 +215,32 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
   }
 }
 
-/** One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site. */
+/**
+ * One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site.
+ * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
+ * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
+ */
 async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]
   if (standards === undefined || channels === undefined || spec === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const parties = serving === undefined ? undefined : standards.router.partiesOf(serving)
+  if (serving !== undefined && parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
+  const channel = await channels.channelFor(principal)
   const started = Date.now()
   let serves: CallContext
   let signal: AbortSignal
-  if (serving === undefined) {
+  if (serving === undefined || parties === undefined) {
     serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs)
     signal = new AbortController().signal
   } else {
-    const parties = standards.router.partiesOf(serving)
-    if (parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
     const parent: CallContext = { caller: parties.caller, onBehalfOf: rootOf(parties), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: serving.depth, deadlineAt: serving.deadlineAt }
     const next = nested(parent, WALLET_PRINCIPAL, started)
     if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
     serves = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, spec.deadlineMs === undefined ? NO_DEADLINE : started + spec.deadlineMs) }
     signal = serving.signal
   }
-  const channel = await channels.channelFor(principal)
   const value = await channel.call({ code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal, serves })
   if (!standards.view.checkResult(code, fn, value).ok) {
     ctx.integrationHost?.lifetime.strike(principal, 'malformed', `${fn} answered something that is not the shape the standard defines`)
