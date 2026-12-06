@@ -7,7 +7,7 @@
 // `fetch`, which the browser carries over broker sockets filed under the integration. The explorer is on loopback and is named only inside the SOCKS5
 // fixture, so a request that reached it was sent to the tunnel, as the integration, and by nothing else. The site's resolver beside it is installed in the
 // same prompt and holds no network. Two launches on one profile: the install fetches the site without a tunnel; the run has the whole browser on the
-// fixture's tunnel.
+// fixture's tunnel and the nodes setting following it, which is what puts a node's host on the tunnel.
 //
 // The second test is three launches of the same node on fresh profiles, each with its own declaration:
 //   - one `https.connect` pattern: the node reaches that server over https, through the integration test seam (test/support/integration-servers.ts) that
@@ -110,7 +110,8 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
-      setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
+      // A node's host leaves by the tunnel only while the person's nodes setting follows it: what decides its route is its declared type, never the site that offers it.
+      setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true, 'network.tunnel.nodes': true })
       app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', RESOLVER)
