@@ -21,7 +21,7 @@ import { integrationIdentityKey, integrationOf } from '../../src/main/route/inte
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase, signInOf } from '../support/e2e-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ECHO_NET_CODE, ECHO_LOGIC_SITE, ECHO_NET_SITE, echoNetSiteFiles } from '../apps/integrations/echo-net-component/site.mjs'
 
@@ -92,7 +92,7 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
     const capabilities = { net: { tcp: { connect: [`${PUBLIC_ADDRESS}:${String(echo.port)}`] } } }
     const rig = await startRig({ node: await withDeclaredTree(echoNetSiteFiles({ capabilities })), logic: await withDeclaredTree(echoNetSiteFiles({ variant: 'logic' })) }, {})
     try {
-      let app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node', [ECHO_LOGIC_SITE]: 'logic' } })
+      let app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node', [ECHO_LOGIC_SITE]: 'logic' }, owners: ownedByPublisher(ECHO_NET_SITE, ECHO_LOGIC_SITE) })
       const refused = await seam<Installed>(app, 'install', `https://${ECHO_LOGIC_SITE}/`)
       check(`the same component declared as a logic integration is refused at install, naming its sockets (${JSON.stringify(refused.refusals)})`,
         refused.outcome === 'refused' && refused.refusals?.[0]?.code === 'glue-refused' && /wasi:sockets\/tcp/.test(refused.refusals[0].words))
@@ -104,7 +104,7 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
-      app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node' }, reuse: profile })
+      app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node' }, owners: ownedByPublisher(ECHO_NET_SITE), reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', SECOND)
       const hosts = await seam<Facts[]>(app, 'hosts')

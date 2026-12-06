@@ -27,7 +27,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { NODE_CAPABILITIES, removalSiteFiles } from '../apps/integrations/removal-site/site.mjs'
 import { seam } from './channel-support.js'
@@ -101,6 +101,7 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
     try {
       app = await launchPhase(rig, {
         names: { [SITE]: 'v1' },
+        owners: ownedByPublisher(SITE),
         seed: async (dir) => {
           mkdirSync(join(dir, 'wallet'), { recursive: true })
           writeFileSync(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${[NODE, SIBLING, ORIGIN].map(RECORD).join(',')}]}`)

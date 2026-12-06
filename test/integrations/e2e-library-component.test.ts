@@ -18,7 +18,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { installedIds } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { LIBRARY_COMPONENT_CODE, LIBRARY_COMPONENT_SITE, LIBRARY_GLUE_PATH, libraryComponentFiles, libraryComponentSiteFiles } from '../apps/integrations/libraries/component-site.mjs'
 import { seam } from './component-page-support.js'
@@ -65,7 +65,7 @@ it('[app:library-linked-into-component] a component links the library its site d
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(libraryComponentSiteFiles()), edited: await withDeclaredTree(editedSite()) }, {})
-      app = await launchPhase(rig, { names: { [LIBRARY_COMPONENT_SITE]: 'v1', [EDITED_SITE]: 'edited' } })
+      app = await launchPhase(rig, { names: { [LIBRARY_COMPONENT_SITE]: 'v1', [EDITED_SITE]: 'edited' }, owners: ownedByPublisher(LIBRARY_COMPONENT_SITE, EDITED_SITE) })
       const userData = profileOf(app)
 
       const standards = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['libhash-standard'])
@@ -135,7 +135,7 @@ it('[app:library-linked-into-component] a component added on its own brings the 
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(libraryComponentSiteFiles()) }, {})
-      app = await launchPhase(rig, { names: { [LIBRARY_COMPONENT_SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [LIBRARY_COMPONENT_SITE]: 'v1' }, owners: ownedByPublisher(LIBRARY_COMPONENT_SITE) })
       const standards = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['libhash-standard'])
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['digest'])
       if (standards.outcome !== 'installed' || installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standards, installed])}`)
