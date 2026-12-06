@@ -23,7 +23,7 @@ import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
-import { publishedAddresses, spelledAsContenthash } from '../announce/published-addresses.js'
+import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
@@ -140,9 +140,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
-  // The signing sheet of a name system's call reads the addresses this computer published for the site that asks.
-  const published = publishedAddresses({ announcer, swarmFeeds: swarmPublishing?.feeds })
-  seatPublishedAddresses(async (call) => spelledAsContenthash(await published(call)))
+  // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
+  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
