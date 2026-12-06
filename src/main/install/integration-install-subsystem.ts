@@ -25,7 +25,8 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
-import { addsOf, listedSites, pairedNamesOf, readListed } from '../preinstalled/listed.js'
+import { addsOf, listedPackagesOf, listedSites, pairedNamesOf, readListed } from '../preinstalled/listed.js'
+import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
@@ -105,7 +106,7 @@ export const integrationInstallSubsystem: Subsystem = {
       loader,
       integrations,
       // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets) }),
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: listedPackagesOf(listed.packets) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
@@ -239,7 +240,9 @@ export const integrationInstallSubsystem: Subsystem = {
     await marked
     void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
     markStartup('packetsAdded')
-    publishIntegrationInstall(ctx, { ...install, listedDeclarations: (await reading).declarations, resolverRows })
+    // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
+    const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

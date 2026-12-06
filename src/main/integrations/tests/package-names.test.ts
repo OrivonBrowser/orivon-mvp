@@ -66,6 +66,29 @@ describe('the names of the packages a profile holds', () => {
     expect(first.list()).toEqual([])
   })
 
+  it('holds the packages the build\'s list pairs with an origin whatever its origin holds, and keeps none that a record could not name', () => {
+    const NODES = 'https://nodes.orivon.eth'
+    const names = createPackageNames({ userData: undefined, listed: [
+      { name: 'orivon.nodes', origin: NODES, title: 'Nodes' },
+      { name: 'orivon.plain', origin: 'https://plain.orivon.eth' },
+      { name: 'orivon.nodes', origin: 'https://again.orivon.eth' },
+      { name: 'orivon.twin', origin: NODES },
+      { name: 'orivon.long', origin: 'https://long.orivon.eth', title: 'x'.repeat(201) },
+      { name: 'com.example.prices', origin: 'https://prices.example' },
+      { name: 'orivon.odd', origin: 'https://ODD.orivon.eth/' },
+      { name: 'orivon.closed', origin: 'https://closed.orivon.invalid' }
+    ] })
+    expect(names.listed()).toEqual([
+      { name: 'orivon.nodes', origin: NODES, title: 'Nodes' },
+      { name: 'orivon.plain', origin: 'https://plain.orivon.eth' },
+      { name: 'orivon.long', origin: 'https://long.orivon.eth' }
+    ])
+    // It is a fact of the build, not a record: keeping and dropping records leaves it as it was.
+    names.keep({ origin: 'https://b.example', name: 'com.b.tool', title: 'B' }, (origin) => origin === 'https://b.example')
+    expect(names.listed().map((each) => each.name)).toEqual(['orivon.nodes', 'orivon.plain', 'orivon.long'])
+    expect(createPackageNames({ userData: undefined }).listed()).toEqual([])
+  })
+
   it('refuses a name no package may have, and never writes the browser\'s own prefix', () => {
     const names = createPackageNames({ userData: undefined })
     expect(names.keep({ ...PRICES, name: 'orivon.ipfs' }, LIVE)).toBeUndefined()

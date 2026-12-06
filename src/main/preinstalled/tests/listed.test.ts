@@ -8,7 +8,7 @@ import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { digestOf } from '../../integrations/icon-vetting.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
-import { listSites, listedDeclarations, listedSites, pairedNamesOf, readListed } from '../listed.js'
+import { listSites, listedDeclarations, listedPackagesOf, listedSites, pairedNamesOf, readListed } from '../listed.js'
 import { NO_LOOK } from '../look.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
@@ -82,6 +82,13 @@ describe('the package names the packets pair with their origins', () => {
   it('pair nothing for a packet whose address is none a site can have', () => {
     const bad = listSites([{ ...packet, address: 'not an address' }], [], [], '/nowhere')
     expect(pairedNamesOf(bad.packets)('orivon.fixture', 'https://fixture.orivon.eth')).toBe(false)
+    expect(listedPackagesOf(bad.packets)).toEqual([])
+  })
+
+  it('are listed with the manifest\'s own name for each package as the build embedded it, from the list alone', () => {
+    expect(listedPackagesOf(listed === undefined ? [] : [listed])).toEqual([{ name: 'orivon.fixture', origin: 'https://fixture.orivon.eth' }])
+    const [named] = listSites([packet], [], [{ store: 'fixture', bundleHash: 'a'.repeat(64), namespaces: [], look: { names: ['Fixture package', 'Trade'], marks: [], words: [] } }], '/nowhere').packets
+    expect(listedPackagesOf(named === undefined ? [] : [named])).toEqual([{ name: 'orivon.fixture', origin: 'https://fixture.orivon.eth', title: 'Fixture package' }])
   })
 })
 

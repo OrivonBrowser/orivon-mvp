@@ -244,7 +244,8 @@ function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap
     h('div', { className: 'pwo-cols' },
       h('div', { className: 'pwo-colL' },
         h('div', { className: 'pwo-duo' }, aboutCard(detail), grantsCard(entries, outcome.unread, outcome.left)),
-        card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots))),
+        // A package that holds no integration (a carried one whose integrations were removed) has no list to draw; what it carries is below.
+        groups.length === 0 ? null : card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots))),
         extensionsCard(detail, ctx, extensions)),
       sideCard(detail, entries)))
 }

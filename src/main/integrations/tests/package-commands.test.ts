@@ -205,3 +205,35 @@ describe('the extensions a package carries', () => {
     expect(addCarried).not.toHaveBeenCalled()
   })
 })
+
+describe('a package the build carries that holds nothing', () => {
+  const FRESH = 'https://fresh.orivon.eth'
+  const caller = { contents: {} } as never
+  const listed = (): readonly { readonly name: string, readonly origin: string, readonly title: string }[] => [{ name: 'orivon.fresh', origin: FRESH, title: 'Fresh' }]
+  const offered = [{ id: 'blocker', name: 'Blocker', added: false }]
+
+  it('stays on the shelf with no integration, and its Info page offers what its site carries: Add is asked for the site as the carrier', async () => {
+    const addCarried = vi.fn(async () => ({ ok: true }) as const)
+    const carriedFor = vi.fn(async () => offered)
+    const { handle } = commands({ listed, carriedFor, addCarried })
+    const shelf = await listOf(handle)
+    expect(shelf.ok && shelf.packages.find((card) => card.name === 'orivon.fresh')).toMatchObject({ title: 'Fresh', origin: FRESH, carried: true, members: [] })
+    const info = await infoOf(handle, 'orivon.fresh')
+    expect(info.ok && info.package).toMatchObject({ name: 'orivon.fresh', members: [], carries: offered })
+    expect(carriedFor).toHaveBeenCalledWith(FRESH)
+    expect(await handle({ type: 'addCarried', name: 'orivon.fresh', id: 'blocker' }, caller)).toEqual({ ok: true })
+    expect(addCarried).toHaveBeenCalledExactlyOnceWith({ origin: FRESH }, 'blocker', caller)
+    const found = await handle({ type: 'findPackage', name: 'orivon.fresh' })
+    expect(found).toMatchObject({ ok: true, state: 'installed', package: { name: 'orivon.fresh' } })
+  })
+
+  it('is no package without the list, and none in a private window, which adds nothing and draws what it drew before', async () => {
+    const { handle } = commands({ carriedFor: async () => offered })
+    expect(await infoOf(handle, 'orivon.fresh')).toEqual({ ok: false, reason: 'not-installed' })
+    const service = createIntegrationsService({ userData: profile(), privateSession: true, log: () => {} })
+    const facts: PackageFacts = { names: createPackageNames({ userData: undefined }), protocols: BUILTIN_PROTOCOLS, listed, carriedFor: async () => offered }
+    const privately = packageCommands(service, facts, {}, async () => ({ ok: true }))
+    expect(await infoOf(privately.handle, 'orivon.fresh')).toEqual({ ok: false, reason: 'not-installed' })
+    expect(await privately.handle({ type: 'addCarried', name: 'orivon.fresh', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'private-session' })
+  })
+})

@@ -1,7 +1,8 @@
 // uBlock Origin is the extension the Default Extensions package (`orivon.extensions`, which the build carries as the site `https://extensions.orivon.eth`) carries, not a row of its own: a new profile starts with it
 // installed, on and pinned, added with no question and recorded as carried by that site and the file its declaration pins. A profile that held the copy an earlier start loaded from the build's unpacked folder has
 // that copy taken over, with its extension id, its time of install and its choice to be off, and gets no second one. It is removed on the Extensions page like any extension, the next starts do not bring it back, and the
-// package's page offers Add for it, which asks the extension install question naming the site: Cancel adds nothing, and Add installs it again, pinned.
+// package's page offers Add for it, which asks the extension install question naming the site: Cancel adds nothing, and Add installs it again, from the files the build holds for the site, pinned to the toolbar only as
+// the person's own setting says (`extensions.pinInstalled`, off here): only the first start's install pins it.
 // Every launch here has the default profile's switch on (`ORIVON_DEFAULT_PROFILE`), which the suite's launches leave off: with it off a start adds no extension a packet carries, and writes nothing about the packet.
 // An extension a profile held before the registry of integrations existed has the one row any extension has, uBlock Origin's included.
 //
@@ -141,7 +142,8 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     }
   }
 
-  // The package's page offers it, and Add asks the extension install question, naming the site: Cancel adds nothing, Add installs it, pinned.
+  // The package's page offers it, and Add asks the extension install question, naming the site: Cancel adds nothing, Add installs it, and the toolbar follows the person's setting, which is off.
+  // The page is there with no integration, since the build lists the package, and what it carries is read from the files the build holds, which this run's resolver could not look up.
   const last = await launched({ reuseProfile: dir })
   try {
     await stubNativeDialogs(last)
@@ -169,7 +171,7 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)?.source).toEqual(CARRIED)
     expect(await waitFor(async () => (await loadedIds(last)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
     expect(await waitFor(async () => (await ublockRow(last))?.state === 'on')).toBe(true)
-    expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
+    expect(await waitFor(async () => await pinnedOnDisk(dir) === false)).toBe(true)
 
     // The page reads Added, and the row is the one of any extension, listed under the package.
     await page.waitForFunction(() => [...document.querySelectorAll('.pwo-card')].some((card) => card.textContent?.includes('Browser extensions') === true && card.textContent.includes('Added')), undefined, { timeout: 60_000 })
