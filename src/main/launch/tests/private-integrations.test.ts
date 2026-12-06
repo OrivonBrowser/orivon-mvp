@@ -749,3 +749,58 @@ describe('the resolver rows a private session gives the router', () => {
     expect([...resolverKeys(from, false)].sort()).toEqual(['.allowedns', '.keptoutns', '.offns'])
   })
 })
+
+describe('the Accounts a private session leaves out', () => {
+  const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+  const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor] }
+  const leftOutOf = (folder: string): readonly string[] => open(folder, true).leftOutAccounts().map((entry) => entry.id)
+
+  it('are listed in the copy, so the private window can say they are not available there, and nothing else is carried', () => {
+    install(ledger, 'account', { allow: false })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(leftOutOf(into)).toEqual([`${ORIGIN}#ledger`])
+    expect(open(into, true).entries()).toEqual([])
+  })
+
+  it('name no Account that is carried, none that is off, and none in a normal session', () => {
+    install(ledger, 'account', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(leftOutOf(into)).toEqual([])
+    const second = join(root, 'second')
+    mkdirSync(second, { recursive: true })
+    install({ ...ledger, id: 'spare', name: 'Spare' }, 'account', { allow: false, state: 'off' })
+    copyPrivateIntegrations(from, second, { log })
+    expect(leftOutOf(second)).toEqual([])
+    expect(open(from).leftOutAccounts()).toEqual([])
+  })
+
+  it('include a built-in Account the person did not allow there, and not one they did', () => {
+    const vault = builtIn('vault', 'account', 'account')
+    const kept = open(into, true)
+    kept.seedBuiltIns([vault])
+    expect(kept.leftOutAccounts().map((entry) => entry.id)).toEqual(['builtin:vault'])
+    expect(kept.entries()).toEqual([])
+    // A later seeding of other rows, which no longer holds the Account the window left out, does not forget it.
+    kept.seedBuiltIns([builtIn('btc', 'crypto', 'BTC_0_1')])
+    expect(kept.leftOutAccounts().map((entry) => entry.id)).toEqual(['builtin:vault'])
+    const open2 = join(root, 'open')
+    mkdirSync(join(open2, 'integrations'), { recursive: true })
+    const person = open(from)
+    person.seedBuiltIns([vault])
+    expect(person.setPrivateWindows('builtin:vault', true).ok).toBe(true)
+    copyFileSync(join(from, 'integrations', 'builtins.json'), join(open2, 'integrations', 'builtins.json'))
+    const allowed = open(open2, true)
+    allowed.seedBuiltIns([vault])
+    expect(allowed.leftOutAccounts()).toEqual([])
+    expect(allowed.entries().map((entry) => entry.id)).toEqual(['builtin:vault'])
+  })
+
+  it('are listed again by a private window opened from a private window', () => {
+    install(ledger, 'account', { allow: false })
+    copyPrivateIntegrations(from, into, { log })
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    copyPrivateIntegrations(into, grandchild, { log })
+    expect(leftOutOf(grandchild)).toEqual([`${ORIGIN}#ledger`])
+  })
+})

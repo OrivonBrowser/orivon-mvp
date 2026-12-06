@@ -199,6 +199,8 @@ export interface Snapshot {
   readonly blocked?: string
   /** Each file of the registry that cannot be used, for the card that offers a new list; absent while every file can be used. */
   readonly blockedFiles?: readonly BlockedFileInfo[]
+  /** In a private window, the Accounts it leaves out because the person did not allow them there; absent when it leaves none out. */
+  readonly leftOut?: readonly IntegrationRow[]
   /** The vetted icon of each installed integration that has one, as a `data:` URL by row id. */
   readonly icons?: Readonly<Record<string, string>>
   /** The files set aside in the profile folder, by this run or an earlier start; absent when there are none. */

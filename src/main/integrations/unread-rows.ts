@@ -11,7 +11,7 @@ import type { UnreadItem } from './entry-codec.js'
 import { isRecord } from './stored-file.js'
 
 const MAX_ORIGIN_LENGTH = 2048
-const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'entries', 'handBack'])
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'entries', 'handBack', 'leftOut'])
 /** How many rows' unknown keys are kept in memory for a row that is gone, so that an undo finds them. */
 export const MAX_CARRIED = 256
 

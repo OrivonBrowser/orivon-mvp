@@ -224,9 +224,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
+          const leftOut = pageList(service.leftOutAccounts(), deps.modules, deps.healthOf ?? defaultHealth).rows
           return {
             ...pending.withGroups(found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries)),
             ...listSettings(deps),
+            ...(leftOut.length === 0 ? {} : { leftOut }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),

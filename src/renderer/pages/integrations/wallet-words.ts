@@ -12,6 +12,9 @@ export const setupWords = (accounts: number): string => accounts === 0 ? SET_UP_
 /** What the second press of Remove says for an Account that keeps recovery phrases in its own storage: they are deleted with it and cannot be got back from here. */
 export const REMOVE_KEYS_WORDS = 'Press again: its recovery phrases are deleted with it. Back them up first'
 export const IDLE_WORDS = 'Idle'
+/** What a row says in a private window that leaves out an Account, and where the person turns it on. */
+export const NOT_AVAILABLE_WORDS = 'Not available in a private window'
+export const NOT_AVAILABLE_HOW = 'To use it here, turn on Allow in private windows for it in a normal window, under Integrations.'
 /** What a Crypto or an Address list earns when every test at install passed and one of them expected an answer. */
 export const VERIFIED_WORDS = 'Verified implementation'
 
