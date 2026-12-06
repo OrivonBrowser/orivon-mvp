@@ -14,7 +14,8 @@ import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
 import type { HeldRow, UncheckedSourceFacts } from '../consent/unchecked-source-prompt.js'
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { HeldGrantSource } from './held-code-grants.js'
-import type { HeldWords } from './held-words.js'
+import { heldWordsOf } from './held-words.js'
+import type { HeldWords, HeldWordsDeps } from './held-words.js'
 import type { LoadChoicesStore } from './load-choices.js'
 import type { ProtocolCap } from './protocol-trust.js'
 
@@ -33,8 +34,8 @@ export interface UncheckedSourceDeps<Tab extends Reloadable> {
   readonly heldKinds?: readonly HeldGrantSource[]
   /** What the integration of a claimed scheme lowers: a page it serves is held only while the integration is not judged Web3. Without it every page is held as any other. */
   readonly protocolCap?: ProtocolCap
-  /** How a notice that names a source nothing proves is worded: the notice as it stands without it. */
-  readonly heldWords?: (notice: Omit<SourceHeldNotice, 'type'>) => HeldWords
+  /** What words a notice that names a source nothing proves are asked in (`./held-words.ts`); without it the notice's own. */
+  readonly heldWords?: HeldWordsDeps
 }
 
 /** How a question put to a page that is about to use grants ended: `refused` is a Not now or any way out but Load, `withdrawn` a page that left or a request that gave up. */
@@ -198,7 +199,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       reload(origin)
       return
     }
-    const words: HeldWords = deps.heldWords?.(notice) ?? { ...(notice.node !== undefined && { node: notice.node }), ...(notice.resolver === true && { resolver: true as const }) }
+    const words: HeldWords = (deps.heldWords === undefined ? undefined : heldWordsOf(notice, deps.heldWords)) ?? { ...(notice.node !== undefined && { node: notice.node }), ...(notice.resolver === true && { resolver: true as const }) }
     const transport: HeldTransport = words.node !== undefined ? 'node' : notice.row === 'http' ? 'http' : 'https'
     const grants = unconfirmed(origin, transport)
     const others = unconfirmedOthers(origin, transport)

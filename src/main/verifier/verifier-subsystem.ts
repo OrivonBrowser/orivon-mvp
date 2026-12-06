@@ -27,7 +27,6 @@ import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
-import { heldWordsOf } from './held-words.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { hostForker } from '../diagnostics/host-fork.js'
 import { HOST_LOGIN_FORK } from './host-login-fork.js'
@@ -272,7 +271,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
-  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: (notice) => heldWordsOf(notice, { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf }) })
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf } })
 }
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */

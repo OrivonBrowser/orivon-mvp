@@ -397,18 +397,14 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   return `Name verified by ${answeredBy.provider} at block ${blockNumber(block)}, ${ago(now - provenance.mountedAt)}`
 }
 
-/**
- * The name the word of a name resolver of a package the build itself carries is shown under. Such a resolver reads through the person's Ethereum nodes, so a word it said
- * without proof is the word of the nodes its reads went through (as it was before it was a package), named by the rows main holds for them; with no node known, or for a
- * word it proved, it is the resolver by the name the build gives it, never as one the person installed.
- */
+/** The name a carried resolver's word is shown under: the nodes its reads went through for a word it did not prove (the rows main holds for them), else the resolver by the build's name, never an installed one's. */
 function carriedProvider (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, nodeRowOf: NodeRowOf): string {
   const nodes = new Set<string>()
   if (!said.proven) for (const handle of said.provedBy ?? []) { const found = nodeRowOf(handle); if (found !== undefined) nodes.add(found.name) }
   return nodes.size > 0 ? [...nodes].join(' and ') : carriedResolverName(said.provider)
 }
 
-/** `provenance` with the first hop of a carried resolver worded by `carriedProvider`; the same object when the resolver is not carried. */
+/** `provenance` with a carried resolver's first hop worded by `carriedProvider`; the same object for any other. */
 function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => boolean, nodeRowOf: NodeRowOf): SiteProvenance {
   if (provenance.nameRow === undefined || !carriedRow(provenance.nameRow)) return provenance
   return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedProvider(step.provenance, nodeRowOf) } } : step) }
