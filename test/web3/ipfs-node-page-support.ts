@@ -28,11 +28,12 @@ async function nodeHost (app: ElectronApplication): Promise<HostFacts | undefine
   return session === '' ? undefined : hosts.find((host) => host.storagePath?.endsWith(session) === true)
 }
 
-/** Whether the node's page runs: the package's page is a background one, started with the browser, and is started here when it is not. */
+/** Whether the node's page runs: the package's page is a background one, started with the browser, and is started here when it is not. It runs once it is live and the hosting seam lists its page, which is where a spec asks it. */
 export async function nodePageRuns (app: ElectronApplication, withinMs = 60_000): Promise<boolean> {
-  if (await waitFor(async () => (await seam<string[]>(app, 'live').catch(() => [] as string[])).includes(NODE_PRINCIPAL), withinMs / 2)) return true
+  const listed = async (): Promise<boolean> => (await seam<string[]>(app, 'live').catch(() => [] as string[])).includes(NODE_PRINCIPAL) && await nodeHost(app) !== undefined
+  if (await waitFor(listed, withinMs / 2)) return true
   const started = await seam<{ ok: boolean }>(app, 'start', NODE_PRINCIPAL)
-  return started.ok && await waitFor(async () => await nodeHost(app) !== undefined, withinMs / 2)
+  return started.ok && await waitFor(listed, withinMs / 2)
 }
 
 /**
