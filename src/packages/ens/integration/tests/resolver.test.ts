@@ -367,7 +367,8 @@ describe('the ENS resolver', () => {
       expect(p.calls).toHaveLength(1 + 11)
       expect(new Set(p.calls.map((c) => c.block))).toEqual(new Set([toHex(PROVEN)]))
       expect(log).toHaveLength(1)
-      expect(log[0]).toContain('vitalik.eth')
+      expect(log[0]).toContain('did not answer the name as one multicall')
+      expect(log[0]).not.toContain('vitalik')
     })
 
     it('does not fall back for a multicall that answers, and logs nothing', async () => {
@@ -445,7 +446,8 @@ describe('the ENS resolver', () => {
       const resolver = createEnsResolver({ ethNet: () => [entry('helios', 'Helios', true, notSynced()), entry('drpc', 'dRPC', false, second)], log: (m) => log.push(m) })
       const [record] = await resolver.resolve('vitalik.eth')
       expect(record?.provenance).toEqual({ via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } })
-      expect(log.join()).toContain('Helios could not answer for vitalik.eth')
+      expect(log.join()).toContain('Helios could not answer for the name')
+      expect(log.join()).not.toContain('vitalik')
     })
 
     it('does not ask the next node after an answer about the name itself', async () => {

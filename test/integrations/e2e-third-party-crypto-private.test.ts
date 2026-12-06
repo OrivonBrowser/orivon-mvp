@@ -25,6 +25,9 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const KEYS_ROW = `${KEYS_ORIGIN}#keys`
+/** The rows of the packages the build carries that a private window runs only when the person turns each on: the resolver that opens the Account's site at its name, and Nostr's own Crypto. */
+const ENS_ROW = 'https://ens.orivon.eth#ens'
+const OWN_NOSTR_ROW = 'https://wallet.orivon.eth#crypto-nostr'
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed in a private window' }
 
 let rig: Rig | undefined
@@ -139,7 +142,7 @@ it('answers from the built-in Crypto in a private window when the one made the d
   const home = await leave(normal)
 
   // ---- 2. a private window, the Account let in and the Crypto kept out: the built-in Crypto of Nostr answers ----
-  allowInPrivate(home, [KEYS_ROW])
+  allowInPrivate(home, [KEYS_ROW, ENS_ROW, OWN_NOSTR_ROW])
   const kept = await launch(home, ['--orivon-private'])
   const rows = await nostrRows(kept)
   expect(rows.names, 'the Crypto that was not let in has no copy').toEqual(['Orivon Nostr'])
