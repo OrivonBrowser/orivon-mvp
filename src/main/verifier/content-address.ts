@@ -1,7 +1,23 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { HELIOS } from '../../protocols/resolution/records.js'
+import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
+import { checkReport } from '../../standards/record-identity.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+
+/**
+ * The CID a pin may record for a mounted site, or undefined when its root names none. A root that is a CID is the host's own word. A root that is an identity (a site an installed
+ * reader read: the IPFS and Swarm readers are such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
+ * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID: a reader's word about a CID the
+ * record does not name, or about what an IPNS key or a DNSLink name pointed at, is not a content address the pin may keep.
+ */
+function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): string | undefined {
+  if (!('identity' in root)) return root.kind === 'ddoc' ? undefined : root.cid
+  const served = provenance.servedFrom
+  if (served?.checks !== 'verified' || served.record === undefined || (pointer.kind !== 'ipfs' && pointer.kind !== 'swarm')) return undefined
+  const report = checkReport(served.record, { pointer }, root, provenance.pointers)
+  return report.ok && report.fixed ? pointer.cid : undefined
+}
 
 /**
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
@@ -17,7 +33,8 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress | 
     return undefined
   }
   const root = provenance.root
-  if (first?.step !== 'contenthash' || root === undefined || 'identity' in root || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  const cid = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
+  if (first?.step !== 'contenthash' || cid === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // A pin records the node that answered and its block, and a name resolver's answer is neither, so a name it said is not kept, whatever it said of its proof.
   if (first.provenance.via === 'integration') throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
   const via = first.pointer.kind
@@ -28,7 +45,7 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress | 
   // A pin with no node recorded says Helios proved it, so only another answer is written down.
   const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
   return {
-    cid: root.cid,
+    cid,
     via,
     ...(record === undefined ? {} : { record }),
     ...(chain === undefined ? {} : { block: chain.block }),

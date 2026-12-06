@@ -80,6 +80,37 @@ describe('contentAddressOf', () => {
     expect(() => contentAddressOf({ ...provenance(hop), root: { identity: `btih:${'0a'.repeat(20)}` } })).toThrow(/IPFS or Swarm/)
   })
 
+  describe('a site an installed reader read, which reports the identity `cid:<root>` and no CID root', () => {
+    const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+    const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    const read = (pointer: ContentPointer, identity: string, served: SiteProvenance['servedFrom']): SiteProvenance => ({
+      ...provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: helios, record: 'ipfs' }]),
+      root: { identity },
+      ...(served === undefined ? {} : { servedFrom: served })
+    })
+    const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
+
+    it('records the CID the contenthash names when the walk marked the reader\'s answer verified, as it records a CID root', () => {
+      expect(contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, verified))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
+    })
+
+    it('records a Swarm contenthash the same way', () => {
+      const swarm = { ...verified, record: 'bzz' as const }
+      const reference = `bah5acgza${'a'.repeat(52)}`
+      expect(contentAddressOf(read({ kind: 'swarm', cid: reference }, `cid:${reference}`, swarm))).toMatchObject({ cid: reference, via: 'swarm' })
+    })
+
+    it('refuses an answer the walk did not mark verified, and one that carries no walk at all', () => {
+      expect(() => contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, { ...verified, checks: 'unchecked' }))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${CID}`, undefined))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('refuses an identity that is not the CID the contenthash names, and a contenthash that names no CID', () => {
+      expect(() => contentAddressOf(read({ kind: 'ipfs', cid: CID }, `cid:${OTHER}`, verified))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read({ kind: 'dnslink', domain: 'a.example' }, `cid:${CID}`, verified))).toThrow(/IPFS or Swarm/)
+    })
+  })
+
   it('refuses a site with no contenthash hop', () => {
     expect(() => contentAddressOf(provenance([]))).toThrow(/contenthash/)
   })
