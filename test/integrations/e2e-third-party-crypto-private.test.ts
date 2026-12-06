@@ -1,9 +1,12 @@
 // An installed Crypto in a private window follows its own 'Allow in private windows' switch, which is off until the person turns it on in
-// a normal window. The profile is launched three times over one set of sites: normally, where an Account and a Crypto are installed, the
-// Crypto is made the default for Nostr and a site connects to the Account; as a private window with the Account let in and the Crypto
-// kept out, where the browser's own Crypto of Nostr answers (the Crypto the person made the default has no copy there, so the private
-// registry makes the built-in one active) and a signature verifies under the key the Account has in the normal window; and as a private
-// window with the Crypto let in too, where its copy answers and its host is the one that is asked.
+// a normal window. Nostr's own Crypto is a row of the wallet package, which a private window runs only when its switch is on and it is the
+// one in use, and a private window chooses nothing: its Integrations page offers no Make default on a Crypto, so the choice is made in a
+// normal window and each switch is turned on there, as a person does (the helper that writes the profile's file stands for that switch).
+// The profile is launched four times over one set of sites: normally, where an Account and a Crypto are installed and a site connects to
+// the Account while Nostr's own Crypto is the one in use; as a private window with the Account let in and the Crypto kept out, where
+// Nostr's own Crypto answers, has no Make default and a signature verifies under the key the Account has in the normal window; normally
+// again, where the installed Crypto is made the default; and as a private window with the Crypto let in too, where its copy answers and
+// its host is the one that is asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-crypto-private.test.ts
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -90,8 +93,8 @@ async function sign (launched: Launched): Promise<{ pubkey: string, id: string, 
   return step.value
 }
 
-/** The names of the Cryptos listed for Nostr, and which one reads Default, on the page of the launch. */
-async function nostrRows (launched: Launched): Promise<{ names: string[], isDefault: string }> {
+/** The names of the Cryptos listed for Nostr, which one reads Default, and how many Make default buttons the page offers, on the page of the launch. */
+async function nostrRows (launched: Launched): Promise<{ names: string[], isDefault: string, makeDefaultButtons: number }> {
   const page = await openIntegrations(launched.app, launched.chrome, '/type/crypto')
   await page.waitForSelector('.type-title:text-is("Crypto")')
   await page.reload()
@@ -101,11 +104,23 @@ async function nostrRows (launched: Launched): Promise<{ names: string[], isDefa
     const group = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'NOSTR_0_1' }) })
     return {
       names: await group.locator('.irow .row-name').allTextContents(),
-      isDefault: (await group.locator('.irow', { has: page.locator('.default-badge') }).locator('.row-name').textContent()) ?? ''
+      isDefault: (await group.locator('.irow', { has: page.locator('.default-badge') }).locator('.row-name').textContent()) ?? '',
+      makeDefaultButtons: await group.getByRole('button', { name: /^Make .* the default$/ }).count()
     }
   } finally {
     await closeSiteTab(launched.app, launched.chrome, tab, 'orivon://settings')
   }
+}
+
+/** In a normal window, makes the Crypto named `name` the one that answers Nostr, answering the question the press asks. */
+async function makeDefault (launched: Launched, name: string): Promise<void> {
+  const page = await openIntegrations(launched.app, launched.chrome, '/type/crypto')
+  await page.waitForSelector('.type-title:text-is("Crypto")')
+  const tab = await activeTabId(launched.chrome)
+  await page.locator('.irow', { hasText: name }).getByRole('button', { name: `Make ${name} the default` }).click()
+  await answerQuestion(launched.app, 'Replace')
+  expect(await waitFor(async () => (await page.locator('.irow', { hasText: name }).locator('.default-badge').count()) === 1), `${name} is the default once the person made it so`).toBe(true)
+  await closeSiteTab(launched.app, launched.chrome, tab, 'orivon://settings')
 }
 
 /** Turns 'Allow in private windows' on for the rows `ids` in a profile that is not running, as the person does it in a normal window. */
@@ -121,28 +136,21 @@ function allowInPrivate (profile: string, ids: readonly string[]): void {
   writeFileSync(file, JSON.stringify(record))
 }
 
-it('answers from the built-in Crypto in a private window when the one made the default is kept out, and from its copy when it is let in', async () => {
+it('answers from the browser\'s own Crypto in a private window when the installed one is kept out, and from its copy when it is let in', async () => {
   rig = await startCryptoSites()
   server = await startAppServer()
 
-  // ---- 1. a normal window: an Account and a Crypto installed, the Crypto made the default, a site connected to the Account ----
+  // ---- 1. a normal window: an Account and a Crypto installed, a site connected to the Account while Nostr's own Crypto is the one in use ----
   const normal = await launch(undefined, [])
   const account = await installFrom(normal.app, KEYS_ORIGIN, ['keys'])
   expect(account.outcome, JSON.stringify(account)).toBe('installed')
   const crypto = await installFrom(normal.app, NOSTR_ORIGIN, ['nostr'])
   expect(crypto.outcome, JSON.stringify(crypto)).toBe('installed')
-  const page = await openIntegrations(normal.app, normal.chrome, '/type/crypto')
-  await page.waitForSelector('.type-title:text-is("Crypto")')
-  const tab = await activeTabId(normal.chrome)
-  await page.locator('.irow', { hasText: 'Test Nostr' }).getByRole('button', { name: 'Make Test Nostr the default' }).click()
-  await answerQuestion(normal.app, 'Replace')
-  expect(await waitFor(async () => (await page.locator('.irow', { hasText: 'Test Nostr' }).locator('.default-badge').count()) === 1)).toBe(true)
-  await closeSiteTab(normal.app, normal.chrome, tab, 'orivon://settings')
   const key = keyOf(await connect(normal, 1))
   expect(key).toMatch(/^[0-9a-f]{64}$/)
   const home = await leave(normal)
 
-  // ---- 2. a private window, the Account let in and the Crypto kept out: the built-in Crypto of Nostr answers ----
+  // ---- 2. a private window, the Account let in and the Crypto kept out: Nostr's own Crypto answers, and nothing in the window can choose another ----
   allowInPrivate(home, [KEYS_ROW, ENS_ROW, OWN_NOSTR_ROW, OWN_NOSTR_LIST_ROW])
   const kept = await launch(home, ['--orivon-private'])
   const rows = await nostrRows(kept)
@@ -155,12 +163,18 @@ it('answers from the built-in Crypto in a private window when the one made the d
   expect(await noNativeDialogs(kept.app)).toEqual([])
   await leave(kept)
 
-  // ---- 3. the Crypto let in as well: its copy is the default there and its host is the one asked ----
+  // ---- 3. a normal window: the installed Crypto made the default, as a person makes it ----
+  const again = await launch(home, [])
+  await makeDefault(again, 'Test Nostr')
+  await leave(again)
+
+  // ---- 4. a private window with the Crypto let in as well: its copy is the default there and its host is the one asked ----
   allowInPrivate(home, [NOSTR_ROW])
   const allowed = await launch(home, ['--orivon-private'])
   const copied = await nostrRows(allowed)
   expect(copied.names).toEqual(['Orivon Nostr', 'Test Nostr'])
   expect(copied.isDefault).toBe('Test Nostr')
+  expect(copied.makeDefaultButtons, 'a private window offers no Make default on a Crypto: it would only be refused').toBe(0)
   expect(keyOf(await connect(allowed))).toBe(key)
   const inside = await sign(allowed)
   expect(inside.pubkey).toBe(key)
@@ -169,4 +183,4 @@ it('answers from the built-in Crypto in a private window when the one made the d
   expect(await noNativeDialogs(allowed.app)).toEqual([])
   await closeElectron(allowed.app)
   open.splice(open.indexOf(allowed.app), 1)
-}, QA_TEST_TIMEOUT_MS * 5)
+}, QA_TEST_TIMEOUT_MS * 6)

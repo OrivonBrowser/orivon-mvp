@@ -249,6 +249,12 @@ export const turnedOffWords = (reason: string): string => `Turned off by Orivon:
 /** Whether the row has a switch, Default or Make default: not one Orivon turned off. */
 export const offersControls = (row: Pick<IntegrationRow, 'turnedOff'>): boolean => row.turnedOff === undefined
 
+/** The types whose replacement is asked in a question that the browser refuses in a private window: a Crypto decides what is signed, an AI agent reads what is asked and a protocol serves its scheme's pages, so each is chosen in a normal window. */
+const CHOSEN_IN_NORMAL_WINDOW: ReadonlySet<string> = new Set(['crypto', 'ai-agent', 'protocol'])
+
+/** Whether Make default is offered on the row: not in a private window on a row of a type that is chosen in a normal window, where the press could only be refused. */
+export const offersMakeDefault = (row: Pick<IntegrationRow, 'type'>, isPrivate: boolean): boolean => !isPrivate || !CHOSEN_IN_NORMAL_WINDOW.has(row.type)
+
 /** Whether a Remove is shown on the row itself, which is the way out of a row Orivon turned off: installed, in a normal window. */
 export const showsRemove = (row: Pick<IntegrationRow, 'turnedOff' | 'builtIn'>, isPrivate: boolean): boolean => row.turnedOff !== undefined && !row.builtIn && !isPrivate
 

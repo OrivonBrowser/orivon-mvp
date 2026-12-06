@@ -2,6 +2,7 @@
 // another so. A change is asked of every row the integration has; the page waits for the registry to say what it became.
 import { h } from '../../../shared/dom.js'
 import type { IntegrationGroup, IntegrationRow, PageContext } from '../../types.js'
+import { offersMakeDefault } from '../../model.js'
 import { command } from '../command.js'
 
 const groupOf = (row: IntegrationRow, ctx: PageContext): IntegrationGroup | undefined =>
@@ -19,8 +20,9 @@ function switchFor (rows: readonly IntegrationRow[], ctx: PageContext): HTMLElem
   return h('label', { className: 'switch entry-state' }, input, h('span', { className: 'track' }))
 }
 
-function defaultFor (row: IntegrationRow, many: boolean, ctx: PageContext): HTMLElement {
+function defaultFor (row: IntegrationRow, many: boolean, ctx: PageContext): HTMLElement | null {
   if (row.state === 'on') return h('span', { className: 'badge ok default-badge', textContent: many ? `Default for ${row.key}` : 'Default' })
+  if (!offersMakeDefault(row, ctx.isPrivate)) return null
   const button = h('button', {
     className: 'btn small',
     type: 'button',
