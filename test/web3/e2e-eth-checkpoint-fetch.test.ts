@@ -9,7 +9,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -82,7 +82,7 @@ it('fetches a checkpoint from two beacon servers that agree, uses it, and says w
     let app: ElectronApplication | undefined
     try {
       app = await launch([a, b])
-      await waitFor(() => app?.windows().length === 2)
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       check('no beacon server is asked before a .eth name is needed', a.seen.length === 0 && b.seen.length === 0)
       await typeEthAddress(app, 'checkpoint-fetch.eth')
@@ -110,7 +110,7 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
     let app: ElectronApplication | undefined
     try {
       app = await launch([a, b])
-      await waitFor(() => app?.windows().length === 2)
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       await typeEthAddress(app, 'checkpoint-fetch.eth')
       await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)

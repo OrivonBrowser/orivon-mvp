@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -15,7 +15,7 @@ afterAll(async () => {
 })
 
 async function openNetworks (app: ElectronApplication): Promise<Page> {
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await chrome.click('#networks-btn')
@@ -51,7 +51,7 @@ it('shows the Helios row off, with the reason, when the run switches the package
   await runPhase('light-client-off', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     try {
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       const idleBefore = await hostPid(app) === undefined
       check('no host of the package runs before a .eth address is opened', idleBefore)
@@ -83,7 +83,7 @@ it('says the row is not working when the package\'s host process dies, and recov
   await runPhase('light-client-down', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
     try {
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       await typeEthAddress(app)
       const panel = await openNetworks(app)

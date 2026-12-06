@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { partitionFor } from '../../src/broker/grants/origin-hash.js'
@@ -47,7 +47,7 @@ it('[app:first-visit-pins-in-the-background] pins the whole app once it is cache
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 
@@ -101,7 +101,7 @@ it('[app:first-visit-background-mismatch-blocks] blocks an allowed app whose fil
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 
@@ -153,7 +153,7 @@ it('[app:first-visit-resumes-after-a-restart] serves an app that was allowed and
       await stubNativeDialogs(first)
       await startVerifier(first)
       profile = await first.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => first.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(first) === 2)
       const chrome = findChrome(first)
       await waitForAddressBarStable(chrome)
       for (const [root, title] of [[goodRoot, 'Resumed app'], [lateRoot, 'Late app']] as const) {
@@ -177,7 +177,7 @@ it('[app:first-visit-resumes-after-a-restart] serves an app that was allowed and
       await stubNativeDialogs(second)
       await watchPages(second)
       await startVerifier(second)
-      await waitFor(() => second.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(second) === 2)
       const again = findChrome(second)
       await waitForAddressBarStable(again)
       await clickAddressBarRetrying(again, `ipfs://${goodRoot}/`)
@@ -230,7 +230,7 @@ it('[app:first-visit-follows-a-new-version] follows an app whose name is republi
       await stubNativeDialogs(before)
       await startVerifier(before)
       profile = await before.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => before.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(before) === 2)
       const chrome = findChrome(before)
       await waitForAddressBarStable(chrome)
       await clickAddressBarRetrying(chrome, `ipns://${key}`)
@@ -250,7 +250,7 @@ it('[app:first-visit-follows-a-new-version] follows an app whose name is republi
       await stubNativeDialogs(after)
       await watchPages(after)
       await startVerifier(after)
-      await waitFor(() => after.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(after) === 2)
       const again = findChrome(after)
       await waitForAddressBarStable(again)
       await clickAddressBarRetrying(again, `ipns://${key}/`)

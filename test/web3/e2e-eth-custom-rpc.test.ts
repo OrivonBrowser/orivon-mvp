@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { drawnPage, openPackagePage } from '../support/package-gui-support.js'
 import type { ElectronApplication, Page } from 'playwright'
 
@@ -107,7 +107,7 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' } })
-      await waitFor(() => app?.windows().length === 2)
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       check('the fixtures are asked nothing before the person names them', fixture.paths.length === 0 && beacon.paths.length === 0)
 
