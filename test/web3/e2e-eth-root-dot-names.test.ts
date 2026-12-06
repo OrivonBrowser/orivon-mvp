@@ -9,6 +9,7 @@
 // follows the computer sends every root-dot spelling to the name front, the only proxy the name is asked of, and the front
 // refuses it: a tab ends in the tunnel's refusal. A session on a tunnel of its own sends it to that tunnel's front, which refuses it too. The
 // shell's own `resolveHost` is not probed: it is a host-resolution call that no proxy, script or front sees, and Orivon makes none for such a name.
+// The page of a package's sealed host (the ENS resolver, the Swarm node) is a session of its own that Orivon points at a port nothing listens on, so it answers every address with that port, an ordinary site included.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-root-dot-names.test.ts
 import { createServer as createHttpServer, type Server } from 'node:http'
@@ -26,7 +27,7 @@ import { closeElectronApp } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Visit } from './system-proxy-support.js'
-import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
+import { ALL_BUT_ROOT_DOT_RESOLVER, isPackageHostPage, readNetLog, SHUT, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
 
 const LINUX = process.platform === 'linux'
@@ -389,6 +390,6 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     expectOnlyTheNameFrontAsked(facts)
     expect(proxy.seen.filter(named), 'the computer\'s proxy heard a root-dot name').toEqual([])
     expectRefusedByTheNameFront(facts, bridge)
-    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge`).toBe(bridge)
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge, or to nothing in the page of a package's sealed host`).toBe(isPackageHostPage(kind) ? SHUT : bridge)
   })
 })

@@ -26,7 +26,7 @@ import type { Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
-import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
+import { ALL_BUT_ROOT_DOT_RESOLVER, isPackageHostPage, readNetLog, SHUT, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
 
 const LINUX = process.platform === 'linux'
@@ -192,11 +192,8 @@ function expectNothingLeft (facts: Facts): void {
   for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
-/** What a sealed integration host's session answers for every name: Orivon points it at a port nothing listens on (`confineHostSession`), so it carries nothing and leaks nothing. */
-const SHUT = 'PROXY 127.0.0.1:9'
-
-/** Whether `kind` is the session of a page an integration host runs: the resolver's own page, or a page of a package the build carries, which is served at the package's own `<name>.orivon.eth`. */
-const isHostPage = (kind: string): boolean => kind.includes(RESOLVER_SITE) || /^session of a page at https:\/\/[a-z0-9-]+\.orivon\.eth\//.test(kind)
+/** Whether `kind` is the session of a page an integration host runs: the resolver's own page, or a page of a package the build carries. */
+const isHostPage = (kind: string): boolean => kind.includes(RESOLVER_SITE) || isPackageHostPage(kind)
 
 /** Whether `kind` is the session of a host's page, shut as above: it answers every name the same way, `answer`. */
 const shut = (kind: string, answer: string): boolean => isHostPage(kind) && answer === SHUT
