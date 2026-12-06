@@ -90,9 +90,7 @@ export async function launchWallet (setup: WalletSetup, { keyring, reuse, env, s
     env: { ...setup.listing.env, ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '', ...(keyring ? { ORIVON_TEST_PASSWORD_KEYRING: '1' } : {}) }
   })
   try {
-    await grantSecrets(app)
-    if (await hostLive(app)) await seam(app, 'sleep', WALLET_PRINCIPAL)
-    await startHost(app)
+    await restartWithSecrets(app)
   } catch (error) {
     await closeElectron(app)
     throw error
@@ -109,6 +107,16 @@ export async function leaveWallet (run: WalletRun): Promise<string> {
 const secretsManifest = (): Manifest => ({ ...manifestOf('app.orivon.integrations.wallet-secrets', 'Wallet secrets'), capabilities: { secrets: {} } })
 /** Gives the Account's host and panel `secrets`, as an install will once it grants what a declaration asks for. */
 export const grantSecrets = async (app: ElectronApplication): Promise<void> => { await grantApp(app, WALLET_PRINCIPAL, secretsManifest(), [{ capability: 'secrets', patterns: [] }]) }
+
+/**
+ * Gives the Account's host `secrets` and starts it again, so its first run finds the grant: with a keyring that can seal (the test build's stand-in) and no phrase handed to the launch, the run keeps
+ * one account, which has not been backed up. A launch of the build's own list needs this too, since a packet's host runs before any grant is given.
+ */
+export async function restartWithSecrets (app: ElectronApplication): Promise<void> {
+  await grantSecrets(app)
+  if (await hostLive(app)) await seam(app, 'sleep', WALLET_PRINCIPAL)
+  await startHost(app)
+}
 
 export async function startHost (app: ElectronApplication): Promise<void> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', WALLET_PRINCIPAL)
