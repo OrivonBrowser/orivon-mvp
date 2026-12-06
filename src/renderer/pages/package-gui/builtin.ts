@@ -3,6 +3,7 @@
 import { onArmEnded } from '../shared/armed.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
+import type { PackageCard } from '../integrations/types.js'
 import type { Section } from '../settings/model.js'
 import { renderRow } from '../settings/rows.js'
 import { SettingsState } from '../settings/state.js'
@@ -12,7 +13,11 @@ import type { PackageGuiModule } from './module.js'
 const moduleOf = (name: string): PackageGuiModule | undefined => BUILTIN_MODULES.find((each) => each.name === name)
 
 /** Whether the built-in package `name` has a module to draw here. */
-export const hasModule = (name: string): boolean => moduleOf(name) !== undefined
+const hasModule = (name: string): boolean => moduleOf(name) !== undefined
+
+/** The name of the module that draws a package's GUI: the package is a built-in or one the build carries (main says so on the card), it has a GUI, and the build holds a module for its name. */
+export const moduleFor = (card: Pick<PackageCard, 'name' | 'builtIn' | 'carried' | 'hasGui'> | undefined): string | undefined =>
+  card !== undefined && (card.builtIn || card.carried === true) && card.hasGui && hasModule(card.name) ? card.name : undefined
 
 function drawSection (section: Section, state: SettingsState): HTMLElement {
   return h('section', { className: 'section' },

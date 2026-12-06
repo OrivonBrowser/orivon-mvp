@@ -70,11 +70,16 @@ async function listsNoPackets (listing) {
  * Gives a launch that names no fixture names of its own an answer for the providers its built packets declare: serves each from a gateway on this computer and sets
  * `ORIVON_TEST_ETH_FIXTURES` and `ORIVON_TEST_IPFS_GATEWAYS` in `env`. Does nothing when the launch already names fixtures, the build holds no such packet, or the launch's own list of
  * pre-installed packets (`ORIVON_TEST_PREINSTALLED_SITES`) holds none: no packet is added then, and naming fixtures would make the launch a test build, whose Swarm and IPFS nodes are the stand-ins it names.
+ * A spec of the real nodes (the port the Swarm node holds) asks for no answers with `ORIVON_TEST_PROVIDER_ANSWERS=off` in its env, which is taken out of `env` here and never reaches the app:
+ * the launch is then an ordinary build, and the packet that declares a provider is refused at its start as an ordinary build's is while nothing answers.
  * @param {Record<string, string | undefined>} env The environment the launch starts with; changed in place.
  * @param {string} appPath Directory of the app a launch runs.
  * @returns {Promise<(() => Promise<void>) | undefined>} Stops the gateway; undefined when none was started.
  */
 export async function answerPacketProviders (env, appPath) {
+  const off = env['ORIVON_TEST_PROVIDER_ANSWERS'] === 'off'
+  delete env['ORIVON_TEST_PROVIDER_ANSWERS']
+  if (off) return undefined
   if (env['ORIVON_TEST_ETH_FIXTURES'] !== undefined || await listsNoPackets(env['ORIVON_TEST_PREINSTALLED_SITES'])) return undefined
   const providers = await packetProviders(appPath)
   if (providers.length === 0) return undefined
