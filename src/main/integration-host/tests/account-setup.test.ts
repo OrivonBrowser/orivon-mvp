@@ -19,7 +19,7 @@ const account = (extra: Partial<Account> = {}): Account => ({
   ...extra
 } as Account)
 
-function deps (entries: readonly IntegrationEntry[], extra: { privateSession?: boolean, grant?: IntegrationGrant | null } = {}) {
+function deps (entries: readonly IntegrationEntry[], extra: { privateSession?: boolean, grant?: IntegrationGrant | null, carried?: boolean } = {}) {
   const grant = extra.grant === undefined ? grantFor(account(), ORIGIN, { bundleHash: HASH }) : extra.grant
   const asked: ConfirmSpec[] = []
   const settle: Array<() => void> = []
@@ -27,6 +27,7 @@ function deps (entries: readonly IntegrationEntry[], extra: { privateSession?: b
   const ended = vi.fn()
   const value: AccountSetupDeps = {
     integrations: { entries: () => entries, grants: { get: (principal: string) => (principal === grant?.principal ? grant : undefined) }, privateSession: extra.privateSession ?? false } as unknown as AccountSetupDeps['integrations'],
+    carried: () => extra.carried === true,
     ask: (_contents, spec) => {
       asked.push(spec)
       return { answer: new Promise<unknown>((resolve) => { settle.push(() => { resolve('cancelled') }) }), finish: finished }
@@ -42,7 +43,7 @@ const rows = (declaration: Integration = account(), ...others: Integration[]): r
 
 describe('what the sheet is asked for', () => {
   it('names the Account as the title and its panel as the body, and is a spec the sheet accepts as it stands', () => {
-    const panel = setupPanelOf({ entries: () => rows(), grants: { get: () => grantFor(account(), ORIGIN, { bundleHash: HASH }) } } as never, ID)
+    const panel = setupPanelOf({ entries: () => rows(), grants: { get: () => grantFor(account(), ORIGIN, { bundleHash: HASH }) } } as never, ID, () => false)
     if (panel === null) throw new Error('no panel')
     const spec = setupSpecOf(panel)
     expect(spec).toMatchObject({ setup: true, facts: { headline: 'Ledger setup', rows: [], chips: [] }, body: { kind: 'integration', origin: ORIGIN, path: '/panel.html' }, risk: 'low' })
@@ -53,6 +54,14 @@ describe('what the sheet is asked for', () => {
 describe('whether this window offers an Account\'s setup', () => {
   it('offers it for an installed Account that declares a panel, with the number of accounts it lists', async () => {
     expect(await setupAccounts(deps(rows()).value, ID)).toBe(3)
+  })
+
+  it('offers it beside a sibling that reads through an official code only where the build carries the origin', async () => {
+    const reader: Integration = { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] } as Integration
+    const entries = seeded(installed(account(), 'account'), installed(reader, 'XMR_0_1'))
+    expect(await setupAccounts(deps(entries, { carried: true }).value, ID)).toBe(3)
+    expect(await setupAccounts(deps(entries, { carried: false }).value, ID)).toBeNull()
+    expect(await setupAccounts(deps(entries).value, ID)).toBeNull()
   })
 
   it('offers nothing for an id that is not an installed Account, one with no panel, or one whose origin holds a node or a code', async () => {

@@ -9,6 +9,7 @@ import { extensionHost } from '../extensions/extension-host.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { unpackedDeps } from '../unpacked/unpacked-deps.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
+import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -173,7 +174,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // The sheet that confirms a signature draws the signing Account's panel through this; it asks the registry each time, and the host is published after the pages start.
   setConfirmPanelSource(createConfirmPanelSource(() => {
     const host = ctx.integrationHost
-    return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target), broker: () => ctx.broker, limiter: host.limiter }
+    return host === undefined ? undefined : { integrations, carried: carriedOriginsOf(ctx), start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target), broker: () => ctx.broker, limiter: host.limiter }
   }))
   // The setup of an installed Account: the sheet that draws its panel, and the page's redraw when its accounts change.
   const accountSetup = accountSetupDepsFor(ctx, integrations, integrationsChanged)

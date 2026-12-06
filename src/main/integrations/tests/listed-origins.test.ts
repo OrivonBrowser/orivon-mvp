@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isListedOrigin } from '../listed-origins.js'
+import { carriedOriginsOf, isListedOrigin } from '../listed-origins.js'
 import type { ListedNames } from '../listed-origins.js'
 
 const PACKET = 'https://fixture.orivon.eth'
@@ -28,5 +28,17 @@ describe('the origins the build lists', () => {
     expect(isListedOrigin(undefined, PACKET)).toBe(false)
     expect(isListedOrigin(names({}), PACKET)).toBe(false)
     expect(isListedOrigin(names({ [PACKET]: 'orivon.fixture' }), undefined)).toBe(false)
+  })
+})
+
+describe('the question of whether an origin is carried', () => {
+  it('reads the install subsystem at each question, so the answer follows its publication', () => {
+    const context: { integrationInstall: { packageNames: ListedNames } | undefined } = { integrationInstall: undefined }
+    const carried = carriedOriginsOf(context)
+    expect(carried(PACKET)).toBe(false)
+    context.integrationInstall = { packageNames: names({ [PACKET]: 'orivon.fixture' }) }
+    expect(carried(PACKET)).toBe(true)
+    expect(carried(OTHER)).toBe(false)
+    expect(carried(undefined)).toBe(false)
   })
 })
