@@ -29,8 +29,8 @@ function deciding () {
   return { table, rows, state, begin }
 }
 
-function build (table: ProviderTable, module: Record<string, unknown> = moduleJson()) {
-  return createStandardRouter({ registry: createStandardRegistry([module as unknown as StandardModule]).asView(), providers: table, now: Date.now })
+function build (table: ProviderTable, module: Record<string, unknown> = moduleJson(), say?: (line: string) => void) {
+  return createStandardRouter({ registry: createStandardRegistry([module as unknown as StandardModule]).asView(), providers: table, now: Date.now, say })
 }
 
 const height = (deadlineMs = 10_000, depth = 1) => ({ ...topLevel(SITE, Date.now(), deadlineMs), depth, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })
@@ -62,6 +62,20 @@ describe('a call that finds no provider while the providers of its code are bein
     state.end()
     expect(await call).toBe(812345)
     expect(state.asked, 'the settlement is asked for the code the call lacked').toEqual([NET])
+  })
+
+  it('says, for the report, that it waited and how the wait ended, naming its code and no site', async () => {
+    const { table, rows, state, begin } = deciding()
+    begin()
+    const said: string[] = []
+    const call = build(table, moduleJson(), (line) => { said.push(line) }).forBroker.call(height(), never)
+    await flush()
+    await vi.advanceTimersByTimeAsync(250)
+    rows.push(answering)
+    state.end()
+    await call
+    expect(said).toEqual([`[standards] a call of ${NET} found no provider while its providers were being decided, and waited 250 ms: they were decided`])
+    expect(said.join('')).not.toContain(SITE)
   })
 
   it('is refused unavailable when the providers are decided and none came', async () => {

@@ -38,6 +38,8 @@ function endedAs (settling: Promise<void>, deadlineAt: number, now: () => number
 export interface AdmissionOptions extends AskingOptions {
   /** Where the providers still being decided are asked for (`ProviderTable.settling`). */
   readonly providers: Pick<ProviderTable, 'settling'>
+  /** Where a wait that was made is said, for the report (Rule 19): a line that names a code and how the wait ended, never a site. Absent, none is said. */
+  readonly say?: ((line: string) => void) | undefined
 }
 
 /**
@@ -54,7 +56,10 @@ export function createAdmission (how: AdmissionOptions): <T>(admitNow: () => T, 
     const code = typeof refusal === 'object' && refusal !== null ? lacking.get(refusal) : undefined
     const settling = code === undefined || internal || call.depth !== 1 ? undefined : how.providers.settling?.(code)
     if (settling !== undefined) {
-      if (await endedAs(settling, call.deadlineAt, how.now, abandoned) === 'deadline') throw fail('timeout', wordsFor('timeout'))
+      const began = how.now()
+      const ended = await endedAs(settling, call.deadlineAt, how.now, abandoned)
+      how.say?.(`[standards] a call of ${code} found no provider while its providers were being decided, and waited ${String(how.now() - began)} ms: ${ended === 'settled' ? 'they were decided' : ended === 'deadline' ? 'its time ran out' : 'its asker left'}`)
+      if (ended === 'deadline') throw fail('timeout', wordsFor('timeout'))
       try { return admitNow() } catch (error) { refusal = error }
     }
     return await admittedAfterAsking(refusal, admitNow, how, call, abandoned)
