@@ -21,7 +21,7 @@ import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
 import { accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, restartWithSecrets, startWalletSetup } from '../integrations/wallet-package-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
 import { popupSized } from '../support/qa-visual.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -139,14 +139,30 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
   })
 }, QA_TEST_TIMEOUT_MS)
 
+/**
+ * A profile whose wallet package keeps one account made in the run, which has not been backed up. The package adds its Crypto and Address list rows at a start where its Account answers, and the first
+ * start of a profile has no `secrets` grant to seal a phrase with, so the account is made in one launch (the host is given `secrets` and restarted, as its install will) and the next start adds the rows.
+ */
+async function profileKeepingAnAccount (env: Record<string, string>): Promise<string> {
+  const first = await launchShell({ env })
+  const dir = profileDirOf(first.app) as string
+  try {
+    await restartWithSecrets(first.app)
+    expect(await waitFor(async () => (await walletAccountsOf(first.app)).some((account) => !account.backedUp), 30_000), 'the wallet package kept an account that is not backed up').toBe(true)
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  return dir
+}
+
 it('offers to back up a kept Account that holds coins and has not been backed up', async () => {
   await withFixtures(async (fixtures) => {
-    // No phrase is handed to the launch and a keyring can seal, so the wallet package's first run (once its host has `secrets`) keeps one account made here, which has not been backed up.
-    const { app, chrome } = await launchShell({ env: { ...chainEnv(fixtures), ORIVON_TEST_WALLET_MNEMONIC: '', ...FAKE_KEYRING } })
+    // No phrase is handed to the launch and a keyring can seal, so the account the wallet package keeps is its own, made in the run.
+    const env = { ...chainEnv(fixtures), ORIVON_TEST_WALLET_MNEMONIC: '', ...FAKE_KEYRING }
+    const reuseProfile = await profileKeepingAnAccount(env)
+    const { app, chrome } = await launchShell({ env, reuseProfile })
     try {
       await waitForWalletProviders(app)
-      await restartWithSecrets(app)
-      expect(await waitFor(async () => (await walletAccountsOf(app)).some((account) => !account.backedUp), 60_000), 'the wallet package kept an account that is not backed up').toBe(true)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       await balanceOf(popover, 'ethereum').and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
@@ -158,7 +174,7 @@ it('offers to back up a kept Account that holds coins and has not been backed up
       await closeElectron(app)
     }
   })
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 2)
 
 it('closes the popover on a second press of the button, and does not read again within the half minute', async () => {
   await withFixtures(async (fixtures) => {
