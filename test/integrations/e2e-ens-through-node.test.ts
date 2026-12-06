@@ -115,12 +115,17 @@ it('[ens-through-node] a .eth name is read through the node the person put first
 
       // What the node was asked.
       const state = await seam<NodeState>(running, 'call', NODE, 'nodeState')
-      const together = state.calls.filter((call) => call.data === multicall)
-      const each = state.calls.filter((call) => call.data !== multicall)
+      // The node is the first of the person's order, so a name the browser reads for something else while the spec runs (the provider of the Web3 Score page the spec opens) is read through it too:
+      // what is counted here is what it was asked for this name, which the table holds whole (it is made by the resolver itself), and the others are named apart.
+      const ofName = state.calls.filter((call) => call.data in table.calls)
+      const others = state.calls.filter((call) => !(call.data in table.calls))
+      const together = ofName.filter((call) => call.data === multicall)
+      const each = ofName.filter((call) => call.data !== multicall)
       check(`it was asked for the newest block (${JSON.stringify(state.blocks)})`, state.blocks.length > 0)
-      check(`it was first asked for every record in one call, and told to follow nothing (${JSON.stringify(together.map((call) => call.ccipRead))})`, state.calls[0]?.data === multicall && together.length > 0 && together.every((call) => !call.ccipRead))
+      check(`it was first asked for every record in one call, and told to follow nothing (${JSON.stringify(together.map((call) => call.ccipRead))})`, ofName[0]?.data === multicall && together.length > 0 && together.every((call) => !call.ccipRead))
       check(`and for every record on its own, told to follow (${String(each.length)} calls)`, each.length > 0 && each.length === RECORDS * together.length && each.every((call) => call.ccipRead))
       check(`it fetched one lookup for each of them, and none for all together (${String(state.gateway.length)} lookups)`, state.gateway.length === each.length && new Set(state.gateway).size === RECORDS)
+      check(`the other names it was asked for were each read whole: one call for all their records and one for each (${String(others.length)} calls)`, others.length % (RECORDS + 1) === 0)
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
