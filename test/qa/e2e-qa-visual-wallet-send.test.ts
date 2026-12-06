@@ -15,7 +15,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { WRONG_CHECKSUM, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { WRONG_CHECKSUM, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
 import { CHANGED_TABLE, PAY_TABLE, resolverSeam, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
@@ -51,8 +51,7 @@ it('orivon://wallet/send draws the empty form, an installed resolver\'s answer, 
       const app = await sending.launch(profile, scheme)
       try {
         await runPhase(`visual states of the Send view (${scheme})`, async (check) => {
-          const wallet = await openWallet(app, findChrome(app))
-          await wallet.waitForSelector('#send-to')
+          const wallet = await openSendView(app, findChrome(app))
           await wallet.mouse.move(1270, 20)
           await state(check, app, `wallet-send-empty-${scheme}`, {
             expected: `orivon://wallet at /send is open: the heading "Wallet" with a grey line under it, ${SIDEBAR}, and on the right ${FORM}. The "Asset" drop-down reads "ETH · Ethereum", the "Amount" box shows the grey hint "0.0" with "ETH" after it, the "To" box shows the grey hint "Address or name, such as alice.eth". Under the fields the filled indigo button "Continue" is dimmed, and under it a grey sentence "Orivon looks the name up again right before you sign, and stops the send if the answer changed." No card, red sentence or status line is drawn. The words are whole, nothing overlaps or is cut, and the fields and the button share the same left edge.`,
@@ -117,8 +116,7 @@ it('orivon://wallet/send draws the signature sheet of a send by name, the sheet 
       const app = await sending.launch(await sending.install(), scheme)
       try {
         await runPhase(`visual states of a send by name (${scheme})`, async (check) => {
-          const wallet = await openWallet(app, findChrome(app))
-          await wallet.waitForSelector('#send-to')
+          const wallet = await openSendView(app, findChrome(app))
 
           const first = await toSignature(app, wallet, 'shop.fixturens')
           const labels = (await readConfirm(first.signing)).shellRows.map((row) => row.split(':')[0])
