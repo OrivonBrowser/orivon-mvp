@@ -64,3 +64,33 @@ export async function waitForEthereumProvider (app: ElectronApplication, chrome:
   }, 90_000)
   expect(ready, 'the wallet answers the Ethereum code').toBe(true)
 }
+
+/**
+ * `waitForEthereumProvider` for any code: waits until a fresh loopback site that asks for `code` is told something answers it and the question names the Account that would, which the wallet package
+ * has once its Address lists have described themselves and its Account has made its first account (one code can be answered before another, so the Ethereum code says nothing of the Nostr or the Bitcoin
+ * code). The question may be drawn a moment before the Account's part of it, which then changes it. Leaves the tab in front on the probe site.
+ */
+export async function waitForProviderOf (app: ElectronApplication, chrome: Page, code: string): Promise<void> {
+  let last = ''
+  const ready = await waitFor(async () => {
+    const probe = await startAppServer()
+    try {
+      await registerBareSite(app, probe.origin, `provider-ready-${String(Date.now())}`)
+      const view = await visit(app, chrome, `${probe.origin}/`)
+      void runCode(probe, view, code, []).catch(() => {})
+      const panel = await waitQuestion(app)
+      await panel.waitForSelector('.q:not(.arming)')
+      let named = false
+      await waitFor(async () => {
+        last = await panel.locator('body').innerText()
+        named = !last.includes(NO_PROVIDER_WORDS) && (await panel.locator('.q .q-option').count() > 0 || /Address: /.test(last))
+        return named
+      }, 4_000)
+      await answerQuestion(app, 'Not now')
+      return named
+    } finally {
+      await probe.close()
+    }
+  }, 120_000)
+  expect(ready, `the wallet answers ${code} with its Account; the last question said: ${last}`).toBe(true)
+}

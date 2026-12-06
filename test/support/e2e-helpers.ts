@@ -13,12 +13,12 @@
 import { expect } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
 import { connect as netConnect } from 'node:net'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isolationCredentials } from '../../src/broker/route/socks5.js'
 import { closeElectron, APP_CLOSE_RACE_MS, profileDirOf } from './launch-electron.mjs'
-import { delay, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
+import { delay, evaluateRetrying, findChrome, findViewShowing, tabViews, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
 
 // Re-exported for a window a spec opens after launch: launchElectron has already waited for the first one.
 export { waitForChromeReady }
@@ -370,8 +370,18 @@ export function shownOnIpfs (url: string): string {
  * and a fresh profile has some at once (the Wallet System asks each address list of the wallet package to describe itself, and the package's Account makes its first account), so a host is no window of the shell.
  */
 export async function shellWindowCount (app: ElectronApplication): Promise<number> {
-  const hosts = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? [])
+  const hosts = await hostUrls(app)
   return app.windows().filter((page) => !hosts.includes(page.url())).length
+}
+
+/** The URLs of the integration hosts the pool has started. */
+const hostUrls = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? [])
+
+/** The pages that are tabs of the window `chrome` is in: `tabViews`, with no integration host among them (see `shellWindowCount`). */
+export async function shellTabViews (app: ElectronApplication, chrome: Page): Promise<Page[]> {
+  const hosts = await hostUrls(app)
+  return (tabViews(app, chrome) as Page[]).filter((page) => !hosts.includes(page.url()))
 }
 
 export async function navigateToFixture (
