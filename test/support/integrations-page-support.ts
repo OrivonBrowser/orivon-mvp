@@ -107,6 +107,15 @@ export async function pressRowMenu (row: Locator): Promise<void> {
   await row.locator('.btn.icon').click()
 }
 
+/**
+ * Presses the checkbox of a switch a row draws. The page draws again whenever main announces a change (a host starting, a row added), and a checkbox the draw has already replaced fires no
+ * `change` when it is pressed, so the press is made again on the checkbox the page holds now until one lands on a checkbox that is still part of the page.
+ */
+export async function pressSwitch (input: Locator): Promise<void> {
+  const landed = await waitFor(async () => await input.evaluate((checkbox) => { const attached = checkbox.isConnected; (checkbox as HTMLInputElement).click(); return attached }))
+  expect(landed, 'the press landed on a switch the page still draws').toBe(true)
+}
+
 /** How long a control a first press armed is given to go back by itself: it stays armed for four seconds. */
 const DISARM_WAIT_MS = 15_000
 
