@@ -6,12 +6,14 @@ import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { searchFactsOf, servedBy, web2EnginesOf, web3EnginesOf } from '../../../../main/integrations/builtins/search.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { assemblePacket, builtPackets } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { ipfsClaims } from '../../../ipfs/integration/tests/host-world.test-helpers.js'
 import { SEARCH_ENGINES } from '../../integration/engines.js'
 import { SEARCH_PACKET } from '../index.js'
 import { packet } from '../../packet.js'
 import { SEARCH_SITE, searchPacketRows } from './engine-rows.js'
 
-const serves = servedBy(new Set())
+/** The schemes served once the IPFS package is installed: https and the two its reader claims, which Explore's address is under. */
+const serves = servedBy(new Set(ipfsClaims().map((claim) => claim.scheme)))
 
 /** The nine engines the browser listed before they were a package's declarations: their name, keyword, mode and addresses, which the packet must declare exactly. */
 const TODAY: ReadonlyArray<readonly [id: string, name: string, keyword: string | undefined, mode: 'web3' | 'web2', url: string, suggest: string | undefined]> = [

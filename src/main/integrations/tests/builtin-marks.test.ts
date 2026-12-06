@@ -21,7 +21,9 @@ describe('the marks of the built-in rows', () => {
     // The ENS resolver is the packet's row, with the icon of its own bundle: core ships no row of it, so core holds no mark for it.
     expect(rows.some((row) => row.id === 'builtin:ens')).toBe(false)
     expect(MARK_IDS).not.toContain('ens')
-    expect(mark('builtin:load-ipfs-gateways')).toBe('ipfs')
+    // The IPFS rows are the packet's, with the icon of its own bundle: core ships no row of them, so core holds no mark for them.
+    expect(rows.some((row) => row.id === 'builtin:load-ipfs-gateways')).toBe(false)
+    expect(MARK_IDS).not.toContain('ipfs')
     expect(mark('builtin:boltz-swap')).toBe('boltz')
     expect(mark('builtin:sqlite3')).toBe('sqlite')
     expect(mark('builtin:load-https')).toBe('orivon')

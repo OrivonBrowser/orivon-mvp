@@ -87,7 +87,9 @@ describe('the packages this build ships', () => {
 
   it('put the rows the brief names where it says', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
+    // The IPFS package's reader brings its rows as installed rows, so the table keeps no built-in row under it.
+    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.ipfs')?.rows).toEqual([])
+    expect(of('builtin:load-ipfs-gateways')).toBeUndefined()
     // The Swarm package's reader brings its row as an installed row, so the table keeps no built-in row under it.
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.swarm')?.rows).toEqual([])
     expect(of('builtin:load-swarm-node')).toBeUndefined()

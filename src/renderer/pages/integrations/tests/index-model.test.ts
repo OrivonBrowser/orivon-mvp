@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { indexGroups, loadingHeadOf, rowFor, typeFacts } from '../index-model.js'
 import { INDEX } from '../registry.js'
 import { restFor } from '../router.js'
@@ -124,7 +125,7 @@ describe('typeFacts', () => {
 describe('loadingHeadOf', () => {
   const source = (id: string, key: string, order: number): IntegrationRow => ({ ...row(id, 'data-gathering'), key, order })
   const loading: Snapshot = {
-    rows: [source('builtin:load-owner', 'contenthash', 0), source('builtin:load-ipfs-node', 'ipfs', 1), { ...source('https://swarm.orivon.eth#swarm', 'bzz', 2), builtIn: false }],
+    rows: [source('builtin:load-owner', 'contenthash', 0), { ...source(NODE_ROW_ID, 'ipfs', 1), builtIn: false }, { ...source('https://swarm.orivon.eth#swarm', 'bzz', 2), builtIn: false }],
     groups: [],
     gaps: [{ id: 'gap:arw', key: 'arw', order: 3 }]
   }

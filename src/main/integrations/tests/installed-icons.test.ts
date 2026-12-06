@@ -72,7 +72,10 @@ describe('createInstalledIcons.urlsFor', () => {
 
   it('never draws any icon beside the name of a built-in or of a service a mark stands for', async () => {
     const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
-    for (const name of ['Helios', 'HELIOS', 'Orivon', 'ENS', 'Ethereum', 'IPFS']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(0)
+    for (const name of ['Helios', 'HELIOS', 'Orivon', 'ENS', 'Ethereum']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(0)
+    // IPFS is a package of the build, not a built-in row: the word of its bundled mark is kept by the names the build ships, which hold it.
+    const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: ['Orivon IPFS'], marks: [] })
+    expect((await createInstalledIcons(bundlesOver({ 'icon.png': GOOD }), undefined, shipped).urlsFor(rows(withIcon('a', 'IPFS', 'icon.png')))).size, 'IPFS').toBe(0)
     expect((await icons.urlsFor(rows(withIcon('a', 'Heliosphere', 'icon.png')))).size).toBe(1)
   })
 

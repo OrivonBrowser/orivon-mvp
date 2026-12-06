@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
+import { swarmClaims } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
+import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
 import { recordLoadProgress } from '../load-progress-store.js'
@@ -27,9 +32,14 @@ function learn (known: Record<string, string>): void {
   announceNameSchemeChange()
 }
 
+/** The claims of `ipfs://` and `ipns://` the IPFS package's reader makes and the one of `bzz://` the Swarm package's makes, with the words their declarations give the loading screen: the schemes are served while they are claimed. */
+const withWords = (claims: readonly SchemeClaim[], words: { readonly title: string, readonly detail?: string } | undefined): SchemeClaim[] =>
+  claims.map((claim) => ({ ...claim, ...(words === undefined ? {} : { loadingScreen: words }) }))
+const CLAIMS = [...withWords(ipfsClaims(), IPFS_DECLARATION.loadingScreen), ...withWords(swarmClaims(false), SWARM_PROTOCOL_DECLARATION.loadingScreen)]
+
 // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); routeNothing() })
+beforeEach(() => { routeDomains('eth'); BUILTIN_ADDRESSES.claimSchemes(CLAIMS) })
+afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
 
 describe('the loading-screen overlay', () => {
   it('is a cover over the page area that never takes focus and only a tab switch closes', () => {
@@ -45,7 +55,8 @@ describe('the loading-screen overlay', () => {
       title: 'Loading from IPFS',
       detail: 'Every block is checked against its content address before it is shown.',
       address: `ipfs://${CID}/docs/`,
-      busy: true
+      busy: true,
+      by: 'IPFS'
     })
     expect(close).not.toHaveBeenCalled()
   })
@@ -53,6 +64,7 @@ describe('the loading-screen overlay', () => {
   it('words the load of a scheme an integration serves under its name, with its own words or a plain Loading', () => {
     const { handler } = rig()
     BUILTIN_ADDRESSES.claimSchemes([
+      ...CLAIMS,
       { scheme: 'mynet', followsNames: false, loadingScreen: { title: 'Reading a contract', detail: 'Asking the chain' }, by: { row: 'pmynet', name: 'My network' } },
       { scheme: 'bare', followsNames: false, by: { row: 'pbare', name: 'Bare' } }
     ])
@@ -60,9 +72,9 @@ describe('the loading-screen overlay', () => {
       expect(handler.show?.({ url: 'https://hello.mynet.orivon/page' })).toEqual({ title: 'Reading a contract', detail: 'Asking the chain', address: 'mynet://hello/page', busy: true, by: 'My network' })
       expect(handler.show?.({ url: 'https://mynet.orivon/Hello/page' })).toMatchObject({ address: 'mynet://Hello/page', by: 'My network' })
       expect(handler.show?.({ url: 'https://hello.bare.orivon/' })).toEqual({ title: 'Loading', detail: '', address: 'bare://hello/', busy: true, by: 'Bare' })
-      expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).not.toHaveProperty('by')
+      expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).toMatchObject({ title: 'Loading from IPFS', by: 'IPFS' })
     } finally {
-      BUILTIN_ADDRESSES.claimSchemes([])
+      BUILTIN_ADDRESSES.claimSchemes(CLAIMS)
     }
   })
 

@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { isPublisher } from '../../../integrations/publisher.js'
 import { createPublisherReader } from '../publisher-reader.js'
@@ -33,6 +35,10 @@ const reader = (owner: Owner | Error = owned(), records: Records | Error = recor
 }
 
 describe('who publishes a site, as far as this build can tell', () => {
+  // The address table serves `ipfs` and `ipns` while the IPFS package's reader claims them, which is how the browser learns them.
+  beforeAll(() => { BUILTIN_ADDRESSES.claimSchemes(ipfsClaims()) })
+  afterAll(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
   it('is the account the first resolver of the name says controls it and the key its default record names, both proven', async () => {
     const { read, names } = reader(owned(), recorded(ipnsRecord(KEY)))
     expect(await read('https://bisq.eth')).toEqual({ ok: true, publisher: { kind: 'owner', owner: OWNER, key: KEY }, block: BLOCK })

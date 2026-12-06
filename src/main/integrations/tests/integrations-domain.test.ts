@@ -21,6 +21,7 @@ import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
+import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
@@ -598,13 +599,19 @@ describe('the integrations domain: the load order', () => {
     service.seedBuiltIns(loadingSource())
     return service
   }
+  /** The load order of a profile whose first start has added the IPFS package: its node row early and its gateways row late. */
+  const seededWithIpfs = (): IntegrationsService => {
+    const service = seededLoading()
+    installIpfsPacket(service)
+    return service
+  }
   const idsOf = (service: IntegrationsService): string[] => loadOrderOf(service.entries()).map((row) => row.id)
 
   it('moves a row to a place among all the rows, whatever their record types', async () => {
-    const service = seededLoading()
+    const service = seededWithIpfs()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', IPFS_NODE_ROW, IPFS_GATEWAYS_ROW, 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
@@ -623,11 +630,11 @@ describe('the integrations domain: the load order', () => {
   })
 
   it('arranges the rows it names in the modes it gives them, and puts them in the places the named rows held, and leaves the others where they are', async () => {
-    const service = seededLoading()
+    const service = seededWithIpfs()
     const ask = domainOver(service)
-    const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
+    const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: IPFS_NODE_ROW, mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: IPFS_GATEWAYS_ROW, mode: 'ask' }, { id: 'https', mode: 'on' }, { id: IPFS_NODE_ROW, mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

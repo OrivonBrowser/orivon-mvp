@@ -1,4 +1,4 @@
-// The packages this build ships: which built-in rows, and which always-on protocols that are no row, make up IPFS, Swarm, Ethereum and the rest. A
+// The packages this build ships: which built-in rows, and which always-on protocols that are no row, make up each package that core still describes. A
 // package is the name (`orivon.<x>`, which only a built-in may take: `RESERVED_PACKAGE_PREFIX`), a title, the mark its card shows, and its members.
 // A row that is not listed is one of two kinds: a row that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
 // the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
@@ -37,7 +37,8 @@ const single = (row: string, name: string, title: string, extra: Partial<Builtin
 
 /** In the order the shelf shows them. */
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
-  { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: ['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'], protocols: ['ipfs'], gui: true },
+  // IPFS and Swarm bring their rows and the schemes they serve as the integrations of their packets, so the table keeps no row and no protocol under them: a line stands for a name only to give its card the shelf's place, the summary, the mark and the page of the package that holds it.
+  { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: [], protocols: [], gui: true },
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: [], protocols: [], gui: true },
   {
     name: 'orivon.wallet',

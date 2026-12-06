@@ -2,7 +2,7 @@
 // the descriptors of the protocols that are no row come in, and nothing is read or written. A built-in package is a line of `builtins/packages.ts`; an
 // installed one is the rows of one offering origin, named as the origin was added (`package-names.ts`), with what its manifest said of it. What a
 // person is shown is a name, the origin it came from beside it, and whether the name says that origin (`isVerifiedName`). A name that both a line of the table
-// and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows) is one card.
+// and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows, or only its summary, mark and page) is one card.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
@@ -127,7 +127,7 @@ interface Held {
   readonly rows: readonly IntegrationEntry[]
 }
 
-function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput): PackageDetail | undefined {
+function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput, joining: boolean): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
   const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
@@ -135,7 +135,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
     ...membersOf(ordered, (row) => row.icon, input),
     ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
-  if (members.length === 0) return undefined
+  if (members.length === 0 && !joining) return undefined
   const levelMark = markOfRows(ordered, input)
   return {
     name: each.name,
@@ -153,8 +153,8 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
 /** The built-in package a row belongs to: the one that lists a built-in row. */
 const builtInHolderOf = (row: IntegrationEntry): BuiltinPackage | undefined => row.builtIn ? packagesHolding(row)[0] : undefined
 
-/** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, in the shelf's order. */
-function builtInPackages (input: PackagesInput): Held[] {
+/** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, or a name an installed origin holds (`installed`), in the shelf's order. */
+function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>): Held[] {
   const held = new Map<string, { readonly package: BuiltinPackage, readonly rows: IntegrationEntry[] }>()
   for (const row of input.entries) {
     const each = builtInHolderOf(row)
@@ -163,15 +163,15 @@ function builtInPackages (input: PackagesInput): Held[] {
     rows.push(row)
     held.set(each.name, { package: each, rows })
   }
-  // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it.
+  // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it or an installed origin holds its name (a package whose rows are all its packet's).
   for (const each of BUILTIN_PACKAGES) {
-    if (!held.has(each.name) && input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true)) held.set(each.name, { package: each, rows: [] })
+    if (!held.has(each.name) && (installed.has(each.name) || input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true))) held.set(each.name, { package: each, rows: [] })
   }
   const position = (name: string): number => { const at = BUILTIN_ORDER.indexOf(name); return at < 0 ? BUILTIN_ORDER.length : at }
   return [...held.values()]
     .sort((a, b) => position(a.package.name) - position(b.package.name) || (a.rows[0]?.installedAt ?? 0) - (b.rows[0]?.installedAt ?? 0))
     .flatMap(({ package: each, rows }) => {
-      const detail = builtInCard(each, rows, input)
+      const detail = builtInCard(each, rows, input, installed.has(each.name))
       return detail === undefined ? [] : [{ detail, rows }]
     })
 }
@@ -240,7 +240,7 @@ function joinedCard (table: Held, installed: Held, input: PackagesInput): Packag
 export function packagesOf (input: PackagesInput): readonly PackageDetail[] {
   const installed = installedPackages(input)
   const joined = new Set<string>()
-  const shelf = builtInPackages(input).map((table) => {
+  const shelf = builtInPackages(input, new Set(installed.map((each) => each.detail.name))).map((table) => {
     const same = installed.find((each) => each.detail.name === table.detail.name)
     if (same === undefined) return table.detail
     joined.add(same.detail.name)

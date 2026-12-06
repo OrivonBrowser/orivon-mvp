@@ -15,6 +15,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
+import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
 import { installed, profile } from './support.js'
 
 /** The sources the mirrors read, with the means to change them and to say so. */
@@ -137,9 +138,9 @@ describe('the rows that mirror a setting', () => {
     expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
     // The places of the record types no source gathers (Arweave, Torrent), which are no sources, stand before HTTPS and HTTP.
     const list = entriesOfType(service.entries(), 'data-gathering')
-    expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(list.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'no-source-arw', 'no-source-magnet', 'https', 'http'].map((id) => `builtin:${id.startsWith('no-source') ? '' : 'load-'}${id}`))
-    expect(list.map((row) => row.placeholder === true)).toEqual([false, false, false, true, true, false, false])
+    expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4])
+    expect(list.map((row) => row.id)).toEqual(['owner', 'no-source-arw', 'no-source-magnet', 'https', 'http'].map((id) => `builtin:${id.startsWith('no-source') ? '' : 'load-'}${id}`))
+    expect(list.map((row) => row.placeholder === true)).toEqual([false, true, true, false, false])
     const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) })
     mirrorBuiltins(service, sources)
     sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off')))
@@ -187,6 +188,7 @@ describe('the mirrors and the registry', () => {
   it('leave an installed loading row where the person placed it', () => {
     const service = open(profile())
     seedBuiltins(service, envOf())
+    installIpfsPacket(service)
     const mine: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['ipfs'] }
     expect(service.install(installed(mine, 'ipfs')).ok).toBe(true)
     const first = (): string | undefined => order(service, 'data-gathering', 'ipfs')[0]
@@ -196,6 +198,6 @@ describe('the mirrors and the registry', () => {
     mirrorBuiltins(service, sources)
     sources.set('network.route.kind', 'socks5')
     expect(first()).toBe('https://site.example#mine')
-    expect(order(service, 'data-gathering', 'ipfs').slice(1)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'])
+    expect(order(service, 'data-gathering', 'ipfs').slice(1)).toEqual([IPFS_NODE_ROW, IPFS_GATEWAYS_ROW])
   })
 })

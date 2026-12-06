@@ -38,7 +38,7 @@ describe('the packages request', () => {
     const answer = await listOf(handle)
     expect(answer.ok).toBe(true)
     const cards = answer.ok ? answer.packages : []
-    expect(cards[0]?.name).toBe('orivon.ipfs')
+    expect(cards[0]).toMatchObject({ name: 'orivon.wallet', builtIn: true })
     const prices = cards.find((card) => card.name === 'com.example.prices')
     expect(prices).toMatchObject({ title: 'Prices', origin: PRICES, site: 'prices.example', builtIn: false, hasGui: true, summary: 'Coin prices' })
     expect(prices?.members.map((member) => member.type)).toEqual(['crypto', 'network-node'])
@@ -128,9 +128,9 @@ describe('the package request', () => {
 
   it('answers a built-in package with no level, as the browser\'s own has no site to score', async () => {
     const scoreOf = vi.fn(async () => ({ level: 3, by: 'Attila' }))
-    const answer = await infoOf(commands({ scoreOf }).handle, 'orivon.ipfs')
+    const answer = await infoOf(commands({ scoreOf }).handle, 'orivon.wallet')
     expect(scoreOf).not.toHaveBeenCalled()
-    expect(answer.ok && answer.package).toMatchObject({ name: 'orivon.ipfs', builtIn: true, hasGui: true })
+    expect(answer.ok && answer.package).toMatchObject({ name: 'orivon.wallet', builtIn: true, hasGui: true })
     expect(answer.ok && answer).not.toHaveProperty('level')
   })
 

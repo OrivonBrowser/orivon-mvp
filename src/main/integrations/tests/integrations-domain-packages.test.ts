@@ -5,7 +5,7 @@ import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { PackageReply, PackagesReply } from '../package-commands.js'
-import { createPackageNames } from '../package-names.js'
+import { installIpfsPacket, ipfsPackageNames } from './ipfs-packet.test-helpers.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
@@ -14,12 +14,13 @@ const PRICES = 'https://prices.example'
 function service (): IntegrationsService {
   const made = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   made.seedBuiltIns([builtIn('ipfs-node', 'network-node', 'IPFS_0_1')])
+  installIpfsPacket(made)
   expect(made.install(installed(nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)).ok).toBe(true)
   return made
 }
 
 function domainOver (made: IntegrationsService, scoreOf?: (origin: string) => Promise<{ level: number, by: string } | undefined>): ReturnType<typeof integrationsDomain> {
-  const names = createPackageNames({ userData: undefined })
+  const names = ipfsPackageNames()
   names.keep({ origin: PRICES, name: 'com.example.prices', title: 'Prices' }, () => true)
   return integrationsDomain({
     service: made,
@@ -33,8 +34,8 @@ describe('the integrations domain: packages', () => {
   it('answers the packages request with every package as a card', async () => {
     const answer = await domainOver(service()).handle({ type: 'packages' }, caller) as PackagesReply
     const names = answer.ok ? answer.packages.map((card) => card.name) : []
-    // Swarm stands for the protocol the browser serves with no row of its own in this registry; ENS is a packet's package, which a registry of built-ins alone holds none of.
-    expect(names).toEqual(['orivon.ipfs', 'orivon.swarm', 'com.example.prices'])
+    // IPFS stands for the packet the registry holds; Swarm and ENS are packets' packages too, and this registry holds neither packet, so no card is made for them.
+    expect(names).toEqual(['orivon.ipfs', 'com.example.prices'])
   })
 
   it('answers the package request with the Info detail and the score of the site', async () => {

@@ -4,6 +4,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, move, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { SEARCH_ENGINES, SEARCH_SITE, rowOf as engineRow, searchPacketRows } from '../../../packages/search/main/tests/engine-rows.js'
 import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, migratedEngineChoices, searchFactsOf, servedBy, servedOver, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
@@ -12,6 +13,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
+import { installIpfsPacket } from './ipfs-packet.test-helpers.js'
 import { installed, profile } from './support.js'
 
 const EXPLORE = engineRow('explore')
@@ -19,8 +21,8 @@ const DUCK = engineRow('duckduckgo')
 const BRAVE = engineRow('brave')
 const STARTPAGE = engineRow('startpage')
 const SHIPPED_WEB2 = SEARCH_ENGINES.filter((declaration) => declaration.mode !== 'web3')
-/** The schemes served with no protocol integration installed: https and the protocols built in. */
-const serves = servedBy(new Set())
+/** The schemes served once the IPFS package is installed: https and the two its reader claims. */
+const serves = servedBy(new Set(ipfsClaims().map((claim) => claim.scheme)))
 
 const SITE = 'https://site.example'
 const SITE_ENGINE_ID = `${SITE}#search`
@@ -30,6 +32,7 @@ const siteSearch = (over: Record<string, unknown> = {}): Integration =>
 const open = (): IntegrationsService => {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   seedBuiltins(service, { modules: OFFICIAL_MODULES })
+  installIpfsPacket(service)
   for (const row of searchPacketRows()) service.install(row)
   return service
 }

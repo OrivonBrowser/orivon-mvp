@@ -14,6 +14,7 @@ import type { PackageDetail } from '../packages.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { ENS_NAME, ENS_PACKAGE, ENS_SUMMARY, ENS_TITLE } from '../../../packages/ens/integration/declaration.js'
 import { ENS_ORIGIN, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
+import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, ipfsPackageNames } from './ipfs-packet.test-helpers.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
 
 const open = (): IntegrationsService => {
@@ -40,8 +41,8 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 4).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -49,15 +50,9 @@ describe('the built-in packages', () => {
     }
   })
 
-  it('gather the loaders and the protocol of IPFS in the order of the types, the protocol being always on and the others rows: its node is the packet\'s, no row of the table', () => {
-    const ipfs = named(list, 'orivon.ipfs')
-    expect(ipfs?.title).toBe('IPFS')
-    expect(ipfs?.mark).toBe('ipfs')
-    expect(ipfs?.hasGui).toBe(true)
-    expect(ipfs?.members.map((member) => member.type)).toEqual(['data-gathering', 'data-gathering', 'protocol'])
-    expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
-    expect(ipfs?.members[2]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
-    expect(ipfs?.members[0]?.mark).toBe('ipfs')
+  it('hold no IPFS card of their own: the package\'s rows and its protocol are its packet\'s, and the table keeps its line only for the card of that packet', () => {
+    expect(named(list, 'orivon.ipfs')).toBeUndefined()
+    expect(named(list, 'orivon.swarm')).toBeUndefined()
   })
 
   it('hold no Ethereum card: the light client is a packet\'s row, and the web3:// row is the packet\'s own', () => {
@@ -147,16 +142,18 @@ describe('a package the build carries as a packet', () => {
     expect(named(over(open()), ENS_PACKAGE)).toBeUndefined()
   })
 
-  it('gives IPFS its node: the packet that holds the name brings the network node beside the loaders the table keeps', () => {
-    const ipfs = 'https://ipfs.orivon.eth'
+  it('gives IPFS its node, its loaders and its protocol: the packet that holds the name brings them all, under the table\'s title, mark and page, at the first place of the shelf', () => {
     const service = open()
-    install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', ipfs)
-    const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === 'orivon.ipfs' && origin === ipfs })
-    expect(names.keep({ origin: ipfs, name: 'orivon.ipfs', title: 'IPFS' }, () => true)).toBeDefined()
-    const held = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).filter((each) => each.name === 'orivon.ipfs')
+    installIpfsPacket(service)
+    install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', IPFS_PACKET_ORIGIN)
+    const list = packagesOf({ entries: service.entries(), names: ipfsPackageNames(), protocols: BUILTIN_PROTOCOLS })
+    expect(list[0]?.name).toBe('orivon.ipfs')
+    const held = list.filter((each) => each.name === 'orivon.ipfs')
     expect(held).toHaveLength(1)
-    expect(held[0]?.members.filter((member) => member.type === 'network-node').map((member) => member.entry)).toEqual([`${ipfs}#node`])
-    expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(expect.arrayContaining(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways']))
+    expect(held[0]).toMatchObject({ title: 'IPFS', mark: 'ipfs', hasGui: true, builtIn: false, origin: IPFS_PACKET_ORIGIN })
+    expect(held[0]?.members.filter((member) => member.type === 'network-node').map((member) => member.entry)).toEqual([`${IPFS_PACKET_ORIGIN}#node`])
+    expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(expect.arrayContaining([IPFS_NODE_ROW, IPFS_GATEWAYS_ROW, `${IPFS_PACKET_ORIGIN}#ipfs`]))
+    expect(held[0]?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
   })
 
   it('keeps the table\'s summary and mark where the packet gives none', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { loadEntryId } from '../../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { LoadingSettings, registryTable } from '../views/loading.js'
@@ -75,19 +76,19 @@ function tableOver (rows: readonly IntegrationRow[], reply: unknown = { ok: true
 describe('the table the Loading view draws from the registry', () => {
   const rows = [
     row(loadEntryId('owner'), 'contenthash', 0, 'on'),
-    row(loadEntryId('ipfs-node'), 'ipfs', 1, 'ask'),
+    row(NODE_ROW_ID, 'ipfs', 1, 'ask', false),
     row('https://site.example#mine', 'arw', 2, 'on', false)
   ]
 
   it('lists the rows of the registry in its order, each in the row ids the walk follows', () => {
     const { table } = tableOver(rows)
-    expect(table.rows().map(({ id, mode }) => `${id}:${mode}`)).toEqual(['owner:on', 'ipfs-node:ask', 'https://site.example#mine:on'])
+    expect(table.rows().map(({ id, mode }) => `${id}:${mode}`)).toEqual(['owner:on', `${NODE_ROW_ID}:ask`, 'https://site.example#mine:on'])
   })
 
   it('sends a mode to the registry under the entry id and key of its row, then reads the registry again', async () => {
     const { table, request, say, refresh } = tableOver(rows)
-    await expect(table.setMode('ipfs-node', 'off')).resolves.toBeNull()
-    expect(request).toHaveBeenCalledWith('setState', { id: loadEntryId('ipfs-node'), key: 'ipfs', state: 'off' })
+    await expect(table.setMode(NODE_ROW_ID, 'off')).resolves.toBeNull()
+    expect(request).toHaveBeenCalledWith('setState', { id: NODE_ROW_ID, key: 'ipfs', state: 'off' })
     expect(say).toHaveBeenCalledWith(null)
     expect(refresh).toHaveBeenCalledOnce()
   })
@@ -100,7 +101,7 @@ describe('the table the Loading view draws from the registry', () => {
 
   it('sends a whole arrangement in one request', async () => {
     const { table, request } = tableOver(rows)
-    const arranged = [{ id: 'owner', mode: 'on' as const }, { id: 'ipfs-node', mode: 'on' as const }]
+    const arranged = [{ id: 'owner', mode: 'on' as const }, { id: NODE_ROW_ID, mode: 'on' as const }]
     await table.arrange(arranged)
     expect(request).toHaveBeenCalledWith('arrangeLoading', { rows: arranged })
   })
@@ -124,7 +125,7 @@ describe('the table with the places of record types no source gathers', () => {
   // The registry's list: owner, node, the Arweave place (a source of it is installed, so it is not drawn), that source, https, the Torrent place.
   const rows = [
     row(loadEntryId('owner'), 'contenthash', 0, 'on'),
-    row(loadEntryId('ipfs-node'), 'ipfs', 1, 'on'),
+    row(NODE_ROW_ID, 'ipfs', 1, 'on', false),
     row('https://site.example#mine', 'arw', 3, 'on', false),
     row(loadEntryId('https'), 'https', 4, 'on')
   ]
@@ -134,7 +135,7 @@ describe('the table with the places of record types no source gathers', () => {
   it('draws a place for a type with no source as an Off row that names the type, and none for a type a source gathers', () => {
     const { table } = tableOver(rows, { ok: true }, [arweave, torrent])
     expect(table.rows().map(({ id, mode, gap }) => `${id}:${mode}${gap === undefined ? '' : `:${gap}`}`)).toEqual([
-      'owner:on', 'ipfs-node:on', 'https://site.example#mine:on', 'https:on', 'builtin:no-source-magnet:off:magnet'
+      'owner:on', `${NODE_ROW_ID}:on`, 'https://site.example#mine:on', 'https:on', 'builtin:no-source-magnet:off:magnet'
     ])
     expect(table.rows().at(-1)).toMatchObject({ name: 'Torrent', builtIn: false })
   })

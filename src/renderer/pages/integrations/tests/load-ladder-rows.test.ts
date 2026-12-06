@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { buildGap, buildLoader, paintGap, paintLoader } from '../../shared/load-order-rows.js'
 import type { StepActions, StepPlace } from '../../shared/load-order-rows.js'
 import type { LoadOrderRow } from '../../shared/load-order-model.js'
@@ -12,7 +13,8 @@ const fake = (element: HTMLElement | null): Node => element as unknown as Node
 const without = (row: LoadOrderRow, key: 'health' | 'icon'): LoadOrderRow => { const { [key]: _dropped, ...rest } = row; return rest }
 afterEach(() => { vi.unstubAllGlobals() })
 
-const row = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => ({ id: 'ipfs-node', mode: 'on', name: "Orivon's IPFS node", builtIn: true, icon: 'ipfs', health: { words: 'Working', tone: 'ok' }, ...over })
+/** The IPFS package's node row as the page draws it: an installed row of the record type `ipfs`, from the package's site. */
+const row = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => ({ id: NODE_ROW_ID, mode: 'on', name: "Orivon's IPFS node", kind: 'ipfs', site: 'ipfs.orivon.eth', builtIn: false, health: { words: 'Working', tone: 'ok' }, ...over })
 const place = (over: Partial<StepPlace> = {}): StepPlace => ({ at: 1, of: 5, lead: false, note: 'Verified. Runs on this computer', armed: false, ...over })
 const actions = (): StepActions & { calls: unknown[][] } => {
   const calls: unknown[][] = []
@@ -25,10 +27,10 @@ describe('a loader\'s step of the ladder', () => {
     paintLoader(step, row(), place())
     expect(step.grip.textContent).toBe('2')
     expect(step.grip.ariaLabel).toBe("Move Orivon's IPFS node")
-    expect(step.item.dataset['id']).toBe('ipfs-node')
+    expect(step.item.dataset['id']).toBe(NODE_ROW_ID)
     const text = fake(step.item).text()
     expect(text).toContain("Orivon's IPFS node")
-    expect(text).toContain('Built in')
+    expect(text).toContain('ipfs.orivon.eth')
     expect(text).toContain('Working')
     expect(text).toContain('Serves')
     expect(text).toContain('records')
@@ -57,7 +59,7 @@ describe('a loader\'s step of the ladder', () => {
     expect(step.ask?.hidden).toBe(true)
     expect(fake(step.item).classes.has('off')).toBe(true)
     step.sw.click()
-    expect(asked.calls).toEqual([['mode', 'ipfs-node', 'off'], ['mode', 'ipfs-node', 'off'], ['mode', 'ipfs-node', 'on']])
+    expect(asked.calls).toEqual([['mode', NODE_ROW_ID, 'off'], ['mode', NODE_ROW_ID, 'off'], ['mode', NODE_ROW_ID, 'on']])
   })
 
   it('toggles Ask first between asking and On', () => {
@@ -67,7 +69,7 @@ describe('a loader\'s step of the ladder', () => {
     step.ask?.click()
     paintLoader(step, row({ mode: 'ask' }), place())
     step.ask?.click()
-    expect(asked.calls).toEqual([['mode', 'ipfs-node', 'ask'], ['mode', 'ipfs-node', 'on']])
+    expect(asked.calls).toEqual([['mode', NODE_ROW_ID, 'ask'], ['mode', NODE_ROW_ID, 'on']])
   })
 
   it('has no Ask first for the owner\'s default, which only turns on or off', () => {
@@ -101,7 +103,7 @@ describe('a loader\'s step of the ladder', () => {
     expect(step.down.disabled).toBe(true)
     step.up.click()
     step.down.click()
-    expect(asked.calls).toEqual([['nudge', 'ipfs-node', -1], ['nudge', 'ipfs-node', 1]])
+    expect(asked.calls).toEqual([['nudge', NODE_ROW_ID, -1], ['nudge', NODE_ROW_ID, 1]])
   })
 
   it('draws no health line for a loader the registry says nothing of, and the tone of the one it does', () => {

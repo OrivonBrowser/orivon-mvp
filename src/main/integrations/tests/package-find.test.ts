@@ -33,8 +33,8 @@ describe('the findPackage request', () => {
   })
 
   it('answers a built-in package the same way, so the page draws its origin as built in', async () => {
-    const asked = await find()('orivon.ipfs')
-    expect(asked.ok && asked.state === 'installed' ? asked.package : undefined).toMatchObject({ name: 'orivon.ipfs', builtIn: true, hasGui: true })
+    const asked = await find()('orivon.wallet')
+    expect(asked.ok && asked.state === 'installed' ? asked.package : undefined).toMatchObject({ name: 'orivon.wallet', builtIn: true, hasGui: true })
   })
 
   it('answers the catalogue entries that offer a name nothing holds, each as the catalogue wrote it', async () => {
