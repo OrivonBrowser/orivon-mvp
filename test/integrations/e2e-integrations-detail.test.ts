@@ -58,7 +58,8 @@ type Launch = Parameters<typeof launchShell>[0]
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const shell = await launchShell(options)
   await describeBuiltIns(shell.app, BUILT_INS)
-  await leaveBitcoinUnprovided(shell.app)
+  // A private session adds no packet, so a profile that is first started in one holds no Bitcoin node to switch off.
+  if (options.args?.includes('--orivon-private') !== true) await leaveBitcoinUnprovided(shell.app)
   return shell
 }
 

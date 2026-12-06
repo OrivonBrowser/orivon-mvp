@@ -420,7 +420,7 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
-      await leavePricesUnprovided(app)
+      // A private session adds no packet, so this profile holds no prices node: nothing answers the price code until the site's own feed does.
       const chrome = findChrome(app)
       const profile = profileOf(app)
       const privateData = await userDataOf(app)
