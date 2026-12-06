@@ -11,7 +11,7 @@ import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
@@ -65,7 +65,7 @@ it('[app:integration-name-resolver-hex-contenthash-loads-site] a name whose reso
     const rig = await startRig({ resolver, page: PAGE }, {})
     try {
       check('the rig serves the page at the identifier the resolver names', rig.gateway.roots['page'] === cid)
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)

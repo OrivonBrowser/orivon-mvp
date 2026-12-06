@@ -23,6 +23,10 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const ROW = `${KEYS_ORIGIN}#keys`
+/** The row of the ENS package the build carries. */
+const ENS_ROW = 'https://ens.orivon.eth#ens'
+/** The row of the wallet package's Nostr Crypto, which builds the request an Account signs: off in a private window until it is turned on. */
+const NOSTR_CRYPTO_ROW = 'https://wallet.orivon.eth#crypto-nostr'
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed in a private window' }
 
 let rig: Rig | undefined
@@ -77,14 +81,16 @@ async function connect (launched: Launched, steps: Parameters<typeof runCode>[3]
 
 const keyOf = (done: CodeRun): string => ((done.steps[0] as { value: { hex: string } }).value).hex
 
-/** Turns the Account's 'Allow in private windows' switch on in a profile that is not running, as the person does it in a normal window. */
-function allowInPrivate (profile: string): void {
+/** Turns 'Allow in private windows' on for the rows `ids` in a profile that is not running, as the person does it in a normal window. */
+function allowInPrivate (profile: string, ids: readonly string[]): void {
   const file = join(profile, 'integrations', 'installed.json')
   expect(existsSync(file)).toBe(true)
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
-  const row = record.entries.find((entry) => entry.id === ROW)
-  expect(row, 'the Account is installed in the profile').toBeDefined()
-  if (row !== undefined) row.privateWindows = true
+  for (const id of ids) {
+    const row = record.entries.find((entry) => entry.id === id)
+    expect(row, `${id} is installed in the profile`).toBeDefined()
+    if (row !== undefined) row.privateWindows = true
+  }
   writeFileSync(file, JSON.stringify(record))
 }
 
@@ -102,7 +108,9 @@ it('answers in a private window only with its switch on, with the key it has in 
     return { key: keyOf(connected), dir: await leave(normal) }
   })()
 
-  // ---- 2. a private window with the switch off: no Account answers ----
+  // ---- 2. a private window with the Account's switch off: no Account answers ----
+  // The site is opened at a `.eth` name and the key is asked through Nostr's Crypto, which the build carries and a private window runs only when the person turns each on: both are on, so the Account's own switch is the one that is tested.
+  allowInPrivate(home.dir, [ENS_ROW, NOSTR_CRYPTO_ROW])
   const off = await launch(home.dir, ['--orivon-private'])
   const refused = await connect(off, [{ fn: 'getPublicKey' }])
   expect(refused).toEqual({ functions: null, steps: [] })
@@ -110,9 +118,10 @@ it('answers in a private window only with its switch on, with the key it has in 
   await leave(off)
 
   // ---- 3. the switch turned on: the same key, and a signature that verifies ----
-  allowInPrivate(home.dir)
+  allowInPrivate(home.dir, [ROW])
   const on = await launch(home.dir, ['--orivon-private'])
-  const answered = await connect(on, [{ fn: 'getPublicKey' }])
+  // The Account is the only one on in a private window: it joins the question once its host has read its lists, so the pick waits for it.
+  const answered = await connect(on, [{ fn: 'getPublicKey' }], 0)
   expect(keyOf(answered)).toBe(home.key)
   const signing = runCode(server, on.view, 'NOSTR_0_1', [{ fn: 'signEvent', args: [event] }], { groups: GROUPS })
   const sheet = await waitConfirm(on.app)
@@ -128,7 +137,7 @@ it('answers in a private window only with its switch on, with the key it has in 
 
   // ---- 4. the next private session: the site is asked again, and the Account still has its key ----
   const next = await launch(home.dir, ['--orivon-private'])
-  const asked = await connect(next, [{ fn: 'getPublicKey' }])
+  const asked = await connect(next, [{ fn: 'getPublicKey' }], 0)
   expect(keyOf(asked)).toBe(home.key)
   expect(await noNativeDialogs(next.app)).toEqual([])
   await closeElectron(next.app)

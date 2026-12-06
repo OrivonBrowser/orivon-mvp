@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
@@ -39,7 +39,7 @@ it('[app:ai-agent-mode-member-reads-the-persons-choice-and-sets-nothing] a fixtu
     try {
       const tree = await withDeclaredTree(agentSiteFiles({ appId: 'agent.mode.member.example', agentId: 'actor', agentName: NAME, acting: true }))
       rig = await startRig({ f: tree }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'f' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'f' }, owners: ownedByPublisher(SITE) })
       const running = app
       await stubNativeDialogs(app)
       const userData = profileOf(app)

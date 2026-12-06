@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -147,5 +147,13 @@ describe('what an installed resolver said of its proof', () => {
     for (const provenance of [{ via: 'address' }, { via: 'fixture' }, { via: 'dns', domain: 'example.com' }, { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }] as const) {
       expect(provenResolverOf(provenance)).toBeUndefined()
     }
+  })
+})
+
+describe('carriedResolverName', () => {
+  it('takes off the mark of an installed resolver and nothing else', () => {
+    expect(carriedResolverName(integrationSourceName("Orivon's ENS resolver"))).toBe("Orivon's ENS resolver")
+    expect(carriedResolverName('Names')).toBe('Names')
+    expect(carriedResolverName('Names (installed resolver) mirror')).toBe('Names (installed resolver) mirror')
   })
 })

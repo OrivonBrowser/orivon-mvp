@@ -46,3 +46,37 @@ describe('the name resolver row the evidence of a mount names', () => {
     expect(chooseNameEvidence(pinned, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
   })
 })
+
+describe('a name resolver of a package the build carries', () => {
+  const nodeRowOf = (handle: string): typeof ROW | undefined => handle === 'nabc' ? { row: 'node-row', name: 'Chain node' } : undefined
+  const carriedRow = (handle: string): boolean => handle === 'r1'
+  const said = (overrides: { readonly proven?: boolean, readonly provedBy?: readonly string[] } = {}): SiteProvenance => provenance({
+    nameRow: 'r1',
+    pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Names (installed resolver)', proven: overrides.proven ?? false, ...(overrides.provedBy === undefined ? {} : { provedBy: overrides.provedBy }) } }]
+  })
+
+  it('is worded as the nodes its reads went through when it did not prove the name, as a node that said so is', () => {
+    const evidence = liveNameEvidence(said({ provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, carriedRow)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Chain node said, not proven')
+    expect(evidence.line).toMatch(/^Name not verified: Chain node said so/)
+    expect(evidence.content).toMatchObject({ unprovenBy: 'Chain node' })
+    expect(evidence.provedBy).toEqual([{ row: 'node-row', name: 'Chain node' }])
+  })
+
+  it('is the resolver, by the name the build gives it, when no node is known or the name was proven', () => {
+    expect(liveNameEvidence(said(), NOW, {}, false, {}, rowOf, nodeRowOf, carriedRow).content).toMatchObject({ unprovenBy: 'Names' })
+    expect(liveNameEvidence(said({ provedBy: ['ngone'] }), NOW, {}, false, {}, rowOf, nodeRowOf, carriedRow).rows.find((row) => row.term === 'Name')?.value).toBe('As Names said, not proven')
+    expect(liveNameEvidence(said({ proven: true, provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, carriedRow).rows.find((row) => row.term === 'Name')?.value).toBe('Names said, proven')
+  })
+
+  it('is worded as an installed resolver when the row is not one the build carries', () => {
+    const evidence = liveNameEvidence(said({ provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, () => false)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Names (installed resolver) said, not proven')
+  })
+
+  it('is worded as the nodes in a pin too, the pin keeping only the answer of a resolver the build carries', () => {
+    const pinned = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] } }, false, nodeRowOf)
+    expect(pinned.rows[1]).toEqual({ term: 'Name', value: 'As Chain node said at block 7, not proven when it was kept offline' })
+    expect(pinned.content).toMatchObject({ source: 'pinned', unprovenBy: 'Chain node' })
+  })
+})

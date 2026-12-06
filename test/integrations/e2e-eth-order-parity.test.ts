@@ -11,7 +11,7 @@ import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -92,7 +92,9 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       check('the rig serves the installed resolver\'s page at the identifier it names', rig.gateway.roots['installed'] === cid)
 
       // The resolver is installed in the run that opens its names: both of its namespaces are routed as soon as its row is on.
-      const app = await launchPhase(rig, { names })
+      // Orivon's ENS resolver is a package the build carries and a test build gives it no chain, so the fixture names stand in at its turn, as it would answer them.
+      // An install proves who publishes its site by the owner of the site's name, so the installed resolver's site has one.
+      const app = await launchPhase(rig, { names, owners: ownedByPublisher(INSTALL_SITE), env: { ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' } })
       await stubNativeDialogs(app)
       await install(app, INSTALL_SITE)
       expect(await noNativeDialogs(app)).toEqual([])
@@ -103,7 +105,7 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       const first = await bodyOf(app, chrome, 'Answered by ENS')
       check(`the fixture answers while the installed resolver is below ENS (${first.text})`, first.ok && first.text.includes('ENS answered'))
 
-      // Moved above ENS, the installed resolver is asked first for a name the fixture does not hold, on the next load of it, in the same run; the fixture name is still the fixture's.
+      // Moved above ENS, the installed resolver is asked first, on the next load of a name, in the same run: for a name only it holds, and for the name the fixture holds too.
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
       const above = await move(page, ROW_ID, 0)
       check(`main accepts a move above ENS (${JSON.stringify(above)})`, JSON.stringify(above) === JSON.stringify({ ok: true }))
@@ -113,8 +115,8 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       const second = await bodyOf(app, chrome, 'Answered by the installed resolver')
       check(`the installed resolver answers a name the fixture does not hold once it is above ENS (${second.text})`, second.ok && second.text.includes('the installed resolver answered'))
       await clickAddressBarRetrying(chrome, `https://${HELD}/?order=installed`)
-      const held = await bodyOf(app, chrome, 'Answered by ENS')
-      check(`and the fixture still answers the name it holds, ahead of the installed resolver above ENS (${held.text})`, held.ok && held.text.includes('ENS answered'))
+      const held = await bodyOf(app, chrome, 'Answered by the installed resolver')
+      check(`and the installed resolver answers the name the fixture holds too, since the person put it first (${held.text})`, held.ok && held.text.includes('the installed resolver answered'))
 
       // And back, by the same command: ENS is first again and answers.
       const back = await move(await openIntegrations(app, chrome, '/type/name-resolution'), ROW_ID, 1)

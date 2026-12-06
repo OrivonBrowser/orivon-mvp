@@ -12,7 +12,7 @@ import { sheetOnceShown } from './resolver-install-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { closeSiteInfo, openSiteInfo } from './use-support.js'
@@ -68,7 +68,7 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
     const rig = await startRig({ resolver, page: PAGE }, {})
     try {
       check('the rig serves the page at the identifier the resolver names', rig.gateway.roots['page'] === cid)
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: {} })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE), env: {} })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const shownText = async (): Promise<string> => {

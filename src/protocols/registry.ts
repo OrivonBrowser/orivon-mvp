@@ -95,11 +95,12 @@ const unprovenWho = (step: Extract<WalkStep, { kind: 'try' }>, unproven: string)
 const heldWords = (step: Extract<WalkStep, { kind: 'try' }>): string => step.unprovenBy === undefined ? HELD_WORDS : `${unprovenWho(step, step.unprovenBy)} does not prove its answers`
 
 /** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
-function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>, installed: InstalledRows): SourceHeld {
+function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>, installed: InstalledRows, nameRow?: string): SourceHeld {
   const server = serverOf([step.record]) ?? readerOf(step.row, installed)
   if (step.unprovenBy !== undefined) {
-    const resolver = step.record.provenance.via === 'integration'
-    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${unprovenWho(step, step.unprovenBy)}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
+    const said = step.record.provenance
+    const through = said.via === 'integration' ? { ...(nameRow === undefined ? {} : { row: nameRow }), nodes: said.provedBy ?? [] } : undefined
+    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${unprovenWho(step, step.unprovenBy)}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, through === undefined ? undefined : true, through)
   }
   return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
 }
@@ -136,6 +137,8 @@ export interface WalkRequest {
   readonly only?: RecordType
   /** The transports over which the site holds permissions the person has not confirmed for a source nothing can check: an unchecked row of such a transport is not fetched from, and the walk ends in a `SourceHeld` at it. */
   readonly holdUnchecked?: readonly HeldTransport[]
+  /** The handle main gave the name resolver whose records the walk is given: a `SourceHeld` at one of its records says it, so main can tell whose word the hold is for. */
+  readonly nameRow?: string
   /** The site keeps data in this browser (cookies, local storage, IndexedDB, caches): its plain `http` row nothing can check is offered, not fetched from, unless the person said yes to it or chose it for the site. */
   readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
@@ -391,7 +394,7 @@ export class ProtocolRegistry {
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
       if (isHeldStep(step, request.holdUnchecked)) {
-        const held = heldAt(name, step, this.installed)
+        const held = heldAt(name, step, this.installed, request.nameRow)
         stopAt(step.row, heldWords(step))
         throw held
       }

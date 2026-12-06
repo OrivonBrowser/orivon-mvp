@@ -7,7 +7,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf, provenFirstResolver, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
-import { HELIOS, rootId } from '../../protocols/resolution/records.js'
+import { HELIOS, carriedResolverName, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -397,8 +397,22 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   return `Name verified by ${answeredBy.provider} at block ${blockNumber(block)}, ${ago(now - provenance.mountedAt)}`
 }
 
-/** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
-export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined, nodeRowOf: NodeRowOf = () => undefined): NameEvidence {
+/** What a carried resolver's word is said by, as a held question, a name line, a pin and an offered update all say it: the nodes its reads went through for a word it did not prove (the rows main holds for them, once each), else the resolver by the build's name, never an installed one's. */
+export function carriedWords (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, nodeRowOf: NodeRowOf): { readonly name: string, readonly throughNodes: boolean } {
+  const nodes = new Set<string>()
+  if (!said.proven) for (const handle of said.provedBy ?? []) { const found = nodeRowOf(handle); if (found !== undefined) nodes.add(found.name) }
+  return nodes.size > 0 ? { name: [...nodes].join(' and '), throughNodes: true } : { name: carriedResolverName(said.provider), throughNodes: false }
+}
+
+/** `provenance` with a carried resolver's first hop worded by `carriedWords`; the same object for any other. */
+function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => boolean, nodeRowOf: NodeRowOf): SiteProvenance {
+  if (provenance.nameRow === undefined || !carriedRow(provenance.nameRow)) return provenance
+  return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedWords(step.provenance, nodeRowOf).name } } : step) }
+}
+
+/** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. `carriedRow`: whether the name resolver behind a handle is of a package the build itself carries. */
+export function liveNameEvidence (verified: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined, nodeRowOf: NodeRowOf = () => undefined, carriedRow: (handle: string) => boolean = () => false): NameEvidence {
+  const provenance = wordedAsCarried(verified, carriedRow, nodeRowOf)
   const loaded = loadedFromOf(provenance, installed)
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
@@ -435,15 +449,19 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
 export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined): NameEvidence {
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
-  const provedBy = nodeRowsOf(content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
-  const unprovenBy = node.proven ? undefined : node.provider
+  // A pin records only the answer of a resolver the build carries (`./content-address.ts`).
+  const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: carriedWords(content.resolver, nodeRowOf).name }
+  const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
+  const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node.proven ? undefined : node.provider
+  const kept = ' when it was kept offline'
+  const said = resolver === undefined ? nodeWords(node, content.block, kept) : `${resolverWords({ provider: resolver.provider, proven: resolver.proven, block: content.block })}${kept}`
   const name = unprovenBy !== undefined
-    ? nodeWords(node, content.block, ' when it was kept offline')
+    ? said
     : !content.pointersVerified
       ? 'Through a DNSLink, which anyone on the network path could forge'
       : address
         ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
-        : content.block === undefined ? 'A test fixture when it was kept offline, not proven' : nodeWords(node, content.block, ' when it was kept offline')
+        : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
     content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,
@@ -470,10 +488,11 @@ export function chooseNameEvidence (
   keptLive = false,
   installed: InstalledRows = {},
   rowOf: ResolverRowOf = () => undefined,
-  nodeRowOf: NodeRowOf = () => undefined
+  nodeRowOf: NodeRowOf = () => undefined,
+  carriedRow: (handle: string) => boolean = () => false
 ): NameEvidence {
   if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf)
-  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed, rowOf, nodeRowOf)
+  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed, rowOf, nodeRowOf, carriedRow)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }
 }

@@ -14,7 +14,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { bridgePort, launchWithoutDesktop, ORDINARY, proxyEnvironment, report, reportedMirror, resolved, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import { installResolver, sheetOnceShown } from './resolver-install-support.js'
@@ -62,7 +62,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
       proxy.serve('ordinary.test:8080', BRIDGED_TITLE)
       let running: ElectronApplication | undefined
       try {
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE), env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
         running = app
         await stubNativeDialogs(app)
         const chrome = findChrome(app)

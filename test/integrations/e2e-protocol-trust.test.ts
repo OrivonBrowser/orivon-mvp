@@ -26,7 +26,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { pressReject, waitConfirm } from '../support/confirm-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld } from '../web3/reask-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'
@@ -91,6 +91,7 @@ it('shows a page an integration served for its scheme no more trust than the int
     try {
       app = await launchPhase(rig, {
         names: { [SITE_A]: 'a' },
+        owners: ownedByPublisher(SITE_A),
         env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS), ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
         seed: async (dir) => {
           await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } }))

@@ -11,6 +11,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { StandardRouter } from '../standards/router-types.js'
 import { STRIKE_LIMIT } from '../../integrations/strikes.js'
+import { isListedOrigin } from '../integrations/listed-origins.js'
 import { isVaultDescriptor } from '../passwords/vault-account.js'
 import type { VaultAccountRef } from '../passwords/passwords-provider.js'
 import { accountKeyPinsOf, scopedPins } from './account-key-pins.js'
@@ -38,6 +39,8 @@ export interface InstalledAccountsDeps {
   /** Makes a call of `ACCOUNT_0_1` to the integration behind `principal`. */
   readonly callFor: (principal: string) => AccountCall
   readonly strike: (principal: string, reason: string) => void
+  /** Whether the build's own list pairs `origin` with a package it carries. Absent, no Account is of one, and every label is held to the names the browser keeps for itself. */
+  readonly carried?: (origin: string) => boolean
   /** The first key each Account answered, held across a new provider for it and across runs. Without it each provider holds its own, in memory. */
   readonly pins?: AccountKeyPins
   readonly now?: () => number
@@ -59,11 +62,17 @@ export interface InstalledAccounts {
   readonly follow: (listener: () => void) => () => void
   /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
   readonly refresh: () => void
+  /** Resolves once each Account that is on has answered its first list or its wait for it (`LIST_WAIT_MS`) ended, so a host still starting has had its say. Never rejects, and asks nothing of an Account already read. */
+  readonly settled: () => Promise<void>
+  /** Resolves once the first list of each Account whose first read is on its way has ended, as far as that read's own deadline; at once for an Account already read or not being read. Never rejects. */
+  readonly firstReadsEnd: () => Promise<void>
 }
 
 interface Kept {
   readonly hash: string | undefined
   readonly provider: AccountProvider
+  /** Resolves when the first read of the list that is on its way ends; at once when the list is held or none is on its way. */
+  readonly firstRead: () => Promise<void>
   /** The list of `provider` is read again at its next use. */
   readonly refresh: () => void
   /** A question began to follow: a first list that failed meanwhile is read again. */
@@ -75,7 +84,7 @@ interface Kept {
 }
 
 /** What `listed` gives for one Account. */
-interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire'> {
+interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead'> {
   readonly list: AccountProvider['accountList']
 }
 
@@ -171,6 +180,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
   }
   return {
     list,
+    firstRead: async () => { if (last === undefined) await pending },
     refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } },
     watch: () => { if (last === undefined && failedAt !== undefined && pending === undefined) reread() },
     unwatch: rest,
@@ -221,6 +231,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       entry: () => rowOf(row.id),
       call: deps.callFor(principal),
       strike: (reason) => { deps.strike(principal, reason) },
+      carried: () => { const origin = rowOf(row.id)?.origin; return origin !== undefined && deps.carried?.(origin) === true },
       ...(deps.pins === undefined ? {} : { pins: scopedPins(deps.pins, principal) })
     })
     const { list, ...parts } = listed(made, now, changed, () => following > 0, (line) => { deps.log?.(`[wallet] ${principal}: ${line}`) })
@@ -263,6 +274,8 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       }
     },
     refresh: () => { for (const held of kept.values()) held.refresh() },
+    settled: async () => { await Promise.allSettled(sources().map(async ({ provider }) => await provider.accountList())) },
+    firstReadsEnd: async () => { sources(); await Promise.allSettled([...kept.values()].map(async (held) => await held.firstRead())) },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)
@@ -291,6 +304,7 @@ export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
     revocationOf: (entry) => integrations.revocationOf(entry),
     callFor: (principal) => accountCallOf(standards.router, principal),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
+    carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin),
     pins: accountKeyPinsOf(ctx),
     log: (line) => { console.warn(line) }
   })

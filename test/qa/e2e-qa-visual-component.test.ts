@@ -15,7 +15,7 @@ import { answerQuestion, answeringWith, noNativeDialogs, readQuestion, stubNativ
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { eventually, launchPhase, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { eventually, launchPhase, ownedByPublisher, runsAsApp, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 
@@ -43,7 +43,7 @@ for (const scheme of SCHEMES) {
     const rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, scheme })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE), scheme })
       const running = app
       const chrome = findChrome(app)
       await stubNativeDialogs(app)

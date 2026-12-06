@@ -174,6 +174,52 @@ describe('the installed Cryptos the wallet reads', () => {
     })
   })
 
+  describe('a call that needs the lists of one code', () => {
+    const other: Integration = { type: 'address-list', id: 'other-list', name: 'Other accounts', codes: ['NOSTR_0_1'] }
+
+    it('reads the lists of that code alone', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'), installed(other, 'NOSTR_0_1'))
+      const { cryptos, calls } = cryptosOf(() => entries)
+      await cryptos.offers({ code: 'ETH_0_1' })
+      expect(calls.map((call) => call.principal)).toEqual([`integration:${LIST_ROW}`])
+    })
+
+    it('waits for a first read that is on its way, past the wait of a read that is not asked for it, and gives what it said', async () => {
+      vi.useFakeTimers()
+      try {
+        const entries = registry(installed(list, 'ETH_0_1'))
+        let answer!: (value: unknown) => void
+        const slow = new Promise<unknown>((resolve) => { answer = resolve })
+        const { cryptos } = cryptosOf(() => entries, { call: () => async () => await slow })
+        // A read begun at the start of the browser, which the first call finds on its way after the wait of any other read has ended.
+        const early = cryptos.offers()
+        await vi.advanceTimersByTimeAsync(2_000)
+        expect((await early).lists).toEqual([])
+        const waiting = cryptos.offers({ code: 'ETH_0_1', settled: true })
+        await vi.advanceTimersByTimeAsync(3_000)
+        answer({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' })
+        expect((await waiting).lists).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('reads no list when it is asked for none, so no host starts for one', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      const { cryptos, calls } = cryptosOf(() => entries)
+      expect((await cryptos.offers({ none: true })).lists).toEqual([])
+      expect(calls).toEqual([])
+    })
+
+    it('waits for no read that has ended: a list that failed is not waited for again', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      const { cryptos, calls } = cryptosOf(() => entries, { call: () => async () => { throw new Error('silent') } })
+      expect((await cryptos.offers()).lists).toEqual([])
+      expect((await cryptos.offers({ code: 'ETH_0_1', settled: true })).lists).toEqual([])
+      expect(calls).toEqual([])
+    })
+  })
+
   it('asks a candidate on the wallet\'s own behalf and the active Crypto inside the site\'s call', async () => {
     const entries = registry(installed(nostr, 'NOSTR_0_1'))
     const calls: Array<{ principal: string, code: string, serving: unknown }> = []

@@ -11,6 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import { RECORD_CHANGE_ELSEWHERE } from '../../src/packages/ens/integration/answers.js'
+import { ENS_NAME } from '../../src/packages/ens/integration/declaration.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone } from '../support/confirm-support.js'
@@ -123,7 +124,8 @@ async function setRecord (site: AppServer, view: Page, args: readonly string[]):
 const counts = async (): Promise<Record<string, number>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { reading: () => Record<string, number> } }).__orivonDevNameChanges.reading())
 const judgements = async (): Promise<Record<string, Record<string, number>>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { judgements: () => Record<string, Record<string, number>> } }).__orivonDevNameChanges.judgements())
 
-const UNAVAILABLE = { ok: false, code: 'unavailable', message: RECORD_CHANGE_ELSEWHERE } as const
+// The router tells the words an integration gave under its name, as the person reads them.
+const UNAVAILABLE = { ok: false, code: 'unavailable', message: `${ENS_NAME}: ${RECORD_CHANGE_ELSEWHERE}` } as const
 
 /** What a site that asked to change `name` leaves behind: no sheet, nothing mined, the name as it was and nothing counted of a declared call. */
 async function nothingHappened (name: string, held: string, mined: number, before: Record<string, number>): Promise<void> {

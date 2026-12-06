@@ -20,7 +20,7 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { LOAD_TIMEOUT_MS } from '../web3/reask-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { ensResolverId, readScore, shippedSourceIds } from '../web3/score-provider-support.js'
@@ -74,7 +74,10 @@ it('holds a page opened from a record to the lower of its source and the name re
       check('the rig serves each page at the identifier its record names', rig.gateway.roots['page'] === cid && rig.gateway.roots['ens'] === ensCid)
       app = await launchPhase(rig, {
         names: { [RESOLVER_SITE]: 'resolver', [ENS_NAME]: 'ens' },
-        env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS) },
+        // The resolver's site names the account that controls it, so its install proves who publishes it; the name it resolves stays a fixture no chain proved.
+        owners: ownedByPublisher(RESOLVER_SITE),
+        // The fixture names answer at the turn of Orivon's own ENS resolver, so a name of `.eth` rests on it and not on the resolver the run adds.
+        env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS), ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' },
         seed: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } })) }
       })
       const live = app

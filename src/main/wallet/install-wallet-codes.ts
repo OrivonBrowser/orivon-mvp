@@ -97,6 +97,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
     accounts: () => installedAccountsOf(ctx).sources(),
+    firstReadsEnd: installedAccountsOf(ctx).firstReadsEnd,
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
@@ -146,7 +147,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln)
+  // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
+  let followed: () => Promise<void> = async () => {}
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -167,6 +170,11 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   events.onChange(refresh)
   refresh()
+  followed = async () => {
+    await installedAccountsOf(ctx).settled()
+    refresh()
+    await turn
+  }
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,

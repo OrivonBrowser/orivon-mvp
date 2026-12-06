@@ -11,6 +11,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { startSeriesChain } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { integrationCardsOf, launchSites, openNetworks } from '../integrations/lifetime-support.js'
 import { seam } from '../integrations/channel-support.js'
@@ -30,24 +31,29 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 for (const scheme of SCHEMES) {
   it(`the Available networks popup lists an installed integration that fails, with why and a button into the Integrations page (${scheme})`, async () => {
-    const run = await launchSites({ nodeBackground: false, scheme })
+    // The Helios package's row is off in a test launch, so the packages the browser carries that need an Ethereum node would be listed beside the failing one: the suite stands a node of its own.
+    const chain = await startSeriesChain()
+    const run = await launchSites({ nodeBackground: false, scheme, env: { ORIVON_TEST_ETH_RPC: chain.url } })
     try {
       await runPhase('visual state of the Integrations card in the Available networks popup', async (check) => {
         const { app } = run
         // Three strikes of the kind a node that does not answer earns, counted at once so the state does not wait on a deadline.
         for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', run.node, 'deadline')
         const popup = await openNetworks(app)
-        expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
+        const nodeId = `${run.nodeOrigin}#node`
+        expect(await waitFor(async () => (await integrationCardsOf(popup)).some((card) => card.id === nodeId))).toBe(true)
         const cards = await integrationCardsOf(popup)
-        check('one card names the integration, what it is, why it fails and the button', cards[0]?.name === 'Chain node' && cards[0].type === 'network node' && cards[0].state === 'Failing: did not answer 3 times' && cards[0].button === 'Open in Integrations', JSON.stringify(cards))
+        const failing = cards.filter((card) => card.state.startsWith('Failing'))
+        check('one card names the integration, what it is, why it fails and the button, and it is the only one that fails', failing.length === 1 && failing[0]?.id === nodeId && failing[0]?.name === 'Chain node' && failing[0].type === 'network node' && failing[0].state === 'Failing: did not answer 3 times' && failing[0].button === 'Open in Integrations', JSON.stringify(cards))
         // The window is short for five groups of cards, so the popup scrolls inside itself: it is read at its end, where the group is.
         await popup.evaluate(() => { const page = document.querySelector('.page'); page?.scrollTo(0, page.scrollHeight) })
         await popup.mouse.move(1, 1)
-        const seen = await popup.evaluate(() => {
-          const card = document.querySelector('#integrations .integration-card')?.getBoundingClientRect()
-          const button = document.querySelector('#integrations .open-integrations')?.getBoundingClientRect()
+        const seen = await popup.evaluate((id) => {
+          const own = Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card')).find((each) => each.dataset['id'] === id)
+          const card = own?.getBoundingClientRect()
+          const button = own?.querySelector('.open-integrations')?.getBoundingClientRect()
           return { whole: card !== undefined && button !== undefined && card.top >= 0 && button.bottom <= window.innerHeight }
-        })
+        }, nodeId)
         check('the card and its button are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
         await state(check, app, `networks-integrations-card-${scheme}`, {
           expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge and the first line of the popup heading is above its top edge. The four node cards (Helios, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", and under that an outlined button in the accent colour, "Open in Integrations", whole and above the popup\'s bottom edge. The toolbar button of the popup carries an amber dot. Nothing overlaps and no text is cut.',
@@ -57,6 +63,7 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await run.close()
+      await chain.close().catch(() => {})
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

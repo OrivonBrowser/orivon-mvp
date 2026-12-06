@@ -321,6 +321,15 @@ describe('a window with no Account', () => {
     ['nip44.decrypt', { params: [PEER, 'x'] }]
   ]
 
+  it('waits for the Accounts to be read before it says there is none: one that arrives meanwhile is asked, with no notice', async () => {
+    let arrived = false
+    const { handle, noticed } = handlerOf({ provided: () => arrived, settled: async () => { arrived = true } })
+    const world = worldOf({ ask: () => {} })
+    await handle(ORIGIN, { method: 'getPublicKey' }, world.tools)
+    expect(noticed).toEqual([])
+    expect(world.asks.length).toBeGreaterThan(0)
+  })
+
   it.each(['private', 'no-account'] as const)('shows the %s notice for a request that would ask, asks nothing, and rejects only once the notice is closed', async (reason) => {
     for (const [method, rest] of asking) {
       let close: () => void = () => {}

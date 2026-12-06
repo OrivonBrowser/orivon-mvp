@@ -117,7 +117,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     routedApp: servedByRoutes(ctx).routedApp,
     ...(lightClientOff !== undefined && { lightClientOff }),
     noteLogRead: logReads.note,
-    noteNameLookup: nameLookups.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
@@ -129,6 +128,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   }
   // A chain that serves an AI agent or a protocol integration follows no offchain lookup, whichever node reads for it.
   standards.followNoOffchain((party) => env.isAgent?.(party) === true || env.isProtocol?.(party) === true)
+  // How each lookup of a name ended, whichever provider answered it: the router sees the end of every call, so the count holds for a resolver the person installed as for any other.
+  standards.countLookups(nameLookups.note)
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })

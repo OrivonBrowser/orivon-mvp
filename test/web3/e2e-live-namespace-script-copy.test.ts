@@ -18,7 +18,7 @@ import { closeElectronApp } from '../support/e2e-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { installResolver } from '../integrations/resolver-install-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 import { exactly, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, ORDINARY, recordLoadFailures, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -97,7 +97,7 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
     proxy.serve('hints.test:8080', 'live hints', HINTS_BODY)
     scripts = await startScriptServer()
     scripts.serve(hostileScript(proxy.port))
-    const launched = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, args: [ALL_BUT_ROOT_DOT_RESOLVER], env: gnomeScriptProxy(mkdtempSync(join(scratch, 'desktop-')), scripts.url).env }))
+    const launched = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, owners: ownedByPublisher(RESOLVER_SITE), args: [ALL_BUT_ROOT_DOT_RESOLVER], env: gnomeScriptProxy(mkdtempSync(join(scratch, 'desktop-')), scripts.url).env }))
     running = { app: launched, chrome: findChrome(launched) }
     const { app, chrome } = running
     await recordLoadFailures(app)

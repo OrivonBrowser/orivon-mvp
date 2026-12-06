@@ -1,0 +1,133 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { TcpServer, TcpSocket } from '../../../../contracts/index.js'
+import { QUEUE_MAX, RESTART_BACKOFF_MS, createApiPort } from '../api-port.js'
+
+const socket = (name: string): TcpSocket => ({ id: name, closed: new Promise<void>(() => {}), close: vi.fn(async () => {}) } as unknown as TcpSocket)
+
+function rig (wake: () => Promise<unknown> = async () => {}) {
+  let push: (connection: TcpSocket) => void = () => {}
+  const incoming = new ReadableStream<TcpSocket>({ start (controller) { push = (connection) => { controller.enqueue(connection) } } })
+  const server = { id: 'held', closed: new Promise<void>(() => {}), close: vi.fn(async () => {}), localAddress: '127.0.0.1', localPort: 1633, connections: incoming } as unknown as TcpServer
+  const listen = vi.fn(async () => server)
+  const condition = vi.fn()
+  let clock = 1_000
+  const woken = vi.fn(wake)
+  const port = createApiPort({ listen, port: 1633, wake: woken, condition, now: () => clock })
+  return { port, push, listen, condition, woken, server, advance: (ms: number) => { clock += ms } }
+}
+
+const tick = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
+
+async function next (stream: ReadableStream<TcpSocket>): Promise<TcpSocket | undefined> {
+  const reader = stream.getReader()
+  const read = await reader.read()
+  reader.releaseLock()
+  return read.done ? undefined : read.value
+}
+
+describe('the Swarm node\'s API port, held by the page', () => {
+  it('takes the port for this computer alone and reports nothing while it holds it', async () => {
+    const parts = rig()
+    expect(await parts.port.hold()).toBe(true)
+    expect(parts.listen).toHaveBeenCalledWith({ port: 1633, scope: 'local' })
+    expect(parts.condition).toHaveBeenCalledWith('port')
+  })
+
+  it.each([[{ code: 'denied' }, 'the browser did not give it its API port'], [new Error('in use'), 'is taken by another program']])('reports why it cannot take the port (%j)', async (error, words) => {
+    const parts = rig()
+    parts.listen.mockRejectedValueOnce(error)
+    expect(await parts.port.hold()).toBe(false)
+    expect(parts.condition).toHaveBeenCalledWith('port', expect.stringContaining(words))
+  })
+
+  it('wakes the node at a connection, and hands the node that connection, the first one included, in the order they came', async () => {
+    const parts = rig()
+    await parts.port.hold()
+    const first = socket('first')
+    const second = socket('second')
+    parts.push(first)
+    parts.push(second)
+    await tick()
+    expect(parts.woken).toHaveBeenCalled()
+    const listener = parts.port.listener()
+    expect(listener).toMatchObject({ localPort: 1633, localAddress: '127.0.0.1' })
+    const reader = listener.connections.getReader()
+    expect((await reader.read()).value).toBe(first)
+    expect((await reader.read()).value).toBe(second)
+  })
+
+  it('gives the node a connection that comes after it asked for one', async () => {
+    const parts = rig()
+    await parts.port.hold()
+    const reader = parts.port.listener().connections.getReader()
+    const pending = reader.read()
+    const late = socket('late')
+    parts.push(late)
+    expect((await pending).value).toBe(late)
+  })
+
+  it('leaves the port held when the node closes its listener', async () => {
+    const parts = rig()
+    await parts.port.hold()
+    await parts.port.listener().close()
+    expect(parts.server.close).not.toHaveBeenCalled()
+  })
+
+  it('gives a node that has ended nothing more, and the next node the connections after it', async () => {
+    const parts = rig()
+    await parts.port.hold()
+    const old = parts.port.listener().connections.getReader()
+    const waiting = old.read()
+    parts.port.release()
+    expect((await waiting).done).toBe(true)
+    const fresh = parts.port.listener()
+    const connection = socket('after')
+    parts.push(connection)
+    expect(await next(fresh.connections)).toBe(connection)
+  })
+
+  it('closes what waits for a node that cannot start, and every connection of the next five seconds without waking it, then tries again', async () => {
+    const parts = rig(async () => { throw new Error('the node could not be set up') })
+    await parts.port.hold()
+    const waiting = socket('waiting')
+    parts.push(waiting)
+    await tick()
+    await tick()
+    expect(waiting.close).toHaveBeenCalled()
+    const during = socket('during')
+    parts.push(during)
+    await tick()
+    expect(during.close).toHaveBeenCalled()
+    expect(parts.woken).toHaveBeenCalledTimes(1)
+    parts.advance(RESTART_BACKOFF_MS)
+    parts.push(socket('again'))
+    await tick()
+    expect(parts.woken).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes a connection beyond the queue, which the node has not taken', async () => {
+    const parts = rig(async () => await new Promise(() => {}))
+    await parts.port.hold()
+    const sockets = Array.from({ length: QUEUE_MAX + 1 }, (_, index) => socket(String(index)))
+    for (const each of sockets) parts.push(each)
+    await tick()
+    await tick()
+    expect(sockets.slice(0, QUEUE_MAX).every((each) => (each.close as ReturnType<typeof vi.fn>).mock.calls.length === 0)).toBe(true)
+    expect(sockets[QUEUE_MAX]?.close).toHaveBeenCalled()
+  })
+
+  it('gives the port back and its connections that waited are closed', async () => {
+    const parts = rig(async () => await new Promise(() => {}))
+    await parts.port.hold()
+    const waiting = socket('waiting')
+    parts.push(waiting)
+    await tick()
+    await parts.port.close()
+    expect(waiting.close).toHaveBeenCalled()
+    expect(parts.server.close).toHaveBeenCalled()
+  })
+
+  it('refuses a listener before the port is held', () => {
+    expect(() => rig().port.listener()).toThrow(/before its port is held/)
+  })
+})

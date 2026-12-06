@@ -20,8 +20,10 @@ export interface UncheckedSourceFacts {
   readonly scheme: 'https' | 'http'
   /** The Ethereum node that said where the name points without proving it, when that is why nothing can check the source. */
   readonly node?: string
-  /** With `node`: it names an installed name resolver, not an Ethereum node. */
+  /** With `node`: it names a name resolver, not an Ethereum node. */
   readonly resolver?: true
+  /** With `resolver`: the resolver is of a package this browser carries, not one the person installed. */
+  readonly carried?: true
   /** The broad grants the site holds and has not had confirmed: `key` is `grantKey`'s. */
   readonly grants: ReadonlyArray<{ readonly key: string, readonly capability: CapabilityKind, readonly patterns: readonly Pattern[] }>
   /** Every other grant it holds at a broad risk, given while its files were checked, and has not had confirmed: the groups of standard codes it was allowed to use. */
@@ -60,7 +62,7 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
     title: facts.node === undefined ? `${facts.name} now loads from its server` : `${facts.name} now loads what ${facts.node} says`,
     message: facts.node === undefined
       ? `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`
-      : `${facts.node} is ${facts.resolver === true ? 'a name resolver you installed' : 'an Ethereum node you use'}, and it does not prove its answers, so Orivon cannot tell that what it says ${facts.name} points to is what its owner chose. ${facts.name} holds permissions you gave it while its files were checked.`,
+      : `${facts.node} is ${facts.resolver !== true ? 'an Ethereum node you use' : facts.carried === true ? 'a name resolver this browser carries' : 'a name resolver you installed'}, and it does not prove its answers, so Orivon cannot tell that what it says ${facts.name} points to is what its owner chose. ${facts.name} holds permissions you gave it while its files were checked.`,
     choices: [
       ...facts.grants.map(({ capability, patterns }, index) => {
         const { message, explanation } = describeCapabilityGrant(capability, patterns)

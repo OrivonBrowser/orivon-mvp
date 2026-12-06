@@ -20,7 +20,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { runCommand } from '../support/auth-support.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF } from './protocol-support.js'
@@ -78,6 +78,7 @@ it('files the integration a site runs on the fly under the same identifier as th
     try {
       app = await launchPhase(rig, {
         names: { [SITE_OTF]: 'otf' },
+        owners: ownedByPublisher(SITE_OTF),
         env: { ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS) },
         seed: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': provider.address } })) }
       })

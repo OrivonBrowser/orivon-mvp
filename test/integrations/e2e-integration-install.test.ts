@@ -33,7 +33,7 @@ const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
 const ORIGIN = `https://${SITE}`
 /** The grant records of the site under test: a fresh profile already holds the records of the rows the browser ships. */
-const siteGrants = (userData: string) => readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
+const siteGrants = (userData: string, origin = ORIGIN) => readStoredGrants(userData).filter((record) => record.origin === origin)
 const TRADE = `TRADE_0_1@${SITE}`
 const IDS = ['score', 'catalogue', 'search', 'trade']
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
@@ -58,11 +58,11 @@ async function hookState (app: ElectronApplication): Promise<Hook> {
   })
 }
 
-async function startInstall (app: ElectronApplication, ids?: string[]): Promise<void> {
+async function startInstall (app: ElectronApplication, ids?: string[], origin = ORIGIN): Promise<void> {
   await app.evaluate((_, [url, only]) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string, ids?: string[]) => void } }).__orivonDevIntegrationInstall
     hook.install(url as string, only as string[] | undefined)
-  }, [`${ORIGIN}/`, ids] as const)
+  }, [`${origin}/`, ids] as const)
 }
 
 async function startRemoval (app: ElectronApplication, id: string): Promise<void> {
@@ -91,12 +91,13 @@ async function removal (app: ElectronApplication, count: number): Promise<Hook['
   return (await hookState(app)).removals[count - 1]!
 }
 
-const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
+const bundleDirectory = (userData: string, origin = ORIGIN): string => join(userData, 'integrations', 'bundles', originHash(origin))
 const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: string, group: string, askedAtInstall?: boolean }> => codeGrantStorageFor(userData, false).read(principal) ?? []
 const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
 
 /** The site that offers the four integrations, as a version and a score name give its files, and the feed one of them lists. */
-async function offeredSite (): Promise<{ site: (version: string, scoreName?: string) => Promise<Record<string, string>>, feed: string }> {
+/** `withStandard` false leaves out the standard, whose code only the site named in it may define: a site at an address of its own content then offers three integrations. */
+async function offeredSite (withStandard = true): Promise<{ site: (version: string, scoreName?: string) => Promise<Record<string, string>>, feed: string }> {
   const module = moduleJson()
   module.code = TRADE
   const body = JSON.stringify(module)
@@ -104,7 +105,7 @@ async function offeredSite (): Promise<{ site: (version: string, scoreName?: str
   const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
   const feedUrl = `ipfs://${await feedCid(feed)}`
   const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
-    withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+    withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, ...(withStandard ? { standard } : {}), ...(scoreName === undefined ? {} : { scoreName }) }))
   return { site, feed }
 }
 
@@ -209,16 +210,20 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
   })
 }, TEST_TIMEOUT_MS)
 
+/** The address of the unreadable-list phase's site: the one its content identifier gives, which no package the build carries serves, since an unreadable list refuses every packet, the ENS package too. */
+const contentOrigin = (rig: Rig, key: string): string => `https://${rig.gateway.roots[key] ?? ''}.ipfs.orivon`
+
 /** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */
 const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${ORIGIN}#other`, origin: ORIGIN, future: true }] })
 
 it('refuses an install while the list of installed integrations is one another version wrote: the words say which file and the way out, no question opens, and the file is the same with its copy beside it', async () => {
   await runPhase('integration-install-list-unreadable', async (check) => {
-    const { site, feed } = await offeredSite()
+    const { site, feed } = await offeredSite(false)
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await site('1.0.0'), provider: providerFiles(), feed }, {})
+      const origin = contentOrigin(rig, 'v1')
       app = await launchPhase(rig, {
         names: { [SITE]: 'v1', [PROVIDER]: 'provider' },
         seed: (dir) => {
@@ -230,7 +235,7 @@ it('refuses an install while the list of installed integrations is one another v
       const userData = profileOf(app)
       const file = join(userData, 'integrations', 'installed.json')
 
-      await startInstall(app)
+      await startInstall(app, undefined, origin)
       const refused = await outcome(app, 1)
       const words = blockedWords(['installed.json'])
       check(`the install is refused before any question, as list-unreadable (${JSON.stringify(refused)})`, refused.outcome === 'refused' && refused.refusals?.length === 1 && refused.refusals[0]?.code === 'list-unreadable')
@@ -238,7 +243,7 @@ it('refuses an install while the list of installed integrations is one another v
       check('no question was opened', await questionGone(app))
       check('the list is byte for byte what the newer version wrote', readFileSync(file, 'utf8') === NEWER_INSTALLED)
       check('a copy of it was set aside beside it', existsSync(`${file}.corrupt`) && readFileSync(`${file}.corrupt`, 'utf8') === NEWER_INSTALLED)
-      check('nothing was added, no record of the site was written and no file of the site was kept', siteGrants(userData).length === 0 && !existsSync(bundleDirectory(userData)))
+      check('nothing was added, no record of the site was written and no file of the site was kept', siteGrants(userData, origin).length === 0 && !existsSync(bundleDirectory(userData, origin)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
 
       // Moved away, which a new list does from Health, the next start has no list and the install is asked as usual.
@@ -247,9 +252,9 @@ it('refuses an install while the list of installed integrations is one another v
       rmSync(file)
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, reuse: userData })
       await stubNativeDialogs(app)
-      await startInstall(app)
+      await startInstall(app, undefined, origin)
       const asked = await openQuestion(app)
-      check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 4 integrations from '))
+      check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 3 integrations from '))
       await answerQuestion(app, 'Cancel')
       check('and Cancel adds nothing', (await outcome(app, 1)).outcome === 'cancelled' && installedIds(userData).length === 0)
     } finally {

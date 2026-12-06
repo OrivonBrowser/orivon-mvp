@@ -126,6 +126,9 @@ export function installedResolverTitle (name: string): string {
   return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 
+/** A resolver's shown name without the qualifier that marks one a person installed: for a resolver of a package the build itself carries, which is never described as an installed one. */
+export const carriedResolverName = (shown: string): string => shown.endsWith(RESOLVER_QUALIFIER) ? shown.slice(0, -RESOLVER_QUALIFIER.length) : shown
+
 const NODE_QUALIFIER = ' (installed node)'
 
 /**
@@ -291,9 +294,15 @@ export class SourceOffered extends ResolutionError {
  * `resolver`, an installed name resolver of that name said it.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true, readonly through?: HeldThrough) {
     super('unavailable', message)
   }
+}
+
+/** Where an installed name resolver's held answer came from: `row`, the handle main gave the resolver, and `nodes`, the handles main gave the providers its own reads went through. Both are main's word, held to what it replied with. */
+export interface HeldThrough {
+  readonly row?: string
+  readonly nodes: readonly string[]
 }
 
 /** `SourceOffered` for the public IPFS gateways, the row `ipfs-gateways`. */

@@ -20,7 +20,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { overlayShown, shoot, waitOverlay } from '../support/auth-support.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, protocolRows, SITE_A } from './protocol-support.js'
@@ -63,7 +63,7 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
     const rig = await startRig({ a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A, slowMs: SLOW_MS })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, owners: ownedByPublisher(SITE_A) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

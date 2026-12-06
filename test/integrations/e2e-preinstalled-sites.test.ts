@@ -382,7 +382,8 @@ it('a listed packet is in the registry when the first window is drawn, holds its
 it('a removed packet stays removed across a restart, and \'Add from a site...\' adds it again under its package name', async () => {
   await runPhase('preinstalled-packet-lifecycle', async (check) => {
     const v1 = await packetFiles()
-    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)])
+    // Beside the packets the build carries: the site is read at a `.eth` name, which the ENS package answers.
+    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)], true)
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     try {

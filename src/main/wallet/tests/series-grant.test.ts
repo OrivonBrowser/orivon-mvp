@@ -138,11 +138,23 @@ describe('what the watch listens to', () => {
 
 describe('the ports over the broker', () => {
   const row = (code: string, group: string, duration: 'this-time' | 'remembered') => ({ code, group, duration })
-  function broker (rows: Record<string, ReturnType<typeof row>[]>) {
+  function broker (rows: Record<string, ReturnType<typeof row>[]>, unreadable = false) {
     const listeners = new Set<(origin: string) => void>()
     const asked: string[] = []
     const fake: GrantBroker = {
-      use: { granted: (principal) => { asked.push(principal); return rows[principal] ?? [] } },
+      use: {
+        // The broker's site door refuses a principal, as the real one does.
+        granted: (principal) => {
+          if (principal.startsWith('integration:')) throw new Error('broker method called with a string that is not an origin')
+          asked.push(principal)
+          return rows[principal] ?? []
+        },
+        grantedPrincipal: (principal) => {
+          if (unreadable) throw new Error('the stored code grants could not be read')
+          asked.push(principal)
+          return rows[principal] ?? []
+        }
+      },
       onGrantsChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
     }
     return { fake, listeners, asked }
@@ -168,6 +180,16 @@ describe('the ports over the broker', () => {
     expect(ports.durationOf(SITE)).toBe('this-time')
     expect(ports.durationOf(OTHER)).toBeUndefined()
     expect(seriesGrantPorts(fake, () => true).durationOf(OTHER)).toBe('remembered')
+  })
+
+  it('read an integration principal at the door that takes it, and hold nothing when its grants cannot be read', () => {
+    const NODE = 'integration:https://store.example#store'
+    const { fake } = broker({ [NODE]: [row('ETH_0_1', 'plan', 'remembered')], [SITE]: [row('ETH_0_1', 'plan', 'this-time')] })
+    const ports = seriesGrantPorts(fake, () => true, 'plan')
+    expect(ports.durationOf(NODE)).toBe('remembered')
+    expect(ports.durationOf(SITE)).toBe('this-time')
+    expect(seriesGrantPorts(fake, () => true).durationOf(NODE)).toBeUndefined()
+    expect(seriesGrantPorts(broker({ [NODE]: [row('ETH_0_1', 'plan', 'remembered')] }, true).fake, () => true, 'plan').durationOf(NODE)).toBeUndefined()
   })
 
   it('tell the changes of the broker and give the listener back, and ask the shell for the open pages', () => {

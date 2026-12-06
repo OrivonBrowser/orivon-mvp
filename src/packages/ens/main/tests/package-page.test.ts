@@ -2,6 +2,7 @@
 // and the resolver, which only reads, sends a site that asks it to change a name there.
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../../contracts/index.js'
+import { conditionWordsOf } from '../../../../integrations/condition-report.js'
 import { isPackagePage, rowKeysOf } from '../../../../integrations/registry-model.js'
 import { RECORD_CHANGE_ELSEWHERE } from '../../integration/answers.js'
 import { ENS_PACKAGE } from '../../integration/declaration.js'
@@ -18,7 +19,8 @@ describe('the page of the ENS package', () => {
     expect(rowKeysOf(ENS_RECORDS_DECLARATION, manifest.package.gui)).toEqual([`page:${ENS_RECORDS_DECLARATION.id}`])
   })
 
-  it('is where the resolver sends a site that asks it to change a name', () => {
+  it('is where the resolver sends a site that asks it to change a name, in words the router tells whole', () => {
     expect(RECORD_CHANGE_ELSEWHERE).toContain(`orivon://integrations/GUI/${ENS_PACKAGE}`)
+    expect(conditionWordsOf(RECORD_CHANGE_ELSEWHERE)).toBe(RECORD_CHANGE_ELSEWHERE)
   })
 })
