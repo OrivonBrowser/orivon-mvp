@@ -24,7 +24,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { bucketOf } from '../web3/score-provider-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { recordSignerFiles } from '../apps/integrations/record-signer/site.mjs'
@@ -59,6 +59,7 @@ beforeAll(async () => {
   }, {})
   app = await launchPhase(rig, {
     names: { [ANSWERING]: 'answerer', [CALLER]: 'caller' },
+    owners: ownedByPublisher(ANSWERING, CALLER),
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
     env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK },
     seed: async (dir: string) => {
@@ -70,7 +71,7 @@ beforeAll(async () => {
   await stubNativeDialogs(app)
   for (const site of [ANSWERING, CALLER]) {
     const installed = await seam<{ outcome: string }>(app, 'install', `https://${site}/`, ['fixturens'])
-    expect(installed.outcome).toBe('installed')
+    expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
     const started = await seam<{ ok: boolean }>(app, 'start', principalOf(site))
     expect(started.ok).toBe(true)
   }
