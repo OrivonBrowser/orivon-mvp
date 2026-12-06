@@ -16,13 +16,14 @@ import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, isLookup, namespaceOf, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { wordsFor } from './router-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/resolution/offchain-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
@@ -79,7 +80,7 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, say }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
@@ -257,6 +258,15 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
+    // A lookup of a name is counted once, by how it ended, when a provider was asked: a call refused before that asked nobody.
+    const noteEnding = isLookup(found.moduleCode, fn) ? noteLookup?.() : undefined
+    let counted = false
+    const countAs = (ending: Parameters<NonNullable<typeof noteEnding>>[0]): void => {
+      if (counted) return
+      counted = true
+      noteEnding?.(ending)
+    }
+    let reached = false
     let words: string | undefined
     let crashed = false
     try {
@@ -265,6 +275,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
         const asked = now()
+        reached = true
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
@@ -301,6 +312,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             continue
           }
           outcomes?.()?.answered(provider.id)
+          countAs('answered')
           metered?.value(checked.value)
           // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
           context.readThrough?.(provider.id)
@@ -308,6 +320,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           return proved
         }
         outcomes?.()?.answered(provider.id)
+        countAs('answered')
         metered?.value(checked.value)
         return checked.value
       }
@@ -315,6 +328,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       const unanswered = fail('unavailable', words ?? wordsFor('unavailable'))
       throw crashed ? providerCrashed(unanswered) : unanswered
     } catch (error) {
+      // An installed resolver's words are said under its name, so the sentence is looked for within them.
+      if (reached) countAs(words?.includes(OFFCHAIN_NOT_FOLLOWED) === true ? 'refusedOffchain' : 'failed')
       metered?.failed()
       throw error
     } finally {

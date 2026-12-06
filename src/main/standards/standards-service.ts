@@ -6,6 +6,7 @@ import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
 import { liveRegistry, type LiveRegistry } from './live-registry.js'
@@ -88,6 +89,8 @@ export interface StandardsService {
   allowPerRequestFallback (allowed: (() => boolean) | undefined): void
   /** Tells the router which parties' chains follow no offchain lookup (`StandardRouterOptions.followsNoOffchain`). The router asks at each call; until this is called, none does. */
   followNoOffchain (judge: ((party: string) => boolean) | undefined): void
+  /** Tells the router where to note how each lookup of a name ended (`StandardRouterOptions.noteLookup`). The router asks at each call; until this is called, none is counted. */
+  countLookups (note: ((ending: NameLookupEnding) => void) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -179,7 +182,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
   let noOffchain: ((party: string) => boolean) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, say: (line) => { console.warn(line) } })
+  let lookupNote: ((ending: NameLookupEnding) => void) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, noteLookup: () => lookupNote, say: (line) => { console.warn(line) } })
   return {
     registry,
     view: registry.view,
@@ -193,6 +197,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     budgetsFrom: (source) => { budgets = source },
     askSpentFrom: (source) => { spentAsker = source },
     allowPerRequestFallback: (allowed) => { perRequest = allowed },
-    followNoOffchain: (judge) => { noOffchain = judge }
+    followNoOffchain: (judge) => { noOffchain = judge },
+    countLookups: (note) => { lookupNote = note }
   }
 }

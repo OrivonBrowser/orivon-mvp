@@ -11,7 +11,6 @@ import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import { failedSaying } from '../failure-words.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
-import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, the account it is paid to and the account that controls it, IPFS and Swarm, the content a record names, and the keeping of files. */
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
@@ -35,8 +34,6 @@ export interface BuiltinEnvironment {
   readonly isAgent?: (principal: Principal) => boolean
   /** Whether `principal` is the principal of a protocol integration, as the person's registry says. The name it looks up is the one an address wrote, so its lookup follows no offchain gateway either; without it no caller is one. */
   readonly isProtocol?: (principal: Principal) => boolean
-  /** Notes how a lookup of a name ended, for the report: a count by ending, nothing a caller asked. */
-  readonly noteNameLookup?: NoteNameLookup
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
   /** Runs a folder the caller keeps in a view nobody sees and says what it showed (`../../preview/`); without it `previewInspect` is unavailable. */

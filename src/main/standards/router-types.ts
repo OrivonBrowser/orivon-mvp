@@ -4,6 +4,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow, OtherRecordsWord } from '../../contracts/index.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
+import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -231,6 +232,8 @@ export interface StandardRouterOptions {
    * registry that knows what a principal is starts after the router; absent, no chain is one.
    */
   readonly followsNoOffchain?: (() => ((party: string) => boolean) | undefined) | undefined
+  /** Notes how a call of a function that looks a name up ended once a provider was asked, for the report: a count by ending, nothing a caller asked. Absent, none is counted. */
+  readonly noteLookup?: (() => ((ending: NameLookupEnding) => void) | undefined) | undefined
   /** Where the router says why a call could not be answered (Rule 19): a line that names a code and a tunnel, never a site or a party. Absent, none is said. */
   readonly say?: ((line: string) => void) | undefined
 }

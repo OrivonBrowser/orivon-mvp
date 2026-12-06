@@ -15,6 +15,8 @@ interface CallRules {
   /** The first provider of the call's key answers alone: its failure ends the call, and no other provider is asked in its place. */
   readonly alone?: true
   readonly check?: AnswerCheck
+  /** The function looks a name up (its records, the account it is paid to, the account that controls it): how each call ends is counted for the report. */
+  readonly lookup?: true
 }
 
 const payableCoin: ArgumentGate = (args) => isPayableCoinType(args[1]) ? null : 'coinType is not a coin a name can be paid on'
@@ -28,8 +30,10 @@ const accountOfCoin: AnswerCheck = (args, value) => {
 }
 
 const RULES: ReadonlyMap<string, CallRules> = new Map([
-  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin }],
-  ['NAMES_OWNER_0_1.owner', { alone: true }]
+  ['NAMES_0_1.resolve', { lookup: true }],
+  ['NAMES_0_2.resolve', { lookup: true }],
+  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
+  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }]
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)
@@ -47,6 +51,9 @@ export function namespaceOf (name: string): string | null {
   const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
+
+/** Whether `fn` of the module looks a name up, so the router counts how each of its calls ends. */
+export const isLookup = (moduleCode: string, fn: string): boolean => rulesOf(moduleCode, fn)?.lookup === true
 
 /** Whether the first provider of the call's key answers `fn` alone. */
 export const answersAlone = (moduleCode: string, fn: string): boolean => rulesOf(moduleCode, fn)?.alone === true
