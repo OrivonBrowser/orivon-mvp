@@ -17,6 +17,7 @@ import type { HostLogSink } from '../integration-host/channel.js'
 import { hostLabel, labelledSink } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
+import { isListedOrigin } from '../integrations/listed-origins.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { declaresListener } from '../integrations/declared-sockets.js'
 import { ANSWERS_ON_CALL_ROUTE, opensConnection } from '../integrations/reach-tables.js'
@@ -233,6 +234,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     router: () => standards.useRouter,
     answersOnCallRoute: (principal) => rows(principal).some((entry) => ANSWERS_ON_CALL_ROUTE.has(entry.type)),
     nodeRoute: (principal) => nodeRouteOf(ctx, principal)?.tunnel,
+    // The one test of "the build carries it" the carried Account label uses: the build's own list of packets pairs the row's origin with a package name.
+    carried: (principal) => { const own = rows(principal); return own.length > 0 && own.every((entry) => isListedOrigin(ctx.integrationInstall?.packageNames, entry.origin)) },
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.
