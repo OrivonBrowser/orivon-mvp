@@ -64,7 +64,7 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
 export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress, held?: SourceHeld): SiteRecord {
   const walked = site.servedFrom
   const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
-    ? { source: at.claim.by.row, checks: 'verified', checkedBy: walked.checkedBy }
+    ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'verified', checkedBy: walked.checkedBy }
     : { source: at.claim.by.row, checks: 'unchecked' }
   if (held !== undefined && servedFrom.checks !== 'verified') throw held
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }

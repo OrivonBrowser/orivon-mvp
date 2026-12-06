@@ -9,15 +9,17 @@ import { LOADING_LABEL, WAITING_WORDS } from '../registry.js'
 import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { openStep } from '../resolution/progress.js'
+import { firstStep } from '../resolution/pointer-chain.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import { ResolutionError, SourceOffered, mostSpecificFailure, sourceOffered } from '../resolution/records.js'
-import type { NameRecord, RecordType } from '../resolution/records.js'
+import type { NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { planWalk, subDeadlineMs } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { checkAddressReport } from '../../standards/record-identity.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
+import { fixedRecordOf } from './record-fetch.js'
 import { NoIntegrationNow, OpensOnlyFrom } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
 import { installedOfRow, viaOfRow } from './scheme-row.js'
@@ -51,6 +53,17 @@ const cured = (error: ResolutionError): boolean => error.failure === 'unavailabl
 function checkedAs (row: string, fixed: boolean, installed: InstalledRows): ServedFrom | undefined {
   if (!fixed || !Object.hasOwn(installed, row) || installed[row]?.checksIdentity !== true) return undefined
   return { checks: 'verified', checkedBy: { id: row, name: rowNameOf(row, installed) } }
+}
+
+/**
+ * The first hop of a page the walk checked against its typed address: the address itself, a content record of the claim's type that the walk was given (`via: 'address'`), as the hop of a name's
+ * walk is the record it read. An install reads it (`contentAddressOf`) to keep the content id the address names. None for an address that names no content id outright, or a claim with no identity.
+ */
+function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined {
+  if (claim.identity === undefined) return undefined
+  const fixed = fixedRecordOf(claim.identity, name)
+  const record = typeof fixed === 'string' ? undefined : fixed.names.records[0]
+  return record === undefined ? undefined : firstStep(fixed.names.name, record)
 }
 
 /**
@@ -121,7 +134,10 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
           // Never the integration's own word: whatever a mount carried is dropped, and only what the walk found is said.
           const { servedFrom: _own, ...site } = mounted
           const checked = checkedAs(step.row, report.fixed, installed)
-          return checked === undefined ? site : { ...site, servedFrom: checked }
+          if (checked === undefined) return site
+          // The hop is what an install may keep a content id by, so it is recorded only for a page a row checked against the very id the address names.
+          const hop = addressHop(claim, name)
+          return { ...site, ...(hop === undefined ? {} : { pointers: [hop] }), servedFrom: hop === undefined ? checked : { ...checked, record: claim.identity as RecordType } }
         } catch (error) {
           // The integration is off for the scheme, or the scheme opens only from another place: what the claim says, not what a row did, so no other row is asked and the page is the claim's own.
           if (signal?.aborted === true || error instanceof NoIntegrationNow || error instanceof OpensOnlyFrom) throw error

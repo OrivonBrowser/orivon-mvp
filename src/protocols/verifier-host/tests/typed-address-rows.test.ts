@@ -167,6 +167,19 @@ describe('what a typed address read through the person\'s rows says of its bytes
   })
 })
 
+describe('the first hop of a typed address a row checked, which an install keeps a content id by', () => {
+  const mountOf = async (host: RunningHost) => await host.answer({ kind: 'mount', host: TYPED, partition: `https://${TYPED}` }) as unknown as { pointers: readonly Record<string, unknown>[], servedFrom?: Record<string, unknown>, root?: unknown }
+
+  it('is the address itself, as a content record of the claim\'s type, when the reader checked the page against the id the address names', async () => {
+    const { host } = await started(ipfsOrder('off', 'on'))
+    const mounted = await mountOf(host)
+    const cid = dag.root.toString()
+    expect(mounted.root).toEqual({ identity: `cid:${cid}` })
+    expect(mounted.pointers).toEqual([{ step: 'contenthash', name: cid, pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }])
+    expect(mounted.servedFrom).toMatchObject({ checks: 'verified', record: 'ipfs', checkedBy: { id: GATEWAYS_ROW_ID } })
+  })
+})
+
 describe('a site\'s own choice of a row, for a typed address', () => {
   it('reads a row it picks that the person has On first, as it does for a name', async () => {
     const { host, reader } = await started(ipfsOrder('on', 'on'))

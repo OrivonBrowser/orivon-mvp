@@ -42,7 +42,21 @@ describe('a typed address read through a row that checks the identity of its con
   it('is checked, by that row, when the row reports the identity the address names', async () => {
     const { through } = rig([[ROW, true]], () => `cid:${CID}`)
     const site = await through(CID, walkOf(order(ROW)))
-    expect(site.servedFrom).toMatchObject({ checks: 'verified', checkedBy: { id: ROW, name: 'IPFS Mynet reader' } })
+    expect(site.servedFrom).toMatchObject({ checks: 'verified', record: 'ipfs', checkedBy: { id: ROW, name: 'IPFS Mynet reader' } })
+  })
+
+  it('records the address itself as the first hop of a page it checked, the content id a pin of the install keeps', async () => {
+    const { through } = rig([[ROW, true]], () => `cid:${CID}`)
+    const site = await through(CID, walkOf(order(ROW)))
+    expect(site.pointers).toEqual([{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }])
+  })
+
+  it('records no hop for a page it did not check, nor for an address that is not a content id', async () => {
+    const unchecked = await rig([[ROW, false]], () => `cid:${CID}`).through(CID, walkOf(order(ROW)))
+    expect(unchecked.pointers).toEqual([])
+    expect(unchecked.servedFrom?.record).toBeUndefined()
+    const named = await rig([[ROW, true]], () => `cid:${CID}`).through('hello', walkOf(order(ROW)))
+    expect(named.pointers).toEqual([])
   })
 
   it('names the row that served it when an earlier row could not', async () => {
@@ -127,6 +141,11 @@ describe('the record a typed address becomes', () => {
 
   it('keeps the word of the walk that a row checked it, with the row, and files it under the scheme\'s row as before', () => {
     expect(recordOf({ checks: 'verified', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', checks: 'verified', checkedBy: CHECKER })
+  })
+
+  it('keeps the record type the walk read the address as, which the pin of an install checks the hop against', () => {
+    expect(recordOf({ checks: 'verified', record: 'ipfs', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', record: 'ipfs', checks: 'verified', checkedBy: CHECKER })
+    expect(recordOf({ checks: 'unchecked', record: 'ipfs' })).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
   })
 
   it('is never checked without the row that checked it, which no level could then limit', () => {

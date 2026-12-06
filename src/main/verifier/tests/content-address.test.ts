@@ -111,6 +111,42 @@ describe('contentAddressOf', () => {
     })
   })
 
+  describe('a typed content id an installed reader read, whose first hop is the address itself', () => {
+    const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    const hop = (pointer: ContentPointer): SiteProvenance['pointers'] => [{ step: 'contenthash', name: CID, pointer, provenance: { via: 'address' } }]
+    const typed = (pointers: SiteProvenance['pointers'], served: SiteProvenance['servedFrom'], identity = `cid:${CID}`): SiteProvenance => ({
+      host: `${CID}.ipfs.orivon`, resolver: 'p00000000001', pointers, root: { identity }, ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1, ...(served === undefined ? {} : { servedFrom: served })
+    })
+    const verified = { source: 'p00000000001', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
+
+    it('records the content id the address names, as a verified hop of no name and no block', () => {
+      expect(contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), verified))).toEqual({ cid: CID, via: 'ipfs', pointersVerified: true })
+    })
+
+    it('records a Swarm reference the same way', () => {
+      const reference = `bah5acgza${'a'.repeat(52)}`
+      expect(contentAddressOf(typed(hop({ kind: 'swarm', cid: reference }), { ...verified, record: 'bzz' }, `cid:${reference}`))).toEqual({ cid: reference, via: 'swarm', pointersVerified: true })
+    })
+
+    it('records nothing for a page the walk did not mark verified, or that carries no walk', () => {
+      expect(() => contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), { ...verified, checks: 'unchecked' }))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), undefined))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('records nothing for a typed address with no hop, which is a page the walk checked against nothing', () => {
+      expect(() => contentAddressOf(typed([], verified))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('records nothing for a link, or for a hop of any other kind, whatever the walk says', () => {
+      expect(() => contentAddressOf(typed(hop({ kind: 'link', url: `ipfs://${CID}` }), verified))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(typed(hop({ kind: 'arweave', id: 'a'.repeat(43) }), verified))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('records nothing when the identity the reader reported is not the id the address names', () => {
+      expect(() => contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), verified, `cid:${OTHER}`))).toThrow(/IPFS or Swarm/)
+    })
+  })
+
   it('refuses a site with no contenthash hop', () => {
     expect(() => contentAddressOf(provenance([]))).toThrow(/contenthash/)
   })
