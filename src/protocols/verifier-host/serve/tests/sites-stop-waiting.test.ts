@@ -2,16 +2,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
-import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from '../sites.js'
+import { MAX_MOUNTS_PER_PRINCIPAL } from '../sites.js'
+import { DEFAULT_WITH_IPFS } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } }
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
-const rowOf = (gatherer: DataGatherer): { row: string, gatherer: DataGatherer } => ({ row: 'ipfs-node', gatherer })
 
 describe('Sites, when a caller stops waiting for a mount', () => {
   const PRINCIPAL = 'code:app.example'
@@ -34,7 +34,7 @@ describe('Sites, when a caller stops waiting for a mount', () => {
     }
     const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
     const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
-    return { sites: new Sites(r, Date.now, 5_000, () => {}, () => false, () => false, DEFAULT_LOAD_ORDER, MAX_MOUNTS_PER_PRINCIPAL), state }
+    return { sites: sitesOf(r, Date.now, 5_000, () => {}, () => false, () => false, DEFAULT_WITH_IPFS, MAX_MOUNTS_PER_PRINCIPAL), state }
   }
   const asked = async (promise: Promise<unknown>): Promise<unknown> => await promise.catch((error: unknown) => error)
 

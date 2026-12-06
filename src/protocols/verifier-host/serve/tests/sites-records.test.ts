@@ -5,12 +5,14 @@ import { describe, expect, it } from 'vitest'
 import { defineProtocol } from '../../../protocol.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import type { DataGatherer, GatheredFile, MountHints, MountedSite, NameResolver } from '../../../resolution/providers.js'
-import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
+import { setMode } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { Sites } from '../sites.js'
+import type { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
 import type { FixedLoad } from '../sites.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PAGE = 'code:https://app.example'
@@ -40,13 +42,13 @@ function rig (root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }) {
     }
   }
   const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => { resolved.push(name); return [record] } }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-gateways', gatherer }] })])
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer, GATEWAYS_ROW_ID)] })])
   return { mounts, resolved, registry }
 }
 
-const ORDER = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+const ORDER = setMode(DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, 'on')
 function sites (registry: ProtocolRegistry): Sites {
-  const made = new Sites(registry)
+  const made = sitesOf(registry)
   made.setOrder(ORDER)
   return made
 }
@@ -55,7 +57,7 @@ describe('Sites, for records the caller fixed', () => {
   it('resolves no name, and asks the source for the party the caller names, in the partition that asked', async () => {
     const { mounts, resolved, registry } = rig()
     const loaded = await sites(registry).getRecords(LABEL, load, PAGE)
-    expect(loaded.site.servedFrom).toMatchObject({ source: 'ipfs-gateways', checks: 'verified' })
+    expect(loaded.site.servedFrom).toMatchObject({ source: GATEWAYS_ROW_ID, checks: 'verified' })
     expect(resolved).toEqual([])
     expect(mounts).toEqual([{ name: CID, partition: PAGE, hints: expect.objectContaining({ party: 'fetch for app.example' }) }])
   })

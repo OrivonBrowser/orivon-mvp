@@ -4,7 +4,9 @@ import type { DataGatherer, MountedSite, NameResolver, ResolveOptions } from '..
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, Sites } from '../sites.js'
+import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from '../sites.js'
+import type { Sites } from '../sites.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -36,8 +38,8 @@ function rig (timeoutMs = 60_000): Rig {
     }
   }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
-  return { sites: new Sites(registry, Date.now, timeoutMs), seen, release: () => { release() } }
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+  return { sites: sitesOf(registry, Date.now, timeoutMs), seen, release: () => { release() } }
 }
 
 const flush = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }

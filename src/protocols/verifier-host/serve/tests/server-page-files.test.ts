@@ -15,9 +15,10 @@ import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
 import { PARTITION_HEADER } from '../../../../loader/fetch/content-root.js'
 import { RoutedSites } from '../routed-sites.js'
-import { Sites } from '../sites.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -35,7 +36,7 @@ const mount = (): MountedSite => ({
   gatherer: 'stub',
   root: { kind: 'ipfs', cid: ROOT },
   pointers: [],
-  servedFrom: { source: 'ipfs-node', checks: 'verified' },
+  servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, _range, signal) => {
     if (path === '/missing.js') throw new ResolutionError('not-found', 'no such file in this site')
     if (path === '/forged.js') throw new ResolutionError('unverifiable', 'a block of this file does not match its address')
@@ -50,10 +51,10 @@ const mount = (): MountedSite => ({
 const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async () => [nameRecord] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => mount() }
-const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
 
 /** A table that tells main of its page loads, so every document is served under a load that counts files. */
-const real = new RoutedSites(new Sites(registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => {}), () => new Sites(registry))
+const real = new RoutedSites(sitesOf(registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => {}), () => sitesOf(registry))
 /** The same server asked to answer from a load the test holds, for the requests whose answer is the point. */
 const fixed = new LoadProgress()
 const stub: ServedSites = {

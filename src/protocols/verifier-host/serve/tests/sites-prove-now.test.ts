@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { ResolutionError, rootId } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
-import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
 import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import { referenceCid } from '../../../swarm/reference.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { DEFAULT_WITH_IPFS, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { SWARM_ROW, WITH_SWARM, rowOf, sitesOf, swarmRowOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 /** A CID of each kind a source may report: the walk refuses a report of any other shape. */
@@ -16,11 +17,6 @@ const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_B = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const SWARM_B = referenceCid('ab'.repeat(32))
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
-const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
-/** The row of the Swarm package: an installed-style row, and an order that holds it On after the IPFS node. */
-const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
-const swarmRowOf = (gatherer: DataGatherer): { row: string, gatherer: DataGatherer, installed: { type: 'bzz', name: string } } => ({ row: SWARM_ROW, gatherer, installed: { type: 'bzz', name: 'Swarm node' } })
-const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 /** A registry whose resolve behaviour can be swapped mid-test, against the SAME name. */
@@ -36,7 +32,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('asks the name although a fresh record is kept, and keeps the answer for the requests that follow', async () => {
     const clock = { now: 0 }
     const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     await sites.get('a.eth', P)
     expect(calls.n).toBe(1)
 
@@ -51,7 +47,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('waits for the name past the fresh window, where a page load is served what is kept', async () => {
     const clock = { now: 0 }
     const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     await sites.get('a.eth', P)
 
     clock.now = SITE_TTL_MS + 1
@@ -62,7 +58,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('joins a re-prove already running, and starts none of its own', async () => {
     const clock = { now: 0 }
     const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     await sites.get('a.eth', P)
 
     clock.now = SITE_TTL_MS + 1
@@ -80,7 +76,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('joins the mount running for a name too old to serve, and starts none of its own', async () => {
     const clock = { now: 0 }
     const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     await sites.get('a.eth', P)
 
     clock.now = STALE_SERVE_MS + 1
@@ -98,7 +94,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('paces a name that cannot be proven, as a stale page load does', async () => {
     const clock = { now: 0 }
     const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     await sites.get('a.eth', P)
 
     clock.now = 1
@@ -114,7 +110,7 @@ describe('Sites.proveNow: whether a name moved', () => {
 
   it('asks one name at a time, so a page load never waits behind a round of checks', async () => {
     const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r)
+    const sites = sitesOf(r)
     const hosts = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, index) => `name${String(index)}.eth`)
     for (const host of hosts) await sites.get(host, P)
 
@@ -141,7 +137,7 @@ describe('Sites.proveNow: whether a name moved', () => {
 
   it('mounts a name nothing holds, and keeps it', async () => {
     const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r)
+    const sites = sitesOf(r)
     const proven = await sites.proveNow('a.eth', P)
     expect(await sites.get('a.eth', P)).toBe(proven)
     expect(calls.n).toBe(1)
@@ -150,7 +146,7 @@ describe('Sites.proveNow: whether a name moved', () => {
   it('fails when the name cannot be proven, and leaves what is kept to serve', async () => {
     const clock = { now: 0 }
     const { registry: r, resolve } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
+    const sites = sitesOf(r, () => clock.now)
     const kept = await sites.get('a.eth', P)
 
     clock.now = 1
@@ -171,7 +167,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
     const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
     const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
-    return { clock, mounts, sites: new Sites(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
+    return { clock, mounts, sites: sitesOf(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
   }
 
   it('proves the name again for a check although a record is fresh, and answers the other mount while the open document goes on describing what it runs', async () => {
@@ -193,7 +189,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     clock.now = 2
     mounts.node = true
     const back = await sites.proveNow('a.eth', P)
-    expect(back.site.servedFrom?.source).toBe('ipfs-node')
+    expect(back.site.servedFrom?.source).toBe(NODE_ROW_ID)
     expect(back).not.toBe(first)
     expect(await sites.get('a.eth', P)).toBe(back)
   })
@@ -214,7 +210,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const current = { cid: CID_A }
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: current.cid } }] }
     const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: current.cid } }) }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), () => clock.now)
+    const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), () => clock.now)
     const choice = { crossCheck: false, only: 'contenthash' } as const
     const before = await sites.proveNow('a.eth', P, choice)
     expect(await sites.held('a.eth', P, CID_A)).toBe(before)

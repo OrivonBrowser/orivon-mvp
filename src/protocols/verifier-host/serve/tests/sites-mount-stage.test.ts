@@ -4,13 +4,13 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, Sites } from '../sites.js'
+import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from '../sites.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 /** A CID an IPFS source may report: the walk refuses a report of any other shape. */
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } }
-const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function registry (resolve: () => Promise<NameRecord[]>): ProtocolRegistry {
@@ -27,7 +27,7 @@ describe('a mount that runs out of time says where it was, and not which name', 
   it('names proving the name, when the name never resolves', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const r = registry(hanging)
-    await expect(new Sites(r, Date.now, 50).get('slow.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(sitesOf(r, Date.now, 50).get('slow.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(lines(spy)).toEqual(['[verifier] a name was not verified within 0.05 s while proving the name'])
   })
 
@@ -36,14 +36,14 @@ describe('a mount that runs out of time says where it was, and not which name', 
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
     const gatherer: DataGatherer = { id: 'slow', supports: () => true, mount: hanging }
     const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
-    await expect(new Sites(r, Date.now, 50).get('slow.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(sitesOf(r, Date.now, 50).get('slow.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(lines(spy)).toEqual(['[verifier] a name was not verified within 0.05 s while loading its content'])
   })
 
   it('names waiting for a free slot, for a name queued behind a full set of mounts', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const r = registry(hanging)
-    const sites = new Sites(r, Date.now, 50)
+    const sites = sitesOf(r, Date.now, 50)
     const proving = MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM
     const names = Array.from({ length: proving + 1 }, (_, i) => `n${String(i)}.eth`)
     await Promise.allSettled(names.map(async (name) => await sites.get(name, P)))

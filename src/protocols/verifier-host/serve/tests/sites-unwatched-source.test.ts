@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
 import type { LoadRow } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { NameResolver } from '../../../resolution/providers.js'
@@ -8,13 +7,15 @@ import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import type { GatherAsk, GatherAsker } from '../../gather-asker.js'
 import { createIntegrationSource } from '../../integration-source.js'
-import { Sites } from '../sites.js'
+import type { Sites } from '../sites.js'
+import { DEFAULT_WITH_IPFS } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 const ID = 'a'.repeat(43)
 const ROW = 'https://arweave.example#arw-source'
 const record: NameRecord = { type: 'arw', pointer: { kind: 'arweave', id: ID }, provenance: { via: 'fixture' } }
-const ORDER: LoadRow[] = [...DEFAULT_LOAD_ORDER.filter((row) => row.id !== ROW), { id: ROW, mode: 'on' }]
+const ORDER: LoadRow[] = [...DEFAULT_WITH_IPFS.filter((row) => row.id !== ROW), { id: ROW, mode: 'on' }]
 
 /** A table that tells main of the loads a page claims, whose only way to load an Arweave record is an installed source that records what it is asked. */
 function table (): { sites: Sites, asks: GatherAsk[] } {
@@ -30,7 +31,7 @@ function table (): { sites: Sites, asks: GatherAsk[] } {
   const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async () => [record] }
   const gatherer = createIntegrationSource({ source: { row: ROW, record: 'arw', name: 'Arweave example' }, asker, salt: 'aabbccdd' })
   const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: ROW, gatherer, installed: { type: 'arw', name: 'Arweave example' } }] })])
-  const sites = new Sites(registry, () => 0, undefined, undefined, undefined, undefined, ORDER, undefined, () => {})
+  const sites = sitesOf(registry, () => 0, undefined, undefined, undefined, undefined, ORDER, undefined, () => {})
   return { sites, asks }
 }
 
@@ -51,7 +52,8 @@ describe('Sites: which mounts an installed source is asked for lines', () => {
     await sites.get('b.eth', P)
     asks.length = 0
     await sites.proveNow('b.eth', P)
-    await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone' }, P)
+    // A fixed load is answered only with content that was checked, and an installed reader's word counts as the check only where `readerCounts` says the person's providers rate it enough.
+    await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone', readerCounts: async () => true }, P)
     await sites.get('f.eth', undefined, false, true)
     await sites.latest('g.eth', undefined)
     expect(mounts(asks)).toHaveLength(4)

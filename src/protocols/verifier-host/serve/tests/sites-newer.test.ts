@@ -4,13 +4,12 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { Sites } from '../sites.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 /** A CID an IPFS source may report: the walk refuses a report of any other shape. */
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } }
-const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 describe('Sites: a site that holds a newer version', () => {
@@ -27,7 +26,7 @@ describe('Sites: a site that holds a newer version', () => {
         return made
       }
     }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]))
+    const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]))
     const first = (await sites.get('a.eth', P)).site
     newer = true
     expect((await sites.get('a.eth', P)).site).toBe(first)

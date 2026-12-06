@@ -4,7 +4,7 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { Sites } from '../sites.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } }
@@ -14,7 +14,7 @@ function world () {
   const mounted: string[] = []
   const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (names) => { mounted.push(String((names as { name?: unknown }).name ?? '')); return site } }
-  const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })]))
+  const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]))
   return { sites, mounted }
 }
 
@@ -53,7 +53,7 @@ describe('Sites: forgetting what an integration read for the Web3 row', () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => { mounted.push(name); return [record] } }
     const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
     const reading: DataGatherer = { id: 'stub', supports: () => true, mount: async (name) => { const id = through[name]; return id === undefined ? site : readThrough(id) } }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer: Object.keys(through).length === 0 ? gatherer : reading }] })]))
+    const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(Object.keys(through).length === 0 ? gatherer : reading)] })]))
     return { sites, mounted }
   }
 

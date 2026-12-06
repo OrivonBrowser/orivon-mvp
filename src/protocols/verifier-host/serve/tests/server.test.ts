@@ -16,7 +16,7 @@ import { ShellRelay } from '../shell-relay.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
-import { SITE_TTL_MS, Sites } from '../sites.js'
+import { SITE_TTL_MS } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
@@ -24,6 +24,7 @@ import { openPath } from '../../../ipfs/unixfs.js'
 import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -145,7 +146,7 @@ const resolver: NameResolver = {
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : site } }
 
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] }),
+  defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer), { row: 'https', gatherer }] }),
   defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 const certificate = createRunCertificate()
@@ -155,7 +156,7 @@ let port: number
 
 beforeAll(async () => {
   routeDomains('eth')
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate, undefined, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -256,8 +257,8 @@ describe('the .eth loopback server', () => {
     let points = ROOT
     const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
     const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
-    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [{ row: 'ipfs-node', gatherer: moving }] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
-    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(new Sites(movingRegistry, () => clock.now), () => new Sites(movingRegistry)), certificate)
+    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [rowOf(moving)] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
+    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(sitesOf(movingRegistry, () => clock.now), () => sitesOf(movingRegistry)), certificate)
     await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
     try {
       const at = (movingServer.address() as AddressInfo).port
@@ -284,9 +285,9 @@ describe('the .eth loopback server', () => {
     const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
     const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: records[0]?.pointer } as MountedSite) }
-    const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [{ row: 'ipfs-node', gatherer: node }] })])
-    const sites = new Sites(own)
-    const heldServer = createVerifierServer(own, new RoutedSites(sites, () => new Sites(own)), certificate)
+    const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [rowOf(node)] })])
+    const sites = sitesOf(own)
+    const heldServer = createVerifierServer(own, new RoutedSites(sites, () => sitesOf(own)), certificate)
     await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
     const heldPort = (heldServer.address() as AddressInfo).port
     const ask = async (headers: Record<string, string>): Promise<number> => await new Promise((resolve) => {

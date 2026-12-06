@@ -6,7 +6,7 @@ import { LoadProgress } from '../../../resolution/progress.js'
 import type { LoadStep } from '../../../resolution/progress.js'
 import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
-import type { MountedSite, NameResolver } from '../../../resolution/providers.js'
+import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
@@ -16,6 +16,8 @@ import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { EXPECT_LEAF_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { rowOf } from './ipfs-row.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -28,7 +30,7 @@ const mount = (over: Partial<MountedSite> = {}): MountedSite => ({
   gatherer: 'stub',
   root: { kind: 'ipfs', cid: ROOT },
   pointers: [],
-  servedFrom: { source: 'ipfs-node', checks: 'verified' },
+  servedFrom: { source: NODE_ROW_ID, checks: 'verified' },
   open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { for (let at = range?.start ?? 0; at < (range === undefined ? PAGE.length : range.end + 1); at += CHUNK) yield PAGE.subarray(at, Math.min(at + CHUNK, range === undefined ? PAGE.length : range.end + 1)) })() }),
   ddoc: () => ({ status: 'met', refusals: [] }),
   ...over
@@ -51,7 +53,9 @@ const sites: ServedSites = {
 }
 const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
-const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
+/** The stub sites answer every read, so the node row's gatherer is never asked: its row is in the registry for the words the page step names the row by. */
+const node: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { throw new Error('unused') } }
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })])
 let server: Server
 let port: number
 

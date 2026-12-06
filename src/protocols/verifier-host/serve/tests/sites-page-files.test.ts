@@ -5,9 +5,10 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { Sites } from '../sites.js'
+import type { Sites } from '../sites.js'
 import { MAX_DOCUMENT_LOADS } from '../page-load-steps.js'
 import { RoutedSites } from '../routed-sites.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://a.eth'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -19,8 +20,8 @@ function table (tells = true): { sites: Sites, clock: { now: number } } {
   const clock = { now: 0 }
   const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async () => [record] }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
-  const sites = new Sites(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, undefined, tells ? () => {} : undefined)
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+  const sites = sitesOf(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, undefined, tells ? () => {} : undefined)
   return { sites, clock }
 }
 

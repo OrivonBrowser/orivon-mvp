@@ -5,11 +5,13 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { SITE_TTL_MS, Sites, STALE_SERVE_MS } from '../sites.js'
+import { SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import type { Sites } from '../sites.js'
 import { JUST_OVER_MS } from '../page-load-steps.js'
 import type { TunnelOfTable } from '../sites.js'
 import { TunnelLatch } from '../../tunnel-latch.js'
 import type { TunnelWatch } from '../../tunnel-latch.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 const P = 'https://top.example'
 const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -25,8 +27,8 @@ function table (tunnel?: TunnelOfTable, mountsPerPartition?: number): { sites: S
   const clock = { now: 0 }
   const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async (name) => await control.resolve(name) }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
-  const sites = new Sites(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, mountsPerPartition, (progress, host, partition) => {
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+  const sites = sitesOf(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, mountsPerPartition, (progress, host, partition) => {
     made.push({ host, partition, progress, stepsAtClaim: progress.snapshot().steps.map((step) => step.stage) })
   }, tunnel)
   return { sites, made, control, clock }
@@ -230,7 +232,7 @@ describe('Sites: the steps of a load', () => {
   it('records nothing in a table that tells main nothing, such as the reads of a principal\'s code', async () => {
     const { sites } = table()
     const registry = (sites as unknown as { registry: ProtocolRegistry }).registry
-    const quiet = new Sites(registry)
+    const quiet = sitesOf(registry)
     const found = await quiet.get('a.eth', P, false, true)
     expect(found.progress).toBeUndefined()
   })
@@ -259,7 +261,7 @@ describe('Sites: the steps of a load', () => {
   it('ends the load as failed when the mount runs out of time', async () => {
     const { sites, control } = table()
     const made: Made[] = []
-    const timed = new Sites((sites as unknown as { registry: ProtocolRegistry }).registry, undefined, 20, undefined, undefined, undefined, undefined, undefined, (progress, host, partition) => {
+    const timed = sitesOf((sites as unknown as { registry: ProtocolRegistry }).registry, undefined, 20, undefined, undefined, undefined, undefined, undefined, (progress, host, partition) => {
       made.push({ host, partition, progress, stepsAtClaim: [] })
     })
     control.resolve = async () => await new Promise<NameRecord[]>(() => {})

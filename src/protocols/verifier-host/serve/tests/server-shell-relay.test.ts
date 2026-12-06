@@ -12,13 +12,13 @@ import { OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../
 import type { FromHost, RelayRequest } from '../../protocol.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
-import { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
 import { listenOnRoutes } from '../route-listeners.js'
 import { ListenerRoutes } from '../route-of.js'
 import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { ShellRelay } from '../shell-relay.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -47,7 +47,7 @@ const resolver: NameResolver = {
   }
 }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
 
 const posted: FromHost[] = []
 const relay = new ShellRelay({ post: (message) => posted.push(message), ownReadToken: TOKEN })
@@ -58,7 +58,7 @@ let port: number
 let nymPort: number
 beforeAll(async () => {
   const listeners = new ListenerRoutes()
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate(), undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, listeners }, undefined, undefined, relay)
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), createRunCertificate(), undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, listeners }, undefined, undefined, relay)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
   listeners.bind(port, 'direct')
