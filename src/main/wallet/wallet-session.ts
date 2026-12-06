@@ -106,7 +106,10 @@ export function mustBeWanted (context: ProviderContext): void {
  */
 export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code: string): ServedParties {
   const parties = deps.partiesOf(context)
-  if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (parties === undefined) {
+    console.warn(`[wallet] a call of ${code} is not one the router made`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
   // site's behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
   const actsForSite = parties.internal === true && WALLET_SERVED_INTERNALS.includes(parties.caller)
@@ -181,7 +184,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   }
   told.get(deps)?.delete(address.accountEntryId)
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
-  if (text === null) throw fail('unavailable', 'no provider can answer this call now')
+  if (text === null) {
+    console.warn(`[wallet] a call of ${code} found no address spelled for its key`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   return {
     parties,
     principal,

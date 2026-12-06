@@ -25,7 +25,10 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   const net = memoized(deps.reads.eth(context, parties))
   if (await net('chainId', []) !== asked.chainId) throw fail('invalid', 'the series is for another network than the browser uses')
   const { series: store } = deps
-  if (store === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (store === undefined) {
+    console.warn(`[wallet] a call of ${CODE} found no store of series`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const owner = ownerOf(parties)
   // The records of a site are counted before anything is asked of the person or the Account: a site that fills them gets no sheet.
   if (store.kept(owner) >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} series are kept for this site already`)

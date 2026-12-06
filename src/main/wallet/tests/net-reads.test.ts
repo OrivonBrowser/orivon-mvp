@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { UseCall } from '../../../broker/use-contracts.js'
@@ -209,5 +209,35 @@ describe('the reads and the send of a series the person confirmed', () => {
     expect(await codeOf(open.reads.series({ caller: SITE }).send(new Uint8Array([2]), stopped.signal))).toBe('closed')
     expect(asked).toEqual([])
     expect(open.asked).toEqual([])
+  })
+})
+
+describe('a read that ends unavailable', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+  const never = new AbortController().signal
+  const readsOver = (callInternal: (...call: unknown[]) => Promise<unknown>, routedApp: (origin: string) => boolean = () => false): NetReads => createNetReads({ callInternal: callInternal as never, now: () => 1_000_000, routedApp })
+
+  it('says which read it was, for the report, in fixed words that name the code and the function and no site', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = readsOver(async () => { throw Object.assign(new Error('nothing answers'), { code: 'unavailable' }) })
+    expect(await codeOf(reads.series({ caller: SITE }).read('chainId', [], never))).toBe('unavailable')
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual(['[wallet] a read of ETH_NET_0_1_READONLY.chainId ended unavailable'])
+  })
+
+  it('says nothing of a read that ended any other way, and answers as before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = readsOver(async () => { throw Object.assign(new Error('late'), { code: 'timeout' }) })
+    expect(await codeOf(reads.series({ caller: SITE }).read('chainId', [], never))).toBe('timeout')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('says a read refused for an app routed through a tunnel, and a send answered with no hash', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await codeOf(readsOver(async () => 1, () => true).series({ caller: SITE }).read('chainId', [], never))).toBe('unavailable')
+    expect(await codeOf(readsOver(async () => null).series({ caller: SITE }).send(new Uint8Array([1]), never))).toBe('unavailable')
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[wallet] a read of the nodes was refused for an app the person routed through a tunnel',
+      '[wallet] a send of ETH_NET_0_1 was answered with no hash'
+    ])
   })
 })
