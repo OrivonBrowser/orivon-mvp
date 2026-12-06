@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { add } from '../../src/integrations/registry-edit.js'
-import { keysOf } from '../../src/integrations/registry-model.js'
+import { keysOf, pageKey } from '../../src/integrations/registry-model.js'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import type { Integration } from '../../src/contracts/index.js'
+import { ENS_RECORDS_DECLARATION } from '../../src/packages/ens/records/declaration.js'
 import { createPreinstallRecord } from '../../src/main/preinstalled/record.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { EXTENSIONS_PACKET } from '../../src/packages/extensions/main/index.js'
@@ -95,6 +96,13 @@ describe('the rows an added integration holds under its id', () => {
     const prices = rowsOf(PRICES_DECLARATION)
     expect(rowFaultsOfId([...prices, prices[0] as IntegrationEntry], PRICES)).toEqual(['ETH_PRICE_0_1 twice'])
     expect(rowFaultsOfId([...prices, { ...(prices[0] as IntegrationEntry), key: 'OTHER_0_1' }], PRICES)).toEqual(['a row for OTHER_0_1, which the declaration does not list'])
+  })
+
+  it('takes the page key of a dashboard that is its package\'s page for the key its declaration lists, and no other', () => {
+    const RECORDS = `${NODES_ORIGIN}#${ENS_RECORDS_DECLARATION.id}`
+    expect(rowFaultsOfId(rowsOf(ENS_RECORDS_DECLARATION, [pageKey(ENS_RECORDS_DECLARATION.id)]), RECORDS)).toEqual([])
+    expect(rowFaultsOfId(rowsOf(ENS_RECORDS_DECLARATION), RECORDS)).toEqual([])
+    expect(rowFaultsOfId(rowsOf(ENS_RECORDS_DECLARATION).map((row) => ({ ...row, key: 'page:other' })), RECORDS)).toEqual(['no row for dashboard', 'a row for page:other, which the declaration does not list'])
   })
 
   it('names rows that are not of one declaration, and a built-in row, which holds no declaration', () => {
