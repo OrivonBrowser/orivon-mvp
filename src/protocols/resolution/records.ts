@@ -328,6 +328,13 @@ export class RecordsNotLoaded extends ResolutionError {
   }
 }
 
+/** The scheme has no row that answers it in this window now, or had none by the time the call reached main, or the row of a record that names it has no integration on behind it: the page says no integration is on for it. */
+export class NoIntegrationNow extends ResolutionError {
+  constructor (readonly scheme: string) {
+    super('unavailable', `no integration is on for ${scheme}:// addresses`)
+  }
+}
+
 /**
  * When every provider failed, the failure worth showing. A detected lie
  * outranks everything, because hiding it behind "unavailable" would hide an

@@ -11,7 +11,6 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { startSeriesChain } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { integrationCardsOf, launchSites, openNetworks } from '../integrations/lifetime-support.js'
 import { seam } from '../integrations/channel-support.js'
@@ -31,9 +30,8 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 for (const scheme of SCHEMES) {
   it(`the Available networks popup lists an installed integration that fails, with why and a button into the Integrations page (${scheme})`, async () => {
-    // The Helios package's row is off in a test launch, so the packages the browser carries that need an Ethereum node would be listed beside the failing one: the suite stands a node of its own.
-    const chain = await startSeriesChain()
-    const run = await launchSites({ nodeBackground: false, scheme, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+    // The Helios package's row is off in a test launch, so the packages the browser carries that need an Ethereum node are listed beside the failing one, each as needing setup.
+    const run = await launchSites({ nodeBackground: false, scheme })
     try {
       await runPhase('visual state of the Integrations card in the Available networks popup', async (check) => {
         const { app } = run
@@ -56,14 +54,13 @@ for (const scheme of SCHEMES) {
         }, nodeId)
         check('the card and its button are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
         await state(check, app, `networks-integrations-card-${scheme}`, {
-          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge and the first line of the popup heading is above its top edge. The four node cards (Helios, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", and under that an outlined button in the accent colour, "Open in Integrations", whole and above the popup\'s bottom edge. The toolbar button of the popup carries an amber dot. Nothing overlaps and no text is cut.',
+          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge and the first line of the popup heading is above its top edge. The four node cards (Helios, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and a column of cards: first those of the packages the browser carries that need an Ethereum node a test launch does not run, each with its name on the left and its type in grey on the right, under them in bold amber "Needs setup: no Ethereum node", and under that an outlined button in the accent colour, "Open in Integrations"; last the card of the failing node: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", a "Report this problem" link, and under that the same outlined button, whole and above the popup\'s bottom edge. The toolbar button of the popup carries an amber dot. Nothing overlaps and no text is cut.',
           action: 'Installed a site\'s network node, counted three missed deadlines against it through the test build\'s seam, opened the Available networks popup from the toolbar and scrolled it to its end.',
           pointer: 'keep'
         })
       })
     } finally {
       await run.close()
-      await chain.close().catch(() => {})
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

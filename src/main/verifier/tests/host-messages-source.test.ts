@@ -38,6 +38,7 @@ describe('isFromHost source-held', () => {
 
   it.each([
     ['a held https row', held],
+    ['a held row an integration brought, named by its id in the order', { type: 'source-held', host: 'held.eth', row: 'https://reader.example#reader@web3', server: 'the integration web3:// on Ethereum', navigation: true }],
     ['a held http row, for a page load or a file', { ...held, row: 'http', navigation: false }],
     ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }],
     ['a node named', { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }],

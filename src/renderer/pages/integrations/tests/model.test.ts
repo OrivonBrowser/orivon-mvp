@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyWords, countOf, dropIndex, engineMoveWords, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, movesAboveEngine, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons, shownWithoutMarks } from '../model.js'
+import { copyWords, countOf, dropIndex, engineMoveWords, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, movesAboveEngine, needsAttention, nudgedIndex, offersControls, offersMakeDefault, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons, shownWithoutMarks } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -393,6 +393,14 @@ describe('the words', () => {
     expect(showsRemove(installed, true)).toBe(false)
     expect(showsRemove(row('builtin:ens', '.eth', 0, { turnedOff: 'x' }), false)).toBe(false)
     expect(showsRemove(row('https://site.example#mine', 'IPFS_0_1', 0), false)).toBe(false)
+  })
+
+  it('offers no Make default in a private window on a Crypto, an AI agent or a protocol, which the browser refuses to replace there', () => {
+    for (const type of ['crypto', 'ai-agent', 'protocol'] as const) {
+      expect(offersMakeDefault(row('https://site.example#mine', 'NOSTR_0_1', 0, { type }), false)).toBe(true)
+      expect(offersMakeDefault(row('https://site.example#mine', 'NOSTR_0_1', 0, { type }), true)).toBe(false)
+    }
+    expect(offersMakeDefault(row('https://site.example#mine', 'IPFS_0_1', 0, { type: 'dashboard' }), true)).toBe(true)
   })
 
   it('puts a refusal in words and never shows a code', () => {

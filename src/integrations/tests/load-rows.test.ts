@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
-import { claimedRows } from '../claimed-schemes.js'
+import { claimedRows, idleRows } from '../claimed-schemes.js'
 import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadFactsOf, loadRowEntryId, placeOf, plainFacts } from '../load-rows.js'
 import { add, moveInList, removeIntegration, setState, updateDeclaration } from '../registry-edit.js'
 import type { NewInstalled } from '../registry-edit.js'
@@ -211,6 +211,16 @@ describe('the rows that are read', () => {
     expect(reading(accepted(setState(entries, { id: `${ORIGIN}#reader`, key: 'web3' }, 'off')))).toEqual([])
     expect(reading(accepted(setState(entries, { id: `${ORIGIN}#reader`, key: 'web3' }, 'idle')))).toEqual([])
     expect(reading(entries, (entry) => entry.id === `${ORIGIN}#reader` ? 'withdrawn' : undefined)).toEqual([])
+  })
+
+  it('names as idle the rows whose protocol is off, idle or revoked, and none of those that are read, or removed', () => {
+    const entries = withReader()
+    const idling = (list: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined = none): string[] => idleRows(list, revocationOf).map((found) => found.row)
+    expect(idling(entries)).toEqual([])
+    expect(idling(accepted(setState(entries, { id: `${ORIGIN}#reader`, key: 'web3' }, 'off')))).toEqual([ROW_ID])
+    expect(idling(accepted(setState(entries, { id: `${ORIGIN}#reader`, key: 'web3' }, 'idle')))).toEqual([ROW_ID])
+    expect(idling(entries, (entry) => entry.id === `${ORIGIN}#reader` ? 'withdrawn' : undefined)).toEqual([ROW_ID])
+    expect(idling(accepted(removeIntegration(withReader(), `${ORIGIN}#reader`)))).toEqual([])
   })
 
   it('names none once the integration is removed, and none for a row whose protocol the registry does not hold', () => {

@@ -18,7 +18,7 @@ import { sourceCapFrom } from '../browsing/site-trust.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import type { OnTheFly } from '../integrations/on-the-fly.js'
 import { claimedPageOf } from './claimed-page.js'
-import { protocolEntryOf } from './scheme-claims.js'
+import { declaredRowReaderOf, protocolEntryOf } from './scheme-claims.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import { ratingOfIdentity, settledRating } from './source-level.js'
 import type { ProtocolRowOf } from './source-level.js'
@@ -27,7 +27,7 @@ import type { ProtocolRowOf } from './source-level.js'
 export type ScopedIdentityOf = (handle: string) => IntegrationIdentity | undefined
 
 /**
- * The integration behind the handle of a claimed scheme, and what its verdict is filed under: the bundle the person's install pinned for an installed one, the
+ * The integration behind the handle of a claimed scheme or of a row a protocol brought, and what its verdict is filed under: the bundle the person's install pinned for an installed one, the
  * bundle the build pinned for a row Orivon ships that runs files (the web3:// row among them), the row's id for a built-in with no code of its own, the
  * file for one a carrier brought, and for the scope of a site's own integration (`scoped`) what an installed copy of the same declaration, from the same
  * bundle, is filed under. The one place that says it, so that a page loaded through the row and the integration's own row in Settings are judged by
@@ -35,6 +35,9 @@ export type ScopedIdentityOf = (handle: string) => IntegrationIdentity | undefin
  */
 export function protocolRowsOf (sources: readonly ClaimSource[], grantOf: (principal: Principal) => IntegrationGrant | undefined, scoped?: ScopedIdentityOf): ProtocolRowOf {
   return (handle) => {
+    // A row a protocol brought loads through that protocol: a page it served is as rated as the integration that read it, under the identity of the integration's own row.
+    const reader = declaredRowReaderOf(sources, handle)
+    if (reader !== undefined) return { identity: identityOfEntry(reader, grantOf) }
     const scheme = BUILTIN_ADDRESSES.claimedSchemes().find((claim) => claim.by.row === handle)?.scheme
     if (scheme === undefined) return undefined
     const entry = protocolEntryOf(sources, handle, scheme)

@@ -4,13 +4,13 @@
 //   - a name that holds a record of IPFS beside its `web3` record opens the one whose row stands higher in the person's order, and by default that is the
 //     IPFS one: the public gateways check what they serve, and the Web3 row serves the integration's word, so it stands below them;
 //   - a record on a chain the integration does not read is a page that says so in the integration's words, said under the integration's name, and mounts nothing;
-//   - with the integration switched off, a name that opened before and a name that never did are both a page that says no integration serves web3:// addresses,
-//     and each loads again once it is on;
-//   - the page's level is the lowest of the limits it rests on: the name resolver that chose the record, the load row that loaded it and the integration that read
-//     the contract (a page reached through an integration's answer shows Level 2 at most until a Web3 Score provider judges that integration). A provider rates the
-//     contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming the limits that hold it, and once all are rated it shows Level 4.
-//     An installed resolver is judged on the integration subject as every integration is, so a provider can rate it Level 4: the Level 4 end is read at a name it chose,
-//     and the limits of the load row and of the integration are read at a name of the built-in `.eth` resolver;
+//   - with the integration switched off, a name that opened before and a name that never did are both the page "No integration serves this address", which says no
+//     integration is on for web3:// addresses, and each loads again once it is on;
+//   - the page's level is the lowest of the limits it rests on: the name resolver that chose the record and the integration that loads and reads the contract (a page
+//     reached through an integration's answer shows Level 2 at most until a Web3 Score provider judges that integration). The load row the integration declares is the
+//     integration's own, so one rating holds both of its names: a provider rates the contract Level 4; each limit in turn is the unrated one and the page shows Level 2,
+//     naming the limits that hold it, and once all are rated it shows Level 4. An installed resolver is judged on the integration subject as every integration is, so a
+//     provider can rate it Level 4: the Level 4 end is read at a name it chose, and the limit of the integration is read at a name of the built-in `.eth` resolver;
 //   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract;
 //   - the address bar writes the name by what served it: `web3://<name>/` once the row that reads the contract was tried, and it stays so when the contract refuses the
 //     read; a name nothing was found for is the page "Nothing here" and the bar writes it bare, as the name.
@@ -31,7 +31,7 @@ import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import { reasonRevert, withMode } from '../../src/packages/web3/client/tests/synthetic.test-helpers.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, SITE_PUBLISHER, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
@@ -39,7 +39,6 @@ import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { WEB3_ROW } from '../support/load-order-support.js'
 import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
-import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
@@ -67,7 +66,7 @@ const HELD = 'held.eth'
 const IPFS_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>from ipfs</title><body>a page of IPFS</body>' }
 const PROVIDER_NAME = 'Web3 record trust provider'
 const NO_SERVICE = 'no integration is on for web3:// addresses'
-const ONLY_MAINNET = 'Only Ethereum mainnet is read.'
+const ONLY_MAINNET = 'this build verifies contracts on one chain only'
 /** What the load row is called where a page says it loaded through it. */
 const LOAD_ROW_NAME = 'Web3 Sites on Ethereum'
 /** How a page's note and an integration's own words name the web3:// row: an installed row is named with the site it was added from. */
@@ -133,8 +132,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const packet = await builtWeb3Packet(ROOT)
     const protocolId = packetWeb3Id(ROOT)
     expect(protocolId).toBe(`integration:${packet.site.bundleHash.slice('sha256:'.length)}#web3`)
-    // The row is the web3:// integration's own: a provider rates it under the integration's identifier, and `arrangeLoading` below refuses a row the registry does not hold.
-    const loadRowId = protocolId
+    // The Web3 load row is the web3:// integration's own, declared by it: a provider rates the row and the integration under the one identifier, and the page names both.
     const record = (type: string, value: string): { type: string, value: string } => ({ type, value })
     const resolver = await withDeclaredTree(fixturensResolverFiles({
       codes: ['NAMES_0_1', 'NAMES_0_2'],
@@ -153,7 +151,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const env = (): Record<string, string> => ({
       ORIVON_TEST_ETH_RPC: chain.url,
       ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS),
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [HELD]: { contentcontract: MANUAL_SITE }, [TABLE]: { contentcontract: MANUAL_SITE } })
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: { contenthash: `ipfs://${rig.gateway.roots['resolver']!}`, owner: SITE_PUBLISHER }, [HELD]: { contentcontract: MANUAL_SITE }, [TABLE]: { contentcontract: MANUAL_SITE } })
     })
     try {
       // The run that installs the resolver; the pages open in a second run on the same profile, so what the install kept is what they read.
@@ -252,10 +250,9 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       // the installed resolver's own limit, at a name it chose a record for
       const nothingRated = await shownAt(SERVED, '2', 'Capped at Level 2')
       check(`with nothing the page rests on rated, it shows Level 2 and names the three (${JSON.stringify(nothingRated)})`, capped(nothingRated, '2', all, 'not rated'))
-      provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
       const resolverUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
-      check(`with the load row and the integration rated Level 4 and the resolver not rated, the resolver's limit holds the page at Level 2 and it alone is named (${JSON.stringify(resolverUnrated)})`, capped(resolverUnrated, '2', RESOLVER_NAME, 'not rated'))
+      check(`with the integration rated Level 4 and the resolver not rated, the resolver's limit holds the page at Level 2 and it alone is named (${JSON.stringify(resolverUnrated)})`, capped(resolverUnrated, '2', RESOLVER_NAME, 'not rated'))
       provider.judge('integration', resolverId, RESOLVER_NAME, 3)
       const resolverLevel3 = await shownAt(SERVED, '3', 'Capped at Level 3')
       check(`with the resolver rated Level 3, the page shows Level 3 (${JSON.stringify(resolverLevel3)})`, capped(resolverLevel3, '3', RESOLVER_NAME, 'rated Level 3'))
@@ -263,34 +260,19 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       const resolverLevel4 = await shownAt(SERVED, '4', 'judged by')
       check(`with the resolver rated Level 4, as any integration can be, the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(resolverLevel4)})`, resolverLevel4.level === '4' && resolverLevel4.heading === 'Website level 4' && resolverLevel4.cap === null && !resolverLevel4.label.includes('capped'))
 
-      // the two limits of the integration and the load row, at a name the built-in resolver (rated Level 4) chose a record for
+      // the limit of the integration, whose load row is its own, at a name the built-in resolver (rated Level 4) chose a record for
       provider.judge('integration', ensId, "Orivon's ENS resolver", 4)
-      provider.withdraw('integration', loadRowId)
       provider.withdraw('integration', protocolId)
       const bothUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
-      check(`with neither source rated the page shows Level 2 and says so (${JSON.stringify(bothUnrated)})`, capped(bothUnrated, '2', both, 'not rated'))
+      check(`with the integration not rated the page shows Level 2 and names its load row and the integration (${JSON.stringify(bothUnrated)})`, capped(bothUnrated, '2', both, 'not rated'))
 
-      provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
-      const integrationUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
-      check(`with the load row rated Level 4 and the integration not rated, the integration's limit holds the page at Level 2 (${JSON.stringify(integrationUnrated)})`, capped(integrationUnrated, '2', WEB3_NAMED, 'not rated'))
-
-      provider.withdraw('integration', loadRowId)
-      provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
-      const rowUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
-      check(`with the integration rated Level 4 and the load row not rated, the load row's limit holds the page at Level 2 (${JSON.stringify(rowUnrated)})`, capped(rowUnrated, '2', LOAD_ROW_NAME, 'not rated'))
-
-      provider.judge('integration', loadRowId, LOAD_ROW_NAME, 3)
-      const rowLevel3 = await shownAt(TABLE, '3', 'Capped at Level 3')
-      check(`with the load row rated Level 3 and the integration Level 4, the page shows Level 3 (${JSON.stringify(rowLevel3)})`, capped(rowLevel3, '3', LOAD_ROW_NAME, 'rated Level 3'))
-
-      provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 3)
       const integrationLevel3 = await shownAt(TABLE, '3', 'Capped at Level 3')
-      check(`with the integration rated Level 3 and the load row Level 4, the page shows Level 3 (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', WEB3_NAMED, 'rated Level 3'))
+      check(`with the integration rated Level 3, the page shows Level 3 and names its load row and the integration (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', both, 'rated Level 3'))
 
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
       const bothRated = await shownAt(TABLE, '4', 'judged by')
-      check(`with all rated Level 4 the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(bothRated)})`, bothRated.level === '4' && bothRated.heading === 'Website level 4' && bothRated.cap === null && !bothRated.label.includes('capped'))
+      check(`with the integration rated Level 4 the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(bothRated)})`, bothRated.level === '4' && bothRated.heading === 'Website level 4' && bothRated.cap === null && !bothRated.label.includes('capped'))
 
       // ---- 5. the integration off ----
       // The table ended at another name's page: the name this step switches the integration off under is opened again first.
@@ -328,7 +310,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       if (question !== undefined) await pressHeld(question, 'Not now')
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       const stays = (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok
-      check(`the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes('Orivon cannot check what the integration that serves web3:// addresses sends') && stays)
+      check(`the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what the integration ${WEB3_ROW_NAME} sends`) && stays)
 
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       await closeElectronApp(running)

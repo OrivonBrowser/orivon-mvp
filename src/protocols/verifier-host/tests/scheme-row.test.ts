@@ -110,6 +110,23 @@ describe('a row a protocol brought', () => {
     })
   })
 
+  describe('whose integration is not on', () => {
+    const IDLE: SchemeRowSource = { ...SOURCE, idle: true }
+
+    it('answers that no integration is on for its scheme and asks nothing, as a row with nothing behind it', async () => {
+      const { reads: made, seen } = reads()
+      const error = await mountOf(made, [record()], IDLE).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(NoIntegrationNow)
+      expect(error).toMatchObject({ failure: 'unavailable', scheme: 'web3', message: 'no integration is on for web3:// addresses' })
+      expect(seen.canonical).toEqual([])
+      expect(seen.mounted).toEqual([])
+    })
+
+    it('is told by main as a flag the host reads, and by nothing else', () => {
+      expect(acceptedRowSources([{ ...SOURCE, idle: true }, { ...SOURCE, row: 'https://web3.example#other@web3', idle: 'yes' }])).toEqual([IDLE, { ...SOURCE, row: 'https://web3.example#other@web3' }])
+    })
+  })
+
   describe('for a chain the integration does not serve', () => {
     const REFUSAL = 'web3:// on EthStorage is not supported here. Only Ethereum mainnet is read.'
 

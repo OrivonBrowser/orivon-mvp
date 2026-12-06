@@ -3,6 +3,7 @@
 // rows, the switch that lets an agent run at all: off until the person turns it on.
 import { h } from '../../shared/dom.js'
 import { AGENT_SWITCH_TITLE, agentSwitchDetail } from '../agent-words.js'
+import { offersMakeDefault } from '../model.js'
 import type { PageContext, TypeView } from '../types.js'
 import { IDLE_WORDS, cryptoEnd } from '../wallet-words.js'
 import { command } from './command.js'
@@ -20,7 +21,7 @@ const list = typeList({
   control: (row, _group, ctx) => {
     const end = cryptoEnd(row)
     if (end === 'default') return [defaultBadge()]
-    return [end === 'idle' ? h('span', { className: 'row-idle muted', textContent: IDLE_WORDS }) : null, defaultButton(row, ctx)]
+    return [end === 'idle' ? h('span', { className: 'row-idle muted', textContent: IDLE_WORDS }) : null, offersMakeDefault(row, ctx.isPrivate) ? defaultButton(row, ctx) : null]
   }
 })
 
