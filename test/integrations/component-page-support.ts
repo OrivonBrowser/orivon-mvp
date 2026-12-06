@@ -1,18 +1,11 @@
 // What the specs of the logic component's site share: the test build's hosting seam, and a page of the site asking for a function
 // of a code through `orivon.use` by a message its entry script (test/apps/integrations/component-logic/site.mjs) listens for.
 import type { ElectronApplication } from 'playwright'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { pageValue } from '../web3/first-visit-support.js'
 
-/** Calls a method of the integration hosting seam, which only a test build carries. */
-export async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
+/** Calls a method of the integration hosting seam, which only a test build carries; the lists of hosts leave out the packets' (`channel-support.ts` says how). */
+export { seam } from './channel-support.js'
 
 export interface PageAnswer { value?: unknown, error?: string, message?: string }
 
