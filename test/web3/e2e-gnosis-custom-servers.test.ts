@@ -104,7 +104,8 @@ beforeAll(async () => {
   const names = hostsOf([...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis])
   const rules = `${names.map((name) => `MAP ${name} 127.0.0.1:${String(counter.port)}`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
   // The later `--host-resolver-rules` is the one in force: the names of Orivon's Gnosis servers lead to the counter, every other name to nowhere.
-  const launched = await launchShell({ args: [`--host-resolver-rules=${rules}`], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ...(process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] === undefined ? {} : { ORIVON_GNOSIS_LIGHT_CLIENT_DIR: BUILD_DIR }) } })
+  // The launch names fixtures (the packets' provider answers), so it is a test build, whose Gnosis client asks no beacon server for a checkpoint unless a suite opts in: this one proves what is asked.
+  const launched = await launchShell({ args: [`--host-resolver-rules=${rules}`], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1', ...(process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] === undefined ? {} : { ORIVON_GNOSIS_LIGHT_CLIENT_DIR: BUILD_DIR }) } })
   app = launched.app
   chrome = launched.chrome
 }, 120_000)

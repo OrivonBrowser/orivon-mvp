@@ -329,7 +329,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  async function refund (payment: StoredPayment, at: number, signal: AbortSignal): Promise<Move> {
+  async function refund (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     const stored = payment.legs[at] as StoredLeg
     const executor = executorFor(stored.leg.facilitator, payment.id)
     if (executor?.refund === undefined) return park(payment.id, 'no-executor')
@@ -353,6 +353,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       files.swapInCopy.delete(payment.id)
       // A refund the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
       if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
+      // A wallet that could not be asked yet (a launch finds the Account still starting) is no answer of the person's: the refund is tried again as a first signature is, and waits for the person's Ask again only when the tries are used.
+      if (!(error instanceof LegError && error.kind !== 'unavailable') && tries < MAX_TRIES) return 'retry'
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }
@@ -373,7 +375,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       case 'quoted': return await ready(payment, at, signal, tries)
       case 'awaiting-signature': return await ask(payment, at, signal, tries)
       case 'broadcast': case 'confirming': return await advance(payment, at, signal)
-      case 'refund-pending': return await refund(payment, at, signal)
+      case 'refund-pending': return await refund(payment, at, signal, tries)
       default: return 'next'
     }
   }
