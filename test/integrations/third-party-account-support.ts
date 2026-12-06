@@ -43,6 +43,10 @@ export const RETRY_SITE = 'retry.eth'
 export const RETRY_ORIGIN = `https://${RETRY_SITE}`
 export const RETRY_PRINCIPAL = `integration:${RETRY_ORIGIN}#keys`
 
+/** A site whose Account keeps its keys on a device, none on this computer, so removing it says nothing of recovery phrases; served in a rig started with `device`. */
+export const DEVICE_SITE = 'device.eth'
+export const DEVICE_ORIGIN = `https://${DEVICE_SITE}`
+
 /** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
 export const GREEDY_ORIGIN = `https://${GREEDY_SITE}`
@@ -55,12 +59,13 @@ export interface AccountRun {
 }
 
 /** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
-async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean, device: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
+    ...(device ? { device: await withDeclaredTree(testAccountSiteFiles({ appId: 'device.fixture.example', keyHeld: 'device' })) } : {}),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
     ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {}),
     ...(late ? { late: await withDeclaredTree(testAccountSiteFiles({ appId: 'late.fixture.example', ethereum: true, firstListHeld: true })), retry: await withDeclaredTree(testAccountSiteFiles({ appId: 'retry.fixture.example', ethereum: true, firstListHeld: true, firstListFails: true })) } : {})
@@ -73,6 +78,8 @@ export interface AccountLaunch {
   readonly reuse?: string
   /** Extra command-line arguments, `--orivon-private` among them. */
   readonly args?: readonly string[]
+  /** The rig serves the site whose Account keeps its keys on a device. */
+  readonly device?: boolean
   /** The rig serves the site whose Account also holds Bitcoin keys. */
   readonly bitcoin?: boolean
   /** The rig serves the site whose Account answers its first list only when a spec releases it (`releaseFirstList`), and the one whose Account then fails it. */
@@ -85,7 +92,7 @@ export interface AccountLaunch {
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.device === true ? [[DEVICE_SITE, DEVICE_ORIGIN, 'device']] : []), ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     owners: ownedByPublisher(...sites.map(([site]) => site)),
@@ -106,13 +113,13 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (bitcoin = false, signMany = false, late = false): Promise<Rig> {
-  return await startRig(await accountSites(bitcoin, signMany, late), {})
+export async function startAccountSites (bitcoin = false, signMany = false, late = false, device = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin, signMany, late, device), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'env'> = {}): Promise<AccountRun> {
-  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true)
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'env'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)

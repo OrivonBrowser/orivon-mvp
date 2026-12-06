@@ -8,7 +8,7 @@ import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, TRY_AGAIN_WORDS, foundLabel, foundWords, forgetFoundWords, healthWords, offersControls, pendingEngineWords, pendingResolverWords, placeKey, rowKey, showsRemove, tryAgainWords, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, TRY_AGAIN_WORDS, foundLabel, foundWords, forgetFoundWords, healthWords, offersControls, offersMakeDefault, pendingEngineWords, pendingResolverWords, placeKey, rowKey, showsRemove, tryAgainWords, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { REMOVE_KEYS_WORDS, VERIFIED_WORDS } from '../wallet-words.js'
@@ -146,8 +146,9 @@ function blockListCell (row: IntegrationRow, ctx: PageContext, place: string): H
 export const defaultBadge = (): HTMLElement => h('span', { className: 'badge ok default-badge', textContent: 'Default' })
 
 /** The active row of an exclusive group reads Default; the others offer Make default. */
-function activeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
-  return row.state === 'on' ? defaultBadge() : defaultButton(row, ctx, place)
+function activeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement | null {
+  if (row.state === 'on') return defaultBadge()
+  return offersMakeDefault(row, ctx.isPrivate) ? defaultButton(row, ctx, place) : null
 }
 
 export function defaultButton (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement {

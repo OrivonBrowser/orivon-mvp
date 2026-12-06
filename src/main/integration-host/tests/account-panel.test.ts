@@ -17,12 +17,15 @@ const descriptor = (held: 'here' | 'device' | 'elsewhere', transport?: string): 
 const account = (extra: Partial<Account> = {}): Account => ({ type: 'account', id: 'ledger', name: 'Ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', descriptors: [descriptor('device')], ...extra })
 const principal = integrationPrincipal(ORIGIN, 'ledger')!
 const BODY = { origin: ORIGIN, path: '/panel.html' }
+/** The origin is an installed one unless a case says the build carries it. */
+const allows = (kept: Account, declarations: readonly Integration[], carried = false): boolean => originAllowsPanel(kept, declarations, carried)
+const installedOrigin = (): boolean => false
 
 const grantOf = (declaration: Integration = account(), extra: Partial<IntegrationGrant> = {}): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, ...extra })
 
-function panelOf (entries: readonly IntegrationEntry[], body = BODY, grant: IntegrationGrant | null = grantOf()): ReturnType<typeof accountPanelOf> {
+function panelOf (entries: readonly IntegrationEntry[], body = BODY, grant: IntegrationGrant | null = grantOf(), carried: (origin: string) => boolean = installedOrigin): ReturnType<typeof accountPanelOf> {
   const grants = { get: (asked: string) => (asked === grant?.principal ? grant : undefined) }
-  return accountPanelOf({ entries: () => entries, grants } as unknown as Parameters<typeof accountPanelOf>[0], body)
+  return accountPanelOf({ entries: () => entries, grants } as unknown as Parameters<typeof accountPanelOf>[0], body, carried)
 }
 
 const rows = (declaration: Integration = account(), ...others: Integration[]): readonly IntegrationEntry[] =>
@@ -69,44 +72,79 @@ describe('the panel of the Account that signs', () => {
     const both = rows(account(), second)
     const grants = { get: (asked: string) => (asked === principal ? grantOf() : asked === integrationPrincipal(ORIGIN, 'second') ? grantOf(second) : undefined) }
     const registry = { entries: () => both, grants } as unknown as Parameters<typeof accountPanelOf>[0]
-    expect(accountPanelOf(registry, BODY)?.declarationId).toBe('ledger')
-    expect(accountPanelOf(registry, { origin: ORIGIN, path: '/second.html' })?.declarationId).toBe('second')
+    expect(accountPanelOf(registry, BODY, installedOrigin)?.declarationId).toBe('ledger')
+    expect(accountPanelOf(registry, { origin: ORIGIN, path: '/second.html' }, installedOrigin)?.declarationId).toBe('second')
   })
 })
 
 describe('what an Account\'s origin may hold beside a panel', () => {
   it('for keys on this computer or on a device: no network, no code used, by any declaration of the origin', () => {
-    expect(originAllowsPanel(account(), [account()])).toBe(true)
-    expect(originAllowsPanel(account({ descriptors: [descriptor('here')] }), [account()])).toBe(true)
-    expect(originAllowsPanel(account(), [account(), nodeDeclaration('node', ['BTC_NET_0_1'])])).toBe(false)
-    expect(originAllowsPanel(account(), [account({ uses: [{ code: 'BTC_NET_0_1', why: 'Read.' }] })])).toBe(false)
-    expect(originAllowsPanel(account(), [account(), { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] }])).toBe(false)
-    expect(originAllowsPanel(account(), [account(), cryptoDeclaration('c')])).toBe(true)
+    expect(allows(account(), [account()])).toBe(true)
+    expect(allows(account({ descriptors: [descriptor('here')] }), [account()])).toBe(true)
+    expect(allows(account(), [account(), nodeDeclaration('node', ['BTC_NET_0_1'])])).toBe(false)
+    expect(allows(account(), [account({ uses: [{ code: 'BTC_NET_0_1', why: 'Read.' }] })])).toBe(false)
+    expect(allows(account(), [account(), { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] }])).toBe(false)
+    expect(allows(account(), [account(), cryptoDeclaration('c')])).toBe(true)
+  })
+
+  it('for keys on this computer or on a device, at an origin the build carries: a sibling may read through an official code\'s read-only profile, and nothing else', () => {
+    const reads = (code: string): Integration => ({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code, why: 'Read.' }] } as Integration)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')], true)).toBe(true)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1')], true)).toBe(false)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY@evil.eth')], true)).toBe(false)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY'), reads('BTC_PRICE_0_1')], true)).toBe(false)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY'), nodeDeclaration('node', ['BTC_NET_0_1'])], true)).toBe(false)
+  })
+
+  it('for keys on this computer or on a device: the Account\'s own use of any code refuses the panel, at a carried origin as at an installed one', () => {
+    const own = account({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] })
+    expect(allows(own, [own], true)).toBe(false)
+    expect(allows(own, [own], false)).toBe(false)
+    expect(allows(account({ descriptors: [descriptor('here')] }), [own], true)).toBe(false)
+  })
+
+  it('for keys on this computer or on a device, at an origin the build does not carry: a sibling that uses any code, an official read-only one too, refuses the panel', () => {
+    const reads = (code: string): Integration => ({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code, why: 'Read.' }] } as Integration)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')])).toBe(false)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')], false)).toBe(false)
+    expect(allows(account(), [account(), cryptoDeclaration('c')])).toBe(true)
   })
 
   it('for keys held elsewhere: nothing beyond the one transport the Account names', () => {
     const elsewhere = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1')], uses: [{ code: 'BTC_NET_0_1', why: 'Reach the keys.' }] })
-    expect(originAllowsPanel(elsewhere, [elsewhere])).toBe(true)
-    expect(originAllowsPanel(elsewhere, [elsewhere, { ...cryptoDeclaration('c'), uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] } as Integration])).toBe(false)
-    expect(originAllowsPanel(elsewhere, [{ ...elsewhere, uses: [{ code: 'BTC_NET_0_1', why: 'a' }, { code: 'BTC_PRICE_0_1', why: 'b' }] }])).toBe(false)
+    expect(allows(elsewhere, [elsewhere])).toBe(true)
+    expect(allows(elsewhere, [elsewhere, { ...cryptoDeclaration('c'), uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] } as Integration])).toBe(false)
+    expect(allows(elsewhere, [{ ...elsewhere, uses: [{ code: 'BTC_NET_0_1', why: 'a' }, { code: 'BTC_PRICE_0_1', why: 'b' }] }])).toBe(false)
   })
 
   it('for keys held elsewhere: a node of the transport itself is the one reach allowed beside it', () => {
     const elsewhere = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1')] })
-    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1'])])).toBe(true)
-    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['ETH_NET_0_1'])])).toBe(false)
-    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1', 'ETH_NET_0_1'])])).toBe(false)
-    expect(originAllowsPanel(elsewhere, [elsewhere, { type: 'tunnel', id: 't', name: 'T', hosting: 'page', entry: 'h.html', kinds: ['tcp'] } as Integration])).toBe(false)
+    expect(allows(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1'])])).toBe(true)
+    expect(allows(elsewhere, [elsewhere, nodeDeclaration('node', ['ETH_NET_0_1'])])).toBe(false)
+    expect(allows(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1', 'ETH_NET_0_1'])])).toBe(false)
+    expect(allows(elsewhere, [elsewhere, { type: 'tunnel', id: 't', name: 'T', hosting: 'page', entry: 'h.html', kinds: ['tcp'] } as Integration])).toBe(false)
   })
 
   it('for keys held elsewhere: two transports across the descriptors draw no panel', () => {
     const two = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1'), descriptor('elsewhere', 'ETH_NET_0_1')] })
-    expect(originAllowsPanel(two, [two])).toBe(false)
+    expect(allows(two, [two])).toBe(false)
   })
 
   it('for keys held elsewhere with no transport named, or only some descriptors naming one: none', () => {
-    expect(originAllowsPanel(account({ descriptors: [descriptor('elsewhere')] }), [account()])).toBe(false)
-    expect(originAllowsPanel(account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1'), descriptor('elsewhere')] }), [account()])).toBe(false)
+    expect(allows(account({ descriptors: [descriptor('elsewhere')] }), [account()])).toBe(false)
+    expect(allows(account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1'), descriptor('elsewhere')] }), [account()])).toBe(false)
+  })
+
+  it('keeps its panel beside a reading sibling only at an origin the build carries, decided by the origin asked about', () => {
+    const reader: Integration = { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] } as Integration
+    const asked: string[] = []
+    const carriedAt = (carried: boolean) => (origin: string): boolean => { asked.push(origin); return carried }
+    expect(panelOf(rows(account(), reader), BODY, grantOf(), carriedAt(true))).not.toBeNull()
+    expect(asked).toEqual([ORIGIN])
+    expect(panelOf(rows(account(), reader), BODY, grantOf(), carriedAt(false))).toBeNull()
+    expect(panelOf(rows(account(), reader))).toBeNull()
+    const own = account({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] })
+    expect(panelOf(rows(own), BODY, grantOf(own), carriedAt(true))).toBeNull()
   })
 
   it('draws no panel for an Account whose origin holds a network node, but does for the same Account alone', () => {
@@ -116,14 +154,21 @@ describe('what an Account\'s origin may hold beside a panel', () => {
 })
 
 describe('the panel of an Account the person opens to set it up', () => {
-  const setupOf = (entries: readonly IntegrationEntry[], id: string = `${ORIGIN}#ledger`, grant: IntegrationGrant | null = grantOf()): ReturnType<typeof setupPanelOf> => {
+  const setupOf = (entries: readonly IntegrationEntry[], id: string = `${ORIGIN}#ledger`, grant: IntegrationGrant | null = grantOf(), carried: (origin: string) => boolean = installedOrigin): ReturnType<typeof setupPanelOf> => {
     const grants = { get: (asked: string) => (asked === grant?.principal ? grant : undefined) }
-    return setupPanelOf({ entries: () => entries, grants } as unknown as Parameters<typeof setupPanelOf>[0], id)
+    return setupPanelOf({ entries: () => entries, grants } as unknown as Parameters<typeof setupPanelOf>[0], id, carried)
   }
 
   it('is the same panel a signature would draw, found by the Account\'s id', () => {
     expect(setupOf(rows())).toEqual(panelOf(rows()))
     expect(setupOf(rows())?.url).toBe(`${ORIGIN}/panel.html`)
+  })
+
+  it('is offered beside a reading sibling only at a carried origin: an installed origin with the same declarations is none, and so is an unknown list', () => {
+    const reader: Integration = { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Read.' }] } as Integration
+    expect(setupOf(rows(account(), reader), `${ORIGIN}#ledger`, grantOf(), (origin) => origin === ORIGIN)?.url).toBe(`${ORIGIN}/panel.html`)
+    expect(setupOf(rows(account(), reader), `${ORIGIN}#ledger`, grantOf(), (origin) => origin === OTHER_ORIGIN)).toBeNull()
+    expect(setupOf(rows(account(), reader))).toBeNull()
   })
 
   it('is none for an id the registry does not hold, a built-in, an Account with no panel and an integration that is not an Account', () => {

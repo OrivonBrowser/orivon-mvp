@@ -348,6 +348,8 @@ function isSourceHeld (message: Record<string, unknown>): boolean {
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
     (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&
+    (message['resolverRow'] === undefined || (message['resolver'] === true && typeof message['resolverRow'] === 'string' && NAME_HANDLE_PATTERN.test(message['resolverRow']))) &&
+    (message['readThrough'] === undefined || (message['resolver'] === true && isNodeHandles(message['readThrough']))) &&
     typeof message['navigation'] === 'boolean'
 }
 

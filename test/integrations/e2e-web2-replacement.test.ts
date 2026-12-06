@@ -31,7 +31,7 @@ import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShiel
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startRecordServer } from '../web3/record-server-support.js'
 import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
@@ -181,6 +181,7 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
       const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)
       const app = await launchWithoutDesktop(async () => await launchPhase(rig, {
         names: { [target.site]: 'resolver' },
+        owners: ownedByPublisher(target.site),
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
         env: { ...desktop.env, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: new URL(server.url).port }
       }))

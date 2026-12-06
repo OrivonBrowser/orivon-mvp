@@ -1,6 +1,7 @@
 // What the Integrations page's setup of an installed Account stands on: the sheet that draws the Account's panel, the count of accounts
 // the wallet lists, and the redraw when either changes. The rules of the setup itself are `../integration-host/account-setup.ts`.
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
+import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { installedAccountsOf } from '../wallet/installed-accounts.js'
 import type { AccountSetupDeps } from '../integration-host/account-setup.js'
 import type { SubsystemContext } from '../registry.js'
@@ -26,6 +27,7 @@ export function accountSetupDepsFor (
   }
   return {
     integrations,
+    carried: carriedOriginsOf(ctx),
     ask: (contents, spec) => openConfirmationForContents(contents, spec),
     accountsOf: async (id) => {
       const source = watched().sources().find((each) => each.entryId === id)

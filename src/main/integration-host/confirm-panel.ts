@@ -11,7 +11,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelOpening } from '../shell/confirm-sheet/panel-seam.js'
 import { accountPanelOf } from './account-panel.js'
-import type { AccountPanel } from './account-panel.js'
+import type { AccountPanel, CarriedOrigin } from './account-panel.js'
 import type { AcquireResult } from './host-pool.js'
 import type { TunnelOf } from './host-session.js'
 import { agentsOn } from '../integrations/agent-switch.js'
@@ -24,6 +24,8 @@ import { createPanelView } from './panel-view.js'
 
 export interface ConfirmPanelDeps {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants'>
+  /** Whether an origin is one the build itself carries: what lets a sibling of its Account read through an official code (`originAllowsPanel`). */
+  readonly carried: CarriedOrigin
   /** Starts the host of an installed integration, or finds it live. */
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
@@ -38,7 +40,7 @@ export function createConfirmPanelSource (deps: () => ConfirmPanelDeps | undefin
   return {
     resolve: (body) => {
       const found = deps()
-      const panel = found === undefined ? null : accountPanelOf(found.integrations, body)
+      const panel = found === undefined ? null : accountPanelOf(found.integrations, body, found.carried)
       if (found === undefined || panel === null) return null
       return { name: cleanPanelName(panel.name), open: async (opening) => await openPanel(found, panel, opening) }
     }

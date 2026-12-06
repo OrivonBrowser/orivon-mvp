@@ -11,7 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { runCommand } from '../support/auth-support.js'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { settingsPage } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -57,7 +57,7 @@ it('a row of what a site brings reads Added with an Open link once its install i
       await stubNativeDialogs(running)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 

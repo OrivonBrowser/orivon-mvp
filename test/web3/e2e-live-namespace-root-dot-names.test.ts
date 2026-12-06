@@ -21,7 +21,7 @@ import { stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { installResolver } from '../integrations/resolver-install-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -91,7 +91,7 @@ afterAll(async () => {
 
 /** A shell with the verifier host up and the fixture resolver for `.fixturens` installed while it runs, under the resolver that hides everything a leak of the root-dot spelling would not use. */
 async function launchShell (env: Record<string, string>, seed?: (dir: string) => void): Promise<Running> {
-  const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, args: [ALL_BUT_ROOT_DOT_RESOLVER], env, ...(seed === undefined ? {} : { seed }) }))
+  const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, owners: ownedByPublisher(RESOLVER_SITE), args: [ALL_BUT_ROOT_DOT_RESOLVER], env, ...(seed === undefined ? {} : { seed }) }))
   await recordLoadFailures(app)
   await stubNativeDialogs(app)
   expect(await installResolver(app)).toBe('installed')
@@ -192,8 +192,14 @@ function expectNothingLeft (facts: Facts): void {
   for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
-/** Whether `kind` is the session of the resolver's own page, which Orivon shuts with a proxy that reaches nothing: it answers every name the same way, `answer`. */
-const shut = (kind: string, answer: string): boolean => kind.includes(RESOLVER_SITE) && answer === 'PROXY 127.0.0.1:9'
+/** What a sealed integration host's session answers for every name: Orivon points it at a port nothing listens on (`confineHostSession`), so it carries nothing and leaks nothing. */
+const SHUT = 'PROXY 127.0.0.1:9'
+
+/** Whether `kind` is the session of a page an integration host runs: the resolver's own page, or a page of a package the build carries, which is served at the package's own `<name>.orivon.eth`. */
+const isHostPage = (kind: string): boolean => kind.includes(RESOLVER_SITE) || /^session of a page at https:\/\/[a-z0-9-]+\.orivon\.eth\//.test(kind)
+
+/** Whether `kind` is the session of a host's page, shut as above: it answers every name the same way, `answer`. */
+const shut = (kind: string, answer: string): boolean => isHostPage(kind) && answer === SHUT
 
 /** A root-dot name in a tab is refused by the front, never served, and every session sends it to the listener that `carries` says. */
 function expectRefusedByFront (facts: Facts, carries: (answer: string) => boolean): void {
@@ -373,6 +379,6 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
     expect(facts.own['net.fetch'], 'the shell\'s own request for a root-dot name').toContain(REFUSED_TUNNEL)
     for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
-    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge, or to nothing in the resolver's own page`).toBe(kind.includes(RESOLVER_SITE) ? 'PROXY 127.0.0.1:9' : bridge)
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge, or to nothing in the page of an integration host`).toBe(isHostPage(kind) ? SHUT : bridge)
   })
 })

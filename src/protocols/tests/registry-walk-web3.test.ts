@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { ResolutionError, SourceHeld } from '../resolution/records.js'
+import { NoIntegrationNow, ResolutionError, SourceHeld } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
@@ -91,5 +91,24 @@ describe('the row the integration reading a contract declares', () => {
     const walked = await registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS, fails('unavailable')), [WEB3]: readsContract() }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
     expect(walked.site.servedFrom).toMatchObject({ source: WEB3, record: 'web3', checks: 'unchecked' })
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual([IPFS_NODE, IPFS_GATEWAYS])
+  })
+
+  describe('with its integration not on', () => {
+    const idle = (): Source => source(WEB3, async () => { throw new NoIntegrationNow('web3') })
+
+    it('is the page that says no integration is on when it is the only row that loads the name, in the integration\'s own words and not those of a kind of content this build cannot load', async () => {
+      const error = await registryOf({ [WEB3]: idle() }).walk('a.eth', [contract], request()).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(NoIntegrationNow)
+      expect(error).toMatchObject({ failure: 'unavailable', message: 'no integration is on for web3:// addresses' })
+    })
+
+    it('is told with the other rows\' reasons when one of them was asked too, and the name opens through the row that can', async () => {
+      const node = source('ipfs-node', fails('unavailable'))
+      const error = await registryOf({ 'ipfs-node': node, [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request()).catch((e: unknown) => e)
+      expect(error).not.toBeInstanceOf(NoIntegrationNow)
+      expect((error as ResolutionError).message).toContain('no integration is on for web3:// addresses')
+      const walked = await registryOf({ 'ipfs-node': source('ipfs-node'), [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request())
+      expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', checks: 'verified' })
+    })
   })
 })

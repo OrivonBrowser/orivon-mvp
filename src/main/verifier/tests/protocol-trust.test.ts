@@ -10,7 +10,7 @@ import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { sourceCapNote } from '../../../trust/website-level.js'
 import { sourceCapFrom } from '../../browsing/site-trust.js'
 import { createProtocolCap, protocolRowsOf, scopedIdentityOf } from '../protocol-trust.js'
-import { claimSchemesFrom, followSchemeClaims } from '../scheme-claims.js'
+import { claimSchemesFrom, followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
 import { sourceLevelOf } from '../source-level.js'
 
 const BUNDLE = `sha256:${'a'.repeat(64)}`
@@ -45,6 +45,17 @@ describe('what a claimed scheme\'s integration is filed under', () => {
     const { sources, handle } = claimed(INSTALLED)
     expect(protocolRowsOf(sources, () => undefined)(handle)).toEqual({ identity: undefined })
     expect(protocolRowsOf(sources, grantOf)('p000000000000')).toBeUndefined()
+  })
+
+  it('is the integration that reads it for the handle of a row a protocol brought, so a page loaded through the row is rated as the integration is, and nothing once that integration is off', () => {
+    const declaration = { type: 'protocol', id: 'mynet', name: 'MYNET', schemes: ['mynet'], loadRows: [{ record: 'arw', place: 'late', mode: 'on', note: 'read by the integration' }] } as unknown as Integration
+    const entries = [...seeded(installed(declaration, 'mynet'), installed(declaration, 'arw', { row: { record: 'arw' } }))].map((entry) => ({ ...entry, principal: PRINCIPAL }) as IntegrationEntry)
+    const source = { entries: () => entries, revocationOf: () => undefined, onChange: () => () => {} }
+    const [row] = rowSourcesOf(source)
+    expect(row?.handle).toMatch(/^p[0-9a-f]{12}$/)
+    expect(protocolRowsOf([source], grantOf)(row?.handle as string)).toEqual({ identity: { kind: 'pinned', bundleHash: BUNDLE, declarationId: 'mynet' } })
+    const off = { ...source, entries: () => entries.map((entry) => entry.type === 'protocol' ? { ...entry, state: 'off' as const } : entry) }
+    expect(protocolRowsOf([off], grantOf)(row?.handle as string)).toBeUndefined()
   })
 })
 

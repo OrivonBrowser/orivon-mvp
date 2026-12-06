@@ -7,12 +7,13 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { GROUP_OF_CODE, STANDARD_GROUPS } from '../../src/renderer/pages/integrations/standards-model.js'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { CODE as FEED, SITE, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { CODE as FEED, SITE, installedRow, openIntegrations, pressSwitch, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -31,6 +32,12 @@ afterAll(async () => {
 const OFFICIAL = OFFICIAL_MODULES.length
 const NARROW = { width: 700, height: 800 }
 const OFF = 'DATA_GATHERING_0_1'
+/** What each group card says, "Networks 9 of 9 on", read from the table the page draws its cards from (its own unit test holds it to the official modules); the code that is off is in the last group. */
+const CARDS = STANDARD_GROUPS.map((name, at) => {
+  const size = Object.values(GROUP_OF_CODE).filter((group) => group === name).length
+  const joiner = at === 0 ? '' : at === STANDARD_GROUPS.length - 1 ? ' and ' : ', '
+  return `${joiner}${name} ${String(name === GROUP_OF_CODE[OFF] ? size - 1 : size)} of ${String(size)} on`
+}).join('')
 /** The code of the standard the held state turns off, and the installed node that holds a grant of it. */
 const HELD = 'CRYPTO_ACCESS_0_1'
 const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Support desk', codes: [FEED], uses: [{ code: HELD, optional: true, why: 'Tells which coins it may offer' }] }
@@ -46,9 +53,10 @@ const rowOf = (page: Page, code: string): Locator => page.locator('.std-row').fi
 async function open (app: ElectronApplication, chrome: Page, check: Check): Promise<Page> {
   const page = await openIntegrations(app, chrome, '/type/standard')
   check('a row is drawn for each code the browser defines', await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL, 20_000))
-  await rowOf(page, OFF).locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
-  check(`${OFF} is off and the page says so`, await waitFor(async () => (await page.locator('.std-hn').textContent()) === `Off: ${OFF}. Everything else can be asked for.`, 20_000))
+  // The Package column is filled once the packages are read and the page draws again.
   check('the Package column holds its links', await waitFor(async () => (await page.locator('.std-pk').count()) === OFFICIAL, 20_000))
+  await pressSwitch(rowOf(page, OFF).locator('.switch input'))
+  check(`${OFF} is off and the page says so`, await waitFor(async () => (await page.locator('.std-hn').textContent()) === `Off: ${OFF}. Everything else can be asked for.`, 20_000))
   return page
 }
 
@@ -60,7 +68,7 @@ for (const scheme of SCHEMES) {
         const page = await open(app, chrome, check)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-standards-top-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/standard is open on the Standards type. The window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" is highlighted with a small orange dot. In the pane the way back "Integrations / Standards", then the title STANDARDS in large condensed capitals with a small round count and a glyph in a small square (a badge with a tick), "Add from a site..." at the right of the title and the line "Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for." There is no row of tabs for other types. Under the line a slim box labelled PATH holds three chips joined by arrows: "A site asks for DATA_GATHERING_0_1" with a globe, "off" with a power glyph, dashed and dim, and "refused" with a cross and an amber edge. Under it a box "HOW IT DECIDES" reads 32 of 33 on beside a green bar that is nearly full and the words "Off: DATA_GATHERING_0_1. Everything else can be asked for." Under it six cards in a row: Networks 7 of 7 on, Names 5 of 5 on, Money 4 of 4 on, Accounts 6 of 6 on, Storage 5 of 5 on and Data and agents 5 of 6 on, each over a bar (the last not full) and a small button "Turn all on". Under them a field "Filter standards" with "Showing 33 of 33" beside it and, at the right end, "Sorted by Group, ascending. A group name filters the table." Then the table: a head row with GROUP (in the accent colour, with an up arrow), STANDARD, MEANING, PACKAGE, ORIGIN, STATUS and SWITCH, and under it the first rows (Networks) each with the group in dim words, a small mark and the code in a fixed-width face, its meaning, "Orivon Components" as a link, "Built in", a green dot with "On" and a switch that is on. Nothing overlaps or is cut and no Web3 mark stands anywhere.',
+          expected: `orivon://settings/integrations/type/standard is open on the Standards type. The window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" is highlighted with a small orange dot. In the pane the way back "Integrations / Standards", then the title STANDARDS in large condensed capitals with a small round count and a glyph in a small square (a badge with a tick), "Add from a site..." at the right of the title and the line "Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for." There is no row of tabs for other types. Under the line a slim box labelled PATH holds three chips joined by arrows: "A site asks for DATA_GATHERING_0_1" with a globe, "off" with a power glyph, dashed and dim, and "refused" with a cross and an amber edge. Under it a box "HOW IT DECIDES" reads ${String(OFFICIAL - 1)} of ${String(OFFICIAL)} on beside a green bar that is nearly full and the words "Off: DATA_GATHERING_0_1. Everything else can be asked for." Under it six cards in a row: ${CARDS}, each over a bar (the last not full) and a small button "Turn all on". Under them a field "Filter standards" with "Showing ${String(OFFICIAL)} of ${String(OFFICIAL)}" beside it and, at the right end, "Sorted by Group, ascending. A group name filters the table." Then the table: a head row with GROUP (in the accent colour, with an up arrow), STANDARD, MEANING, PACKAGE, ORIGIN, STATUS and SWITCH, and under it the first rows (Networks) each with the group in dim words, a small mark and the code in a fixed-width face, its meaning, "Orivon Components" as a link, "Built in", a green dot with "On" and a switch that is on. Nothing overlaps or is cut and no Web3 mark stands anywhere.`,
           action: 'Opened the Standards type of orivon://settings/integrations on a fresh profile and turned the switch of DATA_GATHERING_0_1 off.'
         })
         await page.locator('.std-tool').evaluate((tool) => { tool.scrollIntoView({ block: 'start' }) })
@@ -89,8 +97,9 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Standards type page with a held standard that is off', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/standard')
         check('a row is drawn for each code the browser defines', await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL, 20_000))
+        check('the Package column holds its links', await waitFor(async () => (await page.locator('.std-pk').count()) === OFFICIAL, 20_000))
         check('nothing is said under a standard that is on, held or not', (await page.locator('.std-c-held').count()) === 0)
-        await rowOf(page, HELD).locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
+        await pressSwitch(rowOf(page, HELD).locator('.switch input'))
         check('the row says who the switch stopped', await waitFor(async () => (await rowOf(page, HELD).locator('.std-c-held').textContent()) === 'Stopped for 1 integration holding a grant of it.', 20_000))
         check('no other row has such a line', (await page.locator('.std-c-held').count()) === 1)
         await rowOf(page, HELD).evaluate((row) => { row.scrollIntoView({ block: 'center' }) })
@@ -117,7 +126,7 @@ for (const scheme of SCHEMES) {
         await page.locator('.std-tool').evaluate((tool) => { tool.scrollIntoView({ block: 'start' }) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-standards-filtered-${scheme}`, {
-          expected: 'The Standards page scrolled as far as it goes, so the PATH box, "How it decides", the cards and the filter row are in view and the short table is at the foot. The field, with a focus ring, holds the word typed, "Showing" followed by how many rows the table keeps and "of 33", a small button "Clear filters" and the sorted-by words at the right. The card Names is lit with an accent edge and a soft glow, the other cards plain. Only three rows are in the table, NAMES_0_1, NAMES_0_2 and NAMES_0_3, each in the group Names and in code order. Above the filter row the PATH box (scrolled out of view) reads the first of those codes, NAMES_0_1, which is on.',
+          expected: `The Standards page scrolled as far as it goes, so the PATH box, "How it decides", the cards and the filter row are in view and the short table is at the foot. The field, with a focus ring, holds the word typed, "Showing" followed by how many rows the table keeps and "of ${String(OFFICIAL)}", a small button "Clear filters" and the sorted-by words at the right. The card Names is lit with an accent edge and a soft glow, the other cards plain. Only three rows are in the table, NAMES_0_1, NAMES_0_2 and NAMES_0_3, each in the group Names and in code order. Above the filter row the PATH box (scrolled out of view) reads the first of those codes, NAMES_0_1, which is on.`,
           action: 'Opened the Standards type with one code off, pressed the Names card and typed a word in the filter.',
           audit: { verticalScroll: 'allow' }
         })
@@ -125,7 +134,7 @@ for (const scheme of SCHEMES) {
         check('the table says no standard matches', await waitFor(async () => (await page.locator('.std-empty').count()) === 1, 20_000))
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-standards-empty-${scheme}`, {
-          expected: 'The Standards page scrolled as far as it goes, with the filter field in focus, "Showing 0 of 33" and "Clear filters" beside it, the card Names still lit and the PATH box back on the first code that is off. The table keeps its head row and says "No standard matches the filter." in dim words under it, with no row of codes.',
+          expected: `The Standards page scrolled as far as it goes, with the filter field in focus, "Showing 0 of ${String(OFFICIAL)}" and "Clear filters" beside it, the card Names still lit and the PATH box back on the first code that is off. The table keeps its head row and says "No standard matches the filter." in dim words under it, with no row of codes.`,
           action: 'Typed a word into the filter that no code holds.',
           audit: { verticalScroll: 'allow' }
         })

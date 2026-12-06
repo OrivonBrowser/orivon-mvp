@@ -13,10 +13,12 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from './channel-support.js'
+import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
 import { packageNameOf, recordedOutcome, siteRows } from './preinstalled-support.js'
+import { packetRowId } from '../support/preinstalled-packets.js'
 import { windowViews } from './panel-support.js'
 import { verifies } from './third-party-account-support.js'
-import { MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
+import { COIN_CODES, MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, answeredCoins, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
 import type { SigningSite, WalletRun, WalletSetup } from './wallet-package-support.js'
 
 const TEST_TIMEOUT_MS = QA_TEST_TIMEOUT_MS * 2
@@ -28,6 +30,9 @@ const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed by
 const TWELVE_WORDS = /^(?:[a-z]+ ){11}[a-z]+$/
 
 let setup: WalletSetup
+
+/** The rows of the wallet's Account: the packet's other rows are other integrations, which removing the Account leaves where they are. */
+const accountRows = (userData: string) => siteRows(userData, WALLET_ORIGIN).filter((row) => row.id === WALLET_ROW)
 
 beforeAll(async () => { setup = await startWalletSetup() }, 180_000)
 
@@ -58,17 +63,20 @@ it('adds the packet at the first start under its package name, makes one account
     await stubNativeDialogs(run.app)
     expect(recordedOutcome(run.userData, WALLET_ORIGIN), 'the packet was added by the time the first window was there').toBe('installed')
     expect(packageNameOf(run.userData, WALLET_ORIGIN)).toBe(WALLET_PACKAGE)
-    expect(siteRows(run.userData, WALLET_ORIGIN).map((row) => row.id)).toEqual([WALLET_ROW])
+    // The packet adds one row for each declaration it lists (the Account, the Cryptos, the links and the address lists), the Account's among them.
+    expect([...new Set(siteRows(run.userData, WALLET_ORIGIN).map((row) => row.id))].sort()).toEqual(WALLET_PACKET.ids.map((id) => packetRowId(WALLET_PACKET, id)).sort())
 
-    // The first run found the grant and a keyring, and made the one account, which is not backed up until the person says so.
+    // The first run found the grant and a keyring, and made the one account. Nothing but that told the browser: the providers of its coins are in with no site asking, no setup and no restart.
+    expect(await waitFor(async () => (await answeredCoins(run.app)).length === COIN_CODES.length, 30_000), `the browser has a provider for ${COIN_CODES.join(', ')} once the first run made the Account; it has: ${(await answeredCoins(run.app)).join(', ')}`).toBe(true)
+    // The account is not backed up until the person says so.
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ type: 'mnemonic', label: MAIN_ACCOUNT, backedUp: false, state: 'ready' })])
 
-    // A site asked which Account answers: the wallet's own is the only one, named by where it is kept. The consent sheet signs.
+    // A site asked for its key: the wallet's own is the only Account, so the question lists none to pick from and names the one that answers by its label, which a package the build carries keeps whole. The consent sheet signs.
     const site = await newSite(run, 'wallet-package-sign')
     const picked = await connectAs(run, site, 0)
-    expect(picked.options.map((option) => option.message).join(' ')).toContain(MAIN_ACCOUNT)
-    expect(picked.options[0]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
+    expect(picked.options).toEqual([])
+    expect(picked.said).toContain(`(${MAIN_ACCOUNT})`)
     const key = keyOf(await picked.run)
     expect(key).toMatch(/^[0-9a-f]{64}$/)
     expect((await signOnSheet(run, site)).pubkey).toBe(key)
@@ -116,6 +124,7 @@ it('says it needs setup when nothing can seal a phrase, makes no account, and ke
     await stubNativeDialogs(run.app)
     // The first run found no keyring to seal under, made nothing, and said so to the browser, which reads it on the Health page.
     expect(await accountsOf(run.app)).toEqual([])
+    expect(await answeredCoins(run.app), 'with no Account the browser has no provider for any coin').toEqual([])
     const health = await openIntegrations(run.app, run.chrome)
     await openPlace(health, 'Health')
     const words = health.locator(`.health-card[data-id="${WALLET_ROW}"] .card-words`)
@@ -131,6 +140,8 @@ it('says it needs setup when nothing can seal a phrase, makes no account, and ke
     expect(await waitFor(async () => ((await panel.locator('#notice').textContent()) ?? '').includes('for this run only'), 30_000)).toBe(true)
     expect(await panel.getByLabel('Recovery phrase to import').inputValue(), 'the panel does not keep what it handed over').toBe('')
     await closeSetup(run, sheet)
+    // The person's first Account, made in this run: its coins' providers are in with nothing but the end of its setup, with no restart and before any site asks.
+    expect(await waitFor(async () => (await answeredCoins(run.app)).length === COIN_CODES.length, 20_000), `the browser has a provider for ${COIN_CODES.join(', ')} once the first Account is set up; it has: ${(await answeredCoins(run.app)).join(', ')}`).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ label: 'Imported', backedUp: true, state: 'ready' })])
 
     const site = await newSite(run, 'wallet-package-memory')
@@ -155,16 +166,16 @@ it('says on the armed Remove of the wallet that its recovery phrases are deleted
   try {
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     const page = await openIntegrations(run.app, run.chrome, '/type/account')
-    expect(siteRows(run.userData, WALLET_ORIGIN)).toHaveLength(1)
+    expect(accountRows(run.userData)).toHaveLength(1)
     await pressRowMenu(rowNamed(page, WALLET_NAME))
     await page.getByRole('menuitem', { name: 'Remove' }).click()
     const confirm = page.getByRole('button', { name: KEEPS_KEYS_LABEL, exact: true })
     expect(await confirm.textContent()).toBe(KEEPS_KEYS_WORDS)
     // One press only arms it: the row and its sealed phrase are still there.
-    expect(siteRows(run.userData, WALLET_ORIGIN)).toHaveLength(1)
+    expect(accountRows(run.userData)).toHaveLength(1)
     expect(await accountsOf(run.app)).toHaveLength(1)
     await pressArmed(confirm)
-    expect(await waitFor(() => siteRows(run.userData, WALLET_ORIGIN).length === 0, 60_000)).toBe(true)
+    expect(await waitFor(() => accountRows(run.userData).length === 0, 60_000)).toBe(true)
     // The host is gone with the integration: nothing answers for the Account any more.
     expect(await hostLive(run.app)).toBe(false)
     expect(await accountsOf(run.app)).toEqual([])

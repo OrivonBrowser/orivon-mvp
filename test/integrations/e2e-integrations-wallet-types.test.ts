@@ -1,6 +1,6 @@
 // The wallet's three types in orivon://settings/integrations: Accounts (the saved-passwords vault, the one built in, with the kind of keys it holds and a button
 // to manage it in the wallet; the wallet package's Account and an installed one with the kind of keys and where they came from, and none), Crypto (the one that answers a coin's
-// rules reads Default, a rival installed beside it reads Idle with Make default, and the way back to the built-in) and Address
+// rules reads Default, a rival installed beside it reads Idle with Make default, and the wallet's own row is made the default again; nothing is built in to go back to) and Address
 // lists (the path of each and the wallet's site they were added from, the default, a switch). A choice of default is kept across a relaunch, Manage in Wallet opens the
 // vault in orivon://wallet, and a private window that was not told to run the vault says so in its place.
 //
@@ -12,7 +12,8 @@ import { backLink, indexCount, openFromIndex, openIntegrations, openPlace } from
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ACCOUNT_NAME, WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
-import { seedRivals, seedVaultRow } from '../support/wallet-types-support.js'
+import { answerQuestion } from '../support/question-support.js'
+import { launchWithRivals, seedRivals, seedVaultRow } from '../support/wallet-types-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -23,7 +24,8 @@ const MAIN_WORDS = `Keys on this computer · ${WALLET_ADDRESS}`
 const SAVED = 'Saved passwords (this computer)'
 
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
-const group = (page: Page, heading: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+/** The group of one code: the heading ends in the code, so that ETH_0_1 is not also the group of ETH_0_1_PLAN. */
+const group = (page: Page, heading: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: new RegExp(`(?:^|\\s)${heading}\\s*$`) }) })
 /** The button that makes a row the default: its accessible name is the sentence, not the words on it. */
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 const names = async (page: Page): Promise<string[]> => await page.locator('.irow .row-name').allTextContents()
@@ -79,8 +81,8 @@ it('opens the wallet at the vault when Manage in Wallet is pressed', async () =>
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('reads Default for the Crypto that answers, Idle with Make default for a rival, and goes back to the built-in', async () => {
-  const { app, chrome } = await launchShell({ env: FAKE_KEYRING, seedProfile: seedRivals })
+it('reads Default for the Crypto that answers, Idle with Make default for a rival, and offers no way back to a built-in the wallet does not have', async () => {
+  const { app, chrome } = await launchWithRivals({ env: FAKE_KEYRING })
   try {
     const page = await openIntegrations(app, chrome, '/type/crypto')
     expect(await page.locator('.type-title').textContent()).toBe('Crypto')
@@ -88,7 +90,7 @@ it('reads Default for the Crypto that answers, Idle with Make default for a riva
     const nostr = group(page, 'NOSTR_0_1')
     expect(await nostr.locator('h3.group-head').textContent()).toContain('NOSTR_0_1')
     expect(await nostr.locator('.irow .row-name').allTextContents()).toEqual(['Orivon Nostr', 'Other Nostr'])
-    expect(await row(page, 'Orivon Nostr').locator('.row-origin').textContent()).toBe('Built in')
+    expect(await row(page, 'Orivon Nostr').locator('.row-origin').textContent()).toBe(WALLET_ADDRESS)
     expect(await row(page, 'Orivon Nostr').locator('.default-badge').textContent()).toBe('Default')
     expect(await row(page, 'Orivon Nostr').locator('.row-idle').count()).toBe(0)
     expect(await row(page, 'Other Nostr').locator('.row-idle').textContent()).toBe('Idle')
@@ -97,14 +99,17 @@ it('reads Default for the Crypto that answers, Idle with Make default for a riva
     expect(await nostr.locator('.back-to').count()).toBe(0)
     for (const code of ['ETH_0_1', 'BTC_0_1']) expect(await group(page, code).locator('.default-badge').count()).toBe(1)
 
+    // A Crypto decides what is signed, so making an installed one the default asks first, and nothing changes until Replace is pressed.
     await makeDefault(page, 'Other Nostr').click()
+    await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Other Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Orivon Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(await makeDefault(page, 'Orivon Nostr').count()).toBe(1)
 
-    // The way back is two presses, and the built-in answers again.
-    await nostr.locator('.back-to').click()
-    await nostr.locator('.back-to.armed').click()
+    // The wallet's own rules are an installed row like the rival, not a built-in: the group has nothing to go back to, and Make default on the wallet's row asks as it does for the rival, then hands the code back to it.
+    expect(await nostr.locator('.back-to').count()).toBe(0)
+    await makeDefault(page, 'Orivon Nostr').click()
+    await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Orivon Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Other Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -169,10 +174,9 @@ it('says in a private window that the vault is not available there and how to ch
     expect(await page.locator('.unavailable-how').textContent()).toContain('turn on Allow in private windows')
     expect(await page.getByRole('button', { name: 'Manage in Wallet' }).count()).toBe(0)
     expect(await page.locator('.switch').count()).toBe(0)
-    // The Bitcoin and Nostr Cryptos are built in, so they run there; the Ethereum Crypto and the lists were added by an earlier start and start off in private windows, as any added integration does, so none of them is there until the person allows it.
+    // The Crypto the saved passwords come with is built in and runs there; the wallet package's own and the lists were added by an earlier start and start off in private windows, as any added integration does, so none of them is there until the person allows it.
     await goTo(page, 'Crypto')
-    expect(await names(page)).toEqual(expect.arrayContaining(['Orivon Bitcoin', 'Orivon Nostr']))
-    expect(await names(page)).not.toContain('Orivon Ethereum')
+    expect(await names(page)).toEqual(['Orivon passwords'])
     await goTo(page, 'Address lists')
     expect(await names(page)).toEqual([])
     expect(mainOutput(closed.app)).not.toContain('uncaught exception')

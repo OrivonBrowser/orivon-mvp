@@ -3,7 +3,7 @@
 // the browser again. Chromium never sees a scheme (every address is served under one suffix on the integration path), so a scheme needs no restart.
 
 import { createHash } from 'node:crypto'
-import { claimedRows, claimedSchemes, offeringSite } from '../../integrations/claimed-schemes.js'
+import { claimedRows, claimedSchemes, idleRows, offeringSite } from '../../integrations/claimed-schemes.js'
 import type { ClaimedRow, ClaimedScheme } from '../../integrations/claimed-schemes.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -63,10 +63,13 @@ function rowHandleFor (source: ClaimSource, entries: readonly IntegrationEntry[]
   return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(found.reader) ?? 'none')
 }
 
-/** The rows protocols of the registry `source` reads brought, as the host is told of them: each read by the protocol that declared it. */
+/**
+ * The rows protocols of the registry `source` reads brought, as the host is told of them: each read by the protocol that declared it, and those whose protocol is not
+ * read now marked `idle`, so that a name whose record one would load is told no integration is on for it, and not that its content is a kind this build cannot load.
+ */
 export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
   const entries = source.entries()
-  return claimedRows(entries, source.revocationOf).map((found) => ({
+  const told = (found: ClaimedRow): SchemeRowSource => ({
     row: found.row,
     record: found.record,
     scheme: found.scheme,
@@ -83,7 +86,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     // A protocol that names the type of a row as the identity its addresses stand for hashes the content of records of that type itself; a row another integration brought is read for that server alone and says nothing of it.
     ...(found.reader.declaration?.type === 'protocol' && found.endpoint === undefined && found.reader.declaration.identity === found.record ? { checksIdentity: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
-  }))
+  })
+  return [...claimedRows(entries, source.revocationOf).map(told), ...idleRows(entries, source.revocationOf).map((found) => ({ ...told(found), idle: true as const }))]
 }
 
 /**
@@ -174,6 +178,17 @@ function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: s
       const listed = row?.state === 'off' ? 'off' : row?.state === 'ask' ? 'ask' : 'on'
       if (modeWithSay(listed, listed === 'off' && chosen?.(found.row) === true) === 'off') continue
       return found
+    }
+  }
+  return undefined
+}
+
+/** The protocol that reads the row of a protocol which `handle` stands for, when a registry holds the row and that protocol is on and not revoked: the integration the row loads through. */
+export function declaredRowReaderOf (sources: readonly ClaimSource[], handle: string): IntegrationEntry | undefined {
+  for (const source of sources) {
+    const entries = source.entries()
+    for (const found of claimedRows(entries, source.revocationOf)) {
+      if (rowHandleFor(source, entries, found) === handle) return found.reader
     }
   }
   return undefined

@@ -22,7 +22,7 @@ import { createIntegrationsService } from '../../src/main/integrations/integrati
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { installedRow, openIntegrations, SITE, seedInstalled } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { readSiteInfo } from '../web3/record-server-support.js'
@@ -104,7 +104,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
         env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ...ipfsGatewayEnv(gateways), ORIVON_TEST_DOH: `${gateways.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       const open = async (name: string, title: string | RegExp): Promise<{ ok: boolean, title: string }> => {
@@ -181,7 +181,7 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
         env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pinned.eth': { contenthash: `ipfs://${mirror.roots['pinned']!}` } }), ...ipfsGatewayEnv(stalled), ORIVON_TEST_DOH: `${stalled.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       await moveBelowGateways(await openIntegrations(app, chrome, '/loading'))

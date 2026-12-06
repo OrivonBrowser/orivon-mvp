@@ -97,6 +97,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
     accounts: () => installedAccountsOf(ctx).sources(),
+    firstReadsEnd: installedAccountsOf(ctx).firstReadsEnd,
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
@@ -146,7 +147,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln)
+  // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
+  let followed: () => Promise<void> = async () => {}
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -162,11 +165,30 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       compat.touched()
     }
   }
+  /** The passes of `settle` that are queued or running. */
+  let passes = 0
   const refresh = (): void => {
-    turn = turn.then(settle).catch((error: unknown) => { console.error('[wallet] following the Accounts failed:', error) })
+    passes += 1
+    turn = turn.then(settle).catch((error: unknown) => { console.error('[wallet] following the Accounts failed:', error) }).finally(() => { passes -= 1 })
   }
   events.onChange(refresh)
   refresh()
+  /** Ends once the wallet has followed the Accounts as they were when `reads` ended. */
+  const follow = async (reads: () => Promise<void>): Promise<void> => {
+    await reads()
+    refresh()
+    await turn
+  }
+  // A connect waits for each Account's first read as far as `LIST_WAIT_MS`: it ends with a notice for the person.
+  followed = async () => { await follow(installedAccountsOf(ctx).settled) }
+  // A call of a page that finds none of these codes' providers waits, once, while a pass is on its way or an Account's first list is being read (a host that is still starting has not
+  // said whether an Account answers), as far as that read's own deadline and the call's: `ProviderBook.settling`.
+  standards.providers.settlesWith(providers.flatMap(({ provider }) => provider.codes), (code) => {
+    if (passes > 0 || installedAccountsOf(ctx).firstReadsOnTheirWay()) return follow(installedAccountsOf(ctx).firstReadsEnd)
+    const rows = integrations.entries().filter((entry) => entry.type === 'account' && !entry.builtIn).map((entry) => entry.state)
+    console.warn(`[wallet] a call of ${code} found no provider and none is being decided: ${String(installedAccountsOf(ctx).sources().length)} Accounts are read, rows ${rows.length === 0 ? 'none' : rows.join(', ')}`)
+    return undefined
+  })
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,

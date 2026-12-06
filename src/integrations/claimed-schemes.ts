@@ -108,6 +108,15 @@ function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEn
  * in and is not revoked. A row whose protocol is off, removed or revoked is in no list, so it loads nothing and is never answered for.
  */
 export function claimedRows (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow[] {
+  return rowsOf(entries, revocationOf, true)
+}
+
+/** The rows protocols brought whose protocol is in the registry and is not read now (off, idle or revoked): nothing answers for them, and a name whose record one would load says so. */
+export function idleRows (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow[] {
+  return rowsOf(entries, revocationOf, false)
+}
+
+function rowsOf (entries: readonly IntegrationEntry[], revocationOf: RevocationOf, reading: boolean): ClaimedRow[] {
   const rows: ClaimedRow[] = []
   for (const entry of entries) {
     if (entry.type === 'data-gathering' && entry.declaration?.type === 'data-gathering') {
@@ -119,7 +128,7 @@ export function claimedRows (entries: readonly IntegrationEntry[], revocationOf:
     // The scheme of a row's records is the declaring protocol's own: a protocol that serves several reads its rows under the first of them its registry holds.
     const owner = declarationIdOf(entry)
     const reader = entries.find((each) => each.type === 'protocol' && each.id === owner)
-    if (reader === undefined || reader.state !== 'on' || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) continue
+    if (reader === undefined || isReservedScheme(reader.key) || (reader.state === 'on' && revocationOf(reader) === undefined) !== reading) continue
     const scheme = reader.key
     const facts = loadFactsOf(entry)
     const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined

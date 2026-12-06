@@ -26,7 +26,7 @@ const resolver = (id: string, namespace: string, origin = 'https://one.example',
 
 interface Registry { entries: readonly IntegrationEntry[], groups?: readonly NameGroup[], state?: (entry: IntegrationEntry) => 'revoked' | 'stopped' | undefined }
 
-function service (registry: Registry, extra: { log?: (message: string) => void, standsIn?: (id: string) => boolean } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
+function service (registry: Registry, extra: { log?: (message: string) => void, standsIn?: (id: string) => boolean, carried?: (entry: IntegrationEntry) => boolean } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
   const sent: Array<readonly unknown[]> = []
   const source = (): Parameters<typeof nameGroupsOf>[0] => ({
     entries: () => registry.entries,
@@ -40,7 +40,8 @@ function service (registry: Registry, extra: { log?: (message: string) => void, 
     entryOf: (id, key) => registry.entries.find((entry) => entry.id === id && entry.key === key),
     send: (list) => sent.push(list),
     ...(extra.log === undefined ? {} : { log: extra.log }),
-    ...(extra.standsIn === undefined ? {} : { standsIn: extra.standsIn })
+    ...(extra.standsIn === undefined ? {} : { standsIn: extra.standsIn }),
+    ...(extra.carried === undefined ? {} : { carried: extra.carried })
   })
   return { sent, registry, resolvers }
 }
@@ -311,5 +312,24 @@ describe('the row a handle stands for, as main names it to the trust of a page',
     const { resolvers } = service({ entries: off })
     const [row] = resolverRows(resolvers.entries())
     expect(resolvers.rowOf(row?.handle ?? '')?.name).toBe('A')
+  })
+})
+
+describe('whether the row a handle stands for is of a package the build carries', () => {
+  it('is true for the rows the build\'s list pairs with a package, false for an installed one and for a handle never handed out, and is read at each call', () => {
+    const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example'))
+    let listed = false
+    const { resolvers } = service({ entries }, { carried: (entry) => listed && entry.id === ENS_PACKET_ROW_ID })
+    const rows = resolverRows(resolvers.entries())
+    const packet = rows.find((entry) => entry.name === ENS_SOURCE)?.handle ?? ''
+    const installedRow = rows.find((entry) => entry.name !== ENS_SOURCE)?.handle ?? ''
+    expect([resolvers.carried(packet), resolvers.carried(installedRow), resolvers.carried('r000000000000')]).toEqual([false, false, false])
+    listed = true
+    expect([resolvers.carried(packet), resolvers.carried(installedRow), resolvers.carried('r000000000000')]).toEqual([true, false, false])
+  })
+
+  it('is false for every row when the build gives no list', () => {
+    const { resolvers } = service({ entries: seeded(ensPacketRow()) })
+    for (const row of resolverRows(resolvers.entries())) expect(resolvers.carried(row.handle)).toBe(false)
   })
 })

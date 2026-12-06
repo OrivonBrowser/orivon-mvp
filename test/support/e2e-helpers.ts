@@ -13,17 +13,18 @@
 import { expect } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
 import { connect as netConnect } from 'node:net'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isolationCredentials } from '../../src/broker/route/socks5.js'
 import { closeElectron, APP_CLOSE_RACE_MS, profileDirOf } from './launch-electron.mjs'
-import { delay, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
+import { delay, evaluateRetrying, findChrome, findViewShowing, tabViews, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
 
 // Re-exported for a window a spec opens after launch: launchElectron has already waited for the first one.
 export { waitForChromeReady }
 import { ProtocolAddresses } from '../../src/protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../src/protocols/builtin.js'
+import { NameRouter } from '../../src/protocols/name-router.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
 
@@ -351,8 +352,13 @@ export async function asPage<T> (
   return outcome.result
 }
 
-/** Every fixture `.eth` name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. */
-const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+/**
+ * Every fixture name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves a top-level domain through the rows of the resolvers it
+ * carries (no descriptor of core names `.eth` or `.og`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
+ */
+const NAMES_ON_ROWS = new NameRouter()
+NAMES_ON_ROWS.setGroups(['.eth', '.og'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
+const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS, NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 
 /** The address the bar shows for `url` once a page served from IPFS has loaded: a `.eth` name under `ipfs://`. */
@@ -360,12 +366,31 @@ export function shownOnIpfs (url: string): string {
   return ADDRESSES_ON_IPFS.displayUrl(url)
 }
 
+/**
+ * How many windows the shell has: the chrome and its tabs. An integration's host is a hidden web contents the pool starts when a call reaches it, which Playwright lists among the windows too,
+ * and a fresh profile has some at once (the Wallet System asks each address list of the wallet package to describe itself, and the package's Account makes its first account), so a host is no window of the shell.
+ */
+export async function shellWindowCount (app: ElectronApplication): Promise<number> {
+  const hosts = await hostUrls(app)
+  return app.windows().filter((page) => !hosts.includes(page.url())).length
+}
+
+/** The URLs of the integration hosts the pool has started. */
+const hostUrls = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? [])
+
+/** The pages that are tabs of the window `chrome` is in: `tabViews`, with no integration host among them (see `shellWindowCount`). */
+export async function shellTabViews (app: ElectronApplication, chrome: Page): Promise<Page[]> {
+  const hosts = await hostUrls(app)
+  return (tabViews(app, chrome) as Page[]).filter((page) => !hosts.includes(page.url()))
+}
+
 export async function navigateToFixture (
   app: ElectronApplication,
   url: string,
   expectedTitle: string
 ): Promise<ReturnType<typeof findChrome>> {
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, url)

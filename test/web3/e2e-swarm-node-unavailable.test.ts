@@ -4,7 +4,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
 import { writeListing } from '../integrations/preinstalled-support.js'
 
@@ -22,7 +22,7 @@ it('says Swarm is off, and why, when the node it loads from is not installed', a
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 

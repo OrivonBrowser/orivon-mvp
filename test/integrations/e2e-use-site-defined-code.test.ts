@@ -18,7 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying } from '../suppo
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { profileOf, launchPhase, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { profileOf, launchPhase, ownedByPublisher, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './install-seam-support.js'
@@ -55,7 +55,7 @@ beforeAll(async () => {
     slow: await withDeclaredTree(ownCodeSiteFiles(SLOW, { onTheFly: true, provideDelayMs: SLOW_PAUSE_MS, deadlineMs: SLOW_DEADLINE_MS })),
     warm: await withDeclaredTree(ownCodeSiteFiles(WARM, { onTheFly: true, provideDelayMs: WARM_PAUSE_MS, deadlineMs: WARM_DEADLINE_MS }))
   }, {})
-  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly', [LATE]: 'late', [SLOW]: 'slow', [WARM]: 'warm' } })
+  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly', [LATE]: 'late', [SLOW]: 'slow', [WARM]: 'warm' }, owners: ownedByPublisher(OWN, FLY, LATE, SLOW, WARM) })
   chrome = findChrome(app)
   await stubNativeDialogs(app)
 }, 240_000)

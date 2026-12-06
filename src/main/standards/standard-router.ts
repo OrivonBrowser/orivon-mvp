@@ -16,16 +16,17 @@ import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
+import { createAdmission, lackingProvider } from './admission.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
-import { wordsFor } from './router-words.js'
+import { abandonedAs, wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
+import { startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 import { isTunnelKind } from '../route/route-state.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
@@ -77,11 +78,12 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, say }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
   const lackingTunnel = createTunnelLackLine(say)
+  const admittedAfter = createAdmission({ ...asking, providers, say })
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
@@ -187,7 +189,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) {
       if (asked.length > 0 && isTunnelKind(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
-      throw fail('unavailable', wordsFor('unavailable'))
+      const none = fail('unavailable', wordsFor('unavailable'))
+      throw asked.length === 0 ? lackingProvider(none, found.moduleCode) : none
     }
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
@@ -243,7 +246,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only, proof)
     let admitted: Admitted
-    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const ticket = tracker?.start({
       caller: context.caller,
@@ -255,6 +258,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
+    const lookup = startLookupCount(found.moduleCode, fn, context.background === true, noteLookup?.())
     let words: string | undefined
     let crashed = false
     try {
@@ -262,7 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
-        const asked = now()
+        const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
@@ -299,6 +303,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             continue
           }
           outcomes?.()?.answered(provider.id)
+          lookup.answered()
           metered?.value(checked.value)
           // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
           context.readThrough?.(provider.id)
@@ -306,6 +311,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           return proved
         }
         outcomes?.()?.answered(provider.id)
+        lookup.answered()
         metered?.value(checked.value)
         return checked.value
       }
@@ -313,6 +319,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       const unanswered = fail('unavailable', words ?? wordsFor('unavailable'))
       throw crashed ? providerCrashed(unanswered) : unanswered
     } catch (error) {
+      lookup.ended(words)
       metered?.failed()
       throw error
     } finally {
@@ -342,7 +349,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const abandoned = tracked.signal
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only, proof)
     let admitted: Admitted
-    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
@@ -399,12 +406,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     } finally {
       if (!handedOver) ticket?.end()
     }
-  }
-
-  /** The error an asker that left ends a stream with: `closed`, or `denied` when it left because the grant was taken back. */
-  function abandonedAs (abandoned: AbortSignal): Error {
-    const kind = (abandoned.reason as { code?: unknown } | undefined)?.code === 'denied' ? 'denied' : 'closed'
-    return fail(kind, wordsFor(kind))
   }
 
   /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */

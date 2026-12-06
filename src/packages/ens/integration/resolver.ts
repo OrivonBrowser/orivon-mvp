@@ -273,10 +273,13 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
     const revert = revertOf(error)
     if (!(error instanceof MulticallUnreadable) && (revert === undefined || aboutWholeName(revert))) throw error
     const why = error instanceof MulticallUnreadable ? error.message : `it reverted with ${revert?.name ?? 'an unknown error'}`
-    log(`the Universal Resolver did not answer ${name} as one multicall (${why}); reading each record on its own`)
+    log(`the Universal Resolver did not answer the name as one multicall (${unnamed(why, name)}); reading each record on its own`)
     return await readEach(resolveEach, node, eachAtOnce)
   }
 }
+
+/** A line for the log with the name left out: the report holds the log, and a name a model chose or a person looked up is not what it says. */
+const unnamed = (words: string, name: string): string => words.split(name).join('the name')
 
 /** A node that did not answer (`unavailable`, `not-synced`) passes the name to the next of the person's order. Every other failure is final: an answer about the name itself (`not-found`, `invalid-name`, `unsupported`), and a failed proof (`unverifiable`), which is a detected lie that answering from the next node would hide. */
 export const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
@@ -383,7 +386,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
           const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error)
           // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
           if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure) || failure instanceof OffchainNotFollowed) throw unprovenFrom(entry, failure)
-          log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
+          log(`${entry.name} could not answer for the name (${unnamed(failure.message, name)}); asking the next Ethereum node`)
           if (index < nodes.length - 1) report?.(`${entry.name} did not answer; asking the next Ethereum node`)
           failures.push(failure)
         } finally {

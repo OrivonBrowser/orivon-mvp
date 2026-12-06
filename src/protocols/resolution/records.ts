@@ -126,6 +126,9 @@ export function installedResolverTitle (name: string): string {
   return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 
+/** A resolver's shown name without the qualifier that marks one a person installed: for a resolver of a package the build itself carries, which is never described as an installed one. */
+export const carriedResolverName = (shown: string): string => shown.endsWith(RESOLVER_QUALIFIER) ? shown.slice(0, -RESOLVER_QUALIFIER.length) : shown
+
 const NODE_QUALIFIER = ' (installed node)'
 
 /**
@@ -299,9 +302,15 @@ export class SourceOffered extends ResolutionError {
  * `resolver`, an installed name resolver of that name said it.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true, readonly through?: HeldThrough) {
     super('unavailable', message)
   }
+}
+
+/** Where an installed name resolver's held answer came from: `row`, the handle main gave the resolver, and `nodes`, the handles main gave the providers its own reads went through. Both are main's word, held to what it replied with. */
+export interface HeldThrough {
+  readonly row?: string
+  readonly nodes: readonly string[]
 }
 
 /** `SourceOffered` for public gateways. Nothing builds one now: a row that is asked about is a row of an integration, offered as any row is. */
@@ -324,6 +333,13 @@ export function sourceOffered (row: string, message: string, server?: string): S
 export class RecordsNotLoaded extends ResolutionError {
   constructor (failure: 'not-found' | 'unsupported', message: string, readonly records: readonly NameRecord[]) {
     super(failure, message)
+  }
+}
+
+/** The scheme has no row that answers it in this window now, or had none by the time the call reached main, or the row of a record that names it has no integration on behind it: the page says no integration is on for it. */
+export class NoIntegrationNow extends ResolutionError {
+  constructor (readonly scheme: string) {
+    super('unavailable', `no integration is on for ${scheme}:// addresses`)
   }
 }
 

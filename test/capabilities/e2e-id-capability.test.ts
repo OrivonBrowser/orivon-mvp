@@ -42,7 +42,8 @@ import {
 } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, forwardOutput,
-  killChild, runPhase, waitForAddressBarStable, waitForTcpReady
+  killChild, runPhase, waitForAddressBarStable, waitForTcpReady,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import { HOST, STATIC_PORT } from '../apps/fixture/config.mjs'
 import { createBroker } from '../../src/broker/index.js'
@@ -95,11 +96,11 @@ it('Phase 1: the real shell launches, and a real id.publicKey/sign through the f
     try {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       try {
-        const windowsReady = await waitFor(() => app.windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app) === 2)
         check(
           'the real shell reaches its launch-time window count (chrome + one default tab)',
           windowsReady,
-          windowsReady ? undefined : `saw ${app.windows().length} window(s)`
+          windowsReady ? undefined : `saw ${String(await shellWindowCount(app))} window(s)`
         )
 
         const chrome = findChrome(app)

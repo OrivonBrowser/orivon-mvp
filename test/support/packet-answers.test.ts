@@ -67,6 +67,26 @@ describe('the answer a test launch gives the provider a built packet names', () 
     expect(bare).toEqual({})
   })
 
+  it('leaves a launch that asks for no answers an ordinary build, and does not pass the request on to the app', async () => {
+    const env: Record<string, string | undefined> = { ORIVON_TEST_PROVIDER_ANSWERS: 'off' }
+    expect(await answerPacketProviders(env, appWith(provider('https://scores.example.eth/score')))).toBeUndefined()
+    expect(env).toEqual({})
+  })
+
+  it('leaves a launch whose list of pre-installed packets holds none, since nothing asks the provider and no fixture names are wanted', async () => {
+    const app = appWith(provider('https://scores.example.eth/score'))
+    const none = join(app, 'none.json')
+    writeFileSync(none, JSON.stringify({ sites: [], packets: [] }))
+    const env: Record<string, string | undefined> = { ORIVON_TEST_PREINSTALLED_SITES: none }
+    expect(await answerPacketProviders(env, app)).toBeUndefined()
+    expect(env).toEqual({ ORIVON_TEST_PREINSTALLED_SITES: none })
+    const sitesOnly = join(app, 'sites-only.json')
+    writeFileSync(sitesOnly, JSON.stringify({ sites: [] }))
+    const stop = await answerPacketProviders({ ORIVON_TEST_PREINSTALLED_SITES: sitesOnly }, app)
+    expect(stop).toBeDefined()
+    await stop?.()
+  })
+
   it('serves the description and, for every integration bucket, a file that holds no evaluation, so a lookup the provider judged nothing about is settled as none', () => {
     const files = emptyProviderFiles('score', 'Scores')
     expect(JSON.parse(files['score/provider.json'] ?? 'null')).toEqual({ standard: 'orivon-web3-score/1', name: 'Scores', bucketHexChars: 2 })

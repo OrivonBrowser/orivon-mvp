@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
@@ -40,7 +40,7 @@ async function withSite (files: Record<string, string | Uint8Array>, run: (app: 
   let app: ElectronApplication | undefined
   try {
     rig = await startRig({ site: await withDeclaredTree(files) }, {})
-    app = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' } })
+    app = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' }, owners: ownedByPublisher(COMPONENT_NODE_SITE) })
     await stubNativeDialogs(app)
     await run(app, profileOf(app))
   } finally {

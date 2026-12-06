@@ -7,6 +7,7 @@ import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { packageNameOfRow } from '../builtins/packages.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { isListedOrigin } from '../listed-origins.js'
 import { createPackageNames } from '../package-names.js'
 import type { PackageNames, PackageRecord } from '../package-names.js'
 import { packagesOf, toCard } from '../packages.js'
@@ -169,6 +170,35 @@ describe('a package the build carries as a packet', () => {
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', FRESH)
     const list = cards(service, [{ origin: FRESH, name: 'orivon.fresh', title: 'Fresh' }])
     expect(list.at(-1)).toMatchObject({ name: 'orivon.fresh', builtIn: false, origin: FRESH, verified: true })
+  })
+
+  it('says the build carries it when the list pairs its origin with its name, and for no other package, a site that offers a name under the browser\'s prefix included', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', DESK)
+    const names = createPackageNames({ userData: undefined, paired })
+    expect(names.keep({ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }, () => true)).toBeDefined()
+    // A site's own claim to a name under the prefix is kept as a record, and the list does not pair it.
+    names.keep({ origin: PRICES, name: 'orivon.prices', title: 'Prices' }, () => true)
+    const input = { entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin: string) => isListedOrigin(names, origin) }
+    const list = packagesOf(input)
+    expect(list.filter((each) => each.carried === true).map((each) => each.name)).toEqual(['orivon.nodes'])
+    expect(list.find((each) => each.name === 'orivon.nodes')).toMatchObject({ builtIn: false, origin: NODES, carried: true })
+    expect(toCard(list.find((each) => each.name === 'orivon.nodes') as PackageDetail)).toHaveProperty('carried', true)
+    expect(list.find((each) => each.origin === DESK)?.carried).toBeUndefined()
+    // The card of a built-in is the table's, not a packet's: it is not carried.
+    expect(list.filter((each) => each.builtIn).every((each) => each.carried === undefined)).toBe(true)
+  })
+
+  it('says nothing is carried while the list is not known, or when the question is not asked', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
+    const names = createPackageNames({ userData: undefined, paired })
+    expect(names.keep({ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }, () => true)).toBeDefined()
+    const unknown = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin) => isListedOrigin(undefined, origin) })
+    expect(unknown.some((each) => each.carried !== undefined)).toBe(false)
+    expect(packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).some((each) => each.carried !== undefined)).toBe(false)
   })
 
   it('is not told apart from a site that merely offers a name under the browser\'s prefix: the list pairs no such name, and the site is named by its address', () => {

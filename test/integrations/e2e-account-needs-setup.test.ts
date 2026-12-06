@@ -24,6 +24,12 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const ROW = `${KEYS_ORIGIN}#keys`
+/** The row of the ENS package the build carries. */
+const ENS_ROW = 'https://ens.orivon.eth#ens'
+/** The row of the wallet package's Nostr Crypto, which builds the request an Account signs: off in a private window until it is turned on. */
+const NOSTR_CRYPTO_ROW = 'https://wallet.orivon.eth#crypto-nostr'
+/** The row of the wallet package's Nostr list, which gives a site the address the Account answers for: off in a private window until it is turned on. */
+const NOSTR_LIST_ROW = 'https://wallet.orivon.eth#nostr-nip06'
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed with an Account that needs setup' }
 const OTHER_VERSION = '{"version":99}\n'
 
@@ -68,6 +74,9 @@ function allowInPrivate (profile: string): void {
   const row = record.entries.find((entry) => entry.id === ROW)
   expect(row, 'the Account is installed in the profile').toBeDefined()
   if (row !== undefined) row.privateWindows = true
+  // The Account's site is opened at a `.eth` name, which the ENS package the build carries answers in a private window only when its own switch is on.
+  // The wallet's Nostr Crypto, which builds what the Account signs, and its Nostr list, which gives the site the address it signs from, are as much carried packages: on in a private window only when the person turns each on.
+  for (const entry of record.entries) if (entry.id === ENS_ROW || entry.id === NOSTR_CRYPTO_ROW || entry.id === NOSTR_LIST_ROW) entry.privateWindows = true
   writeFileSync(file, JSON.stringify(record))
 }
 

@@ -94,10 +94,12 @@ import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
-import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { diagnostics as runningDiagnostics, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
-import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
+import { createFatalExit } from './startup/fatal-exit.js'
+import { endStartAtCritical, recordFatal } from './startup/record-fatal.js'
 
 // Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
 // A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
@@ -132,6 +134,8 @@ function report (failures: readonly SubsystemFailure[]): void {
   }
 }
 
+const endProcess = createFatalExit({ exit: () => { app.exit(1) }, later: (run, ms) => { setTimeout(run, ms) } })
+
 // A CRITICAL subsystem failing (today: the broker and the route) means the
 // capability layer or the routing is dark -- a browser that only looks like it
 // works is strictly worse than none: every orivon.* call from every app would be
@@ -142,11 +146,11 @@ function report (failures: readonly SubsystemFailure[]): void {
 function stopOnCritical (failures: readonly SubsystemFailure[], isPrivate: boolean): boolean {
   const fatal = criticalFailureMessage([...failures])
   if (fatal === null) return false
-  // The record the next start's bar offers a report for; app.exit skips the orderly quit that would clear the run marker.
-  recordFatalCrash('critical subsystem failed', new Error(fatal))
-  dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined }))
-  x11VulkanStartAborted()
-  app.exit(1)
+  // The record the next start's bar offers a report for, and the integration hosts stopped: app.exit skips the orderly quit that would clear the run marker and close them.
+  endStartAtCritical(fatal, {
+    show: () => { dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined })) },
+    end: endProcess
+  })
   return true
 }
 
@@ -190,11 +194,7 @@ const SWEEP_DELAY_MS = 20_000
 /** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
 const APP_LISTENER_ROOM = 24
 
-/** Called by `start.ts` when an error ends the process: the crash record the next start offers a report for. An error of Orivon's own is not the WebGPU-on-X11 switches' doing, so a start it ends does not count against them. */
-export function recordFatal (kind: string, error: unknown): void {
-  x11VulkanStartAborted()
-  recordFatalCrash(kind, error)
-}
+export { recordFatal }
 
 /** Starts the browser this process is. */
 export function boot (runtime: Runtime): void {

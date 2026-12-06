@@ -14,7 +14,7 @@ import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { SWARM_WORDS } from '../support/load-order-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
@@ -105,7 +105,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
         }
       })
       const running = started
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
       const open = async (name: string, address: string, title: string): Promise<boolean> => {

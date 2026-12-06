@@ -18,9 +18,9 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase, shellTabViews } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
+import { allowOnThisSite, request, refused, waitForEthereumProvider, waitForProviderOf } from '../integrations/ethereum-support.js'
 import { nostr, OWN_KEY, refused as nostrRefused, DECLINED, EVENT } from '../integrations/nostr-support.js'
 import { allowOnThisSite as allowBitcoin, request as bitcoinRequest, refused as bitcoinRefused } from '../integrations/bitcoin-support.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -35,7 +35,7 @@ import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from '.
 import { armWebln, clickWebln, DENIED_WORDS as WEBLN_DENIED, NO_CLICK_WORDS, weblnCall, weblnSettled } from '../integrations/webln-support.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 /** Past the five seconds a click stays the person's to spend. */
 const LATE_PAY_MS = 6_500
@@ -111,7 +111,8 @@ it('thirty rapid new tabs and thirty rapid closes leave the tab strip and the ma
   try {
     await runPhase('tab churn', async (check) => {
       expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
-      const agree = async (): Promise<{ strip: number, views: number }> => ({ strip: (await tabIds(chrome)).length, views: tabViews(app, chrome).length })
+      // An integration's host is a view of the main process that is no tab: the wallet package's hosts start some seconds into a fresh profile, in the middle of the churn.
+      const agree = async (): Promise<{ strip: number, views: number }> => ({ strip: (await tabIds(chrome)).length, views: (await shellTabViews(app, chrome)).length })
 
       // The opens are one in-page burst, so the main process has overlapping tab builds in flight, which a click through its busy input path would not give.
       await chrome.evaluate(() => { const b = document.querySelector<HTMLButtonElement>('#new-tab'); for (let i = 0; i < 30; i++) b?.click() })
@@ -324,6 +325,7 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
     const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
     try {
       await stubNativeDialogs(app)
+      await waitForEthereumProvider(app, chrome)
       const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
       const pending = request(first, 'eth_requestAccounts')
       await allowOnThisSite(app)
@@ -367,6 +369,7 @@ describe('window.nostr: a page speaks for its own origin and a frame has nothing
     const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
     try {
       await stubNativeDialogs(app)
+      await waitForProviderOf(app, chrome, 'NOSTR_0_1')
       const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
       const connecting = nostr(first, 'signEvent', EVENT)
       await allowOnThisSite(app)
@@ -413,6 +416,7 @@ describe('window.ethereum events: a page hears only what is owed to it', () => {
     const [one, two, three] = [await page(), await page(), await page()] as [AppServer, AppServer, AppServer]
     try {
       await stubNativeDialogs(app)
+      await waitForEthereumProvider(app, chrome)
       const first = { server: one, view: await visit(app, chrome, `${one.origin}/`) }
       await listen(first)
       await connectDapp(app, first, ADDRESS)
@@ -457,6 +461,7 @@ describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and 
     const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
     try {
       await stubNativeDialogs(app)
+      await waitForProviderOf(app, chrome, 'BTC_0_1')
       const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
       const pending = bitcoinRequest(first, 'getAddresses', { purposes: ['payment'] })
       await allowBitcoin(app)

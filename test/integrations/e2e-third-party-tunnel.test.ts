@@ -30,7 +30,7 @@ import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpe
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { activeTabInfo, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { startRig } from '../web3/app-update-support.js'
+import { SITE_PUBLISHER, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
@@ -158,7 +158,7 @@ beforeAll(async () => {
     env: {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: nymConfig,
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: { contenthash: `ipfs://${rig.gateway.roots['v1']!}`, owner: SITE_PUBLISHER }, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
       ...ipfsGatewayEnv(rig.gateway),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
     },

@@ -66,7 +66,8 @@ it('[app:builtin-ai-agent-name-lookup-follows-no-offchain-gateway] [app:builtin-
       check(`the model read that the call failed, as it does for any name nothing answers (${afterRefusal.slice(0, 220)})`, afterRefusal.startsWith('UNTRUSTED DATA.') && afterRefusal.includes('"lookup-2" to the tool "NAMES_0_2__resolve"') && afterRefusal.includes('The call failed'))
       check('and nothing of the name, the folder or the gateway', ![OFFCHAIN_LABEL, folder, 'gateway.offchain.example'].some((words) => afterRefusal.includes(words)))
       const afterOffchain = await launched.nodeState()
-      check(`the node was asked once more, told to follow nothing (${JSON.stringify(afterOffchain.calls.map((call) => call.ccipRead))})`, afterOffchain.calls.length === 2 && afterOffchain.calls.every((call) => !call.ccipRead))
+      // The resolver reads the records of a name it finds off the chain in calls of their own, so the node is asked more than once; what holds is that none of them is told to follow.
+      check(`the node was asked again, and every call told to follow nothing (${JSON.stringify(afterOffchain.calls.map((call) => call.ccipRead))})`, afterOffchain.calls.length > afterOnchain.calls.length && afterOffchain.calls.every((call) => !call.ccipRead))
       check(`and the gateway of the name's resolver saw no request (${JSON.stringify(afterOffchain.gateway)})`, afterOffchain.gateway.length === 0)
 
       // ---- 3. the report counts the lookups by how they ended and says nothing of the names ----

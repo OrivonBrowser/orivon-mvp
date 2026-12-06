@@ -106,7 +106,10 @@ export function mustBeWanted (context: ProviderContext): void {
  */
 export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code: string): ServedParties {
   const parties = deps.partiesOf(context)
-  if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (parties === undefined) {
+    console.warn(`[wallet] a call of ${code} is not one the router made`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
   // site's behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
   const actsForSite = parties.internal === true && WALLET_SERVED_INTERNALS.includes(parties.caller)
@@ -157,10 +160,17 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   const addressOf = (parties.caller === ETHFS_PRINCIPAL || options.forSite === true) && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
   const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
-  if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')
+  if (!found.ok) {
+    // The page is told one wording for every way there is no address; the reason (a fixed word, no name) is for the report.
+    console.warn(`[wallet] a call of ${code} found no address: ${found.reason}`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const { address } = found
   const account = deps.service.accountOf(address.accountEntryId)
-  if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (account === undefined) {
+    console.warn(`[wallet] a call of ${code} found no Account behind its address`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const { scope, stop } = scopeOf(context)
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, scope)
   mustBeWanted(context)
@@ -169,11 +179,15 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
       tellNeedsSetup(deps, address.accountEntryId)
       if (use === 'key') await deps.needsSetup?.(parties, context)
     }
+    console.warn(`[wallet] a call of ${code} was refused its key by the Account: ${key.reason}`)
     throw fail('unavailable', 'no provider can answer this call now')
   }
   told.get(deps)?.delete(address.accountEntryId)
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
-  if (text === null) throw fail('unavailable', 'no provider can answer this call now')
+  if (text === null) {
+    console.warn(`[wallet] a call of ${code} found no address spelled for its key`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   return {
     parties,
     principal,

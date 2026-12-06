@@ -12,18 +12,18 @@
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { WEB3_DECLARATION } from '../../src/packages/web3/integration/declaration.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { builtIn, describeBuiltIns, entryPath, openIntegrations, rowFacts } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam, startInstall } from './install-seam-support.js'
@@ -104,14 +104,14 @@ async function detailOf (running: ElectronApplication, chrome: Page, id: string)
 
 it('[app:web3-installed-copy-serves-as-the-packet-row] a site that offers the same protocol, added beside the packet\'s row and made the one in use, serves the same pages and is listed with the same controls and health, and its install question asks for no server', async () => {
   await runPhase('web3-protocol-parity', async (check) => {
-    app = await launchPhase(rig, { names: { [SITE]: 'twin' }, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+    app = await launchPhase(rig, { names: { [SITE]: 'twin' }, owners: ownedByPublisher(SITE), env: { ORIVON_TEST_ETH_RPC: chain.url } })
     const running = app
     const chrome = findChrome(running) as Page
     await stubNativeDialogs(running)
     await describeBuiltIns(running, [ETHEREUM_NODE])
     const userData = profileOf(running)
-    // The rows the person added are in the profile's store, the packet's row, which every profile holds from its first start, apart.
-    const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn && entry.id !== WEB3_ROW_ID).map((entry) => [entry.id, entry.state])
+    // The rows the person added are in the profile's store, the rows of the packets every profile holds from its first start (web3://'s, eth://'s) apart.
+    const added = (): Array<[string, string]> => installedRows(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn).map((entry) => [entry.id, entry.state])
     const groupRows = async (count: number): Promise<Awaited<ReturnType<typeof rowFacts>>> => {
       const page = await openIntegrations(running, chrome, '/type/protocol')
       await waitFor(async () => (await rowFacts(page, WEB3_HEADING)).length === count, 20_000)
@@ -136,7 +136,7 @@ it('[app:web3-installed-copy-serves-as-the-packet-row] a site that offers the sa
     await replacing.waitForSelector('.q:not(.arming)')
     check(`it is asked whether to open web3:// addresses with the site's row (${(await replacing.textContent('.q'))?.slice(0, 120)})`, ((await replacing.textContent('.q')) ?? '').includes(REPLACE_TITLE))
     await answerQuestion(running, `Keep ${PACKET_NAME}`)
-    expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+    expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000), `the install ended with ${JSON.stringify(await installedOutcomes(running))}`).toBe(true)
     check(`the site's row is added idle (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'idle']]), 20_000))
     const kept = await groupRows(2)
     const twinIdle = kept.find((row) => row.origin.includes(SITE))

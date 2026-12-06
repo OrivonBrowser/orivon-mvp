@@ -70,8 +70,11 @@ export interface RunRefusal {
 
 const refusal = (code: RunRefusalCode, words: string): RunRefusal => ({ code, words })
 
-export const providerSilent = (): RunRefusal =>
-  refusal('provider-silent', 'This score provider did not answer.')
+/** `detail` says what the check met (the read that failed, the time that ran out), for the report and the log; it is never shown in the question. */
+export const providerSilent = (detail?: string): RunRefusal => ({
+  ...refusal('provider-silent', 'This score provider did not answer.'),
+  ...(detail === undefined ? {} : { detail })
+})
 
 export const providerMalformed = (subject: string): RunRefusal =>
   refusal('provider-malformed', `This score provider's ${subject} files are not in the Web3 Score format.`)

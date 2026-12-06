@@ -30,10 +30,11 @@ import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
 import { hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
+import { useEngineSource } from '../../src/main/browsing/search-engines.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, describeBuiltIns, installedRow, installRow, namesUnder, openIntegrations, redraw, rowNamed, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
@@ -153,8 +154,21 @@ function firstVisitCodeQuestion (): QuestionSpec {
     }
   }
   const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
-  const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
+  // The name as the running browser shows it: its address table learns a top-level domain from the integration that serves it, which this process has none of, so a bare name is given.
+  const content = describeInstallPanel('bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
   return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
+}
+
+/**
+ * The rows the specs of the nodes page start from, in the order a person's profile holds them: the prices node the browser adds at its first start, then the built-ins the spec describes
+ * (a built-in the browser describes after the start lands below the last row of its code), then the integration a person installs. The built-ins are described only once the prices node is
+ * listed, so the order is the one the registry makes and never one the first start's timing decides.
+ */
+async function placeNodes (app: ElectronApplication): Promise<void> {
+  const pricesNodeListed = async (): Promise<boolean> => await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { entries: () => ReadonlyArray<{ name: string }> } }).__orivonDevIntegrations?.entries().some((entry) => entry.name === 'Chainlink prices') ?? false)
+  expect(await waitFor(pricesNodeListed, 60_000)).toBe(true)
+  await describeBuiltIns(app, ALL_BUILT_INS)
+  await installRow(app, installedRow(MINE, CODE))
 }
 
 const OPTIONS_QUESTION: QuestionSpec = {
@@ -353,20 +367,20 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`orivon://settings/integrations lists the network nodes in their order, with one switched off and a code nobody answers (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
-        await describeBuiltIns(app, ALL_BUILT_INS)
+        await placeNodes(app)
         const page = await openIntegrations(app, chrome, FEEDS_PATH)
         await rowNamed(page, 'Beta feed').locator('.switch').click()
         check('the second row reads Off', await waitFor(async () => (await rowNamed(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
-        check('the rows are in order under the code, the prices node the browser adds at its first start after the four the spec places', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed,Chainlink prices', (await namesUnder(page, FEEDS)).join())
+        check('the rows are in order under the code: the prices node the browser adds at its first start, the three built-ins the spec describes after it, then the installed row', (await namesUnder(page, FEEDS)).join() === 'Chainlink prices,Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
         check('no row serves the code from another key: the prices node holds a row of its own under it', (await servedNamesUnder(page, FEEDS)).length === 0, (await servedNamesUnder(page, FEEDS)).join())
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-network-nodes-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings: the window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. In the pane a small link "Integrations" with a chevron pointing left stands before "Nodes", then the title "NODES" in large capitals with its count pill and a glyph tile, a line of description and, at the right, the button "Add from a site...". Under them a framed box labelled "PATH" reads a request for BTC_PRICE_0_1: "A site asks for BTC_PRICE_0_1", "Alpha feed" lit as the first, "Beta feed" dashed and dimmed with a small tag "skipped" (it is switched off), "Gamma feed", "My feed", "Chainlink prices" and last "answered by Alpha feed" in a green-outlined chip. Below the box two columns stand side by side. At the left a framed list of codes under the small grey heading "Price nodes": the line "Bitcoin price" is raised (an accent outline and a faint glow) with its code BTC_PRICE_0_1 in small monospace under the name and "Alpha feed" under the code, over the line "Ether price" with the blue Chainlink logo, ETH_PRICE_0_1 and "Chainlink prices"; then the heading "Network nodes" with the lines "IPFS", "Swarm" and "EthFS", the last cut by the foot of the window, each with its mark, its code and the name of its provider and a chevron at the right. At the right a framed panel: a glyph tile, "BITCOIN PRICE" with a boxed chip "BTC_PRICE_0_1", "What it serves" with its line, a dashed rule and "Providers, in the order they are asked" with "5 providers" at its right. The first card is "Alpha feed" with the number 1, an on switch and a green dot with "Working" on a line of its own; the second, "Beta feed" with the number 2, is drawn dimmer, with an off switch and a grey dot with "Off"; the third, "Gamma feed" with the number 3, is on and "Working", cut by the foot of the window. Each card also has a grip, a tile with its letter, its name with a grey "Web?" mark after it, "Built in" under the name and a round "more" button. Below the window follow "My feed" ("site.example") and "Chainlink prices" ("nodes.orivon.eth"), the prices node the browser adds at its first start, a row like any other with a grip and the number 5: the blue Chainlink hexagon, "Uses ETH_NET_0_1_READONLY: nothing answers it" in amber because this run keeps the light client off, and the amber status "Needs setup: no Ethereum node". No card is lit as if the pointer were on it. Rows share the same left and right edges, nothing overlaps and nothing is cut except what the foot of the window ends.',
-          action: 'Described three built-ins for one code, started with an installed integration for it (the browser added the prices node at the profile\'s first start), opened orivon://settings/integrations and switched the second built-in off.'
+          expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings: the window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. In the pane a small link "Integrations" with a chevron pointing left stands before "Nodes", then the title "NODES" in large capitals with its count pill and a glyph tile, a line of description and, at the right, the button "Add from a site...". Under them a framed box labelled "PATH" reads a request for BTC_PRICE_0_1: "A site asks for BTC_PRICE_0_1", "Chainlink prices" lit as the first, "Alpha feed", "Beta feed" dashed and dimmed with a small tag "skipped" (it is switched off), then, on a second line, "Gamma feed", "My feed" and last "answered by Chainlink prices" in a green-outlined chip. Below the box two columns stand side by side. At the left a framed list of codes under the small grey heading "Price nodes": the line "Ether price" with the blue Chainlink logo, ETH_PRICE_0_1 and "Chainlink prices", over the line "Bitcoin price", which is raised (an accent outline and a faint glow) with its code BTC_PRICE_0_1 in small monospace under the name and "Chainlink prices" under the code; then the heading "Network nodes" with the lines "EthFS", "Swarm" and a second "Swarm" and more lines under them, each with its mark, its code and the name of its provider and a chevron at the right, the list running past the foot of the window. At the right a framed panel: a glyph tile, "BITCOIN PRICE" with a boxed chip "BTC_PRICE_0_1", "What it serves" with its line, a dashed rule and "Providers, in the order they are asked" with "5 providers" at its right. The first card is "Chainlink prices" with the number 1, the blue Chainlink hexagon, a grey "Web?" mark after its name, "nodes.orivon.eth" under it, the line "Uses ETH_NET_0_1_READONLY: nothing answers it" in red because this run keeps the light client off, an on switch and an orange dot with the status "Needs setup: no Ethereum node" on a line of its own; the second, "Alpha feed" with the number 2, is on and "Working" (a green dot) with "Built in" under its name; the third, "Beta feed" with the number 3, is drawn dimmer, with an off switch and a grey dot with "Off", cut by the foot of the window. Each card also has a grip and a tile with its letter or logo. Below the window follow "Gamma feed" (4, on, "Working") and "My feed" ("site.example", 5), the installed row, each with a grip, its tile, its name with a grey "Web?" mark and a round "more" button. No card is lit as if the pointer were on it. Rows share the same left and right edges, nothing overlaps and nothing is cut except what the foot of the window ends.',
+          action: 'Waited for the prices node the browser adds at the profile\'s first start, described three built-ins for one code and installed an integration for it, opened orivon://settings/integrations and switched the second built-in off.'
         })
       })
     } finally {
@@ -375,10 +389,10 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS)
 
   it(`orivon://settings/integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual state of a row Orivon turned off on the Integrations page', async (check) => {
-        await describeBuiltIns(app, ALL_BUILT_INS)
+        await placeNodes(app)
         const page = await openIntegrations(app, chrome, FEEDS_PATH)
         await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
         await redraw(page)
@@ -388,8 +402,8 @@ for (const scheme of SCHEMES) {
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-turned-off-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings: the window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. In the pane a small link "Integrations" with a chevron pointing left stands before "Nodes", then the title "NODES" in large capitals with its count pill and a glyph tile, a line of description and, at the right, the button "Add from a site...". Under them a framed box labelled "PATH" reads a request for BTC_PRICE_0_1: "A site asks for BTC_PRICE_0_1", "Alpha feed" lit as the first, "Beta feed" dashed and dimmed with a small tag "skipped", "Gamma feed", "My feed" dashed with "skipped", "Chainlink prices" and last "answered by Alpha feed". Below the box two columns stand side by side. At the left a framed list of codes under the small grey heading "Price nodes": the line "Bitcoin price" is raised (an accent outline and a faint glow) with its code BTC_PRICE_0_1 in small monospace under the name and "Alpha feed" under the code, over the line "Ether price" with the blue Chainlink logo, ETH_PRICE_0_1 and "Chainlink prices"; then the heading "Network nodes" with the lines "IPFS", "Swarm" and "EthFS", the last cut by the foot of the window, each with its mark, its code and the name of its provider and a chevron at the right. At the right a framed panel: "BITCOIN PRICE" with a boxed chip, its "What it serves" line, a dashed rule and "Providers, in the order they are asked" with "5 providers". The first card, "Alpha feed", has an on switch and a green dot with "Working". The second, "Beta feed", is dimmer, has a round "more" button and no switch at all, and its status line reads "Turned off by Orivon: Its provider was compromised." in full-strength text with a grey dot, never green. The third, "Gamma feed", is on and "Working", cut by the foot of the window. Below the window "My feed" reads "Turned off by Orivon: It sent addresses away." with a small red-outlined button "Remove" where a switch would be, and "Chainlink prices", the prices node the browser adds at its first start, is the fifth card, with a grip and the number 5. No card is lit as if the pointer were on it. Rows share the same left and right edges, nothing overlaps and nothing is cut except what the foot of the window ends.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
+          expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings: the window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. In the pane a small link "Integrations" with a chevron pointing left stands before "Nodes", then the title "NODES" in large capitals with its count pill and a glyph tile, a line of description and, at the right, the button "Add from a site...". Under them a framed box labelled "PATH" reads a request for BTC_PRICE_0_1: "A site asks for BTC_PRICE_0_1", "Chainlink prices" lit as the first, "Alpha feed", "Beta feed" dashed and dimmed with a small tag "skipped", then, on a second line, "Gamma feed", "My feed" dashed with "skipped" and last "answered by Chainlink prices" in a green-outlined chip. Below the box two columns stand side by side. At the left a framed list of codes under the small grey heading "Price nodes": the line "Ether price" with the blue Chainlink logo, ETH_PRICE_0_1 and "Chainlink prices", over the line "Bitcoin price", which is raised (an accent outline and a faint glow) with its code BTC_PRICE_0_1 in small monospace under the name and "Chainlink prices" under the code; then the heading "Network nodes" with the lines "EthFS", "Swarm" and a second "Swarm" and more lines under them, each with its mark, its code and the name of its provider and a chevron at the right, the list running past the foot of the window. At the right a framed panel: "BITCOIN PRICE" with a boxed chip, its "What it serves" line, a dashed rule and "Providers, in the order they are asked" with "5 providers". The first card, "Chainlink prices" with the number 1, shows the blue hexagon, "nodes.orivon.eth", the red line "Uses ETH_NET_0_1_READONLY: nothing answers it" and the orange status "Needs setup: no Ethereum node", with an on switch. The second, "Alpha feed", has an on switch and a green dot with "Working". The third, "Beta feed", starts at the foot of the window: it is dimmer, has a round "more" button and no switch at all, and its status line reads "Turned off by Orivon: Its provider was compromised." in full-strength text with a grey dot, never green. Below the window, "Gamma feed" is on and "Working", and "My feed" reads "Turned off by Orivon: It sent addresses away." with a small red-outlined button "Remove" where a switch would be, as the fifth card. No card is lit as if the pointer were on it. Rows share the same left and right edges, nothing overlaps and nothing is cut except what the foot of the window ends.',
+          action: 'Waited for the prices node the browser adds at the profile\'s first start, described three built-ins for one code and installed an integration for it, opened orivon://settings/integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
         })
       })
     } finally {
@@ -441,9 +455,9 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the Account\'s own row comes first and the USB row names the vendor', said.choices.length === 2 && said.choices[1]?.startsWith('Use USB devices that match: Ledger (vendor 2c97)') === true, JSON.stringify(said.choices))
-        check('the USB row can be switched off, because the Account works without a device', await panel.locator('.q-choice').nth(1).locator('.q-switch').count() === 1)
+        check('the USB row is required, as every kind the declaration lists in its capabilities is: it carries the word Required and no switch', (await panel.locator('.q-choice').nth(1).locator('.q-choice-tag').textContent()) === 'Required' && await panel.locator('.q-choice').nth(1).locator('.q-switch').count() === 0)
         await state(check, app, `integration-install-hid-row-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its header names "https://ledger.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Ledger Account to your browser?" and the message "Ledger Account from https://ledger.example will be used by your browser for every site." Two dim fact lines, "Web3 Score: L3 by Attila" and "Uses from your browser: none". Two rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Account: holds your keys and signs for you" with the dim word "Required" under it, a red "Severe" chip and no switch, and "Use USB devices that match: Ledger (vendor 2c97)" with a small USB icon, a pink "High" chip, a switch that is on and filled, and under its words the dim lines "You pick the device when the Account asks. Devices of one model that report the same serial number count as one." Under the rows, in red, "Press Add to browser twice: a high-risk row is on." Then two buttons: Cancel as plain text and Add to browser filled. Nothing is cut or overlaps.',
+          expected: 'A question panel floats under the address pill. Its header names "https://ledger.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Ledger Account to your browser?" and the message "Ledger Account from https://ledger.example will be used by your browser for every site." Two dim fact lines, "Web3 Score: L3 by Attila" and "Uses from your browser: none". Two rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Account: holds your keys and signs for you" with the dim word "Required" under it, a red "Severe" chip and no switch, and "Use USB devices that match: Ledger (vendor 2c97)" with a small USB icon, a pink "High" chip and no switch, with the dim word "Required" under its words and, under that, the dim lines "You pick the device when the Account asks. Devices of one model that report the same serial number count as one." Under the rows, in red, "Press Add to browser twice: a high-risk row is on." Then two buttons: Cancel as plain text and Add to browser filled. Nothing is cut or overlaps.',
           action: 'Asked the panel the question an install of a hardware wallet\'s Account draws, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -559,18 +573,22 @@ for (const scheme of SCHEMES) {
 
   it(`the missing-provider sheet offers Explore beside a selected Not now, lists a catalogue's candidates with their shields above them, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
+    // The sheet looks for a provider in the Web3 search engine the person has open, which the running browser reads from its registry; this process builds the question,
+    // so it is handed the one engine the search package carries for the Web3, the way the registry hands the browser its own.
+    const handBack = useEngineSource({ web2: () => [], web3: () => [{ id: 'https://search-engines.orivon.eth#explore', label: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' }] })
     try {
       await stubNativeDialogs(app)
       await runPhase('visual states of the missing-provider sheet', async (check) => {
         await visit(app, chrome, `${server.origin}/`)
-        const request = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'https://bisq.eth', isPrivate: false }
+        // The site as the running browser names it: a bare name, as in the first-visit question above.
+        const request = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'bisq.eth', isPrivate: false }
         await askDevQuestion(app, missingProviderQuestion(request, []))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the title names the site, the module and the code', said.title === 'bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet.', said.title)
         check('two entries with Not now selected, and Cancel and Continue', said.options.join('|') === 'Look for one in Explore|Not now' && said.picked === 'Not now' && said.buttons.join('|') === 'Cancel|Continue', JSON.stringify(said))
-        await panel.locator('.q-option[data-option="explore"]').click()
+        await panel.locator('.q-option[data-option="look"]').click()
         check('picking Explore moves the selection', await waitFor(async () => (await readQuestion(panel)).picked === 'Look for one in Explore'))
         await panel.locator('.q-option[data-option="not-now"]').click()
         check('picking Not now moves it back', await waitFor(async () => (await readQuestion(panel)).picked === 'Not now'))
@@ -625,6 +643,7 @@ for (const scheme of SCHEMES) {
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
+      handBack()
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)

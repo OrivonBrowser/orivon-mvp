@@ -1,5 +1,5 @@
-// A node a site offers as a page, asked by a website that has a tunnel of its own. The node is a hosted integration; a website on a tunnel is answered by a second copy of
-// its host that runs on that tunnel's route (a host per route), and by no other: the copy starts at the first such call, the host the node has on its own route is not asked
+// A node a site offers as a page, asked by a website that has a tunnel of its own. The node is a hosted integration that declares a socket, so what its host opens leaves by the route of
+// its host; a website on a tunnel is answered by a second copy of its host that runs on that tunnel's route (a host per route), and by no other: the copy starts at the first such call, the host the node has on its own route is not asked
 // for it, and the site that is in no tunnel is still answered by that own host. The browser as a whole is on no tunnel and the person's nodes setting is off, so a call that
 // the own host answered for the site on the tunnel would send what the site asked out by this computer's address; the pool's reading shows which hosts exist, each with the
 // route it is on, and the tunnel's fixture shows the site's own requests arrived through it.
@@ -21,6 +21,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
+import { connectCapabilities } from '../apps/integrations/site-files.mjs'
 import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from './use-support.js'
@@ -41,7 +42,7 @@ let ordinary: AppServer
 let tunnelled: AppServer
 
 beforeAll(async () => {
-  rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
+  rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles({ uses: [], capabilities: connectCapabilities('127.0.0.1:9') })) }, {})
   origin = `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
   node = integrationPrincipal(origin, 'node') ?? ''
   // Two sites under the name the browser maps to this computer, so each is a website that can go through a tunnel; the SOCKS5 fixture answers for both.

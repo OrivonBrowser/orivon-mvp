@@ -56,6 +56,8 @@ export interface ChannelHubDeps {
   readonly answersOnCallRoute?: (principal: Principal) => boolean
   /** The tunnel the sockets of `principal` leave by on the person's setting for nodes, when it is the host of a network node and they do not leave directly (`ChannelDeps.nodeRoute`); read at each call. */
   readonly nodeRoute?: (principal: Principal) => TunnelKind | undefined
+  /** Whether `principal` is an integration the build itself carries (`ChannelDeps.carried`); read at each call, since the list the build carries is read when the install subsystem has started. */
+  readonly carried?: (principal: Principal) => boolean
 }
 
 export interface ChannelHub {
@@ -126,6 +128,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       ...(route === undefined ? {} : { route }),
       ...(deps.answersOnCallRoute?.(principal) === true ? { answersOnCallRoute: true as const } : {}),
       ...(deps.nodeRoute === undefined ? {} : { nodeRoute: () => deps.nodeRoute?.(principal) }),
+      ...(deps.carried === undefined ? {} : { carried: () => deps.carried?.(principal) === true }),
       send: (message) => { adapter.postMessage(message) },
       router: seats.router,
       doors: seats.doors,

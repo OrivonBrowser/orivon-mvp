@@ -38,10 +38,12 @@ describe('isFromHost source-held', () => {
 
   it.each([
     ['a held https row', held],
+    ['a held row an integration brought, named by its id in the order', { type: 'source-held', host: 'held.eth', row: 'https://reader.example#reader@web3', server: 'the integration web3:// on Ethereum', navigation: true }],
     ['a held http row, for a page load or a file', { ...held, row: 'http', navigation: false }],
     ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }],
     ['a node named', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'dRPC', navigation: true }],
-    ['an installed resolver named', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'Fixture names', resolver: true, navigation: true }]
+    ['an installed resolver named', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'Fixture names', resolver: true, navigation: true }],
+    ['a resolver and the nodes its reads went through', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'Fixture names', resolver: true, resolverRow: 'rabcdef012345', readThrough: ['nabcdef012345'], navigation: true }]
   ])('accepts %s', (_what, message) => {
     expect(isFromHost(message)).toBe(true)
   })
@@ -65,7 +67,11 @@ describe('isFromHost source-held', () => {
     ['a page-load flag that is not a boolean', { navigation: 'yes' }],
     ['a resolver with no name', { resolver: true }],
     ['a resolver flag that is not true', { node: 'Fixture names', resolver: 'yes' }],
-    ['a resolver flag of false', { node: 'Fixture names', resolver: false }]
+    ['a resolver flag of false', { node: 'Fixture names', resolver: false }],
+    ['a resolver row with no resolver', { resolverRow: 'rabcdef012345' }],
+    ['a resolver row that is not a handle', { node: 'Fixture names', resolver: true, resolverRow: 'https://x.example#x' }],
+    ['nodes with no resolver', { readThrough: ['nabcdef012345'] }],
+    ['nodes that are not handles', { node: 'Fixture names', resolver: true, readThrough: ['Chain node'] }]
   ])('refuses %s', (_what, fields) => {
     expect(isFromHost({ ...held, ...fields })).toBe(false)
   })

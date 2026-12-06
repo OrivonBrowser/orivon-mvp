@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, profileDirOf, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, evaluateInShowing, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, evaluateInShowing, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
@@ -71,7 +71,7 @@ async function launchWith (env: Record<string, string>, reuseProfile?: string): 
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env, ...(reuseProfile === undefined ? {} : { reuseProfile }) })
   const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
   if (!listening) throw new Error('the verifier host never reported listening')
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   return { app, chrome }

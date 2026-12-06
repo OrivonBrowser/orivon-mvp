@@ -22,7 +22,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../s
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
@@ -69,7 +69,7 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
         pre: await withDeclaredTree(fixtureLinkSchemeSiteFiles({ appId: 'fixture.pre.example', integrationId: 'fixproto-links', name: NAME_PRE, scheme: 'fixproto' }))
       }, {})
       const openers = stubOpeners(scratch)
-      app = await launchPhase(rig, { names: NAMES, ...(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {}) })
+      app = await launchPhase(rig, { names: NAMES, owners: ownedByPublisher(...Object.keys(NAMES)), ...(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {}) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

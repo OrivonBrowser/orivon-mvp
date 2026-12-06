@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageAt, pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
@@ -76,7 +76,7 @@ async function allowApp (running: Running, root: string, title: string): Promise
   await stubNativeDialogs(running)
   await startVerifier(running)
   const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-  await waitFor(() => running.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(running) === 2)
   const chrome = findChrome(running)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, `ipfs://${root}`)
@@ -124,7 +124,7 @@ it('answers a request of the shared session for an allowed app from the pinned c
       const second = app
       await stubNativeDialogs(second)
       await startVerifier(second)
-      await waitFor(() => second.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(second) === 2)
       let script: Answer = {}
       await waitFor(async () => { script = await fetchShared(second, `${origin}/app.js`); return script.status === 200 && script.text === SCRIPT }, 40_000)
       check(`the shared session reads the pinned bytes of a file (${JSON.stringify(script)})`, script.status === 200 && script.text === SCRIPT)

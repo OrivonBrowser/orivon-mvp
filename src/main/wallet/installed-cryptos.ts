@@ -49,11 +49,21 @@ export interface InstalledCryptosDeps {
   readonly now?: () => number
 }
 
+/** What a read of the lists is for: a call that needs the lists of one code reads those alone, and may wait for the first read of each that is still on its way. */
+export interface ListsWanted {
+  /** Only the lists of this code are read (and waited for); left out, every installed list is. */
+  readonly code?: string
+  /** A list whose first read has not ended is waited for until it does, as far as that read's own deadline: the answer of a list still starting is not taken for none. */
+  readonly settled?: boolean
+  /** No list is read, so no host starts for one: for a caller that decides on the Accounts and the Cryptos alone. */
+  readonly none?: boolean
+}
+
 export interface InstalledCryptos {
   /** The registry's rows as the wallet reads them: an installed Crypto that cannot answer now is idle, and the built-in beside it is on. */
   readonly effective: (entries: readonly IntegrationEntry[]) => readonly IntegrationEntry[]
   /** The offers of the installed Cryptos and the installed Address lists the triage matches to their rows. */
-  readonly offers: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
+  readonly offers: (wanted?: ListsWanted) => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
   /** The installed Crypto that answers `code` for the call `serving`, or undefined when the built-in answers. */
   readonly cryptoFor: (code: StandardCode, builtin: Pick<CoreCrypto, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
   /** The Crypto of an installed row that is not the active one yet, answering on the wallet's own behalf: what Replace holds it to before it asks. */
@@ -67,6 +77,8 @@ interface Described {
   value: AddressListInfo | undefined
   at: number
   pending: Promise<void> | undefined
+  /** The first read of the list has ended, with a description or without. */
+  firstEnded: boolean
 }
 
 const isInstalled = (entry: IntegrationEntry, type: 'crypto' | 'address-list'): boolean => !entry.builtIn && entry.type === type && entry.principal !== undefined
@@ -94,13 +106,13 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     return handedBack.size === 0 ? entries : entries.map((row) => handedBack.get(`${row.id}\n${row.key}`) ?? row)
   }
 
-  function describedBy (row: IntegrationEntry): Promise<AddressListInfo | undefined> {
+  function describedBy (row: IntegrationEntry, settled: boolean): Promise<AddressListInfo | undefined> {
     const code = row.key
     const { principal } = row
     if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return Promise.resolve(undefined)
     const key = `${row.id}\n${code}`
     const held = described.get(key)
-    const state: Described = held !== undefined && held.hash === row.declarationHash ? held : { hash: row.declarationHash, value: undefined, at: Number.NEGATIVE_INFINITY, pending: undefined }
+    const state: Described = held !== undefined && held.hash === row.declarationHash ? held : { hash: row.declarationHash, value: undefined, at: Number.NEGATIVE_INFINITY, pending: undefined, firstEnded: false }
     described.set(key, state)
     const list = createIntegrationAddressList({
       id: row.id,
@@ -123,10 +135,12 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
           if (JSON.stringify(value) !== before) changed()
         },
         () => { state.at = now() }
-      ).finally(() => { state.pending = undefined })
+      ).finally(() => { state.pending = undefined; state.firstEnded = true })
       return state.pending
     }
     const age = now() - state.at
+    // A call that needs this list waits for its first read to end, whatever the wait of `late` below: the read has a deadline of its own.
+    if (settled && !state.firstEnded) return read().then(() => state.value)
     if (state.at === Number.NEGATIVE_INFINITY) {
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<void>((resolve) => {
@@ -140,9 +154,9 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
   }
 
   /** The lists of the installed rows that are on, in the registry's order, without one whose addresses could collide with a list already offered. */
-  async function listsOf (entries: readonly IntegrationEntry[]): Promise<AddressListInfo[]> {
-    const rows = entries.filter((row) => isInstalled(row, 'address-list') && row.state === 'on' && deps.revocationOf(row) === undefined && row.principal !== undefined && !deps.skipped(row.principal))
-    const found = await Promise.all(rows.map(async (row) => await describedBy(row)))
+  async function listsOf (entries: readonly IntegrationEntry[], wanted: ListsWanted): Promise<AddressListInfo[]> {
+    const rows = entries.filter((row) => isInstalled(row, 'address-list') && (wanted.code === undefined || row.key === wanted.code) && row.state === 'on' && deps.revocationOf(row) === undefined && row.principal !== undefined && !deps.skipped(row.principal))
+    const found = await Promise.all(rows.map(async (row) => await describedBy(row, wanted.settled === true)))
     const accepted: AddressListInfo[] = []
     for (const list of found) {
       if (list === undefined) continue
@@ -159,12 +173,12 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
 
   return {
     effective,
-    async offers () {
+    async offers (wanted = {}) {
       const entries = effective(deps.entries())
       const cryptos = entries.flatMap((row): CryptoOffer[] => isInstalled(row, 'crypto') && row.state !== 'off' && Object.hasOwn(CRYPTO_REQUIRES, row.key)
         ? [{ id: row.id, code: row.key, requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'] }]
         : [])
-      return { cryptos, lists: await listsOf(entries) }
+      return { cryptos, lists: wanted.none === true ? [] : await listsOf(entries, wanted) }
     },
     cryptoFor (code, builtin, serving) {
       const entries = effective(deps.entries())
@@ -212,25 +226,29 @@ export function walletCallInside (parties: ServedParties, serving: { readonly de
   return { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, deadlineMs === undefined ? NO_DEADLINE : started + deadlineMs) }
 }
 
-/** One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site. */
+/**
+ * One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site.
+ * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
+ * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
+ */
 async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]
   if (standards === undefined || channels === undefined || spec === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const parties = serving === undefined ? undefined : standards.router.partiesOf(serving)
+  if (serving !== undefined && parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
+  const channel = await channels.channelFor(principal)
   const started = Date.now()
   let serves: CallContext
   let signal: AbortSignal
-  if (serving === undefined) {
+  if (serving === undefined || parties === undefined) {
     serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs)
     signal = new AbortController().signal
   } else {
-    const parties = standards.router.partiesOf(serving)
-    if (parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
     serves = walletCallInside(parties, serving, started, spec.deadlineMs)
     signal = serving.signal
   }
-  const channel = await channels.channelFor(principal)
   const value = await channel.call({ code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal, serves })
   if (!standards.view.checkResult(code, fn, value).ok) {
     ctx.integrationHost?.lifetime.strike(principal, 'malformed', `${fn} answered something that is not the shape the standard defines`)

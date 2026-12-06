@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { ElectronApplication } from 'playwright'
-import { keysOf } from '../../src/integrations/registry-model.js'
+import { fitsDeclaration, keysOf, pageKey } from '../../src/integrations/registry-model.js'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -24,6 +24,12 @@ import { profileDirOf } from './launch-electron.mjs'
 
 /** The origins of the sites the packets of this build are added from. */
 export const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packet) => originOf(packet))
+
+/** Whether `principal` (`integration:<origin>#<declaration id>`) is an integration a packet of this build adds: its host may run in a fresh profile, so a spec about the hosts of its own integrations leaves these out. */
+export const isPacketPrincipal = (principal: string): boolean => PACKET_ORIGINS.some((origin) => principal.startsWith(`integration:${origin}#`))
+
+/** Whether `url` is an address of a site a packet of this build is added from (the page of one of its integrations' hosts, which may run in a fresh profile). */
+export const isPacketHostUrl = (url: string): boolean => PACKET_ORIGINS.some((origin) => url === origin || url.startsWith(`${origin}/`))
 
 /** The id of every row a packet adds at a profile's first start: `<origin>#<declaration id>`, for each id its listing names. */
 const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap((packet) => packet.ids.map((id) => `${originOf(packet)}#${id}`)))
@@ -48,7 +54,7 @@ export async function packetIntegrationId (packet: Pick<PacketListing, 'name' | 
 export const installedRows = (userData: string): readonly IntegrationEntry[] => readInstalledEntries(userData).filter((entry) => !isPacketRow(entry))
 
 /**
- * What is wrong with the rows an added integration holds under its id, in words; none when it holds one row for each key its own declaration lists (`keysOf`) and no key twice.
+ * What is wrong with the rows an added integration holds under its id, in words; none when it holds one row for each key its own declaration lists (`keysOf`, or the page key of a dashboard that is its package's page) and no key twice.
  * A network node that answers two codes is two rows under one id, one for each code, because the order of nodes is kept for each code.
  */
 export function rowFaultsOfId (rows: ReadonlyArray<Omit<IntegrationEntry, 'installedAt'>>, id: string): string[] {
@@ -56,11 +62,13 @@ export function rowFaultsOfId (rows: ReadonlyArray<Omit<IntegrationEntry, 'insta
   const [first] = held
   if (first === undefined) return ['no row']
   if (first.builtIn || first.declaration === undefined) return ['a row that holds no declaration']
-  const listed = keysOf(first.declaration)
+  const declaration = first.declaration
   const keys = held.map((row) => row.key)
+  // A dashboard that is the page its package shows is added under the page's own key, in place of the key its declaration lists (`rowKeysOf`).
+  const listed = keysOf(declaration).filter((each) => !(declaration.type === 'dashboard' && keys.includes(pageKey(declaration.id))))
   const faults: string[] = []
   for (const key of listed.filter((each) => !keys.includes(each))) faults.push(`no row for ${key}`)
-  for (const key of new Set(keys.filter((each) => !listed.includes(each)))) faults.push(`a row for ${key}, which the declaration does not list`)
+  for (const key of new Set(keys.filter((each) => !fitsDeclaration(declaration, each)))) faults.push(`a row for ${key}, which the declaration does not list`)
   for (const key of new Set(keys.filter((each, index) => keys.indexOf(each) !== index))) faults.push(`${key} twice`)
   if (held.some((row) => row.declarationHash !== first.declarationHash)) faults.push('rows of two declarations')
   return faults

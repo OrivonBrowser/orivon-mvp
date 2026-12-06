@@ -40,6 +40,14 @@ describe('get of the node page', () => {
     expect(mount).not.toHaveBeenCalled()
   })
 
+  it.each(['', '0x' + 'a'.repeat(64), 'a'.repeat(63), 'a'.repeat(65), 'a'.repeat(129), 'g'.repeat(64), 7, undefined])('refuses the reference %j as a refusal, before anything starts', async (reference) => {
+    const mount = vi.fn()
+    const { get, ensure } = getWith(mount)
+    await expect(get(context, reference)).rejects.toMatchObject({ kind: 'refusal' })
+    expect(ensure).not.toHaveBeenCalled()
+    expect(mount).not.toHaveBeenCalled()
+  })
+
   it('reads in the partition of the call, and refuses a folder', async () => {
     const mount = vi.fn(async (_name: string, _records: unknown, _signal: AbortSignal | undefined, _partition: string | undefined) => ({ open: async () => ({ servedPath: '/', size: 0, listing: true as const, body: (async function * () {})() }) }))
     const { get } = getWith(mount)

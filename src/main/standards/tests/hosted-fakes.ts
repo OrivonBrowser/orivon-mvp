@@ -57,11 +57,30 @@ export interface Routes {
 /** The host a principal is started as, when a test has a document for each: its own host, or its instance on `route`. */
 export interface HostDocument { readonly principal: Principal, readonly adapter: HostProcessAdapter, readonly route?: TunnelKind }
 
-export function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, local?: boolean, authorized?: true, hosts?: readonly HostDocument[], privateSession?: boolean, spacesFile?: string, replaceSalt?: () => void } = {}) {
+/** What `setup` may be told beyond the defaults. */
+export interface SetupOptions {
+  readonly ownerOfPort?: Principal | undefined
+  readonly routes?: Routes
+  readonly listens?: boolean
+  readonly local?: boolean
+  readonly authorized?: true
+  readonly hosts?: readonly HostDocument[]
+  readonly privateSession?: boolean
+  readonly spacesFile?: string
+  readonly replaceSalt?: () => void
+  /** The declaration of the integration `mine` and the code it is kept under, in place of the node's. */
+  readonly mine?: { readonly declaration: Integration, readonly key: string }
+  /** The build's own list pairs this origin with a package (`isListedOrigin`); absent, no origin is listed. */
+  readonly listed?: string
+  /** Takes the arguments of every call the host asks the broker to authorize, in order. */
+  readonly authorizedArgs?: unknown[][]
+}
+
+export function setup (options: SetupOptions = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   const node = withNet(nodeDeclaration('mine', [READ]))
-  service.install(installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : node, READ))
+  service.install(options.mine !== undefined ? installed(options.mine.declaration, options.mine.key) : installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : node, READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
   const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
@@ -74,7 +93,8 @@ export function setup (options: { ownerOfPort?: Principal | undefined, routes?: 
   const ctx = {
     integrations: service,
     privateSession: options.privateSession === true,
-    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string) => { if (options.authorized !== true) throw new Error('not reached'); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
+    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string, args: readonly unknown[]) => { if (options.authorized !== true) throw new Error('not reached'); options.authorizedArgs?.push([...args]); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
+    ...(options.listed === undefined ? {} : { integrationInstall: { packageNames: { of: (origin: string) => origin === options.listed ? { name: 'orivon.names' } : undefined, paired: (name: string, origin: string) => name === 'orivon.names' && origin === options.listed } } }),
     ...(options.routes === undefined ? {} : {
       routes: {
         hub: {

@@ -47,6 +47,76 @@ describe('the Accounts the person installed', () => {
     expect(accounts.sources().map((source) => source.entryId)).toEqual([`${ORIGIN}#a`, `${ORIGIN}#f`])
   })
 
+  it('marks the accounts of an Account whose origin the build carries and keeps their label, and no other\'s', async () => {
+    const CARRIED = 'https://wallet.carried.example'
+    const main = [{ id: 'one', type: 'test', label: 'Main account', createdAt: 5, backedUp: true, state: 'ready' }]
+    const rows = [row('a', { origin: CARRIED, id: `${CARRIED}#a`, principal: `integration:${CARRIED}#a` }), row('b')]
+    const accounts = createInstalledAccounts({ entries: () => rows, revocationOf: () => undefined, callFor: () => async () => main, strike: vi.fn(), carried: (origin) => origin === CARRIED })
+    const [carried, installed] = accounts.sources()
+    expect(await carried?.provider.accountList()).toMatchObject([{ label: 'Main account', carried: true }])
+    const other = await installed?.provider.accountList()
+    expect(other).toEqual([expect.objectContaining({ label: 'Account', providerOrigin: ORIGIN })])
+    expect(other?.some((each) => 'carried' in each)).toBe(false)
+  })
+
+  it('settles once each Account that is on has answered its first list, and does not wait on one that is off', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a'), row('b', { state: 'off' })], async () => await slow)
+    let done = false
+    const waiting = accounts.settled().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS - 100)
+    expect(done).toBe(false)
+    release(summary)
+    await waiting
+    expect(done).toBe(true)
+    expect(await accounts.sources()[0]?.provider.accountList()).toEqual(summary.map((each) => expect.objectContaining({ id: each.id })))
+  })
+
+  it('stops waiting for an Account that does not answer once its first wait is out, and settles at once with none installed', async () => {
+    const { accounts } = setup([row('a')], async () => await new Promise<unknown>(() => {}))
+    const waiting = accounts.settled()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    await waiting
+    await expect(setup([]).accounts.settled()).resolves.toBeUndefined()
+  })
+
+  it('waits for a first list on its way past the first wait, and for none that is held, failed or not asked', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a')], async () => await slow)
+    await expect(accounts.firstReadsEnd()).resolves.toBeUndefined()
+    const first = accounts.sources()[0]?.provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    expect(await first).toEqual([])
+    let done = false
+    const waiting = accounts.firstReadsEnd().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(done).toBe(false)
+    release(summary)
+    await waiting
+    expect(done).toBe(true)
+    await expect(accounts.firstReadsEnd()).resolves.toBeUndefined()
+  })
+
+  it('says a first list is on its way from the first ask until the read ends, whether it was waited for or not, and never for one held or failed', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a')], async () => await slow)
+    expect(accounts.firstReadsOnTheirWay(), 'nothing asked yet').toBe(false)
+    const first = accounts.sources()[0]?.provider.accountList()
+    expect(accounts.firstReadsOnTheirWay()).toBe(true)
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    expect(await first).toEqual([])
+    expect(accounts.firstReadsOnTheirWay(), 'the wait for it ended, the read did not').toBe(true)
+    release(summary)
+    await accounts.firstReadsEnd()
+    expect(accounts.firstReadsOnTheirWay()).toBe(false)
+    const failing = setup([row('b')], async () => { throw new Error('the host is gone') })
+    await failing.accounts.sources()[0]?.provider.accountList()
+    expect(failing.accounts.firstReadsOnTheirWay()).toBe(false)
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider

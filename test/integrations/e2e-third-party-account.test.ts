@@ -18,7 +18,7 @@ import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, KEYS_SITE, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
+import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { seam } from './channel-support.js'
 
@@ -30,7 +30,7 @@ let app: ElectronApplication
 let chrome: Page
 
 beforeAll(async () => {
-  run = await launchAccountRig()
+  run = await launchAccountRig({ device: true })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
@@ -198,12 +198,16 @@ it('keeps an Account and a network node of one origin apart: no storage, databas
 }, QA_TEST_TIMEOUT_MS)
 
 it('asks for the plain second press when an Account that keeps no keys here is removed, and says nothing of recovery phrases', async () => {
+  // The Account that keeps its keys on this computer says they go with it (the other Fixture Keys, from keys.eth); this one keeps them on a device.
+  const installed = await installFrom(app, DEVICE_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   const page = await openIntegrations(app, chrome, '/type/account')
-  const row = page.locator('.irow', { has: page.locator('.row-origin', { hasText: KEYS_SITE }) })
+  const row = page.locator('.irow', { has: page.locator('.row-origin', { hasText: DEVICE_SITE }) })
   expect(await row.count()).toBe(1)
   await pressRowMenu(row)
   await page.getByRole('menuitem', { name: 'Remove' }).click()
-  const confirm = page.getByRole('button', { name: 'Confirm removing Fixture Keys', exact: true })
+  // Several installed Accounts are named Fixture Keys, so the page names each with its site.
+  const confirm = page.getByRole('button', { name: `Confirm removing Fixture Keys (${DEVICE_SITE})`, exact: true })
   expect(await confirm.textContent()).toBe('Press again to remove')
   expect(await page.locator('.btn.armed').allTextContents()).toEqual(['Press again to remove'])
   expect(await noNativeDialogs(app)).toEqual([])

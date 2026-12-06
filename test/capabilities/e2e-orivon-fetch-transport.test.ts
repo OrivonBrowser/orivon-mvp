@@ -21,7 +21,7 @@ import { visit } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { abortBeforeHead, abortMidBody, BIG_BYTES, cookieNames, HOST_A, HOST_B, HOST_INSIDE, HOST_REBIND, installSite, lettersSha256, MAP_FIXTURE_HOSTS, nameFixtures, overTheLimit, pageOwnFetch, readAddress, setCookie, startFetchServer, STREAM_BYTES } from './orivon-fetch-support.js'
@@ -56,6 +56,7 @@ beforeAll(async () => {
   rig = await startRig({ protocol }, {})
   app = await launchPhase(rig, {
     names: { [PROTOCOL_SITE]: 'protocol' },
+    owners: ownedByPublisher(PROTOCOL_SITE),
     env: { ORIVON_DEV_ORIGINS: '1' },
     args: [MAP_FIXTURE_HOSTS, `--ignore-certificate-errors-spki-list=${pages.spki}`]
   })

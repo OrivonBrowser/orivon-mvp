@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { closeElectronApp, forwardOutput, killChild, navigateToFixture, runPhase, waitForTcpReady } from '../support/e2e-helpers.js'
+import { closeElectronApp, forwardOutput, killChild, navigateToFixture, runPhase, shellWindowCount, waitForTcpReady } from '../support/e2e-helpers.js'
 import type { InputModifier } from '../support/key-bindings.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { HOST, STATIC_PORT } from '../apps/fixture/config.mjs'
@@ -262,9 +262,13 @@ it(
           (globalThis as unknown as { __embedCounter: typeof counter }).__embedCounter = counter
           session.fromPartition(partition).on('will-download', () => { counter.downloads += 1 })
         }, embedPartitionFor(FIXTURE_ORIGIN))
+        // An integration's host is a hidden web contents the pool starts when a call reaches it, so the packets' hosts come and go beside the run and are no part of the shell's surface.
         const surface = async (): Promise<{ contents: number, windows: number, playwright: number }> => {
-          const counted = await app.evaluate(({ webContents, BaseWindow }) => ({ contents: webContents.getAllWebContents().length, windows: BaseWindow.getAllWindows().length }))
-          return { ...counted, playwright: app.windows().length }
+          const counted = await app.evaluate(({ webContents, BaseWindow }) => {
+            const hosted = (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => readonly unknown[] } }).__orivonDevIntegrationHosting?.hosts().length ?? 0
+            return { contents: webContents.getAllWebContents().length - hosted, windows: BaseWindow.getAllWindows().length }
+          })
+          return { ...counted, playwright: await shellWindowCount(app) }
         }
         const surfaceBefore = await surface()
         const downloadsDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath('downloads'))

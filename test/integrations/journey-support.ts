@@ -63,16 +63,19 @@ export async function loadedFromText (app: ElectronApplication, chrome: Page): P
 
 /**
  * The names a type's page of Integrations lists, in order. The Nodes page draws the providers of one code at a time, so for it `code` is the code
- * whose providers are read; nothing is listed under a code the page has no line for.
+ * whose providers are read; nothing is listed under a code the page has no line for. A page that draws no row (a private window carries no packet,
+ * so the page of a type no installed integration serves holds nothing yet) lists nothing.
  */
 export async function namesOfType (app: ElectronApplication, chrome: Page, type: string, code?: string): Promise<string[]> {
   const page = await openIntegrations(app, chrome, `/type/${type}`)
-  await page.waitForSelector('.irow .row-name')
+  await page.locator('.irow .row-name, .empty-state, .code-line').first().waitFor()
   if (code !== undefined) {
     if (await codeLine(page, code).count() === 0) return []
     await chooseCode(page, code)
   }
-  return (await page.locator('.irow .row-name').allTextContents()).map((name) => name.trim())
+  const rows = page.locator('.irow .row-name')
+  if (await rows.count() === 0 && !(await rows.first().waitFor({ timeout: 1_500 }).then(() => true, () => false))) return []
+  return (await rows.allTextContents()).map((name) => name.trim())
 }
 
 /** One request of the Integrations page's own channel, as its buttons make it. */

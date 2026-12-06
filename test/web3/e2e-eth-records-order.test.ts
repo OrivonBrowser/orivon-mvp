@@ -11,7 +11,7 @@ import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
@@ -85,7 +85,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
           ...swarmListing.env
         }
       })
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       return { app, chrome }

@@ -272,7 +272,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
-  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf } })
   askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
@@ -313,7 +313,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by: what a proving node named on an answer is held to. */
 export const provingNodeRowOf = hostAsks.ethereumNodes.rowOf
@@ -327,7 +327,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   profileOf: (origin, webContentsId) => profileOf(origin, webContentsId),
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
-  outcomeAdmitted: hostAsks.nameResolvers.admits,
+  outcomeAdmitted: hostAsks.nameResolvers.admits, resolverCarried: hostAsks.nameResolvers.carried,
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
@@ -388,7 +388,7 @@ export const verifierSubsystem: Subsystem = {
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
     installSwarmNodeKey(ctx.privateSession)
     configureIpfsPublishPort({ folder: ctx.privateSession ? undefined : app.getPath('userData') })
-    hostAsks.integrationsFrom(() => ctx.integrations)
+    hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)

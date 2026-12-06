@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, answeringWith } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { eventually, launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { eventually, launchPhase, ownedByPublisher, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import { pageLog, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 import { askFromPage, seam } from './component-page-support.js'
@@ -82,7 +82,7 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles({ uses: [SCORE], echo: true })), edited: await withDeclaredTree(editedSite()) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [EDITED_SITE]: 'edited' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [EDITED_SITE]: 'edited' }, owners: ownedByPublisher(SITE, EDITED_SITE) })
       const running = app
       const userData = profileOf(app)
 

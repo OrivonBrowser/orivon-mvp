@@ -5,7 +5,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { readReportPreview } from '../support/report-preview.js'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
@@ -31,7 +31,7 @@ it('tells a report how long after the load began its page was shown, once the co
   try {
     const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
     if (!listening) throw new Error('the verifier host never reported listening')
-    await waitFor(() => app.windows().length === 2)
+    await waitFor(async () => await shellWindowCount(app) === 2)
     const chrome = findChrome(app)
     await waitForAddressBarStable(chrome)
 

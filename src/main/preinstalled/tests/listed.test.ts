@@ -178,6 +178,27 @@ describe('the list a spec hands a test build', () => {
     vi.doUnmock('../../../packages/preinstalled.js')
   })
 
+  it('adds the packets an `alsoPackets` key names after the build\'s own, which a `packets` key stands in for', async () => {
+    const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'packet'))
+    writeFileSync(join(folder, 'packet', 'index.html'), 'packet')
+    const entry = { site: { address: 'fixture.orivon.eth', folder: 'fixture', ids: ['trade'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'packet') }
+    const file = join(folder, 'list.json')
+    vi.resetModules()
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    writeFileSync(file, JSON.stringify({ alsoPackets: [entry] }))
+    const added = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file })
+    expect(added.packets.map((each) => each.site.folder)).toEqual(['compiled', 'fixture'])
+    expect([...(await added.packets[1]?.read?.() ?? new Map()).keys()]).toEqual(['/index.html'])
+    writeFileSync(file, JSON.stringify({ packets: [entry] }))
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets.map((each) => each.site.folder)).toEqual(['fixture'])
+    vi.doUnmock('../../../packages/preinstalled.js')
+  })
+
   it('is not read where the compiled-in flag is not set', async () => {
     vi.resetModules()
     const plain = await import('../listed.js')

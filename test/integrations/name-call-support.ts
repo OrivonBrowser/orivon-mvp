@@ -15,7 +15,7 @@ import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
 import { mainOutput } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { bucketOf } from '../web3/score-provider-support.js'
-import { openSite, runCode } from './code-support.js'
+import { openSite, runCode, useAnswers } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import type { Provider } from './score-providers-support.js'
 
@@ -116,13 +116,25 @@ const UNDECLARED_CALL = `deadbeef${'00'.repeat(32)}`
 /** One call from a page, the sheet it draws read as the person sees it, and then rejected: the page is answered `denied`. */
 async function drawn (app: ElectronApplication, opened: { readonly site: AppServer, readonly view: Page }, to: string, data: string, value?: string): Promise<CallSheet> {
   const pending = runCode(opened.site, opened.view, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(to, data, value)] }], { groups: ['addresses', 'sign'] })
-  const sheet = await waitConfirm(app)
+  const sheet = await waitConfirm(app).catch(async (error: unknown) => {
+    // A call that ended before any sheet was drawn says how it ended.
+    const ended = await Promise.race([pending.then((run) => JSON.stringify(run.steps), (failure: unknown) => String(failure)), new Promise<string>((resolve) => { setTimeout(() => { resolve('still waiting') }, 500) })])
+    throw new Error(`no sheet was drawn for the call (it is ${ended})`, { cause: error })
+  })
   const read = await readConfirm(sheet)
   const dangers = await sheet.evaluate(() => Array.from(document.querySelectorAll('.cs-chip.danger'), (chip) => (chip.textContent ?? '').trim()))
   await pressReject(sheet)
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect((await pending).steps).toEqual([{ ok: false, code: 'denied' }])
   return { ...read, dangers }
+}
+
+/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
+const ANSWERING_MS = 60_000
+
+/** Waits until the wallet answers `ETH_0_1` to the site's page, so the first call of a spec is no `null` the browser gave before its Account's lists were read. */
+async function walletAnswers (opened: { readonly site: AppServer, readonly view: Page }, groups: readonly string[]): Promise<void> {
+  expect(await useAnswers(opened.site, opened.view, 'ETH_0_1', groups, ANSWERING_MS), 'the wallet answers ETH_0_1').toBe(true)
 }
 
 /** The file of a provider's `operation` subject that answers for `contract`. */
@@ -154,6 +166,7 @@ export interface OpenedSite {
 export async function sheetAfter ({ app, chrome, servers, providers }: SheetRig, id: string, to: string, grants: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>, make: (opened: OpenedSite) => Promise<string>, value?: string): Promise<CallSheet> {
   const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }, ...grants])
   servers.push(opened.site)
+  await walletAnswers(opened, ['addresses', 'sign'])
   if (providers !== undefined) await warmed(app, opened, providers, to)
   return await drawn(app, opened, to, await make(opened), value)
 }
@@ -200,6 +213,7 @@ const stepsOf = async (sheet: Page): Promise<StepSheet[]> => await sheet.evaluat
 export async function seriesSheetOf ({ app, chrome, servers, providers }: SheetRig, id: string, steps: readonly SeriesAsk[]): Promise<SeriesSheet> {
   const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign', 'series'] }])
   servers.push(opened.site)
+  await walletAnswers(opened, ['addresses', 'sign', 'series'])
   if (providers !== undefined) {
     // Contracts whose rating is in one file are asked about together, so one call to each file is enough: a second would never be asked again.
     const byFile = new Map(steps.filter((step) => step.data !== undefined).map((step) => [operationPath(step.to), step.to]))

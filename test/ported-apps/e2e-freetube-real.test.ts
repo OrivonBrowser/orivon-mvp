@@ -28,7 +28,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { PORT_APP_FREETUBE_REAL, startOwnServer } from '../support/freetube-fixture.js'
 import { answerEveryQuestion, stubNativeDialogs } from '../support/question-support.js'
 
@@ -149,7 +149,7 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
         for (const page of app.windows()) collect(page)
         app.on('window', collect)
 
-        await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         const chrome = findChrome(app)
         await waitForAddressBarStable(chrome)
         await clickAddressBarRetrying(chrome, `${ORIGIN}/`)

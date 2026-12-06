@@ -32,12 +32,28 @@ const STILL_CHECKPOINT = { ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS: '0.5' }
 
 const AN_HOUR_MS = 3_600_000
 
+/**
+ * The box of a row of the page, once the row holds the words the node's status gives it. The page is drawn again when that status arrives, which a launch under load delays, and a box read from
+ * the row drawn before is null by the time it is asked for: the row is measured once it holds its words, and asked again when the page was drawn between the two reads.
+ */
+async function boxOf (settings: Page, row: string): Promise<Rect> {
+  const words = async (): Promise<string> => ((await settings.locator(`#row-${row} .value`).textContent().catch(() => null)) ?? '').trim()
+  expect(await waitFor(async () => await words() !== ''), `the row ${row} holds its words`).toBe(true)
+  const boxes: Rect[] = []
+  expect(await waitFor(async () => {
+    const found = await settings.locator(`#row-${row}`).boundingBox()
+    if (found !== null) boxes.push(found)
+    return found !== null
+  }), `the row ${row} has a box`).toBe(true)
+  return boxes[0] as Rect
+}
+
 /** The words of the checkpoint's row once the page has them, and the page as it is drawn. */
 async function checkpointRow (app: ElectronApplication, settings: Page): Promise<{ words: string, picture: Buffer, servers: Rect }> {
   const rowWords = async (): Promise<string> => ((await settings.locator('#row-web3-checkpoint').textContent()) ?? '').trim()
   await waitFor(async () => (await rowWords()).includes('Checkpoint '))
   await repaintWindow(app, settings)
-  const box = await settings.locator('#row-web3-servers').boundingBox() as Rect
+  const box = await boxOf(settings, 'web3-servers')
   return { words: await rowWords(), picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
 }
 
@@ -63,7 +79,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 /** A row's box in window coordinates: the Settings page is a view of the window, so its own coordinates are moved by the view's. */
 async function rectOf (app: ElectronApplication, settings: Page, row: string): Promise<Rect> {
-  const box = await settings.locator(`#row-${row}`).boundingBox() as Rect
+  const box = await boxOf(settings, row)
   const view = await app.evaluate(({ BaseWindow }) => {
     const [win] = BaseWindow.getAllWindows()
     const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>

@@ -175,6 +175,11 @@ export function privateView (entries: readonly IntegrationEntry[], handBack: rea
   return allowed.map((entry) => promoted.get(entry) ?? entry)
 }
 
+/** The built-in Account rows among `entries` that a private window leaves out because the person did not allow them there. A row that is off is not named. */
+export function builtInAccountsKeptOut (entries: readonly IntegrationEntry[]): readonly IntegrationEntry[] {
+  return entries.filter((entry) => entry.type === 'account' && entry.builtIn && entry.state !== 'off' && !allowedInPrivateWindows(entry))
+}
+
 /**
  * `rows` with each row of a stopped integration (one whose publisher the person has yet to accept) switched off, as everything
  * that reads the registry sees it; the same array when none is stopped. The launch's read of the file does not apply it: a

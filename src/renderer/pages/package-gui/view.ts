@@ -7,7 +7,7 @@ import { serviceIcon } from '../shared/service-icon.js'
 import { letterTile } from '../shared/letter-tile.js'
 import { isUnpackedCard, originWords } from '../integrations/package-model.js'
 import type { PackageCandidate, PackageCard } from '../integrations/types.js'
-import { hasModule, mountModule } from './builtin.js'
+import { moduleFor, mountModule } from './builtin.js'
 import type { PackageGuiState } from './state.js'
 
 const VERIFIED_WORDS = 'Verified: the name is this site\'s own, written from its address backwards.'
@@ -37,7 +37,7 @@ export class PackageGuiView {
     const card = phase.kind === 'installed' ? phase.card : undefined
     document.title = card === undefined ? this.state.name : `${card.title} · ${this.state.name}`
     replaceChildren(this.head, this.header(card))
-    const wantsModule = card?.builtIn === true && card.hasGui && hasModule(card.name) ? card.name : undefined
+    const wantsModule = moduleFor(card)
     if (wantsModule === undefined) this.unmountModule()
     if (wantsModule !== undefined) {
       if (this.drawnModule !== wantsModule) this.showModule(wantsModule)

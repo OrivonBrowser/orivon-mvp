@@ -85,6 +85,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
     id: source.row,
     supports: (records) => addressedBy(records, source.record) !== undefined,
     async mount (name, records, signal, partition, hints): Promise<MountedSite> {
+      if (source.idle === true) throw new NoIntegrationNow(source.scheme)
       const named = addressedBy(records, source.record)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} names an address of ${source.scheme}://`)
       // Before the name's DNS value is looked up: a load this integration may not serve reads nothing.

@@ -33,6 +33,7 @@ const opening = { parent: {} as unknown as BaseWindow, placement: () => null, co
 async function panelDoor (limiter: ReturnType<typeof createControlLimiter>, state: 'on' | 'off' = 'on'): Promise<SecretsDoor> {
   const source = createConfirmPanelSource(() => ({
     integrations: { entries: () => [{ principal: ACCOUNT, type: 'account', state }], grants: {} } as never,
+    carried: () => false,
     start: async () => ({ ok: true }) as never,
     tunnelOf: (() => undefined) as never,
     broker: () => ({ secrets }),

@@ -13,7 +13,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher } from '../web3/app-update-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -35,7 +35,7 @@ for (const scheme of SCHEMES) {
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: PACKAGE_NAMES, seed: seedCatalogue, scheme })
+      app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue, scheme })
       const running = app
       await stubNativeDialogs(running)
       const chrome = findChrome(running)

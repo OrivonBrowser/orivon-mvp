@@ -138,4 +138,26 @@ describe('the providers of the wallet codes', () => {
     await settled()
     expect(held()).toContain('builtin-nostr-wallet')
   })
+
+  it('are being decided, for the book to say, while an Account\'s first list is on its way past the wait for it, and no more once the providers followed it', async () => {
+    const { held, integrations, standards } = await setup({ phrase: false })
+    expect(standards.providers.settling('ETH_0_1'), 'no Account, nothing on its way').toBeUndefined()
+    const declaration: AccountIntegration = {
+      type: 'account', id: 'keys', name: 'Keys',
+      descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-schnorr', capabilities: ['sign', 'nip44-v2'] }, key: { keyList: ['m/44\'/1237\'/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }]
+    }
+    let answer: ((list: unknown) => void) | undefined
+    const router = standards.router as unknown as { callInternal: (...call: unknown[]) => Promise<unknown> }
+    router.callInternal = async (_principal, _code, fn) => fn === 'accountList' ? await new Promise((resolve) => { answer = resolve }) : []
+    expect(integrations.install({ builtIn: false, origin: 'https://keys.example', declaration, declarationHash: declarationHashOf(declaration), key: 'account', installedAt: 2 }).ok).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, LIST_WAIT_MS + 200))
+    expect(held()).toEqual([])
+    const waiting = standards.providers.settling('NOSTR_0_1')
+    expect(waiting, 'the first list is still being read').toBeDefined()
+    expect(standards.providers.settling('SOME_OTHER_0_1'), 'a code the wallet gives no provider for is not on its way').toBeUndefined()
+    answer?.([{ id: 'one', type: 'fixture', label: 'Keys', createdAt: 1, backedUp: true, state: 'ready' }])
+    await waiting
+    expect(held(), 'the providers are in by the time the wait ends').toContain('builtin-nostr-wallet')
+    expect(standards.providers.settling('NOSTR_0_1')).toBeUndefined()
+  })
 })

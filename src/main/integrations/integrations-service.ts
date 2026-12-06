@@ -21,7 +21,7 @@ import { GrantStore } from './grant-store.js'
 import type { SetAsideCopy } from './kept-grants.js'
 import { keptMethods } from './kept-service.js'
 import type { KeptSiteAll } from './kept-rows.js'
-import { carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withEarlierModes, withStops } from './registry-assembly.js'
+import { builtInAccountsKeptOut, carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withEarlierModes, withStops } from './registry-assembly.js'
 import type { CarriedRow, EarlierMode } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
@@ -157,6 +157,8 @@ export interface IntegrationsService {
   entries: () => readonly IntegrationEntry[]
   /** The rows a call of this type and key walks, in the person's order. */
   providersFor: (type: IntegrationType, key: string) => IntegrationEntry[]
+  /** In a private session, the Account rows it leaves out because the person did not allow them in private windows, built in or installed; none elsewhere. */
+  leftOutAccounts: () => readonly IntegrationEntry[]
   /** Called after every change to the rows. Returns the removal. */
   onChange: (listener: () => void) => () => void
   /** Describes the built-ins this build ships. Safe to call again: a row that is there keeps the person's choices. */
@@ -248,6 +250,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
   let rows: readonly IntegrationEntry[] = repaired(stored.installed, { closeLists: false })
   if (privateSession) rows = privateView(rows, stored.handBack)
+  /** The built-in Accounts a private session was given and did not run, by id: each seeding adds the ones it described, and a later one that describes others keeps them. */
+  const leftOutBuiltIns = new Map<string, IntegrationEntry>()
   rows = turnOffRevoked(rows, revoked)
   const listeners = new Set<() => void>()
   let seen: { readonly rows: readonly IntegrationEntry[], readonly stops: ReadonlySet<Principal>, readonly view: readonly IntegrationEntry[] } | undefined
@@ -371,6 +375,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     },
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
+    leftOutAccounts: () => [...leftOutBuiltIns.values(), ...(stored.leftOut ?? [])],
     onChange: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -378,6 +383,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     seedBuiltIns: (builtIns) => {
       const seeded = settleEngineFirst(withBuiltIns(rows, builtIns, remembered, log))
       const next = privateSession ? privateView(seeded, stored.handBack) : seeded
+      if (privateSession) for (const entry of builtInAccountsKeptOut(seeded)) leftOutBuiltIns.set(entry.id, entry)
       if (JSON.stringify(next) === JSON.stringify(rows)) return
       rows = next
       announce()

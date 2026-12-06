@@ -3,6 +3,8 @@
 import { domainToASCII } from 'node:url'
 import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
+import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/resolution/offchain-words.js'
 import { noteRefusedCall } from './answer-form-notes.js'
 
 /** Why these arguments are refused before any provider is asked, or null. */
@@ -15,6 +17,8 @@ interface CallRules {
   /** The first provider of the call's key answers alone: its failure ends the call, and no other provider is asked in its place. */
   readonly alone?: true
   readonly check?: AnswerCheck
+  /** The function looks a name up (its records, the account it is paid to, the account that controls it): how each call ends is counted for the report. */
+  readonly lookup?: true
 }
 
 const payableCoin: ArgumentGate = (args) => isPayableCoinType(args[1]) ? null : 'coinType is not a coin a name can be paid on'
@@ -28,8 +32,10 @@ const accountOfCoin: AnswerCheck = (args, value) => {
 }
 
 const RULES: ReadonlyMap<string, CallRules> = new Map([
-  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin }],
-  ['NAMES_OWNER_0_1.owner', { alone: true }]
+  ['NAMES_0_1.resolve', { lookup: true }],
+  ['NAMES_0_2.resolve', { lookup: true }],
+  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
+  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }]
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)
@@ -46,6 +52,36 @@ export function namespaceOf (name: string): string | null {
   const bare = name.endsWith('.') ? name.slice(0, -1) : name
   const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
+}
+
+export interface LookupCount {
+  /** A provider is about to be asked; returns `at` for the line that notes when. */
+  reached (at: number): number
+  /** The call was answered. */
+  answered (): void
+  /** The walk ended without an answer, with the words the last provider gave. */
+  ended (words: string | undefined): void
+}
+
+/**
+ * How one call of a function that looks a name up ends, counted once for the report and only when a provider was asked: a call refused before that asked nobody, and a read
+ * main makes for work no tab caused (an install's publisher) is no lookup a page, an agent or the person asked. Any other function counts nothing.
+ */
+export function startLookupCount (moduleCode: string, fn: string, background: boolean, note: ((ending: NameLookupEnding) => void) | undefined): LookupCount {
+  const counting = rulesOf(moduleCode, fn)?.lookup === true && !background && note !== undefined
+  let asked = false
+  let counted = false
+  const count = (ending: NameLookupEnding): void => {
+    if (!counting || !asked || counted) return
+    counted = true
+    note?.(ending)
+  }
+  return {
+    reached: (at) => { asked = true; return at },
+    answered: () => { count('answered') },
+    // An installed resolver's words are said under its name, so the sentence is looked for within them.
+    ended: (words) => { count(words?.includes(OFFCHAIN_NOT_FOLLOWED) === true ? 'refusedOffchain' : 'failed') }
+  }
 }
 
 /** Whether the first provider of the call's key answers `fn` alone. */

@@ -76,7 +76,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
-    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.web3', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components', 'orivon.og'])
+    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.wallet', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
     expect(await card(page, 'orivon.extensions').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
@@ -89,7 +89,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
 
     const components = await openIntegrations(app, chrome, '/package/orivon.components')
     await components.locator('.pwo-grp').first().waitFor()
-    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'Scores', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
+    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
     expect(await components.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' }).count()).toBe(0)
     expect(await components.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).not.toContain('Only the first')
 

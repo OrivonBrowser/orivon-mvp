@@ -23,12 +23,14 @@ import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
+import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installIpfsPackage } from '../../packages/ipfs/main/index.js'
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
+import { seatPublishedAddresses } from '../wallet/published-seat.js'
 import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -121,7 +123,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     routedApp: servedByRoutes(ctx).routedApp,
     ...(lightClientOff !== undefined && { lightClientOff }),
     noteLogRead: logReads.note,
-    noteNameLookup: nameLookups.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
@@ -133,6 +134,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   }
   // A chain that serves an AI agent or a protocol integration follows no offchain lookup, whichever node reads for it.
   standards.followNoOffchain((party) => env.isAgent?.(party) === true || env.isProtocol?.(party) === true)
+  // How each lookup of a name ended, whichever provider answered it: the router sees the end of every call, so the count holds for a resolver the person installed as for any other.
+  standards.countLookups(nameLookups.note)
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
@@ -142,6 +145,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
+  // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
+  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env)]) {
     standards.providers.add(provider)
   }

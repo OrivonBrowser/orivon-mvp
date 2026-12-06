@@ -70,12 +70,22 @@ export interface ContentAddress {
   readonly block?: number
   /** Whether every pointer from the name to the CID was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
-  /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Absent: Helios, which proves every answer. */
+  /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Absent: Helios, which proves every answer (unless `resolver` is there). */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
+  /**
+   * The name resolver, from a package the build itself carries, that said what the name points to: the name its row gives it, its word on whether it proved the answer, and the handles of the
+   * nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name. Absent: no resolver said it.
+   */
+  readonly resolver?: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
 }
 
 /** The longest node id or name a pin records. */
 const MAX_NODE_NAME = 64
+
+/** The most node handles a pin records for a resolver's reads, and the form of one: what main hands the verifier host. */
+const MAX_RESOLVER_NODES = 16
+const NODE_HANDLE = /^[a-z0-9]{1,32}$/
+const isNodeHandles = (v: unknown): v is readonly string[] => isArray(v) && v.length <= MAX_RESOLVER_NODES && v.every((handle) => isString(handle) && NODE_HANDLE.test(handle))
 
 /** Control and format characters (bidi overrides, zero-width joiners): a node name is shown to the person, so it carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
@@ -90,9 +100,11 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (Object.hasOwn(raw, 'block') && (block === undefined || !Number.isSafeInteger(block) || block < 0)) return null
   const answeredBy = parseAnsweredBy(raw)
   if (answeredBy === null || (answeredBy !== undefined && !answeredBy.proven && pointersVerified)) return null
+  const resolver = parseResolver(raw)
+  if (resolver === null || (resolver !== undefined && (answeredBy !== undefined || (!resolver.proven && pointersVerified)))) return null
   const record = ownProperty(raw, 'record', isString)
   if (Object.hasOwn(raw, 'record') && (record === undefined || !CONTENT_RECORDS.has(record))) return null
-  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
+  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
 }
 
 /**
@@ -101,6 +113,19 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
  */
 export function recordOfPin (pin: Pick<PinRecord, 'content'> | null): 'contenthash' | 'ipfs' | 'bzz' | undefined {
   return pin?.content === undefined ? undefined : pin.content.record ?? 'contenthash'
+}
+
+/** The resolver a pin records as having answered: undefined when it records none, null when what it records is not a resolver this build can show. */
+function parseResolver (raw: object): ContentAddress['resolver'] | null | undefined {
+  if (!Object.hasOwn(raw, 'resolver')) return undefined
+  const held = (raw as { resolver?: unknown }).resolver
+  if (typeof held !== 'object' || held === null) return null
+  const provider = ownProperty(held, 'provider', isString)
+  const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
+  if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
+  if (!Object.hasOwn(held, 'provedBy')) return { provider, proven }
+  const handles = (held as { provedBy?: unknown }).provedBy
+  return isNodeHandles(handles) ? { provider, proven, provedBy: [...handles] } : null
 }
 
 /** The node a pin records as having answered: undefined when it records none, null when what it records is not a node. */

@@ -460,7 +460,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
 
   it('opens a site whose manifest could not be read in time as an ordinary page', async () => {
     const h = harness({ reads: [{ kind: 'unread', reason: 'gateway down' }] })
-    expect(await run(h)).toMatchObject({ outcome: 'plain', why: 'unread' })
+    expect(await run(h)).toMatchObject({ outcome: 'plain', why: 'unread', reason: 'gateway down' })
     expect(h.events).toEqual(['read', 'plain'])
   })
 

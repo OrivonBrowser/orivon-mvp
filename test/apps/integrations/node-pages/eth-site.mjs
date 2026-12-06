@@ -36,24 +36,25 @@ export const NODE_PROGRESS_LINE = 'is syncing with the Ethereum network'
 export const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 
 /**
- * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean }} [options] `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with; `declaresWhole`: the page provides `ETH_NET_0_1` and gives its read group only
+ * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean, forward?: string }} [options] `forward`: the JSON-RPC address the page asks for its chain id, the newest block, a call and the code at an address, over the connection its host opens, instead of answering those from its map; `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with; `declaresWhole`: the page provides `ETH_NET_0_1` and gives its read group only
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function ethNodePageFiles ({ table, proves = false, sentence, declaresWhole = false } = {}) {
+export function ethNodePageFiles ({ table, proves = false, sentence, declaresWhole = false, forward } = {}) {
   const files = siteFiles(ROOT)
   const tabled = table === undefined ? files : { ...files, 'table.js': `window.callTable = ${JSON.stringify(table)}\n` }
   const worded = sentence === undefined ? tabled : { ...tabled, 'table.js': `${tabled['table.js'] ?? ''}window.sentence = ${JSON.stringify(sentence)}\n` }
   const proving = proves ? { ...worded, 'table.js': `${worded['table.js'] ?? ''}window.proves = true\n` } : worded
-  return declaresWhole ? { ...proving, 'table.js': `${proving['table.js'] ?? ''}window.declaresWhole = true\n` } : proving
+  const whole = declaresWhole ? { ...proving, 'table.js': `${proving['table.js'] ?? ''}window.declaresWhole = true\n` } : proving
+  return forward === undefined ? whole : { ...whole, 'table.js': `${whole['table.js'] ?? ''}window.forwardChain = ${JSON.stringify(forward)}\n` }
 }
 
 /**
  * The files of a site that offers the page as a network node that also reads the Web3 Score, so a call it answers can ask for another.
- * @param {{ appId?: string, version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean }} [options] `appId`: the package name the manifest declares, which two nodes added to one browser do not share; `table`: the calls the node answers, replacing the empty one; `proves`, `sentence` and `declaresWhole` as for `ethNodePageFiles` (the manifest then declares `ETH_NET_0_1`, both its groups, in place of its read-only profile)
+ * @param {{ appId?: string, version?: string, capabilities?: Record<string, unknown>, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean, forward?: string }} [options] `appId`: the package name the manifest declares, which two nodes added to one browser do not share; `capabilities`: the node's own `capabilities` (a node that declares no socket opens no connection of its own, so what its host leaves by is not looked at for a call); `table`: the calls the node answers, replacing the empty one; `proves`, `sentence` and `declaresWhole` as for `ethNodePageFiles` (the manifest then declares `ETH_NET_0_1`, both its groups, in place of its read-only profile)
  * @returns {Record<string, string>} path -> content
  */
-export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table, proves, sentence, declaresWhole = false } = {}) {
-  const files = ethNodePageFiles({ table, proves, sentence, declaresWhole })
+export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1.0.0', capabilities = undefined, uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table, proves, sentence, declaresWhole = false, forward } = {}) {
+  const files = ethNodePageFiles({ table, proves, sentence, declaresWhole, ...(forward === undefined ? {} : { forward }) })
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -64,7 +65,7 @@ export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      integrations: [{ type: 'network-node', id: 'node', name: 'Chain node', codes: [declaresWhole ? 'ETH_NET_0_1' : 'ETH_NET_0_1_READONLY'], entry: 'index.html', ...(uses.length === 0 ? {} : { uses }) }]
+      integrations: [{ type: 'network-node', id: 'node', name: 'Chain node', codes: [declaresWhole ? 'ETH_NET_0_1' : 'ETH_NET_0_1_READONLY'], entry: 'index.html', ...(capabilities === undefined ? {} : { capabilities }), ...(uses.length === 0 ? {} : { uses }) }]
     })
   }
 }

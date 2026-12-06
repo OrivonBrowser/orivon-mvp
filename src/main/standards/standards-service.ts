@@ -6,6 +6,7 @@ import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
 import { liveRegistry, type LiveRegistry } from './live-registry.js'
@@ -40,6 +41,12 @@ export interface ProviderBook extends ProviderTable {
   walkFor (code: string, caller?: Principal): readonly CodeProvider[]
   /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
   govern (table: ProviderTable | undefined): void
+  /**
+   * Says that whoever adds and removes the providers of `codes` has a pass of its own that `pending` hands back while it is on its way, and undefined when none is: `settling` is that promise
+   * for a call of one of the codes. Returns the removal.
+   */
+  settlesWith (codes: readonly string[], pending: (code: string) => Promise<void> | undefined): () => void
+  settling (code: string): Promise<void> | undefined
 }
 
 /** Which source answered a site's last call of a group, for the Uses page. It is the person's to read and never a page's: a call's answer does not carry it. */
@@ -88,6 +95,8 @@ export interface StandardsService {
   allowPerRequestFallback (allowed: (() => boolean) | undefined): void
   /** Tells the router which parties' chains follow no offchain lookup (`StandardRouterOptions.followsNoOffchain`). The router asks at each call; until this is called, none does. */
   followNoOffchain (judge: ((party: string) => boolean) | undefined): void
+  /** Tells the router where to note how each lookup of a name ended (`StandardRouterOptions.noteLookup`). The router asks at each call; until this is called, none is counted. */
+  countLookups (note: ((ending: NameLookupEnding) => void) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -104,6 +113,7 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
   const standIns: StandIn[] = []
   const orders = new Map<string, readonly string[]>()
   let governing: ProviderTable | undefined
+  const passes = new Set<{ readonly codes: readonly string[], readonly pending: (code: string) => Promise<void> | undefined }>()
   const serving = (list: readonly CodeProvider[], code: string): readonly CodeProvider[] => list.filter((provider) => provider.codes.includes(code))
   const held = (code: string): readonly CodeProvider[] => {
     const added = serving(ordinary, code)
@@ -148,6 +158,15 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     govern (table) {
       governing = table
     },
+    settlesWith (codes, pending) {
+      const pass = { codes, pending }
+      passes.add(pass)
+      return () => { passes.delete(pass) }
+    },
+    settling (code) {
+      const waits = [...passes].filter((pass) => pass.codes.includes(code)).flatMap((pass) => pass.pending(code) ?? [])
+      return waits.length === 0 ? undefined : Promise.allSettled(waits).then(() => {})
+    },
     providersFor: rowsOf,
     coreFor: (code) => serving(core, code),
     standInsFor,
@@ -179,7 +198,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
   let noOffchain: ((party: string) => boolean) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, say: (line) => { console.warn(line) } })
+  let lookupNote: ((ending: NameLookupEnding) => void) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, noteLookup: () => lookupNote, say: (line) => { console.warn(line) } })
   return {
     registry,
     view: registry.view,
@@ -193,6 +213,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     budgetsFrom: (source) => { budgets = source },
     askSpentFrom: (source) => { spentAsker = source },
     allowPerRequestFallback: (allowed) => { perRequest = allowed },
-    followNoOffchain: (judge) => { noOffchain = judge }
+    followNoOffchain: (judge) => { noOffchain = judge },
+    countLookups: (note) => { lookupNote = note }
   }
 }

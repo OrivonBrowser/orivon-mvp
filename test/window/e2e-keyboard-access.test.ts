@@ -7,7 +7,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { pressKey } from '../support/e2e-helpers.js'
-import { focusWebContents, underVirtualDisplay, webContentsFocused } from '../support/focus-helpers.js'
+import { focusedContents, focusWebContents, underVirtualDisplay, webContentsFocused } from '../support/focus-helpers.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visitWithoutPage } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -61,7 +61,7 @@ async function pageFocused (app: App, part: string): Promise<boolean> {
 }
 
 async function focusedUrl (app: App): Promise<string> {
-  return await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.getURL() ?? '')
+  return (await focusedContents(app))[0]?.url ?? ''
 }
 
 async function shoot (chrome: Page, name: string, target?: Page): Promise<void> {

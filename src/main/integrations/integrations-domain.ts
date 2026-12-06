@@ -43,7 +43,7 @@ import type { MarkFacts } from './integration-marks.js'
 import { withStandardHolders } from './standard-holders.js'
 import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
-import { defaultHealth, listSettings, pageList } from './page-rows.js'
+import { defaultHealth, leftOutRows, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
 import { withBlockLists, withKeptKeys, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
@@ -227,6 +227,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return {
             ...pending.withGroups(found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries)),
             ...listSettings(deps),
+            ...leftOutRows(service.leftOutAccounts(), deps.modules, deps.healthOf ?? defaultHealth),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),

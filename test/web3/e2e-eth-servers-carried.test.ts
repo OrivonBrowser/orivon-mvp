@@ -12,7 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { ElectronApplication } from 'playwright'
 
 afterAll(async () => {
@@ -65,7 +65,7 @@ it('carries the servers of an earlier version into the package once, asks them a
           await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ethServers': 'custom', 'web3.ethRpcs': execution.address, 'web3.ethBeacon': beacon.address } }))
         }
       })
-      await waitFor(() => app?.windows().length === 2)
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       check('the fixtures are asked nothing before a name needs Ethereum', execution.paths.length === 0 && beacon.paths.length === 0)
 

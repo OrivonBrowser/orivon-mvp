@@ -2,7 +2,7 @@
 // holds and who vouched for it, a copy that puts main's own address on the clipboard, a Send button that opens the wallet
 // page's Send view, the Ethereum node row that leads to Settings, a profile with no account, which is led to the wallet package's setup, a private window that shows one sentence and reads nothing, and the page of
 // payments in progress, sized to its content and scrollable past the window. The Ethereum chain is a JSON-RPC fixture, which a light client could never prove, so its answer is never marked verified; the
-// Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase.
+// Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase, except in the test that keeps an Account made in the run, which has not been backed up.
 // RUN THIS WITH:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-wallet-popover.test.ts
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -19,8 +19,8 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
-import { accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { COIN_CODES, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
 import { popupSized } from '../support/qa-visual.js'
@@ -37,6 +37,15 @@ afterAll(async () => {
 })
 
 const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
+
+/**
+ * Waits until the browser has a provider for each coin the popover lists. The wallet package's first start adds them some seconds in, once its Account and its Address lists have answered, and a
+ * popover opened before then is built from what the wallet knew at that moment and draws no row for a coin that had no provider yet.
+ */
+async function waitForWalletProviders (app: ElectronApplication): Promise<void> {
+  const ready = await waitFor(async () => (await answeredCoins(app)).length === COIN_CODES.length, 90_000)
+  expect(ready, 'the browser has a provider for each coin of the popover').toBe(true)
+}
 
 async function openPopover (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.locator('#identity').click()
@@ -71,6 +80,7 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       expect(await popover.locator('h1').textContent()).toBe('Main account')
@@ -98,9 +108,8 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
 
       expect(await popover.locator('.event, .events').count()).toBe(0)
       expect(await popover.locator('.empty').textContent()).toBe('Nothing signed yet.')
-      // The account holds coins and has not been backed up.
-      expect(await popover.locator('.backup').textContent()).toContain('Back up your account')
-      expect(await popover.locator('[data-key="back-up"]').textContent()).toBe('Back up')
+      // An Account held in memory for this run is listed as backed up, so it never draws the nudge to back up (the next test draws it for a kept Account).
+      expect(await popover.locator('.backup').count()).toBe(0)
       expect(await popover.locator('.head [data-key="send"]').textContent()).toBe('Send')
       expect(await popover.locator('.head [data-key="open-wallet"]').textContent()).toBe('Open wallet')
       expect(await popover.locator('.networks').count()).toBe(0)
@@ -127,10 +136,31 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
   })
 }, QA_TEST_TIMEOUT_MS)
 
+it('offers to back up a kept Account that holds coins and has not been backed up', async () => {
+  await withFixtures(async (fixtures) => {
+    // No phrase is handed to the launch and a keyring can seal, so the wallet package's first run keeps one account made here, which has not been backed up.
+    const { app, chrome } = await launchShell({ env: { ...chainEnv(fixtures), ORIVON_TEST_WALLET_MNEMONIC: '', ...FAKE_KEYRING } })
+    try {
+      await waitForWalletProviders(app)
+      expect(await waitFor(async () => (await walletAccountsOf(app)).some((account) => !account.backedUp), 60_000), 'the wallet package kept an account that is not backed up').toBe(true)
+      const popover = await openPopover(app, chrome)
+      await popover.locator('.row[data-chain="nostr"]').waitFor()
+      await balanceOf(popover, 'ethereum').and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      // The account holds coins and has not been backed up.
+      await popover.locator('.backup').waitFor({ timeout: 30_000 })
+      expect(await popover.locator('.backup').textContent()).toContain('Back up your account')
+      expect(await popover.locator('[data-key="back-up"]').textContent()).toBe('Back up')
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
 it('closes the popover on a second press of the button, and does not read again within the half minute', async () => {
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const first = await openPopover(app, chrome)
       await balanceOf(first, 'bitcoin').and(first.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
       const read = fixtures.esplora.requests.length
@@ -167,6 +197,7 @@ it('opens the wallet page at orivon://wallet/send in a tab of its own when Send 
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       await recordLoadStarts(app)
@@ -197,6 +228,7 @@ it('offers the Ethereum networks only while test networks are on, and prices not
   await withFixtures(async (fixtures) => {
     const plain = await launchShell({ env: chainEnv(fixtures) })
     try {
+      await waitForWalletProviders(plain.app)
       const popover = await openPopover(plain.app, plain.chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       expect(await popover.locator('.networks').count()).toBe(0)
@@ -205,6 +237,7 @@ it('offers the Ethereum networks only while test networks are on, and prices not
     }
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures), seedProfile: withTestnets })
     try {
+      await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.networks').waitFor()
       expect(await popover.locator('.network').allTextContents()).toEqual(['Mainnet', 'Sepolia', 'Hoodi'])
@@ -286,7 +319,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
 
 it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
   await withFixtures(async (fixtures) => {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(false) })
+    const { app, chrome } = await launchPrivateWithWallet(false, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
     try {
       const popover = await openPopover(app, chrome)
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
@@ -303,7 +336,7 @@ it('in a private window says only that the wallet is not available, tells how to
 
 it('in a private window where the Account is allowed says it works on sites there, without a hint, and still reads nothing', async () => {
   await withFixtures(async (fixtures) => {
-    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(true) })
+    const { app, chrome } = await launchPrivateWithWallet(true, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
     try {
       const popover = await openPopover(app, chrome)
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)

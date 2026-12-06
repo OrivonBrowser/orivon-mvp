@@ -6,6 +6,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import type { LifetimeFacts } from '../../src/main/dev/dev-integration-lifetime.js'
 import { closeElectron } from '../support/launch-electron.mjs'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
@@ -60,8 +61,6 @@ export interface LaunchOptions {
 }
 
 const NAMES = (probe: boolean): Record<string, string> => probe ? { [PROBE_SITE]: 'probe' } : {}
-/** The probe's name has an owner, so its install proves who publishes it and its rows are not stopped as an unproven publisher's are. */
-const OWNERS = (probe: boolean): Record<string, string> => probe ? ownedByPublisher(PROBE_SITE) : {}
 
 /** Launches the shell and installs the node (and the probe), the question answered Add to browser. Nothing starts a host but a browser start that finds one asking for Background execution. */
 export async function launchSites (options: LaunchOptions): Promise<LifetimeRun> {
@@ -75,7 +74,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const secondOrigin = second ? `https://${rig.gateway.roots['second']!}.ipfs.orivon` : ''
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: NAMES(probe), owners: OWNERS(probe), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    app = await launchPhase(rig, { names: NAMES(probe), owners: ownedByPublisher(...Object.keys(NAMES(probe))), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     await devGrant(app, grantRequest(nodeOrigin, manifestOf('app.orivon.integrations.lifetime.node', 'Node site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
@@ -110,7 +109,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
     relaunch: async (env) => {
       const kept = run.userData
       await closeElectron(run.app, { keepProfile: true })
-      run.app = await launchPhase(rig, { names: NAMES(probe), owners: OWNERS(probe), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+      run.app = await launchPhase(rig, { names: NAMES(probe), owners: ownedByPublisher(...Object.keys(NAMES(probe))), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     },
     close: async () => {
       await closeElectron(run.app)
@@ -172,9 +171,9 @@ export interface IntegrationCardRead {
   readonly button: string
 }
 
-/** The integration cards the popup shows now; none while the group is hidden. */
+/** The integration cards of the spec's own integrations the popup shows now, none while the group is hidden. The rows the packets of this build add may show a card of their own (a node they need is not set up), so these are left out. */
 export async function integrationCardsOf (popup: Page): Promise<IntegrationCardRead[]> {
-  return await evaluateRetrying(popup, () => document.querySelector<HTMLElement>('#integrations')?.hidden === true
+  const cards: IntegrationCardRead[] = await evaluateRetrying(popup, () => document.querySelector<HTMLElement>('#integrations')?.hidden === true
     ? []
     : Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card')).map((card) => ({
       id: card.dataset['id'] ?? '',
@@ -183,4 +182,5 @@ export async function integrationCardsOf (popup: Page): Promise<IntegrationCardR
       state: card.querySelector('.card-state')?.textContent ?? '',
       button: card.querySelector('.open-integrations')?.textContent ?? ''
     })))
+  return cards.filter((card) => !isPacketRow(card))
 }

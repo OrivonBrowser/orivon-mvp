@@ -20,7 +20,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { installResolver, ORIGIN } from '../integrations/resolver-install-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from './app-update-support.js'
 import { withDeclaredTree } from './first-visit-support.js'
 
 const SITE = 'fixturens-resolver.eth'
@@ -95,7 +95,7 @@ it('opens an address under a gateway a resolver declared as the name, only while
     const loopback = `http://127.0.0.1:${String((links.address() as AddressInfo).port)}`
     let running: ElectronApplication | undefined
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver', [NAME]: 'page' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver', [NAME]: 'page' }, owners: ownedByPublisher(SITE) })
       running = app
       const chrome = findChrome(app)
       const added = await installResolver(app)

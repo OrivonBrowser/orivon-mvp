@@ -228,8 +228,39 @@ const leftOut = () => {
   try { return JSON.parse(localStorage.getItem('left-out') ?? '[]') } catch { return [] }
 }
 
+/** One JSON-RPC request to the endpoint `window.forwardChain` (set by a site built with `forward`), asked by the page's own request so that what its host opens leaves by the host's route. */
+async function forwarded (method, params) {
+  const response = await fetch(window.forwardChain, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+  return await response.json()
+}
+
+/** The result of a forwarded request, or the failure it came back with as the node's own `unavailable`. */
+async function forwardedResult (method, params) {
+  const reply = await forwarded(method, params)
+  if (reply.error !== undefined || reply.result === undefined) throw refuse('unavailable', String(reply.error?.message ?? 'the endpoint gave no result'))
+  return reply.result
+}
+
+const forwardedChainId = async () => Number(await forwardedResult('eth_chainId', []))
+
+/** The reads of a node whose chain is the endpoint `window.forwardChain` names: what the web3:// protocol asks of a node (a block to fix a mount at, a call, the code at an address), answered as the endpoint answers them. */
+const forwardedReads = {
+  blockNumber: async () => Number(await forwardedResult('eth_blockNumber', [])),
+  getBlock: async (_context, tag) => {
+    const found = await forwardedResult('eth_getBlockByNumber', [tag, false])
+    return { number: Number(found.number), hash: found.hash, parentHash: found.parentHash, timestamp: Number(found.timestamp), gasLimit: Number(found.gasLimit), gasUsed: Number(found.gasUsed), baseFeePerGas: null, miner: found.miner, transactions: [] }
+  },
+  getCode: async (_context, address, block) => bytesOf(await forwardedResult('eth_getCode', [account(address), block])),
+  call: async (_context, transaction, block) => {
+    const reply = await forwarded('eth_call', [{ to: transaction.to, data: hexOf(transaction.data ?? new Uint8Array()) }, block])
+    if (typeof reply.error?.data === 'string') return answer({ revert: bytesOf(reply.error.data) })
+    if (reply.error !== undefined || typeof reply.result !== 'string') throw refuse('unavailable', String(reply.error?.message ?? 'the endpoint gave no result'))
+    return answer({ data: bytesOf(reply.result) })
+  }
+}
+
 const readonly = {
-  chainId: () => CHAIN_ID,
+  chainId: () => window.forwardChain === undefined ? CHAIN_ID : forwardedChainId(),
   blockNumber: () => {
     state.blocks.push('latest')
     return HEAD
@@ -283,6 +314,7 @@ const readonly = {
   getLogs: logs,
   getProof: unknown
 }
+if (window.forwardChain !== undefined) Object.assign(readonly, forwardedReads)
 for (const name of leftOut()) delete readonly[name]
 // A site built with `declaresWhole` declares the whole code and gives its read group only, leaving the broadcast group to the next provider.
 window.orivonIntegration.provide(window.declaresWhole === true ? 'ETH_NET_0_1' : 'ETH_NET_0_1_READONLY', readonly)

@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { addSite, drawnBounds, drawnPage, NO_GUI_WORDS, NONE_LISTED_WORDS, ORIGIN_GUI, ORIGIN_PLAIN, openPackagePage, PACKAGE_NAMES, PAGE_HEADING, PAGE_URL, PKG_GUI, PKG_PLAIN, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { launchPhase } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher } from '../web3/app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + 300_000
 
@@ -22,7 +22,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: PACKAGE_NAMES, seed: seedCatalogue })
+      app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue })
       const running = app
       await stubNativeDialogs(running)
       const chrome = findChrome(running)

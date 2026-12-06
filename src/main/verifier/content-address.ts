@@ -23,8 +23,10 @@ function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdent
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
  * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root,
  * and for one loaded over plain HTTP that no hash tree anchors: anyone on the path can swap such a bundle, and nothing would detect it.
+ * A name an installed name resolver said is refused too, unless `carried` says the row that gave the records (the handle main gave it) is of a package the build itself carries: such a resolver's
+ * answer is recorded as its own, with its word on its proof, as a node's is. The row is main's word (a mount that names a row main gave no reply for never reaches here, `creditsUnaskedRow`).
  */
-export function contentAddressOf (provenance: SiteProvenance): ContentAddress | undefined {
+export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow: string) => boolean): ContentAddress | undefined {
   const first = provenance.pointers[0]
   if (first?.step === 'contenthash' && first.pointer.kind === 'url') {
     const root = provenance.root
@@ -35,8 +37,9 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress | 
   const root = provenance.root
   const cid = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
   if (first?.step !== 'contenthash' || cid === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
-  // A pin records the node that answered and its block, and a name resolver's answer is neither, so a name it said is not kept, whatever it said of its proof.
-  if (first.provenance.via === 'integration') throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
+  // A pin records who answered, and an installed resolver's word is not kept, whatever it said of its proof: only the answer of one the build carries is.
+  const said = first.provenance.via === 'integration' ? first.provenance : undefined
+  if (said !== undefined && (provenance.nameRow === undefined || carried?.(provenance.nameRow) !== true)) throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
   const via = first.pointer.kind
   if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.
@@ -44,12 +47,14 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress | 
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
   // A pin with no node recorded says Helios proved it, so only another answer is written down.
   const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
+  const block = chain?.block ?? said?.block
   return {
     cid,
     via,
     ...(record === undefined ? {} : { record }),
-    ...(chain === undefined ? {} : { block: chain.block }),
+    ...(block === undefined ? {} : { block }),
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),
+    ...(said === undefined ? {} : { resolver: { provider: said.provider, proven: said.proven, ...(said.provedBy === undefined || said.provedBy.length === 0 ? {} : { provedBy: said.provedBy }) } }),
     pointersVerified: pointerChainVerdict(provenance.pointers).verified
   }
 }

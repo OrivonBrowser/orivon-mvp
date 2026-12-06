@@ -2,6 +2,7 @@
 // then each dashboard that was installed; the radio is the one in use, and Use makes the picked one the dashboard. Choosing an
 // installed dashboard is asked in a panel first (main asks, this page only sends the choice). The page draws again whenever main
 // announces a change, so the row picked and a Use pressed live in `pending`, not in the nodes a draw replaces.
+import { isDashboardChoice } from '../../../../integrations/registry-model.js'
 import { h } from '../../shared/dom.js'
 import type { IntegrationRow, PageContext, TypeView } from '../types.js'
 import { command } from './command.js'
@@ -14,9 +15,9 @@ export function choiceWords (row: Pick<IntegrationRow, 'builtIn' | 'name' | 'sit
   return row.builtIn ? `${row.name} (built in)` : `${row.name} (${row.site ?? 'unknown site'})`
 }
 
-/** The rows that can be the dashboard, built-in first, then in the person's order. */
+/** The rows that can be the dashboard, built-in first, then in the person's order: not a widget a site offers and not the page of a package. */
 export function choicesOf (rows: readonly IntegrationRow[]): readonly IntegrationRow[] {
-  return rows.filter((row) => row.type === 'dashboard' && row.widget !== true).sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.order - b.order)
+  return rows.filter((row) => isDashboardChoice(row) && row.widget !== true).sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.order - b.order)
 }
 
 /** What the person did on the choice that main has not yet acted on: the row picked, and whether Use was pressed and not yet answered. */

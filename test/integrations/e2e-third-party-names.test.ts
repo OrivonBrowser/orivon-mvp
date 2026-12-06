@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { grantCode, runCode } from './code-support.js'
@@ -101,7 +101,7 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       check('the rig serves the pages at the identifiers the resolver names', rig.gateway.roots['page'] === ids.page && rig.gateway.roots['plain'] === ids.plain)
 
       // The resolver is installed in the run that opens its names: its namespace is routed as soon as its row is on.
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -147,12 +147,13 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await namesQuestion.waitForSelector('.q:not(.arming)')
       // The question lists both resolvers with the endings each serves, so the person is never told that one answers when the other will.
       const [namesRow] = await readRows(namesQuestion)
-      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Integration "
+      const ensLine = "Answered by Orivon's ENS resolver (a hidden page of ens.orivon.eth) for .eth · Integration "
       const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Integration '
       const lines = namesRow?.detail.split('\n') ?? []
-      const answerers = lines.slice(0, 2)
+      // One line for each name resolver the packets and the installed resolver hold, then the two lines that say how the ending picks.
+      const answerers = lines.slice(0, -2)
       check(`the question names Orivon's ENS resolver for .eth and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.some((line) => line.startsWith(ensLine)) && answerers.some((line) => line.startsWith(fixtureLine)))
-      check('it says that the ending of a name picks who answers it, and what it learns', lines[2] === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
+      check('it says that the ending of a name picks who answers it, and what it learns', lines.at(-2) === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines.at(-1) === 'What it learns: the names the site asks about', JSON.stringify(lines))
       const namesFit = await panelFits(namesQuestion)
       check('the question sits inside its view, uncut and unscrolled', namesFit.fits, namesFit.detail)
       check(`the title names what is asked (${(await readQuestion(namesQuestion)).title})`, (await readQuestion(namesQuestion)).title.endsWith('wants to use your Names'))

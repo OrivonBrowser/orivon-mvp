@@ -2,10 +2,11 @@
 // none. Its sockets are `orivonIntegration.net`, its files this page's own storage, its chain the package's own call of `GNOSIS_NET_0_1`.
 import type { CodeHandle, OrivonIntegrationHost } from '../../../contracts/index.js'
 import manifest from '../../../../resources/swarm-node/swarm-node.json'
-import { SWARM_CHAIN_CODE } from './declaration.js'
+import { SWARM_API_PORT, SWARM_CHAIN_CODE } from './declaration.js'
 import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode } from '../node/import-offered.js'
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
+import { createApiPort } from './api-port.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
@@ -46,12 +47,21 @@ const earlier = carryEarlierNode({
   failed: (words) => { surface.condition(WAITING_CONDITION, words) }
 })
 
+/** The node's API port is the page's from its start, and a connection to it starts the node, which then listens on it through this listener. */
+const api = createApiPort({ listen: async (options) => await net.listen(options), port: SWARM_API_PORT, wake: async () => await lifecycle.ensure(), condition: surface.condition })
+const nodeNet: PageNet = {
+  connect: async (options) => await net.connect(options),
+  listen: async (options) => options.port === SWARM_API_PORT ? api.listener() : await net.listen(options),
+  udpBind: async (options) => await net.udpBind(options),
+  lookup: async (options) => await net.lookup(options)
+}
+
 const lifecycle = createNodeLifecycle({
   start: async () => {
     await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
-    return await startSwarmNode({
-      net,
+    const node = await startSwarmNode({
+      net: nodeNet,
       files: await createPageFiles(store, { keep: keptInStorage }),
       secret,
       wallet: () => address,
@@ -68,6 +78,8 @@ const lifecycle = createNodeLifecycle({
         else surface.condition('node')
       }
     })
+    void node.finished.then(api.release, api.release)
+    return { ...node, stop: async () => { await node.stop(); api.release() } }
   }
 })
 
@@ -83,3 +95,4 @@ surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
 surface.provide('SWARM_0_2', { get })
 surface.onForget(reader.forget)
+void api.hold()

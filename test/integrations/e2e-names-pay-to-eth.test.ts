@@ -71,7 +71,7 @@ it('[app:names-pay-to-eth-reads-the-ens-account] asks before answering, then ans
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ words: 'Find which account names such as alice.eth are paid to', tag: 'NAMES_PAY_0_1', risk: 'Low', on: true })
   const lines = rows[0]?.detail.split('\n') ?? []
-  expect(lines.some((line) => line.startsWith("Answered by Orivon's ENS resolver (this computer) for .eth"))).toBe(true)
+  expect(lines.some((line) => line.startsWith("Answered by Orivon's ENS resolver (a hidden page of ens.orivon.eth) for .eth"))).toBe(true)
   expect(lines).toContain('What it learns: the names the site asks about and the coin it asks for')
   expect((await panelFits(panel)).fits).toBe(true)
   await answerQuestion(app, 'Allow on this site')

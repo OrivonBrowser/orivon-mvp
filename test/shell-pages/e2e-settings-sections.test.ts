@@ -101,24 +101,14 @@ it('lists an app that holds a permission with what it has stored, and switches t
   }
 }, TEST_TIMEOUT_MS)
 
-it('says how the light client is, and shows its switch off and out of reach while this run has it forced off', async () => {
+it('draws no switch, state line or server list for the Ethereum light client, which are the package\'s own page, and still lists the servers Orivon asks', async () => {
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/web3')
-    await page.waitForSelector('#row-web3-light-client')
-    // Every test launch forces the light client off (launch-electron.mjs), whatever the stored choice says.
-    await page.waitForSelector('#row-web3-forced-off')
-    expect(await page.locator('#row-web3-forced-off .value').textContent()).toBe('Off for this run')
-    const toggle = page.locator('#row-web3-light-client input[type=checkbox]')
-    expect(await toggle.isDisabled()).toBe(true)
-    expect(await toggle.isChecked()).toBe(false)
-    // The sentence only, with no machine word in front of it.
-    const state = (await page.locator('#row-web3-state .value').textContent()) ?? ''
-    expect(state).toMatch(/^[A-Z]/)
-    expect(state).not.toMatch(/^[a-z]+: /)
+    await page.waitForSelector('#row-web3-servers .value')
+    // The light client is a package's integration: its switch, its state, its servers and its restart are the package's own page, so Settings holds none of them.
+    for (const id of ['web3-light-client', 'web3-forced-off', 'web3-state', 'web3-eth-servers', 'web3-eth-rpcs', 'web3-eth-beacon', 'web3-restart']) expect(await page.locator(`#row-${id}`).count(), id).toBe(0)
     expect(await page.locator('#row-web3-servers .value').textContent()).toContain('https://')
-    // A restart inherits the forced switch, so none is offered.
-    expect(await page.locator('#row-web3-restart').count()).toBe(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -130,11 +120,12 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
   try {
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')
-    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
+    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then IPFS Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
     expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
     expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
-    expect(await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent().catch(() => '')) !== '')).toBe(true)
+    const nodeShown = await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent({ timeout: 1_000 }).catch(() => '')) !== '')
+    expect(nodeShown, `the Web3 rows drawn: ${JSON.stringify(await page.locator('[id^="row-web3-"]').evaluateAll((rows) => rows.map((row) => `${row.id}=${(row.querySelector('.value')?.textContent ?? '').slice(0, 60)}`)))}`).toBe(true)
     expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
 
     const loading = await openIntegrations(app, chrome, '/loading')

@@ -331,7 +331,8 @@ it('adds an Address list as a path template and offers it among the lists of an 
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await onIntegrations('/type/address-list', LISTS_PAGE, async (page) => {
     expect(await group(page, ETH).locator('.irow .row-name').allTextContents()).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)', 'Test addresses']))
-    expect(await row(page, 'Test addresses').locator('.row-origin').textContent()).toBe(LISTS_SITE)
+    // A row of an Address list says the path it derives along ahead of where it comes from (`rowWords`), the fixture's template without its braces.
+    expect(await row(page, 'Test addresses').locator('.row-origin').textContent()).toBe(`m/44'/60'/0'/1/i · ${LISTS_SITE}`)
     expect(await row(page, 'Test addresses').locator('.row-verified').textContent()).toBe('Verified implementation')
   })
   expect((await listState(app, LIST_PRINCIPAL)).calls.describe, 'the browser asked the list what it derives').toBeGreaterThan(0)

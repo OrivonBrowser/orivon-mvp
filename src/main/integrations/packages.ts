@@ -43,6 +43,8 @@ export interface PackageCard {
   readonly site?: string
   /** An installed package whose name is its https origin's own reversed host or under it. Never true for a built-in, which is the browser's, nor for a folder loaded for testing, which no site holds. */
   readonly verified: boolean
+  /** An installed package the build carries: its origin is one the build's own list of packets pairs with its name (`PackagesInput.carried`). The build's own page module draws its GUI, as for a built-in; absent for every other package. */
+  readonly carried?: true
   /** The id of the bundled mark a built-in package shows. */
   readonly mark?: string
   /**
@@ -90,6 +92,8 @@ export interface PackagesInput {
   readonly markOf?: (entry: IntegrationEntry) => IntegrationMark | undefined
   /** The folder an unpacked origin is served from; without it a folder's package is called Unpacked alone. */
   readonly folderName?: (origin: string) => string | undefined
+  /** Whether the build's own list of packets pairs `origin` with its package name. Without it, or while the list is not known, no package is carried. */
+  readonly carried?: (origin: string) => boolean
 }
 
 const TYPE_ORDER: ReadonlyMap<IntegrationType, number> = new Map(INTEGRATION_TYPES.map((type, at) => [type, at]))
@@ -204,6 +208,7 @@ function installedPackages (input: PackagesInput): Held[] {
           origin,
           site,
           verified: !unpacked && isVerifiedName(name, origin, input.names.paired),
+          ...(!unpacked && input.carried?.(origin) === true ? { carried: true as const } : {}),
           ...(levelMark === undefined ? {} : { levelMark }),
           ...(picture === undefined ? {} : { picture }),
           ...(info?.picture === undefined ? {} : { hasPicture: true as const }),

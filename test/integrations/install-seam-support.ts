@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { expect } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { installedRows } from '../support/preinstalled-packets.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -29,13 +28,7 @@ export async function outcome (app: ElectronApplication, count: number): Promise
   return (await outcomes(app))[count - 1]!
 }
 
-export async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
+export { seam } from './channel-support.js'
 
 export const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
 /** The rows the installs under test added: not the browser's own, nor the rows of the packets a fresh profile holds. */

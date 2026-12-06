@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
-import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, runsAsApp, startRig, ownedByPublisher } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { NAME_A, ORIGIN_OTF, protocolRows, SITE_OTF } from './protocol-support.js'
@@ -74,7 +74,7 @@ it('[app:protocol-on-the-fly-scoped-to-the-pages-a-site-opens] a protocol a site
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ otf: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.otf.example', protocolId: 'fix', protocolName: NAME_A, onTheFly: true })) }, {})
-      app = await launchPhase(rig, { names: { [SITE_OTF]: 'otf' } })
+      app = await launchPhase(rig, { names: { [SITE_OTF]: 'otf' }, owners: ownedByPublisher(SITE_OTF) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

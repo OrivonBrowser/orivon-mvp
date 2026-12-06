@@ -250,6 +250,25 @@ describe('a window with no Account', () => {
     expect(world.calls).toEqual([])
   })
 
+  it('waits for the Accounts to be read before it says there is none: one that arrives meanwhile is asked, with no notice', async () => {
+    let arrived = false
+    const { handle, noticed } = handlerOf({ provided: () => arrived, settled: async () => { arrived = true } })
+    const world = worldOf({ ask: () => {} })
+    await handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)
+    expect(noticed).toEqual([])
+    expect(world.asks).toHaveLength(1)
+  })
+
+  it('shows the notice all the same when the Accounts have been read and none answers', async () => {
+    let settledTimes = 0
+    const { handle, noticed } = handlerOf({ provided: () => false, settled: async () => { settledTimes += 1 } })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)).toEqual(refused(4001))
+    expect(settledTimes).toBe(1)
+    expect(noticed).toHaveLength(1)
+    expect(world.asks).toEqual([])
+  })
+
   it('holds the frame\'s question place while the notice is open, and gives it back when it closes', async () => {
     let close: () => void = () => {}
     const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })

@@ -30,7 +30,7 @@ import { createServer, type Server } from 'node:http'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { closeElectronApp, runPhase, shellWindowCount } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 
 /** A plain, single-page HTTP origin on an ephemeral port -- an allowed
@@ -95,7 +95,7 @@ it('shows a real extension\'s browser action, its popup runs, and its chrome.tab
       )) === 1)
       check('the action-popup fixture is loaded into session.defaultSession at boot', loaded)
 
-      await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
       const chrome = findChrome(app)
 
       // ---- the toolbar shows one browser-action for it, with a loaded icon ----

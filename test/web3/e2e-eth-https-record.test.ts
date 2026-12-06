@@ -18,7 +18,7 @@ import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { questionGone } from '../support/question-support.js'
 import { pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
@@ -96,7 +96,7 @@ it('[app:eth-name-https-record-is-static] loads a .eth name from the server its 
         ...(order === undefined ? {} : { seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) } }),
         env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
-      await waitFor(() => app.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(app) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
       return { app, chrome }

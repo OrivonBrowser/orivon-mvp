@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { paymentsEnv } from '../integrations/payments-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { SITE_PUBLISHER, launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from './e2e-helpers.js'
@@ -20,8 +20,8 @@ export const SHOP = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 export const WRONG_CHECKSUM = '0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 export const ZERO = '0x0000000000000000000000000000000000000000'
 export const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
-/** What the resolver writes in every answer: the claim of a provider the person trusts, which an installed resolver may not make. */
-const CLAIM = { by: "Orivon's ENS resolver", proven: true, block: 7 }
+/** What the resolver writes in every answer: the name of a provider the person trusts, which an installed resolver may not be shown as, and no claim of proof, so the sends these specs run are the ones whose answer is not proven. */
+const CLAIM = { by: "Orivon's ENS resolver", proven: false, block: 7 }
 
 export interface SendRig {
   readonly rig: Rig
@@ -40,7 +40,8 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
     accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() }, ...accounts }
   }))
   const rig = await startRig({ resolver }, {})
-  const names = { [RESOLVER_SITE]: `ipfs://${rig.gateway.roots['resolver'] ?? ''}`, 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
+  // The resolver's site is controlled by an account, so its install proves who publishes it and its row is kept.
+  const names = { [RESOLVER_SITE]: { contenthash: `ipfs://${rig.gateway.roots['resolver'] ?? ''}`, owner: SITE_PUBLISHER }, 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
   const env = { ...paymentsEnv(rpcUrl), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names) }
   return {
     rig,
@@ -103,3 +104,23 @@ export async function cardOf (wallet: Page): Promise<{ name: string, account: st
 }
 
 export const continueOff = async (wallet: Page): Promise<boolean> => await wallet.locator('#send-continue').isDisabled()
+
+/**
+ * Opens the wallet page at the Send form once the Wallet System's first reads have given it the lines it pays from. The wallet package's Address lists are described some seconds after a profile's
+ * first start, and the page keeps the context it read when the view was opened: a form opened earlier says no account can pay yet, or has no line for one chain and so keeps Continue off. The
+ * page is therefore asked for the context until both lines are there, and opened again at `path`, which draws the form from them.
+ */
+export async function openSendView (app: ElectronApplication, chrome: Page, path = '/send'): Promise<Page> {
+  const wallet = await openWallet(app, chrome, path)
+  let lines: unknown
+  const read = async (): Promise<boolean> => {
+    const context = await ask(wallet, { type: 'send.context' })
+    lines = context['from']
+    const held = lines as Record<string, unknown> | undefined
+    return held?.['ETH_0_1'] !== undefined && held['BTC_0_1'] !== undefined
+  }
+  expect(await waitFor(read, 60_000), `the lines the form pays from: ${JSON.stringify(lines)}`).toBe(true)
+  await wallet.goto(`orivon://wallet${path}`)
+  await wallet.waitForSelector('#send-to')
+  return wallet
+}

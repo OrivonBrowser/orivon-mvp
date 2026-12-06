@@ -237,7 +237,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
   const chains = createNameChains(protocols, names, namesOn(route, 'direct'))
   const registry = new ProtocolRegistry(chains.protocols, chains.resolverOf)
-  for (const source of acceptedRowSources(config.protocolRows)) registry.readers.add(source.handle)
+  for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) registry.readers.add(source.handle)
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
   const protocolAsker = createProtocolAsker(deps.post)
@@ -300,7 +300,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, tunnel, rowReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
-      for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
+      for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
       set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
       if (answeredRoutes.has(tunnel)) protocolsOf.latch.answeredThrough()

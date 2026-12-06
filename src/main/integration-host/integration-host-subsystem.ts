@@ -17,6 +17,7 @@ import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRA
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { declaresListener, hostHasNet } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
+import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
 import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
@@ -342,9 +343,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
         closePanelsOf(principal)
         made.sleep(principal).catch((error: unknown) => { warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
       }
+      const carried = carriedOriginsOf(ctx)
       const revocations = [
         createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, ledger, principal)), end: endHolder('device') }),
-        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, ledger, principal)), end: endHolder('camera') })
+        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, ledger, principal, carried)), end: endHolder('camera') })
       ]
       // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
       const settleGrants = (): void => {
@@ -354,7 +356,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         }
         for (const revocation of revocations) revocation.settle()
       }
-      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, ledger, principal as Principal) })
+      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, ledger, principal as Principal, carried) })
       integrations.onChange(settleGrants)
       integrations.grants.onChange(settleGrants)
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.

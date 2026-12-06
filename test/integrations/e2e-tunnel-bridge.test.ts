@@ -15,7 +15,7 @@ import type { HostFacts } from '../../src/main/dev/dev-integration-install.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { relayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/site.mjs'
 import { seam } from './channel-support.js'
@@ -102,7 +102,7 @@ it('[tunnel-bridge] ten megabytes through a page tunnel arrive byte for byte, ea
     const rig = await startRig({ v1: await withDeclaredTree(relayTunnelSiteFiles({ connect: [`127.0.0.1:${String(echo.port)}`] })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.tunnel', 'Relay tunnel site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['relay'])
       check(`the tunnel is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')

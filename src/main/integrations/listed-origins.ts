@@ -11,3 +11,7 @@ export function isListedOrigin (names: ListedNames | undefined, origin: string |
   const name = origin === undefined ? undefined : names?.of(origin)?.name
   return origin !== undefined && name !== undefined && isReservedPackageName(name) && names?.paired(name, origin) === true
 }
+
+/** `isListedOrigin` over the install subsystem `context` holds, read at each question: false while that subsystem is not published, so an origin is carried only once the list is known. */
+export const carriedOriginsOf = (context: { readonly integrationInstall: { readonly packageNames: ListedNames } | undefined }) =>
+  (origin: string | undefined): boolean => isListedOrigin(context.integrationInstall?.packageNames, origin)

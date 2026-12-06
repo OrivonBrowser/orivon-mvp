@@ -59,6 +59,14 @@ describe('routing.inPlace', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it('reads the link in place when the choice the session holds is the active row\'s own site, as every normal session holds it', () => {
+    const { routing, choices, open } = setup()
+    const own = activeReader().find((entry) => !entry.builtIn)?.origin
+    vi.spyOn(choices, 'get').mockReturnValue(own)
+    expect(routing.inPlace?.('bitcoin', LINK, { tab: fakeTab(), origin: 'https://shop.example' })).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves the link to the app the person chose, even in a private session where the choice lives in memory', () => {
     const { routing, choices, open } = setup()
     choices.set('bitcoin', APP)

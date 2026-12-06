@@ -248,6 +248,11 @@ describe('the fixture seam of a test build, in place of a row at its turn', () =
     expect(found).not.toHaveProperty('row')
   })
 
+  it('is credited to the handle of the row the suite named, so a page it loaded is held to that row\'s rating', async () => {
+    const named = over([row('.sol', 'r1'), row('.sol', 'r2', { standIn: true }), row('.sol', 'r3')])
+    expect(await named.registry.resolve('fixture.sol')).toMatchObject({ row: 'r2' })
+  })
+
   it('has no say where a name has no group to take a turn in, though its map holds the name: it goes to the engine, as every name with no resolver does', async () => {
     const { chains } = over([row('.sol', 'r1')])
     expect(await chains.outcome('fixture.xyz')).toEqual({ kind: 'engine' })

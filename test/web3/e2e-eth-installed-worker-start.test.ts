@@ -74,7 +74,8 @@ async function installed (rig: Rig, kind: Kind, check: (name: string, pass: bool
   const chrome = findChrome(first)
   await clickAddressBarRetrying(chrome, ADDRESS)
   await answerAccepting(first)
-  check('the site loads', (await waitForTab(chrome, { address: SHOWN, title: 'update fixture A' })).ok)
+  const loaded = await waitForTab(chrome, { address: SHOWN, title: 'update fixture A' })
+  check(`the site loads (${JSON.stringify(loaded.info)})`, loaded.ok)
   check('the tab reloaded as the app', await eventually(async () => await runsAsApp(first, ADDRESS), 30_000))
   check('the first visit pinned the site', await eventually(() => pinOf(first, ORIGIN)?.content?.cid === rig.gateway.roots['a'], 25_000))
   if (kind !== 'no-worker') {

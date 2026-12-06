@@ -20,6 +20,23 @@ export async function runFirst (deps: FirstRunDeps): Promise<FirstRun> {
   return (await deps.book.create(MAIN_ACCOUNT_LABEL)).ok ? 'created' : 'needs-setup'
 }
 
+/** The longest the Account's first list waits for its first run: under the browser's own deadline for a list (ten seconds), so a first run that never ends costs the list its answer and no strike. */
+export const FIRST_RUN_WAIT_MS = 5_000
+
+/**
+ * A list of the Account's accounts that answers once the first run has ended, or after `waitMs`. The browser reads the list as soon as it starts the host, which is before the first run has
+ * made the first account, and keeps what it read until the list changes under a later read: a list answered too early leaves the person with no account to the next start.
+ */
+export function answerAfterFirstRun<Args extends readonly unknown[], Result> (list: (...args: Args) => Promise<Result>, firstRun: Promise<unknown>, waitMs: number = FIRST_RUN_WAIT_MS): (...args: Args) => Promise<Result> {
+  const ended = firstRun.then(() => undefined, () => undefined)
+  return async (...args) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs) })
+    await Promise.race([ended, late]).finally(() => { clearTimeout(timer) })
+    return await list(...args)
+  }
+}
+
 /** The words the health card shows while the Account cannot keep a phrase: one line, at most 80 characters. */
 export const NEEDS_SETUP_WORDS = 'Needs setup: no OS keyring'
 export const NEEDS_SETUP_ID = 'no-keyring'

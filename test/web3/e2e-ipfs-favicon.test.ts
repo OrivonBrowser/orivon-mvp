@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -45,7 +45,7 @@ it('shows the icon an ipfs:// page declares in its tab', async () => {
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       check('the verifier host is listening', listening)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 
@@ -92,7 +92,7 @@ it('shows the icon a page of an installed ipfs:// app declares, with the gateway
       if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
       const pinFile = join(userData, 'apps', originHash(`https://${site}.ipfs.orivon`), 'pin.json')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 
@@ -138,7 +138,7 @@ it('shows the icon of an ipfs:// page when the gateway answers slowly', async ()
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 
@@ -177,7 +177,7 @@ it('shows the icon of an ipfs:// page while the page itself is loading large fil
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
 
@@ -222,7 +222,7 @@ it('shows the icon of an installed .eth app from its pin after a restart, with i
       await startVerifier(first)
       profile = await first.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
       const pinFile = join(profile, 'apps', originHash('https://icons.eth'), 'pin.json')
-      await waitFor(() => first.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(first) === 2)
       const chrome = findChrome(first)
       await waitForAddressBarStable(chrome)
       await clickAddressBarRetrying(chrome, 'https://icons.eth/')
@@ -244,7 +244,7 @@ it('shows the icon of an installed .eth app from its pin after a restart, with i
       await stubNativeDialogs(second)
       answerEveryQuestion(second)
       await startVerifier(second)
-      await waitFor(() => second.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(second) === 2)
       const chromeAgain = findChrome(second)
       await waitForAddressBarStable(chromeAgain)
       await clickAddressBarRetrying(chromeAgain, 'https://icons.eth/other.html')

@@ -12,7 +12,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, protocolRows, SITE_A, SITE_B } from './protocol-support.js'
@@ -40,7 +40,7 @@ it('[app:protocol-revalidated-page-stays-its-rows-own] a page a row serves keeps
     }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' }, owners: ownedByPublisher(SITE_A, SITE_B) })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

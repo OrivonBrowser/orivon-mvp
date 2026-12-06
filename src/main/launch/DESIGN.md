@@ -23,7 +23,7 @@ and does so synchronously, because it copies a few small files. For each install
 its record into a new `grants.json`, and the `codes.json` of its own principal (`grants/<principal hash>/`). Never a
 site's code grants, not even the offering site's, and never an integration whose switch is off, whose answer is not given,
 or all of whose rows are off. The new `installed.json` also names, in a `handBack` list, each exclusive group whose active
-installed row stayed behind, and is written for that alone when no integration is carried; the session hands only those
+installed row stayed behind, and in a `leftOut` list each installed Account the person did not allow there (the window says it is not available), and is written for those alone when no integration is carried; the session hands only those
 groups to their idle built-in (`../integrations/README.md`). The order and state of the built-ins travel with the preferences (`integrations/builtins.json`,
 in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
 code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;

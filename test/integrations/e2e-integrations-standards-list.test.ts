@@ -6,15 +6,18 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-standards-list.test.ts
 import type { Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { GROUP_OF_CODE } from '../../src/renderer/pages/integrations/standards-model.js'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { openIntegrations, pressSwitch } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const OFFICIAL = OFFICIAL_MODULES.length
+/** How many codes the page groups under Money: the table the page draws its group cards from, which its own unit test holds to the build's official modules. */
+const MONEY = Object.values(GROUP_OF_CODE).filter((group) => group === 'Money').length
 const rowOf = (page: Page, code: string): Locator => page.locator('.std-row').filter({ has: page.locator('.std-cd', { hasText: new RegExp(`^${code}$`) }) })
 const codes = async (page: Page): Promise<string[]> => await page.locator('.std-row .std-cd').allTextContents()
 const shownCount = async (page: Page): Promise<string> => (await page.locator('.std-n').textContent()) ?? ''
@@ -28,6 +31,8 @@ it('lists every code the browser defines in its group, and turns each on or off 
     const page = await openIntegrations(app, chrome, '/type/standard')
     await page.waitForSelector('.std-row')
     expect(await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL)).toBe(true)
+    // The Package column is filled once the packages are read, after the rows are drawn.
+    expect(await waitFor(async () => (await page.locator('.std-pk').count()) === OFFICIAL)).toBe(true)
     expect(await decided(page)).toBe(`${String(OFFICIAL)} of ${String(OFFICIAL)} on`)
     expect(await page.locator('.std-gb b').allTextContents()).toEqual(['Networks', 'Names', 'Money', 'Accounts', 'Storage', 'Data and agents'])
     expect((await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)).toEqual(['Networks', 'BOLTZ_NET_0_1', 'Boltz swaps', 'Orivon Components', 'Built in'])
@@ -35,12 +40,12 @@ it('lists every code the browser defines in its group, and turns each on or off 
 
     const price = rowOf(page, 'ETH_PRICE_0_1')
     expect(await price.locator('.switch input').getAttribute('aria-label')).toBe('ETH_PRICE_0_1 is on')
-    await price.locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
+    await pressSwitch(price.locator('.switch input'))
     expect(await waitFor(async () => (await price.locator('.std-hl').textContent()) === 'Off')).toBe(true)
     expect(await decided(page)).toBe(`${String(OFFICIAL - 1)} of ${String(OFFICIAL)} on`)
     expect(await page.locator('.std-hn').textContent()).toBe('Off: ETH_PRICE_0_1. Everything else can be asked for.')
     expect(await pathWords(page)).toBe('Path of a request: A site asks for ETH_PRICE_0_1, it is off, so the request is refused.')
-    expect(await card(page, 'Money').locator('.std-gb small').textContent()).toBe('3 of 4 on')
+    expect(await card(page, 'Money').locator('.std-gb small').textContent()).toBe(`${String(MONEY - 1)} of ${String(MONEY)} on`)
     expect(await card(page, 'Money').locator('.std-ga').isDisabled()).toBe(false)
     expect(await card(page, 'Networks').locator('.std-ga').isDisabled()).toBe(true)
 

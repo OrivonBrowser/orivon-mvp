@@ -10,6 +10,7 @@ import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import type { ListsWanted } from './installed-cryptos.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletEvents } from './wallet-events.js'
 
@@ -27,7 +28,9 @@ export interface WalletServiceDeps {
   readonly kindOf: (code: string) => ModuleKind | undefined
   readonly events: WalletEvents
   /** The Cryptos the person installed, beside the ones the build ships, and every Address list: the build's own lists are installed rows like any other. Left out, no Address list is offered. */
-  readonly installed?: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
+  readonly installed?: (wanted?: ListsWanted) => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
+  /** Resolves once the first list of each Account whose first read is on its way has ended (`InstalledAccounts.firstReadsEnd`). Left out, a call that finds no Account is refused at once. */
+  readonly firstReadsEnd?: () => Promise<void>
   readonly log?: (message: string) => void
 }
 
@@ -93,7 +96,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
     }
   }
 
-  async function sources (): Promise<TriageSources> {
+  async function sources (wanted?: ListsWanted): Promise<TriageSources> {
     const accounts = (await Promise.all(deps.accounts().map(offersOf))).flat()
     const kinds: Record<string, ModuleKind> = {}
     for (const offer of accounts) {
@@ -103,13 +106,25 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
         if (code !== undefined && kind !== undefined) kinds[code] = kind
       }
     }
-    const installed = await deps.installed?.() ?? { cryptos: [], lists: [] }
+    const installed = await deps.installed?.(wanted) ?? { cryptos: [], lists: [] }
     return { entries: deps.entries(), cryptos: [...CRYPTOS, ...installed.cryptos], lists: installed.lists, accounts, kinds }
   }
 
+  /** A refusal an Account or a list still on its first read gives: what it names may not have been read yet. */
+  const MAY_BE_UNREAD: ReadonlySet<string> = new Set<SiteAddressRefusal>(['no-account', 'account-unavailable', 'no-list', 'list-unavailable'])
+
+  /**
+   * Where the caller's address for `code` is. Only the lists of `code` are read. A call refused for what has not been read yet waits for the first reads that are on their way (the Accounts', and the lists of this code),
+   * each until its own deadline, and asks again once: a host that is starting is not an Account or a list that is not there.
+   */
   async function siteAddress (principal: string, code: string): Promise<SiteAddressResult> {
-    const read = await sources()
-    const first = siteAddressFor(read, deps.triage.state(), principal, code)
+    let read = await sources({ code })
+    let first = siteAddressFor(read, deps.triage.state(), principal, code)
+    if (!first.ok && MAY_BE_UNREAD.has(first.reason)) {
+      await deps.firstReadsEnd?.()
+      read = await sources({ code, settled: true })
+      first = siteAddressFor(read, deps.triage.state(), principal, code)
+    }
     if (first.ok || first.reason !== 'no-index') return first
     const groupId = choiceFor(deps.triage.state(), principal, code)?.groupId ?? MAIN_GROUP_ID
     // Kept before it is used: a restart must never hand the same index to a second caller.
@@ -120,7 +135,8 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
   return {
     sources,
     async available (code) {
-      return compatibleAccounts(await sources(), code).length > 0
+      // Whether an Account answers is decided on the Accounts and the Cryptos: no Address list host is started for it.
+      return compatibleAccounts(await sources({ none: true }), code).length > 0
     },
     siteAddress,
     async freshAddress (principal, code, check): Promise<FreshAddressResult> {

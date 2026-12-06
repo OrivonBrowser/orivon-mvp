@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { answerAndRead, stubNativeDialogs, type QuestionText } from '../support/question-support.js'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { bucketFile, bucketOf, listen } from './score-provider-support.js'
 
 afterAll(async () => {
@@ -60,7 +60,7 @@ async function launchWith (address: string, soften: boolean): Promise<ElectronAp
     }
   })
   await stubNativeDialogs(app)
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   await waitForAddressBarStable(findChrome(app))
   return app
 }

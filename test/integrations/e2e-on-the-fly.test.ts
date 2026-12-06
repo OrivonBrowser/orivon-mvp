@@ -5,15 +5,16 @@
 // told nothing of it, the choice survives a visit and not a Delete or Clear data, and a private window offers it too and writes nothing.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly.test.ts
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
-import { installedRows } from '../support/preinstalled-packets.js'
+import { installedRows, packetRowId } from '../support/preinstalled-packets.js'
+import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
+import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
 import { readCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -30,6 +31,7 @@ import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { closeSiteInfo, leavePricesUnprovided, openSiteInfo, waitMissingProviderSheet } from './use-support.js'
+import { seam } from './channel-support.js'
 
 const SITE = 'pricesite.eth'
 const ORIGIN = `https://${SITE}`
@@ -46,14 +48,6 @@ const PAST_RESTART_MS = 2_500
 const HOST_ENDS_MS = 8_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
 
 interface Facts { readonly url: string, readonly pid: number, readonly type: string, readonly storagePath: string | null }
 interface PageState { handles: Array<{ code: string, functions: string[] } | null> | null, price: { value?: { price: string, at: number, sources: number }, error?: string } | null, error: string | null }
@@ -78,6 +72,17 @@ async function serveList (initial: string): Promise<FixtureServer & { body: stri
     res.writeHead(200, { 'content-type': 'application/json' }).end(state.body)
   })
   return { ...server, get body () { return state.body }, set body (value: string) { state.body = value } }
+}
+
+const ENS_ROW = packetRowId(ENS_PACKET, ENS_DECLARATION_ID)
+const installedFileOf = (dir: string): string => join(dir, 'integrations', 'installed.json')
+const holdsEnsRow = (dir: string): boolean => existsSync(installedFileOf(dir)) && (JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string }> }).entries.some((entry) => entry.id === ENS_ROW)
+
+/** Turns 'Allow in private windows' on for the resolver of the names under `.eth` in a profile that is not running, as the person does it in a normal window: a private window reads no name without it. */
+function allowEnsInPrivate (dir: string): void {
+  const record = JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+  for (const entry of record.entries) if (entry.id === ENS_ROW) entry.privateWindows = true
+  writeFileSync(installedFileOf(dir), JSON.stringify(record))
 }
 
 const chosenSites = (dir: string): string[] => existsSync(choicesFile(dir)) ? Object.keys((JSON.parse(readFileSync(choicesFile(dir), 'utf8')) as { sites?: Record<string, unknown> }).sites ?? {}) : []
@@ -417,10 +422,17 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
         site: await withDeclaredTree(onTheFlySiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
       }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, args: ['--orivon-private'] })
+      // A private session adds no packet, and the name of a site is read by a packet's resolver that a private window uses only when it is allowed there: the profile it runs on is one a
+      // normal session started first, with that resolver allowed and the prices node switched off so that nothing answers the price code until the site's own feed does.
+      const normal = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' } })
+      await leavePricesUnprovided(normal)
+      const kept = profileOf(normal)
+      expect(await waitFor(async () => holdsEnsRow(kept), 90_000), 'the first start added the resolver of the .eth names').toBe(true)
+      await closeElectron(normal, { keepProfile: true })
+      allowEnsInPrivate(kept)
+      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, reuse: kept, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
-      await leavePricesUnprovided(app)
       const chrome = findChrome(app)
       const profile = profileOf(app)
       const privateData = await userDataOf(app)

@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import type { SealRequest, SealSeam } from '../../src/main/integration-host/seal-test-seam.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -22,7 +21,8 @@ import { indexCount, indexRow, openFromIndex, openIntegrations } from '../suppor
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites, storedSetting } from './ai-agent-support.js'
+import { seam as hosting } from './channel-support.js'
+import { addFrom, AGENT_NAMES, AGENT_OWNERS, BUILT_IN_NAME, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites, storedSetting } from './ai-agent-support.js'
 import { KINDS, pinSealProbe, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
@@ -40,14 +40,6 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 interface Started { readonly ok: boolean, readonly reason?: string, readonly detail?: string }
 interface Surface { readonly type: string, readonly keys: string[], readonly version: unknown }
 interface HostFacts { readonly url: string, readonly type: string }
-
-async function hosting<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
 
 async function seal<T> (app: ElectronApplication, method: keyof SealSeam, ...args: unknown[]): Promise<T> {
   return await app.evaluate(async (_electron, [name, params]) => {
@@ -81,7 +73,7 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
     let app: ElectronApplication | undefined
     try {
       rig = await startAgentSites()
-      app = await launchPhase(rig, { names: AGENT_NAMES })
+      app = await launchPhase(rig, { names: AGENT_NAMES, owners: AGENT_OWNERS })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
