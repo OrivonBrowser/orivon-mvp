@@ -12,9 +12,11 @@ const wait = async (ms: number): Promise<void> => { await new Promise((resolve) 
 
 describe('a call that is no longer wanted', () => {
   async function pressedLate (fixture: WalletFixture, end: () => void, expected: string, call: Promise<unknown>): Promise<void> {
+    // The call's end is awaited from the start: a deadline that comes before a busy machine has opened the sheet rejects the call, and a rejection nobody awaits yet is an unhandled one.
+    const outcome = codeOf(call)
     const sheet = await nextSheet(fixture)
     end()
-    expect(await codeOf(call)).toBe(expected)
+    expect(await outcome).toBe(expected)
     sheet.answer('confirm')
     await wait(30)
     expect(fixture.operate).not.toHaveBeenCalled()
