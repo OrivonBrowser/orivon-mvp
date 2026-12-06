@@ -119,13 +119,29 @@ const SET_TEXT = explains('setText(bytes,string,string)', ['name', 'key', 'value
 let app: ElectronApplication
 let chrome: Page
 let rpc: RunningEthRpcFixture
+let tls: ReturnType<typeof selfSigned>
 let first: Provider
 let second: Provider
 const servers: AppServer[] = []
 
+/**
+ * A launch of the shell on the two providers and the fixture chain. The fixture node's answers about a contract's code and storage read as proven at the block the launch names, and as
+ * unproven when `proven` is false: the node's list is read when the shell starts, so a launch without the block is how a suite sees what the sheet says of a copy nothing proved.
+ */
+async function launchOn (proven: boolean): ReturnType<typeof launchShell> {
+  return await launchShell({
+    args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
+    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ...(proven ? { [PROVEN_BLOCK_ENV]: PROVEN_BLOCK } : {}) },
+    seedProfile: async (dir: string) => {
+      await mkdir(dir, { recursive: true })
+      seedProviders(dir, [first, second], [FIRST, SECOND])
+    }
+  })
+}
+
 beforeAll(async () => {
   rpc = await startEthRpcFixture({ handle: cloneChain })
-  const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-sheet-explains-')), ['127.0.0.1'])
+  tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-sheet-explains-')), ['127.0.0.1'])
   first = await startProvider(tls, FIRST, {}, operationFiles([
     { id: REGISTRAR, name: 'A fixture registrar', level: 3, functions: [REGISTER] },
     { id: SPLIT, name: 'A fixture registrar', level: 3, functions: [REGISTER] },
@@ -143,14 +159,7 @@ beforeAll(async () => {
     { id: TOKEN, name: 'A token', level: 3, functions: [APPROVE] },
     { id: CODE_ID, name: 'A copy', level: 3, functions: [{ ...COMMIT, does: 'Holds a place for a name' }, { ...MULTICALL, does: 'Several calls at once' }, { ...SET_ADDRESS, does: 'Sets the address of {name} to {to}' }, SET_TEXT] }
   ]))
-  const launched = await launchShell({
-    args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, [PROVEN_BLOCK_ENV]: PROVEN_BLOCK },
-    seedProfile: async (dir: string) => {
-      await mkdir(dir, { recursive: true })
-      seedProviders(dir, [first, second], [FIRST, SECOND])
-    }
-  })
+  const launched = await launchOn(true)
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -204,7 +213,8 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     shown: true,
     folded: []
   })
-  expect(roomy.details).toContain(`What ${FIRST} says: ${NOTE}`)
+  // The wallet package's Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
+  expect(roomy.explain?.note).toBe(`What ${FIRST} says ${NOTE}`)
   expect(roomy.shellRows.concat(roomy.payloadRows).some((row) => row.startsWith('Data:'))).toBe(false)
   expect(roomy.chips).toEqual([])
   expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk medium by flag`])
@@ -287,16 +297,23 @@ it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person 
   const calls = rpc.calls.filter((call) => String(call.params[0]).toLowerCase() === CLONE).map((call) => call.method)
   expect(calls).toEqual(expect.arrayContaining(['eth_getCode', 'eth_getStorageAt']))
 
-  await app.evaluate(() => { delete process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] })
+  // The nodes of a launch are read when the shell starts, so the same copy asked of a launch that names no proven block is what a light client that proved nothing leaves.
+  const proven = { app, chrome }
+  const unproven = await launchOn(false)
+  app = unproven.app
+  chrome = unproven.chrome
   try {
-    const mark = wordsLines().length
+    await stubNativeDialogs(app)
+    expect(await verifierListening(app)).toBe(true)
     const off = await sheetOf('copy-not-proven', CLONE, COMMIT_DATA)
     expect(off.operation).toContain('not rated')
     expect(off.explain).toBeNull()
     expect([off.risk, off.confirm]).toEqual(['High risk', 'Sign (press twice)'])
-    expect(wordsLines().slice(mark)).toEqual(['[sheet-words] not explained: none; risk high by not-judged; no code id: not-proven'])
+    expect(wordsLines()).toEqual(['[sheet-words] not explained: none; risk high by not-judged; no code id: not-proven'])
   } finally {
-    await app.evaluate((_, block) => { process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] = block }, PROVEN_BLOCK)
+    await closeElectron(app).catch(() => {})
+    app = proven.app
+    chrome = proven.chrome
   }
 }, QA_TEST_TIMEOUT_MS * 3)
 

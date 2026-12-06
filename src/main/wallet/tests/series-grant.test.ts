@@ -192,6 +192,22 @@ describe('the ports over the broker', () => {
     expect(seriesGrantPorts(broker({ [NODE]: [row('ETH_0_1', 'plan', 'remembered')] }, true).fake, () => true, 'plan').durationOf(NODE)).toBeUndefined()
   })
 
+  it('read the plan group an integration holds through the PLAN profile, which the broker records under ETH_0_1_PLAN, and no profile row of another module', () => {
+    const NODE = 'integration:https://store.example#store'
+    const { fake } = broker({
+      [NODE]: [row('ETH_0_1_PLAN', 'plan', 'remembered')],
+      [SITE]: [row('ETH_0_1_PLAN', 'plan', 'this-time'), row('ETH_0_1', 'plan', 'remembered')],
+      [OTHER]: [row('ETH_NET_0_1', 'plan', 'remembered'), row('ETH_0_2_PLAN', 'plan', 'remembered')]
+    })
+    const ports = seriesGrantPorts(fake, () => true, 'plan')
+    expect(ports.durationOf(NODE)).toBe('remembered')
+    expect(ports.durationOf(SITE)).toBe('remembered')
+    expect(ports.durationOf(OTHER)).toBeUndefined()
+    expect(seriesGrantPorts(fake, () => true).durationOf(NODE)).toBeUndefined()
+    // A plan the node sends for the site is watched, and so is not stopped at its first step as a plan with no grant is.
+    expect(watchSeriesGrant(ports, NODE, SITE)?.stands()).toBe(true)
+  })
+
   it('tell the changes of the broker and give the listener back, and ask the shell for the open pages', () => {
     const { fake, listeners } = broker({})
     const opened: string[] = []

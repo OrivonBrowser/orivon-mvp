@@ -112,8 +112,8 @@ it('[app:eth-0-1-plan-stores-data-after-one-confirmation] a site that asks the n
   const sheet = await waitConfirm(app)
   const text = await readConfirm(sheet)
   expect(text.asker).toContain('The integration from ipfs://store.eth')
-  // The site the node works for is the sheet's `For` row, beside the integration that asks.
-  expect(text.details, JSON.stringify(text.details)).toContain(`For: ${where.site.origin}`)
+  // The site the node works for is named under the asker, beside the integration that asks. The wallet package's Account draws its panel in the sheet, which has no Details list to hold a row.
+  expect(text.onBehalfOf).toBe(`for ${where.site.origin}`)
   expect(text.headline).toBe(`Store 1 file on EthFS with ${String(plan.steps.length)} transactions`)
   // A contract call is rated High (`ETH_RISK['contract-call']`), and a High sheet is confirmed by pressing twice (`needsDoublePress`, read by the sheet's button and its guard).
   expect(text.risk).toBe('High risk')

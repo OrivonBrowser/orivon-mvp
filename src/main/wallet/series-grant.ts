@@ -4,6 +4,7 @@
 // by then), or when it was a remembered one, which only a removal ends. Durable: the broker's grants and the shell's open pages come in as ports.
 
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 
 export type SeriesGrantDuration = 'this-time' | 'remembered'
 
@@ -36,7 +37,10 @@ export function seriesGrantPorts (broker: GrantBroker | undefined, open: (root: 
       // A plan is asked by a site or by an integration that works for one, so a principal is read at the door that takes it; grants that cannot be read are not held.
       try {
         const rows = parsePrincipal(principal)?.kind === 'integration' ? broker.use.grantedPrincipal(principal) : broker.use.granted(principal)
-        return rows.find((grant) => grant.code === 'ETH_0_1' && grant.group === group)?.duration
+        // A grant is recorded under the code the holder asked for: an integration that uses the PLAN profile holds `ETH_0_1_PLAN`, whose one group is `plan`, and holds the group as much as one given on `ETH_0_1`.
+        // A group held by two rows is held for as long as the longer one.
+        const held = rows.filter((grant) => moduleCodeOf(grant.code) === 'ETH_0_1' && grant.group === group)
+        return held.length === 0 ? undefined : held.some((grant) => grant.duration === 'remembered') ? 'remembered' : 'this-time'
       } catch {
         return undefined
       }
