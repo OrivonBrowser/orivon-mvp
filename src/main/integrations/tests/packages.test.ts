@@ -206,7 +206,7 @@ describe('a package the build carries as a packet', () => {
 
   describe('whose origin holds nothing', () => {
     const listed = [{ name: 'orivon.nodes', origin: NODES, title: 'Nodes' }, { name: 'orivon.fresh', origin: FRESH, title: 'Fresh' }]
-    const names = (): PackageNames => createPackageNames({ userData: undefined, paired, listed })
+    const names = (): PackageNames => createPackageNames({ userData: undefined, paired, listed: () => listed })
 
     it('stays a card of the shelf, carried and with no member, after the packages that hold something, from the list alone: no record is read', () => {
       const service = open()
