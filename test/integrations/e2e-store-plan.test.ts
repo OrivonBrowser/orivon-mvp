@@ -48,7 +48,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  const rig = await startRig({ v1: await withDeclaredTree(storeNodeBundle()), v2: await withDeclaredTree(storeNodeBundle({ net: [{ server: 'relay.store-net.test:443', why: 'It sends the files to a relay.' }] })), v3: await withDeclaredTree(storeNodeBundle({ use: 'ETH_0_1' })) }, {})
+  const rig = await startRig({ v1: await withDeclaredTree(storeNodeBundle()), v2: await withDeclaredTree(storeNodeBundle({ site: NET_SITE, net: [{ server: 'relay.store-net.test:443', why: 'It sends the files to a relay.' }] })), v3: await withDeclaredTree(storeNodeBundle({ site: ADDRESS_SITE, use: 'ETH_0_1' })) }, {})
   // The sites' names are the launch's fixture names, so the launch keeps them (no fixtures of its own to override them); an install proves who publishes its site by the owner of the site's name.
   app = await launchPhase(rig, { names: { [STORE_SITE]: 'v1', [NET_SITE]: 'v2', [ADDRESS_SITE]: 'v3' }, owners: ownedByPublisher(STORE_SITE, NET_SITE, ADDRESS_SITE), env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_RPC: chain.url } })
   chrome = findChrome(app)
@@ -89,7 +89,7 @@ it('[app:integration-without-connections-may-use-the-wallet] a node with no conn
   const added = readInstalledEntries(profileOf(app)).filter((entry) => entry.id.startsWith(ORIGIN))
   expect(added.map((entry) => entry.id)).toContain(`${ORIGIN}#store`)
   const standard = await seam<{ outcome: string }>(app, 'install', `https://${NET_SITE}/`, ['store-standard'])
-  expect(standard.outcome).toBe('installed')
+  expect(standard.outcome, JSON.stringify(standard)).toBe('installed')
   const refused = await seam<{ outcome: string, refusals?: string[] }>(app, 'install', `https://${NET_SITE}/`, ['store'])
   expect(refused.outcome).not.toBe('installed')
   expect(JSON.stringify(refused)).toContain('egress-keys')
@@ -97,7 +97,7 @@ it('[app:integration-without-connections-may-use-the-wallet] a node with no conn
   // A node with no connection of its own that answers other principals is still refused the person's address: what it answers a site with could carry it. A group the person signs with (the `account` section)
   // is refused to it by the same verdict, which the install checks' unit shows; this fixture holds an address group.
   const addressStandard = await seam<{ outcome: string }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store-standard'])
-  expect(addressStandard.outcome).toBe('installed')
+  expect(addressStandard.outcome, JSON.stringify(addressStandard)).toBe('installed')
   const withAddress = await seam<{ outcome: string, refusals?: string[] }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store'])
   expect(withAddress.outcome).not.toBe('installed')
   expect(JSON.stringify(withAddress)).toContain('egress-keys')
@@ -111,10 +111,13 @@ it('[app:eth-0-1-plan-stores-data-after-one-confirmation] a site that asks the n
   const pending = ask(where, 'store', [plan])
   const sheet = await waitConfirm(app)
   const text = await readConfirm(sheet)
-  expect(text.asker).toContain('The integration from https://store.eth')
-  expect(text.asker).toContain(new URL(where.site.origin).host)
+  expect(text.asker).toContain('The integration from ipfs://store.eth')
+  // The site the node works for is the sheet's `For` row, beside the integration that asks.
+  expect(text.details, JSON.stringify(text.details)).toContain(`For: ${where.site.origin}`)
   expect(text.headline).toBe(`Store 1 file on EthFS with ${String(plan.steps.length)} transactions`)
-  expect(text.confirm).toBe('Sign and send')
+  // A contract call is rated High (`ETH_RISK['contract-call']`), and a High sheet is confirmed by pressing twice (`needsDoublePress`, read by the sheet's button and its guard).
+  expect(text.risk).toBe('High risk')
+  expect(text.confirm).toBe('Sign and send (press twice)')
   expect(chain.sent.length).toBe(before)
   await pressConfirm(sheet)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
