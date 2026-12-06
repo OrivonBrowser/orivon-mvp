@@ -18,6 +18,8 @@ export interface SchemeRowSource {
   readonly name: string
   /** The site that offered the integration, as a person reads it; absent for one the browser carries. */
   readonly site?: string
+  /** The integration that reads the row is not on: the row answers that no integration is, and no handle of it is one main answers a call for. */
+  readonly idle?: true
 }
 
 const WORD = /^[a-z][a-z0-9-]{0,31}$/
@@ -27,11 +29,11 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   const kept: SchemeRowSource[] = []
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
-    const { row, record, scheme, handle, name, site } = candidate as Record<string, unknown>
+    const { row, record, scheme, handle, name, site, idle } = candidate as Record<string, unknown>
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
-    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}) })
+    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(idle === true ? { idle: true as const } : {}) })
   }
   return kept
 }

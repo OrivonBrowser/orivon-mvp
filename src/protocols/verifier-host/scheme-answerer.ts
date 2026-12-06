@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { CHECK_WORDS } from '../resolution/load-order.js'
 import { MAX_STEP_BY, openStep } from '../resolution/progress.js'
 import type { LoadProgress, StepReport } from '../resolution/progress.js'
-import { ResolutionError } from '../resolution/records.js'
+import { NoIntegrationNow, ResolutionError } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
@@ -26,12 +26,7 @@ const CANONICAL_DEADLINE_MS = 5_000
 const MOUNT_DEADLINE_MS = 30_000
 const READ_DEADLINE_MS = 30_000
 
-/** The scheme has no row that answers it in this window now, or had none by the time the call reached main: the page says no integration is on for it. */
-export class NoIntegrationNow extends ResolutionError {
-  constructor (readonly scheme: string) {
-    super('unavailable', `no integration is on for ${scheme}:// addresses`)
-  }
-}
+export { NoIntegrationNow }
 
 /** The scheme is served for the pages of one site and this load is in no scope of it, or main no longer knows the scope: the page says where the scheme opens from. */
 export class OpensOnlyFrom extends ResolutionError {

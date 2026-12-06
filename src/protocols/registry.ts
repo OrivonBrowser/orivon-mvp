@@ -10,7 +10,7 @@ import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { yesReasonOf } from './row-says.js'
-import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { openStep } from './resolution/progress.js'
@@ -38,16 +38,21 @@ interface Attempt {
   readonly key?: string
   /** The provider could not serve, and public gateways could, if the person says so. */
   readonly offersGateways?: boolean
+  /** The row answered that no integration is on for its scheme. */
+  readonly noIntegration?: NoIntegrationNow
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof GatewaysOffered && { offersGateways: true }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof GatewaysOffered && { offersGateways: true }), ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
 
 function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows, said?: string): ResolutionError {
   const reasons = attempts.map((a) => `${rowNameOf(a.provider, installed)}: ${a.message}`).join('; ')
+  // Every row that was asked said no integration is on for what it reads: the person is told that, and not that the address could not be loaded.
+  const idle = attempts.find((a) => a.noIntegration !== undefined)?.noIntegration
+  if (idle !== undefined && attempts.every((a) => a.noIntegration !== undefined)) return idle
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
