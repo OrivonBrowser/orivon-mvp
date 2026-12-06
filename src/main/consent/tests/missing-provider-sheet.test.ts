@@ -7,10 +7,11 @@ import { normaliseSpec } from '../../shell/question/question-spec.js'
 import { createMissingProviderSheet, lookupUrl, missingProviderQuestion } from '../missing-provider-sheet.js'
 import type { MissingProviderDeps, SheetEntry, SheetRequest } from '../missing-provider-sheet.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path, and Explore's address is served while the IPFS package's claim of `ipfs://` is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 const ORIGIN = 'https://bisq.eth'
 const BTC = 'BTC_NET_0_1'

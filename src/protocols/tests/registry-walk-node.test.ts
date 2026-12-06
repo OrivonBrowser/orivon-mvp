@@ -96,11 +96,11 @@ describe('a load an Ethereum node that does not prove its answers pointed at', (
 
   it('says which resolver row the hold is for, and the handles of the nodes its reads went through, as main gave them', async () => {
     const said: NameRecord = { ...contenthash(), provenance: { via: 'integration', provider: 'Fixture names', proven: false, provedBy: ['nabc'] } }
-    const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [said], { ...nodeHeld, nameRow: 'r1' }).catch((e: unknown) => e)
+    const error = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [said], { ...nodeHeld, nameRow: 'r1' }).catch((e: unknown) => e)
     expect((error as SourceHeld).through).toEqual({ row: 'r1', nodes: ['nabc'] })
-    const bare = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [{ ...said, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }], nodeHeld).catch((e: unknown) => e)
+    const bare = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [{ ...said, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }], nodeHeld).catch((e: unknown) => e)
     expect((bare as SourceHeld).through).toEqual({ nodes: [] })
-    const node = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [unproven(contenthash())], nodeHeld).catch((e: unknown) => e)
+    const node = await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [unproven(contenthash())], nodeHeld).catch((e: unknown) => e)
     expect((node as SourceHeld).through).toBeUndefined()
   })
 

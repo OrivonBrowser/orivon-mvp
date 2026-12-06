@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path, and Explore's address is served while the IPFS package's claim of `ipfs://` is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 const { buildFromTemplate, popup, writeText } = vi.hoisted(() => {
   const popup = vi.fn()

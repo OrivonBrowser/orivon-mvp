@@ -93,7 +93,7 @@ export interface ClaimedRow {
  */
 function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
   const declaration = entry.declaration
-  if (entry.builtIn || entry.principal === undefined || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
+  if (entry.principal === undefined || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
   const reader = activeFor(entries, 'protocol', entry.key)
   if (reader === undefined || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) return undefined
   if (reader.declaration?.type !== 'protocol' || reader.declaration.readsEndpoints?.includes(entry.key) !== true) return undefined
@@ -120,7 +120,8 @@ function rowsOf (entries: readonly IntegrationEntry[], revocationOf: RevocationO
   const rows: ClaimedRow[] = []
   for (const entry of entries) {
     if (entry.type === 'data-gathering' && entry.declaration?.type === 'data-gathering') {
-      const brought = endpointRowOf(entry, entries, revocationOf)
+      // A server's row is read by the protocol that holds its scheme and is on, so it is a row of the reading pass and is never idle.
+      const brought = reading ? endpointRowOf(entry, entries, revocationOf) : undefined
       if (brought !== undefined) rows.push(brought)
       continue
     }

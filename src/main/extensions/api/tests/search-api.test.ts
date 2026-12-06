@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useEngineSource } from '../../../browsing/search-engines.js'
 import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../../protocols/tests/package-schemes.test-helpers.js'
 import { SHIPPED_WEB2, SHIPPED_WEB3, rowOf } from '../../../browsing/tests/shipped-engines.js'
 import { BOTH_ERROR, installSearch, parseQuery, searchApi } from '../search-api.js'
 import { fakeContext, HOLDS_GRANTS } from './api-fixtures.js'
 
 let stopEngines: (() => void) | undefined
-// Explore is a `.eth` site: its address is the name's own origin while a name resolver of `.eth` is on the integration path.
-beforeAll(() => { stopEngines = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); routeDomains('eth') })
-afterAll(() => { stopEngines?.(); routeNothing() })
+// Explore is a `.eth` site: its address is the name's own origin while a name resolver of `.eth` is on the integration path and the IPFS package's claim of `ipfs://` is in the address table.
+beforeAll(() => { stopEngines = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); routeDomains('eth'); claimIpfsAndSwarm() })
+afterAll(() => { stopEngines?.(); routeNothing(); releaseSchemes() })
 
 const ENGINE_URL = (text: string): string => `https://duckduckgo.com/?q=${encodeURIComponent(text).replace(/%20/g, '+')}`
 

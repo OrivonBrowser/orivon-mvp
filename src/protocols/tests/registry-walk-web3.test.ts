@@ -103,12 +103,12 @@ describe('the row the integration reading a contract declares', () => {
     })
 
     it('is told with the other rows\' reasons when one of them was asked too, and the name opens through the row that can', async () => {
-      const node = source('ipfs-node', fails('unavailable'))
-      const error = await registryOf({ 'ipfs-node': node, [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request()).catch((e: unknown) => e)
+      const node = source(IPFS_NODE, fails('unavailable'))
+      const error = await registryOf({ [IPFS_NODE]: node, [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request()).catch((e: unknown) => e)
       expect(error).not.toBeInstanceOf(NoIntegrationNow)
       expect((error as ResolutionError).message).toContain('no integration is on for web3:// addresses')
-      const walked = await registryOf({ 'ipfs-node': source('ipfs-node'), [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request())
-      expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', checks: 'verified' })
+      const walked = await registryOf({ [IPFS_NODE]: source(IPFS_NODE), [WEB3]: idle() }).walk('a.eth', [contract, ipfsRecord()], request())
+      expect(walked.site.servedFrom).toMatchObject({ source: IPFS_NODE, checks: 'verified' })
     })
   })
 })
