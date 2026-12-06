@@ -68,7 +68,7 @@ export interface HostAsksOptions {
 }
 
 export interface HostAsks {
-  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a test network's light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
     repliedReaders: RepliedClaims
