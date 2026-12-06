@@ -29,7 +29,7 @@ function exitOnUncaught (kind: string, error: unknown): void {
   if (ending) return
   ending = true
   // The crash record the next start offers a report for, and the integration hosts stopped: an exit that leaves them running can end in a segmentation fault (startup/fatal-exit.ts).
-  let stopping: Promise<void> | void
+  let stopping: Promise<void> | void = undefined
   try { stopping = onFatal?.(kind, error) } catch { /* the exit below must happen whatever this does */ }
   endProcess(stopping)
 }
