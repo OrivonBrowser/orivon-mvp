@@ -21,7 +21,7 @@ import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { CHECKSUMMED, LOWER, SHOP, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { CHECKSUMMED, LOWER, SHOP, openSendView, startSendRig, textOf } from '../support/wallet-send-support.js'
 import type { SendRig } from '../support/wallet-send-support.js'
 import { ADDRESS_FOUR, ADDRESS_ONE, ADDRESS_TWO, CHANGED_TABLE, MAINNET_COIN, PAY_TABLE, paidBy, resolverSeam, signingLog, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
 import type { AskedContext, AskedPayment } from '../support/wallet-send-pays-support.js'
@@ -57,8 +57,7 @@ async function inShell (run: () => Promise<void>): Promise<void> {
   app = await sending.launch(await sending.install())
   try {
     chrome = findChrome(app)
-    wallet = await openWallet(app, chrome, '/send')
-    await wallet.waitForSelector('#send-to')
+    wallet = await openSendView(app, chrome)
     await run()
   } finally {
     await closeElectronApp(app, APP_CLOSE_RACE_MS)
