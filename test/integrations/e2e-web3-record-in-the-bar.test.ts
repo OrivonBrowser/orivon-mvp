@@ -67,7 +67,7 @@ const HELD = 'held.eth'
 const IPFS_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>from ipfs</title><body>a page of IPFS</body>' }
 const PROVIDER_NAME = 'Web3 record trust provider'
 const NO_SERVICE = 'no integration is on for web3:// addresses'
-const ONLY_MAINNET = 'Only Ethereum mainnet is read.'
+const ONLY_MAINNET = 'this build verifies contracts on one chain only'
 /** What the load row is called where a page says it loaded through it. */
 const LOAD_ROW_NAME = 'Web3 Sites on Ethereum'
 /** How a page's note and an integration's own words name the web3:// row: an installed row is named with the site it was added from. */
