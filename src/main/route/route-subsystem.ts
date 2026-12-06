@@ -483,15 +483,14 @@ export const routeSubsystem: Subsystem = {
     app.once('will-quit', () => {
       void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })
-    settleSessions = async () => {
-      // The first read of the system's settings comes before the sessions are waited for, so the sessions the first page loads in find them copied.
-      await mirror.start()
-      // Whatever loads next (the person's extensions, the first page) finds the sessions already following the setting.
-      await relay.settled()
-      await routes.controller.settled()
-      // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
-      await systemSessions.mirrorSet()
-    }
+    // The first read of the system's settings comes before the sessions are waited for, so whatever loads next (the person's extensions, the first page) finds the sessions copied and following it;
+    // the first set of the system sessions waits for the stop its adoption gave it, so it is awaited too.
+    const settle = async (): Promise<void> => { await mirror.start(); await relay.settled(); await routes.controller.settled(); await systemSessions.mirrorSet() }
+    let settling: Promise<void> | undefined
+    settleSessions = async () => { await (settling ??= settle()) }
+    // Begun here and not once the window is drawn: the pass that adds the packages the build carries reads a name before the window, and a read of a name waits for its front's decision (`decision-gate-wiring.ts`),
+    // which a session that does not follow the computer's setting yet cannot give. `afterWindow` awaits the same pass, so nothing loads before it ends.
+    settleSessions().catch(() => {})
   },
   afterWindow: async () => {
     await settleSessions?.()
