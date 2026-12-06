@@ -367,7 +367,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const made = edit(rows)
       const why = refusalOf(made)
       if (why?.reason === 'list-unreadable') noted()
-      if (why !== undefined) return refused(why.reason)
+      if (why !== undefined) return { ok: false, reason: why.reason }
       return { ok: true, changes: made.ok && !sameEntries(made.entries, rows) }
     },
     entries: visible,
