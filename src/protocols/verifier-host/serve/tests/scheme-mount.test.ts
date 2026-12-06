@@ -10,7 +10,7 @@ import type { SchemeHost } from '../scheme-mount.js'
 
 const claim: SchemeClaim = { scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789abcdef', name: 'A protocol integration' } } as SchemeClaim
 const at: SchemeHost = { scheme: 'fixproto', name: 'hello', claim }
-const siteOf = (servedFrom?: MountedSite['servedFrom']): MountedSite => ({ gatherer: 'row', root: undefined, pointers: [], ...(servedFrom === undefined ? {} : { servedFrom }) }) as MountedSite
+const siteOf = (servedFrom?: MountedSite['servedFrom']): MountedSite => ({ gatherer: 'row', root: undefined, pointers: [], ...(servedFrom === undefined ? {} : { servedFrom }) }) as unknown as MountedSite
 
 describe('the hold on a claimed scheme\'s page', () => {
   const held = schemeHold(at, ['https']) as SourceHeld
