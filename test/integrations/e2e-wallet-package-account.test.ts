@@ -18,7 +18,7 @@ import { packageNameOf, recordedOutcome, siteRows } from './preinstalled-support
 import { packetRowId } from '../support/preinstalled-packets.js'
 import { windowViews } from './panel-support.js'
 import { verifies } from './third-party-account-support.js'
-import { MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
+import { COIN_CODES, MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, answeredCoins, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
 import type { SigningSite, WalletRun, WalletSetup } from './wallet-package-support.js'
 
 const TEST_TIMEOUT_MS = QA_TEST_TIMEOUT_MS * 2
@@ -66,7 +66,9 @@ it('adds the packet at the first start under its package name, makes one account
     // The packet adds one row for each declaration it lists (the Account, the Cryptos, the links and the address lists), the Account's among them.
     expect([...new Set(siteRows(run.userData, WALLET_ORIGIN).map((row) => row.id))].sort()).toEqual(WALLET_PACKET.ids.map((id) => packetRowId(WALLET_PACKET, id)).sort())
 
-    // The first run found the grant and a keyring, and made the one account, which is not backed up until the person says so.
+    // The first run found the grant and a keyring, and made the one account. Nothing but that told the browser: the providers of its coins are in with no site asking, no setup and no restart.
+    expect(await waitFor(async () => (await answeredCoins(run.app)).length === COIN_CODES.length, 30_000), `the browser has a provider for ${COIN_CODES.join(', ')} once the first run made the Account; it has: ${(await answeredCoins(run.app)).join(', ')}`).toBe(true)
+    // The account is not backed up until the person says so.
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ type: 'mnemonic', label: MAIN_ACCOUNT, backedUp: false, state: 'ready' })])
 
@@ -122,6 +124,7 @@ it('says it needs setup when nothing can seal a phrase, makes no account, and ke
     await stubNativeDialogs(run.app)
     // The first run found no keyring to seal under, made nothing, and said so to the browser, which reads it on the Health page.
     expect(await accountsOf(run.app)).toEqual([])
+    expect(await answeredCoins(run.app), 'with no Account the browser has no provider for any coin').toEqual([])
     const health = await openIntegrations(run.app, run.chrome)
     await openPlace(health, 'Health')
     const words = health.locator(`.health-card[data-id="${WALLET_ROW}"] .card-words`)
@@ -137,6 +140,8 @@ it('says it needs setup when nothing can seal a phrase, makes no account, and ke
     expect(await waitFor(async () => ((await panel.locator('#notice').textContent()) ?? '').includes('for this run only'), 30_000)).toBe(true)
     expect(await panel.getByLabel('Recovery phrase to import').inputValue(), 'the panel does not keep what it handed over').toBe('')
     await closeSetup(run, sheet)
+    // The person's first Account, made in this run: its coins' providers are in with nothing but the end of its setup, with no restart and before any site asks.
+    expect(await waitFor(async () => (await answeredCoins(run.app)).length === COIN_CODES.length, 20_000), `the browser has a provider for ${COIN_CODES.join(', ')} once the first Account is set up; it has: ${(await answeredCoins(run.app)).join(', ')}`).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ label: 'Imported', backedUp: true, state: 'ready' })])
 
     const site = await newSite(run, 'wallet-package-memory')
