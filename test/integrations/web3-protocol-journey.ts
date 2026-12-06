@@ -1,25 +1,31 @@
 // One walk through the web3:// protocol the browser comes with, on a node that holds the two sites of `web3-sites.ts`: an address typed in
 // the bar or followed from a link opens as the page its contract answers, both resolve modes and a body in chunks, a loading screen says what
 // is read, an address with no contract and one on another chain are pages that say so, and the row is listed under Protocols, says when no
-// node answers, and goes off and on. The two specs that run it differ in the node: a small one in this process, or a real one in Docker.
+// node answers, and goes off and on. The two specs that run it differ in the node: a small one in this process, or a real one in Docker. Either is reached through
+// a node the browser is given as a page a site offers, which relays the node's answers and which the person can switch off, as any added node; the launch has no
+// stand-in node of the suite's, which no switch ends.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
-import { builtIn, describeBuiltIns, indexRow, openFromIndex, openIntegrations } from '../support/integrations-page-support.js'
+import { indexRow, openFromIndex, openIntegrations } from '../support/integrations-page-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, visit } from '../support/qa-helpers.js'
-import { findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { visit } from '../support/qa-helpers.js'
+import { findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
+import { connectCapabilities } from '../apps/integrations/site-files.mjs'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { verifierListening } from './code-support.js'
+import { seam as hosting } from './install-seam-support.js'
 import { probe, readPage, readScreen, shownPage } from './protocol-serving-support.js'
 import { controlsOf, delayedNode, ETHEREUM_CODE, healthOfRow, originOf, request, WEB3_HEADING, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
 
 export const SLOW_NODE_MS = 1_500
-const ETHEREUM_NODE = { ...builtIn('Test node', 'network-node', ETHEREUM_CODE), provides: [ETHEREUM_CODE] }
 const MANUAL = `web3://${MANUAL_SITE}/`
 const RESOURCE = `web3://${RESOURCE_SITE}/`
 const NO_SERVICE = 'No integration serves web3:// addresses.'
@@ -33,17 +39,41 @@ const SITE_PAGE = `<!doctype html><title>links</title><body>
 export async function runWeb3Journey (nodeUrl: string): Promise<void> {
   const chain = await delayedNode(nodeUrl)
   const site: AppServer = await startAppServer({ '/': { type: HTML, body: SITE_PAGE } })
+  // The node the walk reads through is a page a site offers, whose host asks `chain` for what it is asked: a person adds a node so, and switches it off so.
+  const node = await withDeclaredTree(ethNodePageSiteFiles({ appId: 'web3.journey.node', uses: [], capabilities: connectCapabilities(chain.url), forward: chain.url }))
+  const rig = await startRig({ node }, {})
+  // Served from the address of its files, not from a name: a node that answers the code a name resolver reads through cannot be loaded from a name that resolver must read first.
+  const nodeOrigin = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
+  const nodeRowId = `${nodeOrigin}#node`
   let app: ElectronApplication | undefined
   try {
     await runPhase('web3-protocol', async (check) => {
-      const launched = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
-      app = launched.app
-      const chrome = launched.chrome
-      const running = launched.app
+      const launched = await launchPhase(rig, { names: {} })
+      app = launched
+      const chrome = findChrome(launched) as Page
+      const running = launched
       await stubNativeDialogs(running)
       expect(await verifierListening(running)).toBe(true)
       const go = async (address: string): Promise<void> => { await clickAddressBarRetrying(chrome, address) }
       const viewAt = (address: string): Page => findViewShowing(running, chrome, `${originOf(address)}/`) as Page
+
+      // ---- 0. the row: listed under Protocols as the one in use, and its health follows the Ethereum node the person has ----
+      const page = await openIntegrations(running, chrome)
+      check('the index has a row for Protocols', await indexRow(page, 'Protocols').count() === 1)
+      await openFromIndex(page, 'Protocols')
+      check('the list names the scheme the row opens', await waitFor(async () => await page.locator('h3.group-head', { hasText: WEB3_HEADING }).isVisible().catch(() => false), 20_000))
+      const row = page.locator('.irow', { hasText: WEB3_ROW_NAME }).first()
+      check('and shows the row as the one in use', await waitFor(async () => await row.locator('.default-badge').isVisible().catch(() => false), 20_000))
+      console.log(`[web3-protocol] the row offers: ${JSON.stringify(await controlsOf(row))}`)
+      // The e2e build keeps the light client off and the launch gives no stand-in node, so no Ethereum node is working in the list until a page is added as one.
+      check(`with no Ethereum node working, the row says so (${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).includes('no Ethereum node'), 20_000))
+      const added = await hosting<{ outcome: string }>(running, 'install', `${nodeOrigin}/`, ['node'])
+      expect(added.outcome, JSON.stringify(added)).toBe('installed')
+      check(`it works once a node of the list answers (${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).startsWith('Working'), 20_000))
+      const off = await request(page, { type: 'setState', id: nodeRowId, key: ETHEREUM_CODE, state: 'off' })
+      check(`with that node off, it says there is none (${JSON.stringify(off)} ${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).includes('no Ethereum node'), 20_000))
+      await request(page, { type: 'setState', id: nodeRowId, key: ETHEREUM_CODE, state: 'on' })
+      check('and works again once it is on', await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).startsWith('Working'), 20_000))
 
       // ---- 1. a contract not read yet, with a slow node: the loading screen says who is working and what it is asking ----
       chain.setDelay(SLOW_NODE_MS)
@@ -112,24 +142,7 @@ export async function runWeb3Journey (nodeUrl: string): Promise<void> {
       const other = await shownPage(running, chrome, 'https://web3.orivon/')
       check(`an address on another chain is refused in words (${JSON.stringify(other)})`, other !== undefined && other.text.includes('Only Ethereum mainnet is read.'))
 
-      // ---- 6. the row: listed under Protocols as the one in use, and its health follows the Ethereum node ----
-      const page = await openIntegrations(running, chrome)
-      check('the index has a row for Protocols', await indexRow(page, 'Protocols').count() === 1)
-      await openFromIndex(page, 'Protocols')
-      check('the list names the scheme the row opens', await waitFor(async () => await page.locator('h3.group-head', { hasText: WEB3_HEADING }).isVisible().catch(() => false), 20_000))
-      const row = page.locator('.irow', { hasText: WEB3_ROW_NAME }).first()
-      check('and shows the row as the one in use', await waitFor(async () => await row.locator('.default-badge').isVisible().catch(() => false), 20_000))
-      console.log(`[web3-protocol] the row offers: ${JSON.stringify(await controlsOf(row))}`)
-      // The e2e build keeps the light client off, so no Ethereum node is working in the list though the test node answers reads.
-      check(`with no Ethereum node working, the row says so (${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).includes('no Ethereum node'), 20_000))
-      await describeBuiltIns(running, [ETHEREUM_NODE])
-      check(`it works once a node of the list answers (${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).startsWith('Working'), 20_000))
-      const off = await request(page, { type: 'setState', id: ETHEREUM_NODE.id, key: ETHEREUM_CODE, state: 'off' })
-      check(`with that node off, it says there is none (${JSON.stringify(off)} ${await healthOfRow(page, WEB3_ROW_NAME)})`, await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).includes('no Ethereum node'), 20_000))
-      await request(page, { type: 'setState', id: ETHEREUM_NODE.id, key: ETHEREUM_CODE, state: 'on' })
-      check('and works again once it is on', await waitFor(async () => (await healthOfRow(page, WEB3_ROW_NAME)).startsWith('Working'), 20_000))
-
-      // ---- 7. the row off: a page it served says that no integration serves web3:// addresses, and loads again once the row is on ----
+      // ---- 6. the row off: a page it served says that no integration serves web3:// addresses, and loads again once the row is on ----
       // The list of a scheme with one row in use has no switch (it offers Default and Make default), so off and on are the commands a switch would send.
       await go(MANUAL)
       expect((await shownPage(running, chrome, `${originOf(MANUAL_SITE)}/`))?.title).toBe('manual')
@@ -151,6 +164,7 @@ export async function runWeb3Journey (nodeUrl: string): Promise<void> {
     })
   } finally {
     if (app !== undefined) await closeElectron(app).catch(() => {})
+    await rig.close()
     await site.close()
     await chain.close()
   }

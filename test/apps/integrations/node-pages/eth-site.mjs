@@ -36,7 +36,7 @@ export const NODE_PROGRESS_LINE = 'is syncing with the Ethereum network'
 export const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 
 /**
- * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean, forward?: string }} [options] `forward`: the JSON-RPC address the page asks for its chain id, over the connection its host opens, instead of answering from its map; `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with; `declaresWhole`: the page provides `ETH_NET_0_1` and gives its read group only
+ * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string, declaresWhole?: boolean, forward?: string }} [options] `forward`: the JSON-RPC address the page asks for its chain id, the newest block, a call and the code at an address, over the connection its host opens, instead of answering those from its map; `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with; `declaresWhole`: the page provides `ETH_NET_0_1` and gives its read group only
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function ethNodePageFiles ({ table, proves = false, sentence, declaresWhole = false, forward } = {}) {
