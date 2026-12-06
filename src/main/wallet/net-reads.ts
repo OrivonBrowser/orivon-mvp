@@ -76,7 +76,20 @@ export function createNetReads (deps: NetReadDeps): NetReads {
   function mustReachNodes (parties: ServedParties, site: string): void {
     for (const party of [parties.caller, site]) {
       const origin = originOf(party)
-      if (origin !== undefined && deps.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
+      if (origin !== undefined && deps.routedApp(origin)) {
+        console.warn('[wallet] a read of the nodes was refused for an app the person routed through a tunnel')
+        throw fail('unavailable', 'no provider can answer this call now')
+      }
+    }
+  }
+
+  /** Asks `callInternal` and, when the router refuses the read `unavailable`, which it words alike for every cause, says for the report which read it was. */
+  async function asked (code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown> {
+    try {
+      return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, options)
+    } catch (error) {
+      if ((error as { readonly code?: unknown } | null)?.code === 'unavailable') console.warn(`[wallet] a read of ${code}.${fn} ended unavailable`)
+      throw error
     }
   }
 
@@ -88,7 +101,7 @@ export function createNetReads (deps: NetReadDeps): NetReads {
     mustReachNodes(parties, site)
     if (!take(site)) throw fail('limit', 'too many reads for one site')
     const serves: CallContext = { caller: parties.caller, onBehalfOf: site, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
-    return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, { parent: serves, signal: context.signal })
+    return await asked(code, fn, args, { parent: serves, signal: context.signal })
   }
 
   function seriesNet (parties: ServedParties): SeriesNet {
@@ -97,13 +110,16 @@ export function createNetReads (deps: NetReadDeps): NetReads {
     const ask = async (code: string, fn: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> => {
       if (signal.aborted) throw fail('closed', 'the series is no longer wanted')
       mustReachNodes(parties, site)
-      return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, options(signal))
+      return await asked(code, fn, args, options(signal))
     }
     return {
       read: async (fn, args, signal) => await ask(ETH_READ_CODE, fn, args, signal),
       send: async (raw, signal) => {
         const hash = await ask(ETH_NET_CODE, 'sendRawTransaction', [raw], signal)
-        if (typeof hash !== 'string') throw fail('unavailable', 'no provider can answer this call now')
+        if (typeof hash !== 'string') {
+          console.warn(`[wallet] a send of ${ETH_NET_CODE} was answered with no hash`)
+          throw fail('unavailable', 'no provider can answer this call now')
+        }
         return hash
       }
     }

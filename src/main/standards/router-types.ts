@@ -102,6 +102,11 @@ export interface ProviderTable {
    * whether anything answers a code reads the same list; no other reader of the table sees the stand-ins. Absent, `providersFor`.
    */
   walkFor? (code: string, caller?: Principal): readonly CodeProvider[]
+  /**
+   * Resolves once the providers of module code `code` that are being decided now have been (a pass that adds or removes them is on its way), and never rejects; undefined when
+   * nothing is being decided for `code`. A call of a page that finds no provider for `code` waits for it once (`admission.ts`). Absent, nothing is ever being decided.
+   */
+  settling? (code: string): Promise<void> | undefined
 }
 
 export interface InternalCallOptions {

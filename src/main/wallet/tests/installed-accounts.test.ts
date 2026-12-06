@@ -99,6 +99,24 @@ describe('the Accounts the person installed', () => {
     await expect(accounts.firstReadsEnd()).resolves.toBeUndefined()
   })
 
+  it('says a first list is on its way from the first ask until the read ends, whether it was waited for or not, and never for one held or failed', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a')], async () => await slow)
+    expect(accounts.firstReadsOnTheirWay(), 'nothing asked yet').toBe(false)
+    const first = accounts.sources()[0]?.provider.accountList()
+    expect(accounts.firstReadsOnTheirWay()).toBe(true)
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    expect(await first).toEqual([])
+    expect(accounts.firstReadsOnTheirWay(), 'the wait for it ended, the read did not').toBe(true)
+    release(summary)
+    await accounts.firstReadsEnd()
+    expect(accounts.firstReadsOnTheirWay()).toBe(false)
+    const failing = setup([row('b')], async () => { throw new Error('the host is gone') })
+    await failing.accounts.sources()[0]?.provider.accountList()
+    expect(failing.accounts.firstReadsOnTheirWay()).toBe(false)
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider

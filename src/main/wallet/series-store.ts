@@ -109,7 +109,10 @@ const isCount = (value: unknown): value is number => typeof value === 'number' &
 /** The receipt a node answers, as the sender reads it; a field it cannot read is left out, and a null answer means the transaction is not in a block. */
 export function receiptOf (answer: unknown): SeriesReceipt | null {
   if (answer === null) return null
-  if (typeof answer !== 'object') throw fail('unavailable', 'no provider can answer this call now')
+  if (typeof answer !== 'object') {
+    console.warn('[wallet] a series read a receipt that is not a record')
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const { status, blockNumber, gasUsed, effectiveGasPrice } = answer as { status?: unknown, blockNumber?: unknown, gasUsed?: unknown, effectiveGasPrice?: unknown }
   return {
     status: status === 0 || status === 1 ? status : null,

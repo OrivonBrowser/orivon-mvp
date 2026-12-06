@@ -17,6 +17,7 @@ import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
+import { createAdmission, lackingProvider } from './admission.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
@@ -25,7 +26,7 @@ import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { abandonedAs, wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
+import { startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 import { isTunnelKind } from '../route/route-state.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
@@ -84,6 +85,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
   const lackingTunnel = createTunnelLackLine(say)
+  const admittedAfter = createAdmission({ ...asking, providers, say })
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
@@ -189,7 +191,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) {
       if (asked.length > 0 && isTunnelKind(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
-      throw fail('unavailable', wordsFor('unavailable'))
+      const none = fail('unavailable', wordsFor('unavailable'))
+      throw asked.length === 0 ? lackingProvider(none, found.moduleCode) : none
     }
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
@@ -245,7 +248,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only, proof)
     let admitted: Admitted
-    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const ticket = tracker?.start({
       caller: context.caller,
@@ -348,7 +351,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const abandoned = tracked.signal
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only, proof)
     let admitted: Admitted
-    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
@@ -407,7 +410,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     }
   }
 
-  /** The error an asker that left ends a stream with: `closed`, or `denied` when it left because the grant was taken back. */
   /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */
   function answered (code: string, moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
     if (!registry.checkResult(code, fn, value).ok || answerRuleBroken(moduleCode, fn, value)) return undefined

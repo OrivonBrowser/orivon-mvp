@@ -66,6 +66,8 @@ export interface InstalledAccounts {
   readonly settled: () => Promise<void>
   /** Resolves once the first list of each Account whose first read is on its way has ended, as far as that read's own deadline; at once for an Account already read or not being read. Never rejects. */
   readonly firstReadsEnd: () => Promise<void>
+  /** Whether the first list of an Account that is on is being read now. */
+  readonly firstReadsOnTheirWay: () => boolean
 }
 
 interface Kept {
@@ -73,6 +75,8 @@ interface Kept {
   readonly provider: AccountProvider
   /** Resolves when the first read of the list that is on its way ends; at once when the list is held or none is on its way. */
   readonly firstRead: () => Promise<void>
+  /** Whether the first read of the list is on its way. */
+  readonly firstOnItsWay: () => boolean
   /** The list of `provider` is read again at its next use. */
   readonly refresh: () => void
   /** A question began to follow: a first list that failed meanwhile is read again. */
@@ -84,7 +88,7 @@ interface Kept {
 }
 
 /** What `listed` gives for one Account. */
-interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead'> {
+interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead' | 'firstOnItsWay'> {
   readonly list: AccountProvider['accountList']
 }
 
@@ -154,7 +158,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
         if (last === undefined) {
           failedAt = now()
           if (ranOut(error)) missed += 1
-          if (following()) log(`its first list failed: ${reasonOf(error)}${rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
+          log(`its first list failed: ${reasonOf(error)}${!following() ? ', and is read when a question follows' : rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
         } else last = { at: now(), value: last.value }
       }
     ).finally(() => {
@@ -181,6 +185,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
   return {
     list,
     firstRead: async () => { if (last === undefined) await pending },
+    firstOnItsWay: () => last === undefined && pending !== undefined,
     refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } },
     watch: () => { if (last === undefined && failedAt !== undefined && pending === undefined) reread() },
     unwatch: rest,
@@ -276,6 +281,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
     refresh: () => { for (const held of kept.values()) held.refresh() },
     settled: async () => { await Promise.allSettled(sources().map(async ({ provider }) => await provider.accountList())) },
     firstReadsEnd: async () => { sources(); await Promise.allSettled([...kept.values()].map(async (held) => await held.firstRead())) },
+    firstReadsOnTheirWay: () => { sources(); return [...kept.values()].some((held) => held.firstOnItsWay()) },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)
