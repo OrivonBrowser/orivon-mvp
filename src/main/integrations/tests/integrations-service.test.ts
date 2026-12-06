@@ -492,6 +492,32 @@ describe('an integration that waits for the person to accept its publisher', () 
   })
 })
 
+describe('an edit that leaves the rows as they were', () => {
+  const mine = { id: `${ORIGIN}#mynode`, key: 'IPFS_0_1' }
+
+  it('tells nobody, whether it is made as it is or as a change that finds nothing to do', () => {
+    const { service } = profileWithNode()
+    let heard = 0
+    service.onChange(() => { heard += 1 })
+    const state = service.entries().find((entry) => entry.id === mine.id)?.state as 'on' | 'idle'
+    expect(service.change((rows) => ({ ok: true, entries: rows })).ok).toBe(true)
+    expect(service.change((rows) => setState(rows, mine, state)).ok).toBe(true)
+    expect(heard).toBe(0)
+    expect(service.change((rows) => setState(rows, mine, 'off')).ok).toBe(true)
+    expect(heard).toBe(1)
+  })
+
+  it('is told from the rows it edits: a row that waits for its publisher reads off, and is on in the rows', () => {
+    const { service } = profileWithNode()
+    expect(service.change((rows) => setState(rows, mine, 'on')).ok).toBe(true)
+    service.grants.put(grantFor(DECLARED, ORIGIN, { stopped: { reason: 'new-publisher', at: 1 } }))
+    expect(service.entries().find((entry) => entry.id === mine.id)?.state).toBe('off')
+    expect(service.wouldChange((rows) => setState(rows, mine, 'on'))).toEqual({ ok: true, changes: false })
+    expect(service.wouldChange((rows) => setState(rows, mine, 'off'))).toEqual({ ok: true, changes: true })
+    expect(service.wouldChange((rows) => setState(rows, { id: 'nobody', key: 'IPFS_0_1' }, 'on'))).toMatchObject({ ok: false })
+  })
+})
+
 describe('a protocol whose sockets its declaration declares', () => {
   const closed = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html' } as const
   const reaching = { ...closed, capabilities: { net: { https: { connect: ['a.example:443'] } } } } as const

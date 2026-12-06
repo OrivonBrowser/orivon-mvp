@@ -83,6 +83,9 @@ export type SetAsideResult =
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 
+/** What `change` would do with an edit, asked without making it: refused, or made with or without leaving a row different. */
+export type ChangeOutlook = { readonly ok: true, readonly changes: boolean } | { readonly ok: false, readonly reason: ChangeRefusal }
+
 export interface IntegrationsService {
   /** Fixed for the life of the process. */
   readonly privateSession: boolean
@@ -152,6 +155,11 @@ export interface IntegrationsService {
   setAsidePath: (name: string) => string | undefined
   /** Why `edit` would be refused, without making it and without asking anything; undefined when `change` would make it. For a question that must not be asked for a change that cannot be made. */
   wouldRefuse: (edit: RegistryChange) => ChangeRefusal | undefined
+  /**
+   * What `edit` would do to the rows the registry keeps, which `change` edits: `entries` reads a row that waits for its publisher as off, so an edit judged against `entries`
+   * can differ from it and still be the identity on the rows. An edit that leaves them as they are is not announced when made.
+   */
+  wouldChange: (edit: RegistryChange) => ChangeOutlook
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
   entries: () => readonly IntegrationEntry[]
   /** The rows a call of this type and key walks, in the person's order. */
@@ -203,6 +211,9 @@ function notedRefusal (reason: ChangeRefusal, code: string): ChangeResult {
   noteRefusedAdd(code)
   return refused(reason)
 }
+
+/** Whether two lists hold the same rows, field for field. */
+const sameEntries = (a: readonly IntegrationEntry[], b: readonly IntegrationEntry[]): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** Whether a change left the same rows, each with the same answer to the private-windows switch. */
 function sameRows (before: readonly IntegrationEntry[], after: readonly IntegrationEntry[]): boolean {
@@ -300,8 +311,11 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       }
       remembered = asMap(choices)
     }
-    rows = next
-    announce()
+    // The listeners hear of a change to the rows: an edit that leaves them as they were is no change, and one of them may be the edit that put them there.
+    if (!sameEntries(next, rows)) {
+      rows = next
+      announce()
+    }
     return 'replaced' in edit ? { ok: true, entries: next, replaced: edit.replaced } : { ok: true, entries: next }
   }
 
@@ -349,6 +363,13 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       if (why?.reason === 'list-unreadable') noted()
       return why?.reason
     },
+    wouldChange: (edit) => {
+      const made = edit(rows)
+      const why = refusalOf(made)
+      if (why?.reason === 'list-unreadable') noted()
+      if (why !== undefined) return { ok: false, reason: why.reason }
+      return { ok: true, changes: made.ok && !sameEntries(made.entries, rows) }
+    },
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
     leftOutAccounts: () => [...leftOutBuiltIns.values(), ...(stored.leftOut ?? [])],
@@ -360,7 +381,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const seeded = settleEngineFirst(withBuiltIns(rows, builtIns, remembered, log))
       const next = privateSession ? privateView(seeded, stored.handBack) : seeded
       if (privateSession) for (const entry of builtInAccountsKeptOut(seeded)) leftOutBuiltIns.set(entry.id, entry)
-      if (JSON.stringify(next) === JSON.stringify(rows)) return
+      if (sameEntries(next, rows)) return
       rows = next
       announce()
     },
