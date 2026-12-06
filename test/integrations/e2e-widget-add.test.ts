@@ -7,6 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { isDashboardChoice } from '../../src/integrations/registry-model.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { widgetSiteFiles } from '../apps/integrations/widget-fixture/site.mjs'
 import { runCommand } from '../support/auth-support.js'
@@ -28,8 +29,9 @@ afterAll(async () => {
 const widgetRows = async (app: ElectronApplication): Promise<Row[]> => await app.evaluate(() =>
   ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.widget !== undefined))
 
-const dashboardRows = async (app: ElectronApplication): Promise<Row[]> => await app.evaluate(() =>
-  ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.type === 'dashboard' && entry.widget === undefined))
+/** The rows a new tab could open: the dashboards, but a widget and a package's own page (the ENS record page a fresh profile holds), which a new tab never opens. */
+const dashboardRows = async (app: ElectronApplication): Promise<Row[]> => (await app.evaluate(() =>
+  ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.type === 'dashboard' && entry.widget === undefined))).filter((entry) => isDashboardChoice({ type: 'dashboard', key: entry.key }))
 
 /** The rows the popover lists under 'Brings its own', as the person reads them. */
 async function bringsRows (popup: Page): Promise<string[]> {
