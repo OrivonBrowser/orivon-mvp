@@ -138,8 +138,7 @@ let startHost: () => void = () => {}
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
-let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
-let ipfsLookupServiceChoice: () => boolean = () => true
+let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => [], ipfsLookupServiceChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
