@@ -91,6 +91,43 @@ describe('the standards service', () => {
     service.providers.add(provider('btc', 5, ['BTC_NET_0_1@bisq.eth']))
     expect(service.useRouter.hasProvider('BTC_NET_0_1@bisq.eth', 'https://other.example')).toBe(true)
   })
+
+  it('says which providers are being decided: only for the codes a pass names, while it is on its way, and until its removal', async () => {
+    const { providers } = createStandardsService({ now: Date.now })
+    expect(providers.settling(BTC), 'no pass is registered').toBeUndefined()
+    let on: Promise<void> | undefined
+    let end = (): void => {}
+    const remove = providers.settlesWith([BTC, 'ETH_NET_0_1'], () => on)
+    expect(providers.settling(BTC), 'no pass is on its way').toBeUndefined()
+    on = new Promise<void>((resolve) => { end = resolve })
+    expect(providers.settling(ETH_READ), 'a code the pass does not name').toBeUndefined()
+    const waiting = providers.settling(BTC)
+    expect(waiting).toBeDefined()
+    let done = false
+    void waiting?.then(() => { done = true })
+    await Promise.resolve()
+    expect(done).toBe(false)
+    end()
+    await waiting
+    expect(done).toBe(true)
+    on = new Promise<void>(() => {})
+    remove()
+    expect(providers.settling(BTC), 'a removed pass is not asked').toBeUndefined()
+  })
+
+  it('ends a wait when every pass named for the code has ended, and never rejects for a pass that failed', async () => {
+    const { providers } = createStandardsService({ now: Date.now })
+    providers.settlesWith([BTC], () => Promise.reject(new Error('the pass failed')))
+    let end = (): void => {}
+    providers.settlesWith([BTC], () => new Promise<void>((resolve) => { end = resolve }))
+    let done = false
+    const waiting = providers.settling(BTC)?.then(() => { done = true })
+    await Promise.resolve()
+    expect(done, 'the second pass is still on its way').toBe(false)
+    end()
+    await waiting
+    expect(done).toBe(true)
+  })
 })
 
 describe('the notes of which source served a site', () => {

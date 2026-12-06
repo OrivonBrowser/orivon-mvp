@@ -165,16 +165,25 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       compat.touched()
     }
   }
+  /** The passes of `settle` that are queued or running. */
+  let passes = 0
   const refresh = (): void => {
-    turn = turn.then(settle).catch((error: unknown) => { console.error('[wallet] following the Accounts failed:', error) })
+    passes += 1
+    turn = turn.then(settle).catch((error: unknown) => { console.error('[wallet] following the Accounts failed:', error) }).finally(() => { passes -= 1 })
   }
   events.onChange(refresh)
   refresh()
-  followed = async () => {
-    await installedAccountsOf(ctx).settled()
+  /** Ends once the wallet has followed the Accounts as they were when `reads` ended. */
+  const follow = async (reads: () => Promise<void>): Promise<void> => {
+    await reads()
     refresh()
     await turn
   }
+  // A connect waits for each Account's first read as far as `LIST_WAIT_MS`: it ends with a notice for the person.
+  followed = async () => { await follow(installedAccountsOf(ctx).settled) }
+  // A call of a page that finds none of these codes' providers waits, once, while a pass is on its way or an Account's first list is being read (a host that is still starting has not
+  // said whether an Account answers), as far as that read's own deadline and the call's: `ProviderBook.settling`.
+  standards.providers.settlesWith(providers.flatMap(({ provider }) => provider.codes), () => passes > 0 || installedAccountsOf(ctx).firstReadsOnTheirWay() ? follow(installedAccountsOf(ctx).firstReadsEnd) : undefined)
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
