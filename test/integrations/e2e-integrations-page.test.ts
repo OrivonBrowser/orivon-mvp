@@ -88,13 +88,17 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await page.locator('.type-title').textContent()).toBe('Nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Nodes reach blockchains, storage networks and price feeds for your sites. They are listed by what they do. The first one that answers is used.')
 
-    // The prices node the browser adds at a profile's first start holds a row of its own under each price code: here it is the fourth row of the group, after the built-ins, an added row like any other and served by no other row.
-    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'Chainlink prices'])
+    // The prices node the browser adds at a profile's first start holds a row of its own under each price code, an added row like any other and served by no other row. A launch is given its first
+    // window once the packets are added, so the row is there before this spec describes its built-ins and stands above them: the rows are read by name, whichever place the group gives each.
+    const PRICES = 'Chainlink prices'
+    expect([...await namesUnder(page, FEEDS)].sort()).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', PRICES].sort())
     expect(await positions(page)).toEqual(['1', '2', '3', '4'])
-    expect((await feedsGroup(page).locator('.irow:not(.served-row) .row-origin').allTextContents())).toEqual(['Built in', 'Built in', 'Built in', new URL(NODES_ORIGIN).host])
-    const health = await feedsGroup(page).locator('.irow:not(.served-row) .row-health').allTextContents()
-    expect(health.slice(0, 3)).toEqual(['Working', 'Working', 'Working'])
-    expect(health[3]).not.toBe('Working')
+    const held = await feedsGroup(page).locator('.irow:not(.served-row)').evaluateAll((items) => items.map((item) => ({ name: item.querySelector('.row-name')?.textContent ?? '', origin: item.querySelector('.row-origin')?.textContent ?? '', health: item.querySelector('.row-health')?.textContent ?? '' })))
+    expect(held.filter((each) => each.name !== PRICES).map((each) => each.name)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(held.filter((each) => each.name !== PRICES).map((each) => [each.origin, each.health])).toEqual([['Built in', 'Working'], ['Built in', 'Working'], ['Built in', 'Working']])
+    const prices = held.filter((each) => each.name === PRICES)
+    expect(prices.map((each) => each.origin)).toEqual([new URL(NODES_ORIGIN).host])
+    expect(prices[0]?.health).not.toBe('Working')
     expect(await servedNamesUnder(page, FEEDS)).toEqual([])
     expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
 
@@ -118,12 +122,14 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
     expect(await served.locator('.irow.served-row:not(.off)').count()).toBe(1)
 
-    // A built-in's menu names where it can move, and has no Remove.
+    // A built-in's menu names where it can move, and has no Remove: a row has a way to the top unless it is the first of its group and a way to the bottom unless it is the last.
     await chooseCode(page, CODE)
-    expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
-    await page.keyboard.press('Escape')
-    expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
-    await page.keyboard.press('Escape')
+    const places = await namesUnder(page, FEEDS)
+    for (const name of ['Alpha feed', 'Beta feed']) {
+      const at = places.indexOf(name)
+      expect(await menuOf(page, name)).toEqual(['Details', ...at > 0 ? ['Move to top'] : [], ...at < places.length - 1 ? ['Move to bottom'] : []])
+      await page.keyboard.press('Escape')
+    }
     expect(await page.locator('.row-menu').count()).toBe(0)
 
     expect(await page.locator('.add-from-site').isVisible()).toBe(true)
@@ -527,7 +533,7 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
   try {
     // One mark is a small PNG the build inlines, one an id nothing bundles, and one an SVG too large to inline, which the page serves as a file.
     await describeBuiltIns(app, [
-      { ...builtIn('Alpha feed', 'network-node', CODE), icon: 'helios' },
+      { ...builtIn('Alpha feed', 'network-node', CODE), icon: 'orivon' },
       { ...builtIn('Beta feed', 'network-node', CODE), icon: 'not-bundled' },
       { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'uniswap' }
     ])
@@ -551,14 +557,15 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
 it('draws the uses line on the name resolver and on the Crypto rows as it does under Nodes', async () => {
   const { app, chrome } = await launch()
   try {
-    // The e2e build starts the Ethereum package's row off, so nothing answers the code, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
+    // The e2e build starts the Ethereum package's row off, so nothing answers the code, and the line says so as the status of the row does. The resolver reads only, so it uses the read code and nothing of the person's keys or network code.
     const names = await openIntegrations(app, chrome, '/type/name-resolution')
-    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_0_1 when there is one, ETH_NET_0_1 when there is one'])
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
     expect(await row(names, "Orivon's ENS resolver").locator('.row-uses .uses-warn').count()).toBe(1)
     await names.close()
     const crypto = await openIntegrations(app, chrome, '/type/crypto')
     await crypto.waitForSelector('.irow')
-    expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
+    // The Ethereum Crypto is also listed, as a row it serves, under the code of the plan group: the row of its own code is the one read.
+    expect(await crypto.locator('.irow:not(.served-row)', { hasText: 'Orivon Ethereum' }).locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
     expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

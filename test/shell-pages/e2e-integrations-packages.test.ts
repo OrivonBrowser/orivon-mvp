@@ -89,7 +89,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
 
     const components = await openIntegrations(app, chrome, '/package/orivon.components')
     await components.locator('.pwo-grp').first().waitFor()
-    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'Scores', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
+    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
     expect(await components.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' }).count()).toBe(0)
     expect(await components.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).not.toContain('Only the first')
 
