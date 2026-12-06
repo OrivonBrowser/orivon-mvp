@@ -731,14 +731,14 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         }, { width: 700, height: 600 })
 
         const web3 = await openInternal(app, chrome, 'settings', '/web3')
-        await web3.waitForSelector('#row-web3-forced-off')
-        const toggle = web3.locator('#row-web3-light-client input[type=checkbox]')
-        const stateLine = (await web3.locator('#row-web3-state .value').textContent()) ?? ''
-        check('Settings > Web3: the light-client switch is off and disabled while this run forces it off, and its state line is a sentence', await toggle.isDisabled() && !(await toggle.isChecked()) && /^[A-Z]/.test(stateLine) && !/^[a-z]+: /.test(stateLine), stateLine)
+        await web3.waitForSelector('#row-web3-servers .value')
+        // The Ethereum light client is a package's integration: its switch, its state, its servers and its restart are the package's own page, so Settings holds none of them.
+        const lightClientRows = await web3.evaluate((ids) => ids.filter((id) => document.querySelector(`#row-${id}`) !== null), ['web3-light-client', 'web3-forced-off', 'web3-state', 'web3-eth-servers', 'web3-eth-rpcs', 'web3-eth-beacon', 'web3-restart'])
+        check('Settings > Web3: no light-client switch, state line, server list or restart row is drawn, as the Ethereum light client\'s rows are its package\'s own page', lightClientRows.length === 0, lightClientRows.join(', '))
         check('the key and the site\'s Web2 pill stay away from a Settings page, which shows the Web3 / Web2 switch and the tunnel button instead', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()) && await chrome.locator('#search-mode').isVisible() && await chrome.locator('#tunnel-btn').isVisible())
         await state(check, app, `settings-web3-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field; the Web3 / Web2 switch and the tunnel button are at its right end.',
-          action: 'Opened orivon://settings/web3 in a run that forces Helios off.',
+          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. No row for the Ethereum light client is drawn: no switch, no state line and no server list, because the Ethereum light client\'s own page holds them. No key button sits in the address field; the Web3 / Web2 switch and the tunnel button are at its right end.',
+          action: 'Opened orivon://settings/web3.',
           ignore: [CHECKPOINT_AGE]
         })
 
