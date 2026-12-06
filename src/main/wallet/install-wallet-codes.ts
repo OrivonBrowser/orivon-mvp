@@ -97,6 +97,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
     accounts: () => installedAccountsOf(ctx).sources(),
+    firstReadsEnd: installedAccountsOf(ctx).firstReadsEnd,
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events

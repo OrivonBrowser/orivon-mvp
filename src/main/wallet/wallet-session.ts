@@ -157,7 +157,11 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   const addressOf = (parties.caller === ETHFS_PRINCIPAL || options.forSite === true) && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
   const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
-  if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')
+  if (!found.ok) {
+    // The page is told one wording for every way there is no address; the reason (a fixed word, no name) is for the report.
+    console.warn(`[wallet] a call of ${code} found no address: ${found.reason}`)
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
   const { address } = found
   const account = deps.service.accountOf(address.accountEntryId)
   if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')

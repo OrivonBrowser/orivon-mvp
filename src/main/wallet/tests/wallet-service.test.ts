@@ -31,6 +31,46 @@ describe('the addresses a caller is given', () => {
     expect(fixture.triage.state().next).toEqual({})
   })
 
+  it('asks the lists of its code alone, and once more after the first reads that were on their way have ended when a list or an Account was not there', async () => {
+    const fixture = await walletFixture()
+    const asked: Array<{ code?: string, settled?: boolean } | undefined> = []
+    let account: AccountProvider['accountList'] = async () => []
+    let ended = 0
+    const service = createWalletService({
+      entries: () => fixture.integrations.entries(),
+      accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: { ...fixture.account, accountList: async () => await account() } }],
+      triage: fixture.triage,
+      kindOf: () => undefined,
+      events: createWalletEvents(),
+      installed: async (wanted) => { asked.push(wanted); return { cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: wanted?.settled === true ? TEST_LISTS : [] } },
+      firstReadsEnd: async () => { ended += 1; account = fixture.account.accountList }
+    })
+    expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/0/0' } })
+    expect(asked).toEqual([{ code: 'ETH_0_1' }, { code: 'ETH_0_1', settled: true }])
+    expect(ended).toBe(1)
+    // A call that found what it needs asks once and waits for no read.
+    asked.length = 0
+    const found = await createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async (wanted) => { asked.push(wanted); return { cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS } }, firstReadsEnd: async () => { ended += 1 } }).siteAddress(OTHER_SITE, 'ETH_0_1')
+    expect(found.ok).toBe(true)
+    expect(asked).toEqual([{ code: 'ETH_0_1' }])
+    expect(ended).toBe(1)
+  })
+
+  it('says whether an Account answers without asking for any list', async () => {
+    const fixture = await walletFixture()
+    const asked: Array<{ none?: boolean } | undefined> = []
+    const service = createWalletService({
+      entries: () => fixture.integrations.entries(),
+      accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: fixture.account }],
+      triage: fixture.triage,
+      kindOf: () => undefined,
+      events: createWalletEvents(),
+      installed: async (wanted) => { asked.push(wanted); return { cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: [] } }
+    })
+    expect(await service.available('ETH_0_1')).toBe(true)
+    expect(asked).toEqual([{ none: true }])
+  })
+
   it('is refused, and keeps nothing, when the index cannot be kept', async () => {
     const fixture = await walletFixture()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }

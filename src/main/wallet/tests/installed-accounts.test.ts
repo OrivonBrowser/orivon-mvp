@@ -81,6 +81,24 @@ describe('the Accounts the person installed', () => {
     await expect(setup([]).accounts.settled()).resolves.toBeUndefined()
   })
 
+  it('waits for a first list on its way past the first wait, and for none that is held, failed or not asked', async () => {
+    let release: (value: unknown) => void = () => {}
+    const slow = new Promise<unknown>((resolve) => { release = resolve })
+    const { accounts } = setup([row('a')], async () => await slow)
+    await expect(accounts.firstReadsEnd()).resolves.toBeUndefined()
+    const first = accounts.sources()[0]?.provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 10)
+    expect(await first).toEqual([])
+    let done = false
+    const waiting = accounts.firstReadsEnd().then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(done).toBe(false)
+    release(summary)
+    await waiting
+    expect(done).toBe(true)
+    await expect(accounts.firstReadsEnd()).resolves.toBeUndefined()
+  })
+
   it('keeps the provider of an Account while its pinned declaration stands and makes a new one when it changes', () => {
     const { accounts, rows } = setup([row('a')])
     const first = accounts.sources()[0]?.provider

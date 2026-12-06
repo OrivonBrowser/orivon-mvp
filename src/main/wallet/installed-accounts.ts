@@ -64,11 +64,15 @@ export interface InstalledAccounts {
   readonly refresh: () => void
   /** Resolves once each Account that is on has answered its first list or its wait for it (`LIST_WAIT_MS`) ended, so a host still starting has had its say. Never rejects, and asks nothing of an Account already read. */
   readonly settled: () => Promise<void>
+  /** Resolves once the first list of each Account whose first read is on its way has ended, as far as that read's own deadline; at once for an Account already read or not being read. Never rejects. */
+  readonly firstReadsEnd: () => Promise<void>
 }
 
 interface Kept {
   readonly hash: string | undefined
   readonly provider: AccountProvider
+  /** Resolves when the first read of the list that is on its way ends; at once when the list is held or none is on its way. */
+  readonly firstRead: () => Promise<void>
   /** The list of `provider` is read again at its next use. */
   readonly refresh: () => void
   /** A question began to follow: a first list that failed meanwhile is read again. */
@@ -80,7 +84,7 @@ interface Kept {
 }
 
 /** What `listed` gives for one Account. */
-interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire'> {
+interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire' | 'firstRead'> {
   readonly list: AccountProvider['accountList']
 }
 
@@ -176,6 +180,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
   }
   return {
     list,
+    firstRead: async () => { if (last === undefined) await pending },
     refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } },
     watch: () => { if (last === undefined && failedAt !== undefined && pending === undefined) reread() },
     unwatch: rest,
@@ -270,6 +275,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
     },
     refresh: () => { for (const held of kept.values()) held.refresh() },
     settled: async () => { await Promise.allSettled(sources().map(async ({ provider }) => await provider.accountList())) },
+    firstReadsEnd: async () => { sources(); await Promise.allSettled([...kept.values()].map(async (held) => await held.firstRead())) },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)
