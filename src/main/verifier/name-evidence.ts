@@ -85,11 +85,7 @@ export const FORGOTTEN_NODE = 'an Ethereum node this browser no longer holds'
 /** The registry row of the Ethereum node a handle of the list last sent the verifier host stands for, with the name the person reads it by; undefined for a handle that list does not hold. */
 export type NodeRowOf = (handle: string) => ResolverRow | undefined
 
-/**
- * The rows of the nodes the handles name, once each. The light client that ran inside the verifier host (`HELIOS`) has no row. A handle main does not hold is a row nobody has rated, so a page
- * whose name it answered is held as low as one a node nobody rated answered, never let through as if no node had. Its row is `node:<handle>`, which names no row of the registry and none of the
- * load order: a handle the host sends that is also the id of one of those (`https`, `owner`) takes no rating from it.
- */
+/** The rows of the nodes the handles name, once each; the light client that ran inside the verifier host (`HELIOS`) has no row, and a handle main does not hold is a row nobody has rated (`DESIGN.md`). */
 export function nodeRowsOf (handles: readonly string[], nodeRowOf: NodeRowOf): readonly ResolverRow[] | undefined {
   const rows = new Map<string, ResolverRow>()
   for (const handle of handles) {
@@ -109,10 +105,7 @@ const nodeHandlesOf = (pointers: readonly PointerStep[]): readonly string[] =>
     return provenance.via === 'chain' ? [provenance.answeredBy.id] : provenance.via === 'integration' ? provenance.provedBy ?? [] : []
   })
 
-/**
- * Whether a name resolver's record names no provider its own reads went through (`provedBy` absent or empty): it said the record from its own cache, or main named none. Such a record
- * rests on the resolver's row alone unless the resolver reads through nodes, which the trust reader decides from the resolver's declaration.
- */
+/** Whether a name resolver's record names no provider its own reads went through (`provedBy` absent or empty), so it rests on the resolver's row alone (`DESIGN.md`). */
 const namesNoReader = (pointers: readonly PointerStep[]): boolean =>
   pointers.some((step) => step.step === 'contenthash' && step.provenance.via === 'integration' && (step.provenance.provedBy ?? []).length === 0)
 
@@ -228,10 +221,7 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
 /** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
 const unprovenNode = (provenance: SiteProvenance): string | undefined => unprovenFirstHop(provenance.pointers)
 
-/**
- * Why the identity the source reported is not one the record allows, checked here as the host checked it, since a report is the source's word
- * and the host is a process that parses what sources send (`../../standards/record-identity.ts`); undefined when it is.
- */
+/** Why the identity the source reported is not one the record allows, checked here as the host checked it (`../../standards/record-identity.ts`); undefined when it is. */
 function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
   const first = provenance.pointers[0]
   if (first?.step !== 'contenthash') return undefined
@@ -244,11 +234,7 @@ function refusedReport (provenance: SiteProvenance): string | undefined {
   return check === undefined || check.ok ? undefined : check.reason
 }
 
-/**
- * A contract a name's `web3` record names, read by the integration that serves web3:// addresses: the page is filed under the subject that integration's own page of the
- * same contract has (`protocol-evidence.ts`), its address in the spelling the integration gave, so both origins share one judgment. No hash covers the bytes, so the
- * integration's own rating is what vouches for them. Nothing is filed for a mount that did not say which contract it read, or read another than the record names.
- */
+/** A contract a name's `web3` record names, read by the integration that serves web3:// addresses: filed under the subject that integration's own page of the same contract has (`protocol-evidence.ts`; `DESIGN.md`). */
 function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
   const first = provenance.pointers[0]
   const via = provenance.servedFrom?.via
