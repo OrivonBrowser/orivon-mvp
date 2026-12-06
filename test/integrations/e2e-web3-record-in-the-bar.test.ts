@@ -31,7 +31,7 @@ import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import { reasonRevert, withMode } from '../../src/packages/web3/client/tests/synthetic.test-helpers.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, SITE_PUBLISHER, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
@@ -153,7 +153,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const env = (): Record<string, string> => ({
       ORIVON_TEST_ETH_RPC: chain.url,
       ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS),
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [HELD]: { contentcontract: MANUAL_SITE }, [TABLE]: { contentcontract: MANUAL_SITE } })
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: { contenthash: `ipfs://${rig.gateway.roots['resolver']!}`, owner: SITE_PUBLISHER }, [HELD]: { contentcontract: MANUAL_SITE }, [TABLE]: { contentcontract: MANUAL_SITE } })
     })
     try {
       // The run that installs the resolver; the pages open in a second run on the same profile, so what the install kept is what they read.
