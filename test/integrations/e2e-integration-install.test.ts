@@ -96,7 +96,8 @@ const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: stri
 const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
 
 /** The site that offers the four integrations, as a version and a score name give its files, and the feed one of them lists. */
-async function offeredSite (): Promise<{ site: (version: string, scoreName?: string) => Promise<Record<string, string>>, feed: string }> {
+/** `withStandard` false leaves out the standard, whose code only the site named in it may define: a site at an address of its own content then offers three integrations. */
+async function offeredSite (withStandard = true): Promise<{ site: (version: string, scoreName?: string) => Promise<Record<string, string>>, feed: string }> {
   const module = moduleJson()
   module.code = TRADE
   const body = JSON.stringify(module)
@@ -104,7 +105,7 @@ async function offeredSite (): Promise<{ site: (version: string, scoreName?: str
   const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
   const feedUrl = `ipfs://${await feedCid(feed)}`
   const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
-    withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+    withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, ...(withStandard ? { standard } : {}), ...(scoreName === undefined ? {} : { scoreName }) }))
   return { site, feed }
 }
 
@@ -217,7 +218,7 @@ const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${ORIGIN}#
 
 it('refuses an install while the list of installed integrations is one another version wrote: the words say which file and the way out, no question opens, and the file is the same with its copy beside it', async () => {
   await runPhase('integration-install-list-unreadable', async (check) => {
-    const { site, feed } = await offeredSite()
+    const { site, feed } = await offeredSite(false)
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
@@ -253,7 +254,7 @@ it('refuses an install while the list of installed integrations is one another v
       await stubNativeDialogs(app)
       await startInstall(app, undefined, origin)
       const asked = await openQuestion(app)
-      check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 4 integrations from '))
+      check('after the file is moved away, the install asks its question again', (await readQuestion(asked)).title.startsWith('Add 3 integrations from '))
       await answerQuestion(app, 'Cancel')
       check('and Cancel adds nothing', (await outcome(app, 1)).outcome === 'cancelled' && installedIds(userData).length === 0)
     } finally {

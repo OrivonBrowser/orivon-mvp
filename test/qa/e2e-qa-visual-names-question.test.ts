@@ -108,8 +108,8 @@ for (const scheme of SCHEMES) {
         const [row] = await readRows(panel)
         const lines = row?.detail.split('\n') ?? []
         check('one row, on, with the words and the code', said.choices.length === 1 && row?.on === true && row.tag === 'NAMES_0_1', JSON.stringify(row))
-        check('the first line names Orivon\'s ENS resolver for .eth, and Alt names for .alt has a line of its own', lines[0] === "Answered by Orivon's ENS resolver (a hidden page of ens.orivon.eth) for .eth · Integration not rated" && lines.includes('Answered by Alt names (a hidden page of alt.example) for .alt · Integration not rated'), JSON.stringify(lines))
-        check('the third says that the ending of a name picks who answers it, the last what it learns', lines.at(-2)?.startsWith("A name's ending picks who answers it") === true && lines.at(-1) === 'What it learns: the names the site asks about', JSON.stringify(lines))
+        check('the first line names Orivon\'s ENS resolver for .eth, the second names Alt names for .alt', lines[0] === "Answered by Orivon's ENS resolver (this computer) for .eth · Integration L2 · Orivon" && lines[1] === 'Answered by Alt names (a hidden page of alt.example) for .alt · Integration not rated', JSON.stringify(lines))
+        check('the third says that the ending of a name picks who answers it, the last what it learns', lines[2]?.startsWith("A name's ending picks who answers it") === true && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-question-two-resolvers-${scheme}`, {
