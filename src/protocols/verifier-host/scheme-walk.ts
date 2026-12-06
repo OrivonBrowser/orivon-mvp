@@ -62,7 +62,8 @@ function checkedAs (row: string, fixed: boolean, installed: InstalledRows): Serv
 function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined {
   if (claim.identity === undefined) return undefined
   const fixed = fixedRecordOf(claim.identity, name)
-  const record = typeof fixed === 'string' ? undefined : fixed.names.records[0]
+  if (typeof fixed === 'string') return undefined
+  const record = fixed.names.records[0]
   return record === undefined ? undefined : firstStep(fixed.names.name, record)
 }
 
