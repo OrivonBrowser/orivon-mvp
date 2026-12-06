@@ -1,5 +1,5 @@
 // The fronts ask the verifier host for a name's outcome on the route they travel. A resolver installed from a fixture site claims .fixturens, and a
-// second one, which declares that it uses other codes, claims .reachns. No session is pointed at a front yet, so the spec is the client: it sends a
+// second one, which declares that it uses other codes, claims .reachns; each site's name has an owner, so the install records who publishes it and neither row is stopped. No session is pointed at a front yet, so the spec is the client: it sends a
 // CONNECT to the name front, and to the front of a tunnel profile (a website whose entry is Nym, over the Nym stand-in), as Chromium would, and reads what each
 // front did and what the host answered it. (a) The name front asks on the host's own road and takes a name its resolver answered to the verifier.
 // (b) The Nym profile's front asks on Nym's route for the same name, and for a name no resolver knows, which the chain sends on to the engine: a name under
@@ -25,7 +25,7 @@ import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-he
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const PLAIN_SITE = 'fixturens-resolver.eth'
@@ -127,6 +127,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     try {
       const live = await launchPhase(rig, {
         names: { [PLAIN_SITE]: 'plain', [REACHING_SITE]: 'reaching' },
+        owners: ownedByPublisher(PLAIN_SITE, REACHING_SITE),
         env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: nymConfig },
         seed: (profile) => {
           // The website's entry is Nym, as a person's pick is saved: its traffic goes by the Nym profile, whose front the seam names.

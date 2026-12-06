@@ -14,6 +14,12 @@ import type { ElectronApplication } from 'playwright'
  */
 export const ALL_BUT_ROOT_DOT_RESOLVER = `--host-resolver-rules=${[...'abcdefghijklmnopqrstuvwxyz-'].map((last) => `MAP *${last} ~NOTFOUND`).join(', ')}, EXCLUDE 127.0.0.1`
 
+/** What a sealed integration host's session answers for every address: Orivon points it at a port nothing listens on (`confineHostSession`), so a page of a host carries nothing and leaks nothing. */
+export const SHUT = 'PROXY 127.0.0.1:9'
+
+/** Whether `kind`, the name a probe gives a session (`session of a page at <address>`), is the session of a package's host page, which is served at the package's own `<name>.orivon.eth`: a sealed host, shut as above. */
+export const isPackageHostPage = (kind: string): boolean => /^session of a page at https:\/\/[a-z0-9-]+\.orivon\.eth\//.test(kind)
+
 interface RawEvent { readonly type: number, readonly source?: { readonly id: number, readonly type?: number }, readonly params?: { readonly source_dependency?: { readonly id: number } } }
 interface RawNetLog { readonly constants: { readonly logEventTypes: Record<string, number>, readonly logSourceType?: Record<string, number> }, readonly events: readonly RawEvent[] }
 
