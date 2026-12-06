@@ -8,7 +8,8 @@ import type { LifetimeFacts } from '../../src/main/dev/dev-integration-lifetime.
 import { closeElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
+import { isPacketPrincipal, PACKET_ORIGINS } from '../support/preinstalled-packets.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
@@ -73,7 +74,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const secondOrigin = second ? `https://${rig.gateway.roots['second']!}.ipfs.orivon` : ''
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: NAMES(probe), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    app = await launchPhase(rig, { names: NAMES(probe), owners: ownedByPublisher(...Object.keys(NAMES(probe))), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     await devGrant(app, grantRequest(nodeOrigin, manifestOf('app.orivon.integrations.lifetime.node', 'Node site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
@@ -108,7 +109,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
     relaunch: async (env) => {
       const kept = run.userData
       await closeElectron(run.app, { keepProfile: true })
-      run.app = await launchPhase(rig, { names: NAMES(probe), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+      run.app = await launchPhase(rig, { names: NAMES(probe), owners: ownedByPublisher(...Object.keys(NAMES(probe))), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     },
     close: async () => {
       await closeElectron(run.app)
@@ -119,8 +120,9 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
 }
 
 export const startHost = async (app: ElectronApplication, principal: string): Promise<{ ok: boolean, reason?: string }> => await seam(app, 'start', principal)
-export const liveHosts = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
-export const hostPids = async (app: ElectronApplication): Promise<number[]> => (await seam<Array<{ pid: number }>>(app, 'hosts')).map((host) => host.pid)
+// The hosts of the integrations the build adds at a profile's first start may run in a fresh profile; these two name the spec's own.
+export const liveHosts = async (app: ElectronApplication): Promise<string[]> => (await seam<string[]>(app, 'live')).filter((principal) => !isPacketPrincipal(principal))
+export const hostPids = async (app: ElectronApplication): Promise<number[]> => (await seam<Array<{ pid: number, url: string }>>(app, 'hosts')).filter((host) => !PACKET_ORIGINS.includes(new URL(host.url).origin)).map((host) => host.pid)
 
 /**
  * The pid of a host's renderer once it is a process of the system. A host's web contents answers pid 0 while its renderer is being made and after it ended,

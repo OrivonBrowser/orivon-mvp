@@ -7,6 +7,7 @@
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { isPacketPrincipal } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -18,6 +19,9 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 interface NodeState { readonly heard: readonly string[], readonly paused: boolean, readonly sent: number }
 
+/** The hosts running now that are the spec's own: the hosts of the integrations the build adds at a profile's first start are none of them. */
+const liveHosts = async (run: { readonly app: ElectronApplication }): Promise<readonly string[]> => (await seam<readonly string[]>(run.app, 'live')).filter((principal) => !isPacketPrincipal(principal))
+
 const nodeState = async (run: { readonly app: ElectronApplication, readonly node: string }): Promise<NodeState> => await seam<NodeState>(run.app, 'call', run.node, 'nodeState')
 
 it('opens the runner of a node in a view of the host\'s own session, which hears the host on a BroadcastChannel and draws what it says', async () => {
@@ -26,7 +30,7 @@ it('opens the runner of a node in a view of the host\'s own session, which hears
     const entry = await run.openEntry()
     expect(await entry.locator('#section-runner h3').textContent()).toBe('Node runner')
     expect(await askDomain(entry, { type: 'runner', id: entryIdOf(entry) })).toEqual({ ok: true, runner: true })
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
+    expect(await liveHosts(run)).toEqual([])
 
     const panel = await openRunner(run, entry)
     const sheet = sheetOf(run.app)
@@ -35,7 +39,7 @@ it('opens the runner of a node in a view of the host\'s own session, which hears
     expect(await sheet!.getByRole('button', { name: 'Close' }).isVisible()).toBe(true)
 
     // The host came up for it, and what it said on the channel is what the page draws.
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([run.node])
+    expect(await liveHosts(run)).toEqual([run.node])
     expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
     expect(await drawn(panel)).toEqual({ state: 'Syncing', percent: String(NODE_STATUS.percent), blocks: NODE_STATUS.blocks, peers: NODE_STATUS.peers, disk: NODE_STATUS.disk, limit: NODE_STATUS.limit, toggle: 'Pause syncing' })
     expect(await panel.evaluate(() => (window as unknown as { runnerState: () => { statuses: number } }).runnerState().statuses)).toBeGreaterThan(0)
@@ -78,7 +82,7 @@ it('keeps the panel where it is put: it cannot be navigated away, and it ends wi
     await sheetOf(run.app)!.getByRole('button', { name: 'Close' }).click()
     expect(await waitFor(async () => !(await hostsOf(run.app)).some((each) => each.url === run.url))).toBe(true)
     expect(await waitFor(() => pageAt(run.app, run.url) === undefined && sheetOf(run.app) === undefined)).toBe(true)
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([run.node])
+    expect(await liveHosts(run)).toEqual([run.node])
 
     // Opened again, it begins afresh and hears the host again.
     const again = await openRunner(run, entry)
@@ -98,7 +102,7 @@ it('offers no runner for a node whose declaration names none, and refuses to ope
     expect(await askDomain(entry, { type: 'openRunner', id })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await entry.locator('#section-runner').count()).toBe(0)
     expect(sheetOf(run.app)).toBeUndefined()
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
+    expect(await liveHosts(run)).toEqual([])
   } finally {
     await run.close()
   }

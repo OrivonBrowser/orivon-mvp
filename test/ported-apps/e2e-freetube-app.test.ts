@@ -23,7 +23,7 @@ import { afterAll, expect, it } from 'vitest'
 
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { FREETUBE_ORIGIN as ORIGIN, grantAndServe, pinRealApp } from '../support/freetube-fixture.js'
 
 afterAll(async () => {
@@ -107,7 +107,7 @@ it(
         check('the dev-only grant and serve hooks are installed (built via scripts/build/build-e2e.mjs)', wired.hooksPresent)
         if (!wired.hooksPresent) throw new Error('dev hooks missing -- build with node scripts/build/build-e2e.mjs')
 
-        const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         check('the shell reaches its launch-time window count', windowsReady)
 
         const chrome = findChrome(app)

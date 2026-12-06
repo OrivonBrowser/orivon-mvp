@@ -106,8 +106,12 @@ const labelsOf = (items: Item[]): string[] => {
   const labels = items.map((item) => item.type === 'separator' ? '|' : item.label)
   return labels.slice(-2).join() === '|,Inspect Element' ? labels.slice(0, -2) : labels
 }
+/** The address of every web contents but an integration's host: a host is hidden, started when a call reaches it (a fresh profile has some at once), and is no tab. */
 const tabUrls = async (app: ElectronApplication): Promise<string[]> =>
-  await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((contents) => contents.getURL()))
+  await app.evaluate(({ webContents }) => {
+    const hosts = (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? []
+    return webContents.getAllWebContents().map((contents) => contents.getURL()).filter((url) => !hosts.includes(url))
+  })
 
 it('offers Copy web link beside Copy Link Address for a .eth link only, and copies the https address another browser opens', async () => {
   const { app, chrome } = await launched()

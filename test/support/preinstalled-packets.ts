@@ -25,6 +25,9 @@ import { profileDirOf } from './launch-electron.mjs'
 /** The origins of the sites the packets of this build are added from. */
 export const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packet) => originOf(packet))
 
+/** Whether `principal` (`integration:<origin>#<declaration id>`) is an integration a packet of this build adds: its host may run in a fresh profile, so a spec about the hosts of its own integrations leaves these out. */
+export const isPacketPrincipal = (principal: string): boolean => PACKET_ORIGINS.some((origin) => principal.startsWith(`integration:${origin}#`))
+
 /** The id of every row a packet adds at a profile's first start: `<origin>#<declaration id>`, for each id its listing names. */
 const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap((packet) => packet.ids.map((id) => `${originOf(packet)}#${id}`)))
 

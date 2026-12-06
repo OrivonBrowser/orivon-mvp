@@ -360,12 +360,21 @@ export function shownOnIpfs (url: string): string {
   return ADDRESSES_ON_IPFS.displayUrl(url)
 }
 
+/**
+ * How many windows the shell has: the chrome and its tabs. An integration's host is a hidden web contents the pool starts when a call reaches it, which Playwright lists among the windows too,
+ * and a fresh profile has some at once (the Wallet System asks each address list of the wallet package to describe itself, and the package's Account makes its first account), so a host is no window of the shell.
+ */
+export async function shellWindowCount (app: ElectronApplication): Promise<number> {
+  const hosts = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? [])
+  return app.windows().filter((page) => !hosts.includes(page.url())).length
+}
+
 export async function navigateToFixture (
   app: ElectronApplication,
   url: string,
   expectedTitle: string
 ): Promise<ReturnType<typeof findChrome>> {
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, url)
