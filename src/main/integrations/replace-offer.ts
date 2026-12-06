@@ -8,10 +8,13 @@ import type { PlanItem } from './install-plan.js'
 /** Asks about `rows` where the person is looking, and takes what they answer to the registry. */
 export type ReplaceOffer = (rows: readonly EntryRef[], caller: DialogCaller | undefined, signal: AbortSignal | undefined) => Promise<void>
 
-/** The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, each scheme of a protocol and the AI agent, one of which is in use at a time. */
+/**
+ * The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, each scheme of a protocol and the AI agent, one of which is in use at a time.
+ * A row of the load order that a protocol brings under an id of its own (`row`) is no scheme of it, and its key may be the scheme's own: asking about it would ask the same question twice.
+ */
 export function replaceable (item: PlanItem): readonly EntryRef[] {
   if (item.declaration.type === 'crypto') return item.declaration.codes.map((key): EntryRef => ({ id: item.id, key }))
-  return item.declaration.type === 'ai-agent' || item.declaration.type === 'protocol' ? item.entries.map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
+  return item.declaration.type === 'ai-agent' || item.declaration.type === 'protocol' ? item.entries.filter((entry) => entry.row === undefined).map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
 }
 
 /** The Crypto, protocol and AI agent rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */

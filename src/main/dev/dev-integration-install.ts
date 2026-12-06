@@ -15,6 +15,7 @@ import { watchPages } from '../children/watch-pages.js'
 import type { HistoryService } from '../history/history-service.js'
 import type { HostPoolReading } from '../integration-host/host-pool.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
 import { move } from '../../integrations/registry-edit.js'
 import { capabilityOfGrantId } from '../integrations/capability-grant-id.js'
@@ -61,8 +62,8 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   poolReading: () => HostPoolReading
   /** Every web contents the process holds that is an integration's, whatever the pool says. */
   hosts: () => readonly HostFacts[]
-  /** Calls the host page's global function `name` with one argument and returns what it resolves to. */
-  call: (principal: Principal, name: string, argument?: unknown) => Promise<unknown>
+  /** Calls the host page's global function `name` with one argument and returns what it resolves to; the host of the integration's instance on the tunnel `route` when one is given, the host of its own route otherwise. */
+  call: (principal: Principal, name: string, argument?: unknown, route?: TunnelKind) => Promise<unknown>
   /** Live pages the page tracker counts at `origin`: a host is no page, so it adds none. */
   pagesAt: (origin: string) => number
   /** The addresses in the profile's history that start with `prefix`; null when the history is not reachable from here. */
@@ -109,10 +110,10 @@ export function provideHistoryToHostSeam (history: Pick<HistoryService, 'list'>)
   if (SEAM_ENABLED) shellHistory = history
 }
 
-function contentsOf (host: IntegrationHost, principal: Principal): WebContents {
-  const pid = host.adapterOf(principal)?.pid
+function contentsOf (host: IntegrationHost, principal: Principal, route?: TunnelKind): WebContents {
+  const pid = host.adapterOf(principal, route)?.pid
   const found = webContents.getAllWebContents().find((candidate) => isIntegrationHost(candidate) && !candidate.isDestroyed() && candidate.getOSProcessId() === pid)
-  if (pid === undefined || found === undefined) throw new Error(`no host is running for ${principal}`)
+  if (pid === undefined || found === undefined) throw new Error(`no host is running for ${principal}${route === undefined ? '' : ` on the ${route} tunnel`}`)
   return found
 }
 
@@ -164,7 +165,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     })),
     pagesAt: (origin) => pages.countAt(origin),
     historyUnder: (prefix) => shellHistory === undefined ? null : shellHistory.list().filter((entry) => entry.url.startsWith(prefix)).map((entry) => entry.url),
-    call: async (principal, name, argument) => await callPageFunction(contentsOf(host, principal), name, argument),
+    call: async (principal, name, argument, route) => await callPageFunction(contentsOf(host, principal, route), name, argument),
     surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE),
     callProvided: async (principal, code, fn, args, deadlineMs, answers) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: `__orivonDevComponent.call(${JSON.stringify(code)}, ${JSON.stringify(fn)}, ${jsonOf(args)}, ${String(deadlineMs)}, ${JSON.stringify(answers ?? {})})` }]),
     componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number,
