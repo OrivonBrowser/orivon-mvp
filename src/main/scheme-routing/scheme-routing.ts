@@ -56,11 +56,13 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
   const { apps, choices, queue } = deps
 
   const routing: LinkRouting<W> = {
-    // An app the person chose in this run holds the active place, and the row that reads links in place is idle: the link is the app's.
+    // An app the person chose in this run holds the active place, and the row that reads links in place is idle: the link is the app's. A normal session's choice is the active row's own site, which is no other app.
     inPlace: (scheme, url, from) => {
-      if (deps.entries === undefined || deps.inPlace === undefined || choices.get(scheme) !== undefined) return false
+      if (deps.entries === undefined || deps.inPlace === undefined) return false
       const row = activeInPlaceRow(deps.entries(), scheme, deps.revocationOf ?? (() => undefined))
       if (row === undefined) return false
+      const chosen = choices.get(scheme)
+      if (chosen !== undefined && chosen !== row.origin) return false
       deps.inPlace.open(row, url, from)
       return true
     },
