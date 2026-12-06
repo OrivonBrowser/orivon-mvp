@@ -4,7 +4,7 @@
 the build turns it into the files of the site `https://extensions.orivon.eth`, and a new profile adds the extension that site carries (uBlock Origin) at its first start, with no question and pinned to the toolbar, unless the default profile's switch is off (`ORIVON_DEFAULT_PROFILE=off`: no extension is added, and the site is not tried).
 The extension is an `extension` declaration whose `hash` is the SHA-256 of the `.crx` ([`integration/declaration.ts`](integration/declaration.ts)), and the `.crx` is one of the packet's files. After the first start the
 copy is any carried extension's: it appears under the package on the shelf, is removed on the Extensions page like any other, and is added back by the package page's Add after the install question, naming the site as
-the carrier: a package the build carries stays on the shelf with no integration while its origin holds nothing (one rule for every packet, read from the build's list), so that page stays, and what it offers is read from the files the build holds for the site ([`../../main/preinstalled/served.ts`](../../main/preinstalled/served.ts)).
+the carrier: a package the build carries and the profile added stays on the shelf with no integration while its origin holds nothing (one rule for every packet, read from the build's list and the pre-install's record), so that page stays, and what it offers is read from the files the build holds for the site ([`../../main/preinstalled/served.ts`](../../main/preinstalled/served.ts)).
 
 | Path | What it is | Tied to Electron? |
 |---|---|---|

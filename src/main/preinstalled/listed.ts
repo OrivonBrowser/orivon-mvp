@@ -73,6 +73,11 @@ export function listedPackagesOf (packets: readonly ListedSite[]): readonly List
   })
 }
 
+/** The packages of `listedPackagesOf` whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal does not unsay): a packet that was refused or never tried is none. */
+export function addedPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean): readonly ListedPackage[] {
+  return listedPackagesOf(packets).filter(({ origin }) => added(origin))
+}
+
 /** The package names the list pairs with an origin, as a question: `listedPackagesOf`, and no other site is read as holding a packet's name. */
 export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
   const pairs = new Map(listedPackagesOf(packets).map(({ name, origin }) => [name, origin]))

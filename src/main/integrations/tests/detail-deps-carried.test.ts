@@ -35,7 +35,7 @@ describe('which packages the package facts say the build\'s list pairs with an o
   const listed = [{ name: 'orivon.swarm', origin: PACKET, title: 'Swarm' }]
 
   it('are the list\'s, read at each ask, whether or not their origin holds anything', () => {
-    const names = createPackageNames({ userData: undefined, listed })
+    const names = createPackageNames({ userData: undefined, listed: () => listed })
     expect(packageFacts(contextOf(names)).listed?.()).toEqual(listed)
     expect(names.list()).toEqual([])
   })
@@ -44,7 +44,7 @@ describe('which packages the package facts say the build\'s list pairs with an o
     const context = contextOf(undefined)
     const facts = packageFacts(context)
     expect(facts.listed?.()).toEqual([])
-    ;(context as { integrationInstall?: unknown }).integrationInstall = { packageNames: createPackageNames({ userData: undefined, listed }) }
+    ;(context as { integrationInstall?: unknown }).integrationInstall = { packageNames: createPackageNames({ userData: undefined, listed: () => listed }) }
     expect(facts.listed?.()).toEqual(listed)
   })
 })

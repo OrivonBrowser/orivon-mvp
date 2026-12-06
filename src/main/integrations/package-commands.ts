@@ -46,7 +46,7 @@ export interface PackageFacts {
   readonly carriedFor?: (origin: string) => Promise<readonly CarriedOffer[]>
   /** Whether the build's own list of packets pairs `origin` with a package name: that package's card says the build carries it. Without it no card does. */
   readonly carried?: (origin: string) => boolean
-  /** The packages the build's own list of packets pairs with an origin, read at each ask: each stays a package while its origin holds nothing. Without it a package exists only while its origin holds a row. */
+  /** The packages the build's own list of packets pairs with an origin and the profile added, read at each ask: each stays a package while its origin holds nothing. Without it a package exists only while its origin holds a row. */
   readonly listed?: () => readonly ListedPackage[]
 }
 

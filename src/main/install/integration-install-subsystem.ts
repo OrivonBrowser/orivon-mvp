@@ -25,7 +25,8 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
-import { addsOf, listedPackagesOf, listedSites, pairedNamesOf, readListed } from '../preinstalled/listed.js'
+import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed } from '../preinstalled/listed.js'
+import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
@@ -105,8 +106,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const installDeps = {
       loader,
       integrations,
-      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: listedPackagesOf(listed.packets) }),
+      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists and the profile added stays a package while it holds nothing.
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => addedPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),

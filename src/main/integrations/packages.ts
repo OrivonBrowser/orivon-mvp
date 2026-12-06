@@ -95,8 +95,8 @@ export interface PackagesInput {
   /** Whether the build's own list of packets pairs `origin` with its package name. Without it, or while the list is not known, no package is carried. */
   readonly carried?: (origin: string) => boolean
   /**
-   * The packages the build's own list of packets pairs with an origin (`PackageNames.listed`). One whose origin holds nothing here is still a card, carried, with no member: the page of the
-   * package stays reachable and offers what it carries. Without it, or while the list is not known, a package exists only while its origin holds a row.
+   * The packages the build's own list of packets pairs with an origin and the profile added (`PackageNames.listed`). One whose origin holds nothing here is still a card, carried, with no member: the page of
+   * the package stays reachable and offers what it carries. Without it, or while the list is not known, a package exists only while its origin holds a row.
    */
   readonly listed?: readonly ListedPackage[]
 }

@@ -6,7 +6,7 @@
 // use as a whole, or an entry of it that it cannot read, makes the store unusable (`usable`): the name an entry held would be forgotten otherwise, so
 // no package is added until the person has dealt with the file. Only bytes that are not JSON start an empty list, once their copy is kept. A name under the
 // reserved prefix is an origin's only where the build's list pairs the two (`paired`); a record of such a name that the list no longer pairs is forgotten. The list's own pairs
-// (`listed`) are a fact of the build and no record: a package of them is still a package while its origin holds nothing (`packages.ts`).
+// (`listed`), those the profile has added, are no record of this file: such a package is still a package while its origin holds nothing (`packages.ts`).
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -41,7 +41,7 @@ export interface PackageRecord {
   readonly info?: PackageInfo
 }
 
-/** A package the build's list of packets pairs with an origin: read from the list itself, so it holds with no record and whatever its origin holds. */
+/** A package the build's list of packets pairs with an origin: read from the list itself, so it holds with no record of this file and whatever its origin holds. */
 export interface ListedPackage {
   readonly name: string
   readonly origin: string
@@ -58,7 +58,7 @@ export interface PackageNames {
   readonly of: (origin: string) => PackageRecord | undefined
   /** Whether the build's own list pairs a name under the reserved prefix with an origin: the only way an installed manifest holds one. */
   readonly paired: PairedNames
-  /** The packages the build's list pairs with an origin, in the list's order, whether or not their origin holds anything now. */
+  /** The packages the build's list pairs with an origin that the profile has added, in the list's order, whether or not their origin holds anything now. Read at each ask. */
   readonly listed: () => readonly ListedPackage[]
   /**
    * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. Returns what puts the
@@ -75,8 +75,8 @@ export interface PackageNamesOptions {
   readonly writable?: boolean
   /** The names the build's own list pairs with an origin. Absent, none: no manifest holds a name under the reserved prefix. */
   readonly paired?: PairedNames
-  /** The packages the build's list pairs with an origin (`paired` says the same pairs as a question). Absent, none. */
-  readonly listed?: readonly ListedPackage[]
+  /** The packages the build's list pairs with an origin that the profile has added (`paired` says the same pairs as a question), read at each ask. Absent, none. */
+  readonly listed?: () => readonly ListedPackage[]
   readonly log?: Log
 }
 
@@ -157,7 +157,6 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
   const log = prefixed(options.log ?? ((message: string) => { console.warn(message) }), AREA)
   const path = options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, PACKAGE_NAMES_FILE)
   const paired: PairedNames = options.paired ?? (() => false)
-  const listed = readListed(options.listed)
   const opened = path === undefined ? { records: [], usable: true } : open(path, log, paired)
   const writable = options.writable !== false
   const { usable } = opened
@@ -182,7 +181,7 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
     list: () => held,
     of: (origin) => held.find((record) => record.origin === origin),
     paired,
-    listed: () => listed,
+    listed: () => readListed(options.listed?.()),
     keep: (record, live) => {
       if (!usable || !writable) return undefined
       const checked = readRecord(record, paired)

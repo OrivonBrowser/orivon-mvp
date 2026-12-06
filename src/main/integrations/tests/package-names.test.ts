@@ -68,7 +68,7 @@ describe('the names of the packages a profile holds', () => {
 
   it('holds the packages the build\'s list pairs with an origin whatever its origin holds, and keeps none that a record could not name', () => {
     const NODES = 'https://nodes.orivon.eth'
-    const names = createPackageNames({ userData: undefined, listed: [
+    const names = createPackageNames({ userData: undefined, listed: () => [
       { name: 'orivon.nodes', origin: NODES, title: 'Nodes' },
       { name: 'orivon.plain', origin: 'https://plain.orivon.eth' },
       { name: 'orivon.nodes', origin: 'https://again.orivon.eth' },
