@@ -1,5 +1,6 @@
 // A name under a namespace whose name resolver the build lists and the profile has not added is closed, says so, and Name resolution shows the resolver. One fixture packet declares `.fixturens`
-// (a namespace no built-in resolver holds: `.eth` has one, which answers for itself) and no rig serves its site, so a start does not add it. Whatever way its install ends short of added (refused for any reason, cut short, given up, still being added), the spec names the
+// (a namespace no built-in resolver holds: `.eth` has one, which answers for itself) and asks for a code this build does not define, which no resolver may do, so its install is refused at every start and the packet is never added.
+// Its files are the ones the listing records, so the namespace it declares is read from them and stays closed. Whatever way its install ends short of added (refused for any reason, cut short, given up, still being added), the spec names the
 // outcome it saw and holds every state to the same words:
 //   - `https://shop.fixturens/` opens the verifier's page for an unavailable site (the tab is titled "Cannot check this site right now") that says the resolver for .fixturens names is not added, with the
 //     reason, that nothing was looked up in DNS and that Orivon tries again at the next start; never "no usable record";
@@ -28,6 +29,8 @@ const HEADING = 'Names ending .fixturens'
 const HOST = 'shop.fixturens'
 const ROW_NAME = `Name resolver from ${SITE}`
 const TRY_AGAIN = /^Try adding .* again/
+/** A code no definition of this build holds: a name resolver that uses it is refused at install, since what it would reach is unknown. */
+const UNDEFINED_CODE = 'FIXTURE_TABLE_0_1'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -37,7 +40,7 @@ const groupOf = (page: Page): Locator => page.locator('section.group', { has: pa
 const wordsAt = async (page: Page, at: number): Promise<string> => (await groupOf(page).locator('.irow').nth(at).locator('.row-pending').textContent()) ?? ''
 
 it('[app:integration-closed-namespace-row] a resolver the build lists that is not added closes its namespace with words that say so, and Name resolution lists it with Try again and the engine row to place', async () => {
-  const files = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}`, namespaces: ['.fixturens'] })) as Record<string, string>
+  const files = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}`, namespaces: ['.fixturens'], uses: [{ code: UNDEFINED_CODE, why: 'To look names up in a table this build does not define.' }] })) as Record<string, string>
   const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], files, OWNER, PACKET)])
   const first = await launchShell({ env: listing.env })
   const app = first.app
