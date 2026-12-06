@@ -8,7 +8,8 @@ import type { WalletBalances } from './balances.js'
 
 export function balancesOverStandards (standards: StandardsService, now: () => number = Date.now): WalletBalances {
   return createWalletBalances({
-    nodesFor: (code) => standards.providers.providersFor(code)
+    // The router's own walk, so a test build's stand-in for a node, which no row names, is a node the reads ask as the router does.
+    nodesFor: (code) => standards.providers.walkFor(code)
       .filter((provider) => provider.codes.includes(code) && answersGroup(provider, code, 'read'))
       .map((provider) => ({ id: provider.id, name: provider.name })),
     callInternal: (...call) => standards.router.callInternal(...call),
