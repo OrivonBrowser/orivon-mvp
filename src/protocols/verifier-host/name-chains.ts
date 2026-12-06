@@ -187,7 +187,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
 
   /**
    * The rows `name`'s chain walks: the group's, with the seam answering in place of one of them when the map holds the name. The row keeps its place, state and title, and
-   * its handle when it is the host's own, so a page a fixture name loaded is held to the rating of the row it was held to. A group with no row to stand in for is the group's.
+   * its handle when it is the host's own or the one the suite named, so a page a fixture name loaded is held to the rating of the row it was held to. A group with no row to stand in for is the group's.
    */
   function rowsFor (name: string, namespace: Namespace): ChainRow[] {
     const rows = rowsOf(namespace)
@@ -198,7 +198,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     if (row?.kind !== 'integration') return rows
     const ask: AskRow = async (asked, signal) => ({ kind: 'records', records: await seam.resolve(asked, signal), answeredBy: FIXTURE_RESOLVER_ID })
     const { handle, ...rest } = row
-    return rows.map((one, index) => index === at ? { ...rest, ask, ...(row.own === true && handle !== undefined ? { handle } : {}) } : one)
+    return rows.map((one, index) => index === at ? { ...rest, ask, ...((row.own === true || row.standIn === true) && handle !== undefined ? { handle } : {}) } : one)
   }
 
   function rowsOf (namespace: Namespace): ChainRow[] {
