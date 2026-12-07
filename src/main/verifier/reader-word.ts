@@ -13,10 +13,15 @@ export const READER_RATING_WAIT_MS = 3_000
 /**
  * Whether the word of the reader behind `row` is taken as the check of the bytes it served. It is unless a provider the person has on rates the reader Level 1: a reader nobody has rated, one
  * still being asked about and one the registry cannot name count, as they lend a page Level 2, and a reader rated Level 2 or above counts, a Level 4 reader fully. Never decided from the row's
- * id, scheme or package. Asks the providers at each call, so a rating that has moved since the last read decides this one; nothing is kept here.
+ * id, scheme or package. Asks the providers at each call, so a rating that has moved since the last read decides this one; nothing is kept here. `settledFirst`: a rating the providers have settled answers without waiting, and only a reader no provider has settled yet is waited for (Site info's words, which show a rating and decide no load).
  */
-export async function readerWordCounts (row: string, levelFor: SourceLevelFor | undefined, waitMs: number = READER_RATING_WAIT_MS): Promise<boolean> {
+export async function readerWordCounts (row: string, levelFor: SourceLevelFor | undefined, waitMs: number = READER_RATING_WAIT_MS, settledFirst = false): Promise<boolean> {
   if (levelFor === undefined) return true
+  if (settledFirst) {
+    // Asked with no wait: the providers are asked beside it, and what they last settled answers at once. A question Site info asks while a provider is out of reach would otherwise wait the whole `waitMs` for it, and the page's own look at the provider after that wait again.
+    const settled = await levelFor(row, 0).catch(() => 'not rated' as const)
+    if (typeof settled === 'object') return settled.level > 1
+  }
   const rating = await levelFor(row, waitMs).catch(() => 'not rated' as const)
   return rating === 'not rated' || rating === 'pending' || rating.level > 1
 }
@@ -31,14 +36,14 @@ export async function answerReaderWord (counts: ((row: string) => Promise<boolea
   }
 }
 
-let rule: ((row: string) => Promise<boolean>) | undefined
+let rule: ((row: string, settledFirst?: boolean) => Promise<boolean>) | undefined
 
 /** Sets how the person's providers rate a reader (`readerCountsOf`), which the host's questions and the record of a grant are answered by; until it is set, no reader's word counts. */
-export function useReaderWordRule (counts: (row: string) => Promise<boolean>): void { rule = counts }
+export function useReaderWordRule (counts: (row: string, settledFirst?: boolean) => Promise<boolean>): void { rule = counts }
 
 /** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`), asked as each question needs it. */
-export async function readerWordNow (row: string): Promise<boolean> {
-  return rule !== undefined && await rule(row)
+export async function readerWordNow (row: string, settledFirst = false): Promise<boolean> {
+  return rule !== undefined && await rule(row, settledFirst)
 }
 
 /**
@@ -49,13 +54,13 @@ export async function readerWordNow (row: string): Promise<boolean> {
  * later load nobody checked asks about again, and `checked` is the strict one. So a grant given while a document that loaded under `unchecked-https` is shown is recorded `checked` when something vouches for its bytes at the
  * grant: the reader's word counting now, or, for a claimed scheme's page, the integration that served it being uncapped at the load or at the grant. A document that loaded `checked` stays recorded `checked` when the rating
  * falls. Site info is the one surface that says what the rating is now, and it can differ from the load's word until the tab loads again. */
-export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
+export async function checkerWordCounts (provenance: SiteProvenance, settledFirst = false): Promise<boolean> {
   const checker = provenance.servedFrom?.checkedBy ?? provenance.servedFrom?.keyedBy
-  return checker === undefined || await readerWordNow(checker.id)
+  return checker === undefined || await readerWordNow(checker.id, settledFirst)
 }
 
 /** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */
 export function readerCountsOf (ctx: Parameters<typeof sourceLevelOf>[0] & Parameters<typeof protocolRowsOfContext>[0], scores: Parameters<typeof sourceLevelOf>[1]): (row: string) => Promise<boolean> {
   const levelFor = sourceLevelOf(ctx, scores, protocolRowsOfContext(ctx))
-  return async (row) => await readerWordCounts(row, levelFor)
+  return async (row, settledFirst) => await readerWordCounts(row, levelFor, undefined, settledFirst === true)
 }

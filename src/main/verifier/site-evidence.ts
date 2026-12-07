@@ -114,7 +114,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (page !== undefined && live !== null && pin === null) {
       const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
       const mount = provenanceOfDocument(live, document)
-      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount))
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount, true))
     }
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
@@ -122,7 +122,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     // The words follow the rating now, asked at each question: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other, and one rated above Level 1
     // again says it was checked again. A tab's grants are not drawn from this: they are recorded under the word its document loaded under (`loadedUnderOrigin`), which gates nothing on the page shown and only picks which
     // grants a later load nobody checked asks about again, so after a rating moves Site info and a grant can say different things until the tab loads again.
-    const counted = live !== null && !await checkerWordCounts(live) ? withoutReadersCheck(live) : live
+    const counted = live !== null && !await checkerWordCounts(live, true) ? withoutReadersCheck(live) : live
     return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf, inputs.heldRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'

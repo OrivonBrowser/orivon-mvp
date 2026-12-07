@@ -31,6 +31,22 @@ describe('whether a reader\'s word counts as the check of the bytes it served', 
     expect(seen).toEqual([['builtin:any-row', 250], ['https://other.example#d@bzz', 3000]])
   })
 
+  it('answers a question asked for Site info from the rating the providers last settled, without waiting for them, and waits only when none was settled', async () => {
+    const seen: number[] = []
+    const settledAt = (rating: SourceRating): SourceLevelFor => async (_row, waitMs) => { seen.push(waitMs); return waitMs === 0 ? rating : { level: 4, by: 'a provider that answered late' } }
+    expect(await readerWordCounts(ROW, settledAt({ level: 1, by: 'a provider' }), 3000, true)).toBe(false)
+    expect(seen).toEqual([0])
+    seen.length = 0
+    expect(await readerWordCounts(ROW, settledAt({ level: 3, by: 'a provider' }), 3000, true)).toBe(true)
+    expect(seen).toEqual([0])
+    seen.length = 0
+    expect(await readerWordCounts(ROW, settledAt('pending'), 3000, true)).toBe(true)
+    expect(seen).toEqual([0, 3000])
+    seen.length = 0
+    expect(await readerWordCounts(ROW, settledAt({ level: 1, by: 'a provider' }), 3000)).toBe(true)
+    expect(seen).toEqual([3000])
+  })
+
   it('reads the rating at each call, so a reader that moves to Level 1 stops counting', async () => {
     let rating: SourceRating = { level: 4, by: 'a provider' }
     const levelFor: SourceLevelFor = async () => rating
