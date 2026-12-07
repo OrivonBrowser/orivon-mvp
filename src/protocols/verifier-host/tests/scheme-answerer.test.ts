@@ -157,6 +157,68 @@ describe('mount', () => {
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
   })
 
+  describe('a mount the row let go of', () => {
+    const FILE = { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }
+    /** A row that holds the mounts it minted, and ends them all when `retire` is called, as a row does for a space the browser retired. */
+    function forgetful (identityOf: (made: number) => string = () => 'fixproto:hello') {
+      const held = new Set<string>()
+      let made = 0
+      const script = canonicalThen((ask) => {
+        if (ask.call.fn === 'mount') { made += 1; held.add(`m${String(made)}`); return { mountId: `m${String(made)}`, identity: identityOf(made), problem: null, detail: null } }
+        return held.has((ask.call as { mountId: string }).mountId) ? FILE : new ProtocolCallFailed('invalid', 'not a mount of this protocol')
+      })
+      return { script, retire: () => { held.clear() } }
+    }
+
+    it('is made again once, in the same space, and the read is asked again under the new mount', async () => {
+      const row = forgetful()
+      const { answerer, asked } = harness(row.script)
+      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+      expect((await site.open('/a', undefined, undefined, undefined, '')).size).toBe(3)
+      row.retire()
+      expect((await site.open('/b', undefined, undefined, undefined, '')).size).toBe(3)
+      const mounts = asked.filter((ask) => ask.call.fn === 'mount')
+      expect(mounts).toHaveLength(2)
+      expect(mounts[1]).toMatchObject({ partition: mounts[0]?.partition, deadlineMs: 30_000, call: { fn: 'mount', name: 'hello' } })
+      expect(asked.filter((ask) => ask.call.fn === 'read').map((ask) => (ask.call as { mountId: string }).mountId)).toEqual(['m1', 'm1', 'm2'])
+      expect((await site.open('/c', undefined, undefined, undefined, '')).size).toBe(3)
+      expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(2)
+    })
+
+    it('is made again once for the reads of a page that were all in flight when the row let it go', async () => {
+      const row = forgetful()
+      const { answerer, asked } = harness(row.script)
+      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+      row.retire()
+      const files = await Promise.all(['/a', '/b', '/c'].map(async (path) => await site.open(path, undefined, undefined, undefined, '')))
+      expect(files.map((file) => file.size)).toEqual([3, 3, 3])
+      expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(2)
+    })
+
+    it('is not served when the row says it reads other content than it did, and the read is the fault it was before', async () => {
+      const row = forgetful((made) => made === 1 ? 'fixproto:hello' : 'fixproto:changed')
+      const { answerer } = harness(row.script)
+      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+      row.retire()
+      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unavailable' })
+    })
+
+    it('is asked no more than once for a read: a row that still refuses the new mount\'s read is the fault of the source', async () => {
+      const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed('invalid', 'invalid')))
+      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+      expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(2)
+      expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(2)
+    })
+
+    it('is not made again for a failure that is not the row letting go: an unavailable row is asked once', async () => {
+      const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed('unavailable', 'down')))
+      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unavailable' })
+      expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(1)
+    })
+  })
+
   it('hands the calls that serve a site\'s content to the carrier, the mount and each read, and the spelling of a name to none', async () => {
     const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
       ? MOUNTED
