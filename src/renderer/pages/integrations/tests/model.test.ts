@@ -257,6 +257,13 @@ describe('the cards of the Health view', () => {
     expect(problemRows(snapshot([row('b', 'k', 0), row('c', 'k', 1, { state: 'off', health: { status: 'off' } })]))).toEqual([])
   })
 
+  it('has a card for a row that stands Off and needs setup, which is a row held Off for another row\'s sake, and none for one the person switched Off', () => {
+    const held = row('node', 'IPFS_0_1', 0, { state: 'off', health: { status: 'needs-setup', reason: 'Turned off in Integrations, under Loading', heldOff: true } })
+    expect(problemRows(snapshot([held, row('mine', 'k', 0, { state: 'off', health: { status: 'off' } })])).map((each) => each.id)).toEqual(['node'])
+    expect(problemRows(snapshot([row('failed', 'k', 0, { state: 'off', health: { status: 'failing', reason: 'x', since: 1 } })]))).toEqual([])
+    expect(needsAttention(snapshot([held]))).toBe(true)
+  })
+
   it('lists what Orivon turned off first, then what fails, then what needs setup', () => {
     const rows = [
       row('setup', 'k', 0, { health: { status: 'needs-setup', reason: 'x' } }),

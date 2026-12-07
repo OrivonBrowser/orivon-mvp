@@ -12,6 +12,7 @@ import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { IPFS_DECLARATION, IPFS_DECLARATION_ID, READER_ENTRY, READER_SCRIPT_PATH } from '../../src/packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { IPFS_ICON } from '../../src/packages/ipfs/node/declaration.js'
 import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { asPage } from '../support/e2e-helpers.js'
 import { devGrant } from '../support/web3sites-kept-support.js'
@@ -56,7 +57,8 @@ async function builtReaderFiles (): Promise<Record<string, string>> {
     if (bytes === undefined) throw new Error(`the build's IPFS packet has no ${path}`)
     return new TextDecoder().decode(bytes)
   }
-  return { [READER_ENTRY]: text(`/${READER_ENTRY}`), [READER_SCRIPT_PATH.slice(1)]: text(READER_SCRIPT_PATH) }
+  // The reader's declaration names the package's picture, so the packet that carries the declaration carries the file: an install refuses a declared icon the packet lacks.
+  return { [READER_ENTRY]: text(`/${READER_ENTRY}`), [READER_SCRIPT_PATH.slice(1)]: text(READER_SCRIPT_PATH), [IPFS_ICON]: text(`/${IPFS_ICON}`) }
 }
 
 /** The reader's declaration as the package makes it, naming the node at `port` in its one loopback `tcp.connect` pattern, as the package's names the port its node holds. */

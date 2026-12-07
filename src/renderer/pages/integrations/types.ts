@@ -24,6 +24,8 @@ export interface RowHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it. */
   readonly startFailed?: true
+  /** Set on a row that stands Off for another row's sake, which the person did not choose: the reason says where to turn that row on. */
+  readonly heldOff?: true
 }
 
 /** Who a use is answered through: the browser-wide order, or the one integration named for the row alone. */

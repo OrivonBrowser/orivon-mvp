@@ -4,12 +4,15 @@
 import { loadRowEntryId } from '../../../../integrations/load-rows.js'
 import { DEFAULT_LOAD_ORDER, rowWordsOf } from '../../../../protocols/resolution/load-order.js'
 import type { InstalledRow, InstalledRows, LoadMode, LoadRow, RowWords } from '../../../../protocols/resolution/load-order.js'
+import { IPFS_NODE_DECLARATION_ID } from '../../node/declaration.js'
 import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../declaration.js'
 
 /** The origin the package's page is served at, which its rows' ids are made from. */
 export const IPFS_ORIGIN = 'https://ipfs.orivon.eth'
 export const NODE_ROW_ID = loadRowEntryId(IPFS_ORIGIN, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW)
 export const GATEWAYS_ROW_ID = loadRowEntryId(IPFS_ORIGIN, IPFS_DECLARATION_ID, IPFS_RECORD, GATEWAYS_ROW)
+/** The registry's id of the node itself, the integration the node row reads through: what its Health card is named by. */
+export const NODE_ID = `${IPFS_ORIGIN}#${IPFS_NODE_DECLARATION_ID}`
 
 const installedOf = (own: string): InstalledRow => {
   const declared = IPFS_DECLARATION.loadRows?.find((row) => row.id === own)

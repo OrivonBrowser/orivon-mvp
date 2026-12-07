@@ -15,6 +15,7 @@ import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { IPFS_NODE_DECLARATION_ID } from '../../src/packages/ipfs/node/declaration.js'
 import { packetIntegrationId } from '../support/preinstalled-packets.js'
 import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
@@ -68,7 +69,7 @@ const NEEDY_BUNDLE = 'cd'.repeat(32)
 /** What the provider says of the cards the Health view draws: the installed node that cannot answer, and the IPFS node once it is switched off. */
 export const healthVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => ({
   [`integration:${NEEDY_BUNDLE}#needy`]: { level: 2, warnings: [{ kind: 'malware' }] },
-  [await ipfsReaderId()]: { level: 4 }
+  [await packetIntegrationId(IPFS_PACKET, IPFS_NODE_DECLARATION_ID)]: { level: 4 }
 })
 
 /** A provider that names itself `name`, is served over TLS with `tls` (an installed provider's address must be https) and, with `hold`, answers no request for the file of the bucket `hold.bucket` until `hold.until` settles. */

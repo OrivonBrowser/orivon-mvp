@@ -335,7 +335,8 @@ export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
  */
 export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
-  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  // A row that stands Off for another row's sake (a node whose reading row is Off) is no choice of the person's: its card says where to turn that row on.
+  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.health.status === 'needs-setup' && (row.state !== 'off' || row.health.heldOff === true)) || (row.state !== 'off' && row.health.status === 'failing')
   const first = new Map<string, IntegrationRow>()
   for (const row of snapshot.rows) {
     const held = first.get(row.id)

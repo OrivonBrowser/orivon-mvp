@@ -13,6 +13,7 @@ import { STOP_WORDS } from '../../integrations/publisher.js'
 import { servingRows } from '../../integrations/serving.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
+import { heldOffWords } from './held-node.js'
 import { UNREAD_SERVER_WORDS, serverUnread } from './unread-server.js'
 import { declarationIdOf } from '../../integrations/load-rows.js'
 import type { NymState } from '../route/nym-status.js'
@@ -255,6 +256,9 @@ function healthReader (sources: HealthSources): BuiltinHealth['healthOf'] {
     }
     if (entry.state === 'off' || entry.state === 'idle') {
       failingSince.delete(entry.id)
+      // A node that stands Off because the row that reads through it is Off is not the person's choice of the node: the card says where it is switched on.
+      const held = entry.state === 'off' ? heldOffWords(entry, sources.entries(), sources.revocationOf) : undefined
+      if (held !== undefined) return { status: 'needs-setup', reason: held, heldOff: true }
       return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
     }
     // A server named for content whose reader reads this computer alone stays in the person's order and is never asked: the row says so.
