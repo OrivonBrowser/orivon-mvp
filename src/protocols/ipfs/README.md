@@ -93,13 +93,11 @@ about 30 s, and a handshake a peer cut makes it answer a misleading instant 404 
 that window together, and Chromium never asks again for a stylesheet, script or image that got an error page. So
 `block-fetch.ts` asks again after `LOCAL_NODE_MISS_MEMORY_MS` (32 s, the memory plus a margin), twice at most, a
 retry starting no later than 90 s after the first try began and only while the request is still wanted
-(`retryWhileWanted`, in [`../gateways/fetch-passes.ts`](../gateways/fetch-passes.ts); the figures and what they
-mean for the worst wait are with `LOCAL_NODE_BLOCK_RETRY` in `gatherer.ts`). Only an `unavailable` failure is
+(`retryWhileWanted`, in [`../gateways/fetch-passes.ts`](../gateways/fetch-passes.ts); the figures and the worst wait
+are with `LOCAL_NODE_BLOCK_RETRY` in `gatherer.ts`). Only an `unavailable` failure is
 asked again: a lie or an unsupported block never is, and a block the node lacks is never asked of a public
-gateway. A node that is not running is not waited for either: a refused connection (`connectionRefused`, which
-reads the errno in the words a page's `fetch` gives it in its cause) ends the node's try at once as a
-`SourceNotRunning`, with no second pass and no cooling, so the walk goes on to the next row; only a node that
-runs and lacks the block keeps its patience. A block a gateway forged and that is then read with that gateway dropped or sitting out is `unverifiable` as the first read was, not
+gateway. A refused connection (the node is not running, `connectionRefused`) is not waited on: it ends the node's try at once as a
+`SourceNotRunning`, so the next row is asked. A block a gateway forged and that is then read with that gateway dropped or sitting out is `unverifiable` as the first read was, not
 `unavailable` (the pool's rule, [`../gateways/README.md`](../gateways/README.md)'s Design notes). A mount keeps its own budget. The gateways' own passes are the retry for public gateways and set no
 `blockRetry`. All these figures are for a direct connection: on a slower route (`../route-pace.ts`) the waits are
 stretched by the route, the retries are up to three times as many (`retryOn`) and may start later, and the 32 s pause
