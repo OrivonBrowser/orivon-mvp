@@ -18,6 +18,7 @@ import { hostPartition } from '../../src/main/integration-host/host-partition.js
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, openPlace, redraw, seedInstalled, sidebarDots, turnOff } from '../support/integrations-page-support.js'
 import { loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -215,7 +216,8 @@ it('reads Turned off by Orivon with Remove on a second press and no switch, and 
 }, QA_TEST_TIMEOUT_MS)
 
 it('says everything is working once nothing is wrong, and a row the person switched off is not wrong', async () => {
-  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
+  // The run's own default turns the IPFS node and the row that reads it Off, and a node that stands Off for its reading row's sake is a card Health keeps (the first spec above): this spec starts the profile as a person has it, the node and its row On.
+  const { app, chrome } = await launch({ env: REAL_IPFS_NODE, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
   try {
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await cardIds(page)).includes(NEEDY_ID))).toBe(true)

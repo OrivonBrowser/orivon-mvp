@@ -36,13 +36,13 @@ export interface LocalNodeSource {
 
 export interface NetworksEnv {
   readonly now?: () => number
-  /** The load order, which the registry of integrations holds: its rows, what the IPFS card reads of them, the way to give the IPFS rows the one-choice IPFS source, and when it changes. */
+  /** The load order, which the registry of integrations holds: its rows, what the IPFS card reads of them, the way to give a node card's rows the one-choice source, and when it changes. */
   readonly loadOrder: {
     readonly rows: () => readonly LoadRow[]
     /** Whether the node is the source its network is read from and whether the network-only rows (gateways) are On, as the rows the integrations declare say it: the host's own answers. */
     readonly nodeSources: () => { readonly node: boolean, readonly gateways: boolean }
-    /** Moves the two IPFS rows and leaves every other row and the order as they are. False when the registry refused. */
-    readonly useIpfsSource: (source: 'node' | 'gateways') => boolean
+    /** Moves the rows of the record type the card `card` is named for, as the one-choice source of its node means them, and leaves every other row and the order as they are. False when the registry refused. */
+    readonly useNodeCardSource: (card: NetworkId, source: 'node' | 'gateways') => boolean
     /** Sets the row that took over from the earlier row `from` (the id `rows` gives it) and leaves every other row and the order as they are. False while no row took over, or when the registry refused. */
     readonly useRowMode: (from: string, mode: 'on' | 'off') => boolean
     /** Whether a file of the registry cannot be used, so the changes above would be refused: the two nodes' cards hold their switches and say why. */
@@ -108,6 +108,9 @@ const SERVICE_NAMES: Readonly<Record<'ipfs' | 'swarm' | 'nym', string>> = {
   swarm: 'Orivon Swarm node',
   nym: 'Orivon Nym tunnel'
 }
+
+/** Whether the order holds the row `id` and it is not Off: a card reads a row that is not in the order (its package is not in the registry, or its row not yet added) as Off, whatever the card is. */
+const rowIsOn = (order: readonly LoadRow[], id: string): boolean => order.some((row) => row.id === id && row.mode !== 'off')
 
 /** The earlier id of the load-order row the Swarm card's switch moves: the row of the package that took over from it (`NetworksEnv.loadOrder.useRowMode`). */
 const SWARM_ROW = 'swarm-node'
@@ -187,7 +190,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: nodeSwitchRuns(env.settings), forcedOff: env.lightClient.forcedOff() },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: sources.node, gatewaysOn: sources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
-      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: order.find((row) => row.id === SWARM_ROW)?.mode !== 'off', ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
+      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: rowIsOn(order, SWARM_ROW), ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
@@ -262,7 +265,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)
       if (card === undefined || card.disabled) return false
-      if (id === 'ipfs') return env.loadOrder.useIpfsSource(on ? 'node' : 'gateways')
+      if (id === 'ipfs') return env.loadOrder.useNodeCardSource(id, on ? 'node' : 'gateways')
       if (id === 'swarm') return env.loadOrder.useRowMode(SWARM_ROW, on ? 'on' : 'off')
       const change = switchSetting(id, on)
       return env.settings.set(change.key, change.value).ok

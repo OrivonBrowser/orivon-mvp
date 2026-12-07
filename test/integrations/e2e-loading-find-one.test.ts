@@ -51,7 +51,8 @@ const placesOf = async (page: Page): Promise<string[]> => await page.locator(PLA
 /** The data-gathering rows the registry files keep for the built-ins and for the rows the pre-installed packages declare, in their order: the one list the person orders, kept in two files. */
 function keptOrder (userData: string): string[] {
   const kept = (JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')) as { entries: Array<{ id: string, order: number }> }).entries
-  const declared = readInstalledEntries(userData).filter((entry) => entry.id === ETHFS_ROW || entry.id === WEB3_ROW).map((entry) => ({ id: entry.id, order: entry.order }))
+  const declaredRows = [IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW]
+  const declared = readInstalledEntries(userData).filter((entry) => declaredRows.includes(entry.id)).map((entry) => ({ id: entry.id, order: entry.order }))
   return [...kept.filter((entry) => entry.id.startsWith('builtin:load-') || entry.id.startsWith('builtin:no-source-')), ...declared].sort((a, b) => a.order - b.order).map((entry) => entry.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
 }
 

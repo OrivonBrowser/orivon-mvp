@@ -34,6 +34,8 @@ interface Rig {
   order: readonly LoadRow[]
   /** What the IPFS switch asked the registry for. */
   readonly ipfsAsked: Array<'node' | 'gateways'>
+  /** The card each of those asks was for: the record type the registry is told the choice is about. */
+  readonly cardAsked: string[]
   /** What a switch that moves the row of an earlier id asked the registry for: the earlier id and the mode. */
   readonly rowAsked: Array<[string, 'on' | 'off']>
   light: LightClientView
@@ -51,15 +53,15 @@ function rig (): Rig {
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
   const orderListeners = new Set<() => void>()
-  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, rowAsked: [] as Array<[string, 'on' | 'off']>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false, proxied: false }
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, cardAsked: [] as string[], rowAsked: [] as Array<[string, 'on' | 'off']>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false, proxied: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
     loadOrder: {
       rows: () => r.order,
       // The rig's registry is its `order`, which holds the two IPFS rows under the ids an earlier build gave them: its answers are theirs.
-      nodeSources: () => ({ node: r.order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
-      useIpfsSource: (source) => { r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
+      nodeSources: () => ({ node: r.order.some((row) => row.id === 'ipfs-node' && row.mode !== 'off'), gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
+      useNodeCardSource: (card, source) => { r.cardAsked.push(card); r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
       useRowMode: (from, mode) => {
         r.rowAsked.push([from, mode])
         if (!r.order.some((row) => row.id === from)) return false
@@ -159,6 +161,7 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch('ipfs', true)).toBe(true)
     expect(source.setSwitch('ipfs', false)).toBe(true)
     expect(r.ipfsAsked).toEqual(['node', 'gateways'])
+    expect(r.cardAsked, 'the registry is told which card the choice is for').toEqual(['ipfs', 'ipfs'])
     expect(r.sets).toEqual([])
   })
 
@@ -173,7 +176,7 @@ describe('moving a card\'s switch', () => {
 
   it('refuses the IPFS switch when the registry refuses the change', () => {
     const r = rig()
-    const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, useIpfsSource: () => false } })
+    const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, useNodeCardSource: () => false } })
     expect(source.setSwitch('ipfs', false)).toBe(false)
   })
 
@@ -230,6 +233,17 @@ describe('moving a card\'s switch', () => {
     expect(r.sets, 'no setting is written for it').toEqual([])
     expect(r.ipfsAsked).toEqual([])
     expect(r.order.map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.map((row) => row.id), 'swarm-node'])
+  })
+
+  it('reads the Swarm card Off while the order holds no row that took over from the Swarm node row, as the IPFS card reads Off while it holds none of its own', () => {
+    const r = rig()
+    const source = createNetworksSource(r.env)
+    r.order = DEFAULT_LOAD_ORDER.filter((row) => row.id !== 'ipfs-node' && row.id !== 'ipfs-gateways')
+    const [ipfs, swarm] = source.view().cards
+    expect(ipfs, 'no row reads through the node').toMatchObject({ id: 'ipfs', on: false })
+    expect(swarm, 'no row is the Swarm node row').toMatchObject({ id: 'swarm', on: false, status: 'Off' })
+    r.order = [...r.order, { id: 'swarm-node', mode: 'ask' }]
+    expect(source.view().cards[1], 'a row that is not Off reads On').toMatchObject({ on: true })
   })
 
   it('refuses the Swarm switch while no row took over from the Swarm node row, and holds it while a file of the registry cannot be used', () => {
