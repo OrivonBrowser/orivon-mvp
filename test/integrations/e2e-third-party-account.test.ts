@@ -21,7 +21,7 @@ import { registerBareSite, startAppServer } from './use-support.js'
 import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { seam } from './channel-support.js'
-import { WALLET_ACCOUNT_LABEL, WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
+import { WALLET_ACCOUNT_LABEL, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_WHERE } from './wallet-package-support.js'
 
 const NOSTR = 'NOSTR_0_1'
 const GROUPS = ['public-key', 'sign']
@@ -118,7 +118,7 @@ it('asks a site which Account answers when two could, the default first and pres
   const kept = await connectAs(first)
   expect(kept.said.options.map((option) => option.message)).toEqual([`${WALLET_ACCOUNT_LABEL} (default)`, 'Fixture Keys'])
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
-  expect(kept.said.options[0]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
+  expect(kept.said.options[0]?.detail?.startsWith(WALLET_ACCOUNT_WHERE)).toBe(true)
   expect(kept.said.options[1]?.detail).toMatch(/^keys\.eth/)
   expect(kept.said.note).toContain('The address comes from the account picked above')
   expect(kept.said.lines.join(' ')).not.toContain(`(${WALLET_ACCOUNT_NAME})`)

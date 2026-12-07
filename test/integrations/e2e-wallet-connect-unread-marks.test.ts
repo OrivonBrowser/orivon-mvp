@@ -60,8 +60,6 @@ beforeAll(async () => {
   chrome = launched.chrome
   userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
   await stubNativeDialogs(app)
-  // The question names the address the site would be given only once the wallet package's Account has answered: on a first start that is some seconds in, and longer on a loaded machine.
-  await waitForWalletProviders(app)
   const tree = JSON.stringify({ bundleHash: LEVEL_4, leaves: { '/index.html': 'sha256:' + 'c'.repeat(64) } })
   server = await startAppServer({ '/.well-known/orivon-ddoc.json': { type: 'application/json', body: tree } })
   await registerBareSite(app, server.origin, 'wallet-unread-marks')
@@ -84,7 +82,23 @@ function connect (view: Page): { readonly address: Promise<string | undefined>, 
   return { address, settled: () => done }
 }
 
+/**
+ * The question names the address the site would be given, and waits 3 s for the wallet to spell it: a first read that takes longer is asked as the plain question, with no line for the address,
+ * and that question is not redrawn. On a first start the wallet package's Account answers some seconds in, and its host is slow to give the first key on a loaded machine, so the spec waits for
+ * the browser's providers of the wallet's coins and opens the popover, which spells the same address, before the site asks.
+ */
+async function warmWallet (): Promise<void> {
+  await waitForWalletProviders(app)
+  const popover = (): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
+  await chrome.locator('#identity').click()
+  expect(await waitFor(() => popover() !== undefined)).toBe(true)
+  await (popover() as Page).locator('.row[data-chain="ethereum"] .address').waitFor({ timeout: 60_000 })
+  await chrome.locator('#identity').click()
+  expect(await waitFor(() => popover() === undefined)).toBe(true)
+}
+
 it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site while a record of the connections file cannot be read, offers only this time, asks again next time, keeps the record as written, and lists it in the report', async () => {
+  await warmWallet()
   const { view, tabId } = await visitInNewTab(app, chrome, `${server.origin}/`)
 
   const first = connect(view)

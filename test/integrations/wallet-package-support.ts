@@ -41,8 +41,10 @@ export const WALLET_NAME = 'Orivon Wallet'
 export const MAIN_ACCOUNT = 'Main account'
 /** The label the browser shows for the one account: `Main account` is a name the browser keeps for itself, so an Account's account that says it is shown as `Account`, as it is for every Account added. */
 export const WALLET_ACCOUNT_LABEL = FALLBACK_LABEL
+/** Where the browser says the Account keeps its accounts: the host the package is added from, as it says it for every Account added (`accountWhere`), under the label in a list to pick from. */
+export const WALLET_ACCOUNT_WHERE = WALLET_PACKET.address
 /** How a line of the browser's own (a question's line, a popover's header, a list's cell, a form's `From`) names an account of the wallet package: its label, and where the Account comes from, as it does for every Account added (`accountName`). */
-export const walletAccountNamed = (label: string): string => `${label} from ${WALLET_PACKET.address}`
+export const walletAccountNamed = (label: string): string => `${label} from ${WALLET_ACCOUNT_WHERE}`
 /** `walletAccountNamed` for the account its first run makes. */
 export const WALLET_ACCOUNT_NAME = walletAccountNamed(WALLET_ACCOUNT_LABEL)
 /** The test phrase whose keys are published (the Hardhat default). */
