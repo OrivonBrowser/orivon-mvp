@@ -27,7 +27,7 @@ import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
-import { installIpfsPackage } from '../../packages/ipfs/main/index.js'
+import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/index.js'
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
@@ -137,14 +137,16 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // How each lookup of a name ended, whichever provider answered it: the router sees the end of every call, so the count holds for a resolver the person installed as for any other.
   standards.countLookups(nameLookups.note)
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
-  installPublishGate(verifier, retirementsOf, answeredByMode)
+  // Whether a site keeps a folder is asked of the store the folder was kept in, as the site would ask it.
+  const keeps = keepsRootThrough(standards.router.forBroker)
+  installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
-  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
+  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, keeps, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
   seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env)]) {

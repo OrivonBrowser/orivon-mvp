@@ -20,6 +20,8 @@ import { nodeSettingsDomain } from './node-settings/node-settings-domain.js'
 import { installedNodeSettingsSlot, publishInstalledNodeSettings } from './node-settings/node-settings-slot.js'
 
 export { IPFS_PACKET }
+export { keepsRootThrough } from './kept-root.js'
+export type { KeepAsk, KeepsRoot } from './kept-root.js'
 
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']

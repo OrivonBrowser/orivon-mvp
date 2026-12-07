@@ -31,7 +31,6 @@ function setup (files: Parameters<typeof memorySource>[0] = SITE, overrides: Par
   const answer: { current: Partial<QuestionResult> } = { current: { response: EXCLUDE_FILES, clicked: true } }
   const gate = createPublishGate({
     verifier: {
-      verifierIpfsPins: async () => ({ ok: true, pins: pins.map((cid) => ({ cid })) }) as HostReplies['ipfs-pins'],
       verifierIpfsFolder: async (_p, _c, path) => {
         const reply = await source.folder(path ?? '', new AbortController().signal)
         return (reply.ok ? { ok: true, kind: reply.kind, entries: reply.entries, more: reply.more } : { ok: false, failure: reply.failure === 'cancelled' ? 'unavailable' : reply.failure, reason: 'x' }) as HostReplies['ipfs-folder']
@@ -41,6 +40,7 @@ function setup (files: Parameters<typeof memorySource>[0] = SITE, overrides: Par
         return (reply.ok ? { ok: true, bytes: reply.bytes } : { ok: false, failure: reply.failure === 'cancelled' ? 'unavailable' : reply.failure, reason: 'x' }) as HostReplies['ipfs-get']
       }
     },
+    keeps: async (_ask, cid) => pins.includes(cid),
     ask: async (_sender, spec) => { asked.push(spec); return { response: 0, checkboxChecked: false, ...answer.current } },
     log: (line) => { lines.push(line) },
     ...overrides
@@ -162,7 +162,7 @@ describe('checkBeforePublish', () => {
   it('refuses text that is not a CID, and says unavailable when the node does not list the pins', async () => {
     const { gate } = setup()
     expect(await gate.checkBeforePublish('site:https://a.example', 'not a cid')).toEqual({ ok: false, answer: 'unscanned', reason: 'invalid' })
-    const down = setup(SITE, { verifier: { verifierIpfsGet: vi.fn(), verifierIpfsFolder: vi.fn(), verifierIpfsPins: async () => { throw new Error('down') } } })
+    const down = setup(SITE, { verifier: { verifierIpfsGet: vi.fn(), verifierIpfsFolder: vi.fn() }, keeps: async () => { throw new Error('down') } })
     expect(await down.gate.checkBeforePublish('site:https://a.example', CID)).toEqual({ ok: false, answer: 'unscanned', reason: 'unavailable' })
   })
 

@@ -20,7 +20,6 @@ import { checkBeforePublish } from '../publish-scan/check-before-publish.js'
 import { hostScanSource } from '../publish-scan/host-source.js'
 import type { ScanVerifier } from '../publish-scan/host-source.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
-import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { notifySwarmStorageChanged, swarmPublishNode } from '../verifier/swarm-node-subsystem.js'
 import { createFeedKeys } from './feed-keys.js'
 import { createNodeApi } from './node-api.js'
@@ -29,18 +28,19 @@ import type { Roads } from './own-node/node-fetch.js'
 import { createOwnNodeStore } from './own-node/store.js'
 import { setInstalledPublisher } from './installed.js'
 import type { InstalledPublisher } from './installed.js'
-import type { PublishCall, PublisherDeps } from './ports.js'
+import type { PublisherDeps } from './ports.js'
 import { createSwarmPublisher } from './publisher.js'
 import { SwarmPublishStats } from './stats.js'
 import { UploadJobs } from './uploads.js'
-import { fail } from '../../broker/errors.js'
 
 /** The longest a node may stay silent when it answers an ordinary request, and when it answers an upload (once every chunk is taken). */
 const REQUEST_IDLE_MS = 330_000
 const UPLOAD_IDLE_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
 
 export interface PublisherInputs {
-  readonly verifier: ScanVerifier & Pick<VerifierRequests, 'verifierIpfsPins'>
+  readonly verifier: ScanVerifier
+  /** Whether a caller keeps a folder, asked of the store the folder was kept in. A store that cannot say rejects `unavailable`, never "not kept". */
+  readonly keeps: PublisherDeps['keeps']
   /** The yes answers of the announcer: one book, so a Delete of a site that retires its partitions retires every yes it gave. */
   readonly yes: YesBook
   /** Opens the sealed preview a sheet's link names; without it the sheet has no link. */
@@ -56,16 +56,8 @@ export interface PublisherInputs {
   readonly log?: (line: string) => void
 }
 
-/** Whether `cid` is a root `call.caller` keeps. A host that cannot say is `unavailable`, never "not kept". */
-async function keeps (verifier: PublisherInputs['verifier'], call: PublishCall, cid: string): Promise<boolean> {
-  const reply = await verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
-  if (reply.ok) return reply.pins.some((pin) => pin.cid === cid)
-  if (reply.failure === 'refused' || reply.failure === 'not-found') return false
-  throw fail('unavailable', 'no provider can answer this call now')
-}
-
 /** Builds the process's publisher, in place of any built before. The check before publishing must be installed first. */
-export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf, answeredByMode, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
+export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirementsOf, answeredByMode, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
   const sealing = privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
@@ -97,7 +89,7 @@ export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf,
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
     chosen: () => ownNode.chosen(),
     own: () => ownNode.handle(),
-    keeps: async (call, cid) => await keeps(verifier, call, cid),
+    keeps,
     sourceOf: (call, cid) => hostScanSource(verifier, call.caller, cid, { origin: call.origin, sender: call.sender }),
     check: checkBeforePublish,
     ask: askInTab,
