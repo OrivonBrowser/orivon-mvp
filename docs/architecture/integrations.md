@@ -389,8 +389,9 @@ for the load is asked), and a mount id belongs to the provider, host generation 
 
 The `partition` every call carries is not the profile space but a key made from it and the profile's salt, so a source can file
 what it caches under one space and tell two spaces apart, and cannot read the name of either. A load with no profile space gets
-a new key each time. A website in a tunnel's profile is not read through such a source unless the whole browser is on that
-tunnel, because the page's own connection is outside the tunnel otherwise; the load fails with a message that says so. The
+a new key each time. A website in a tunnel's profile is read through such a source by a second copy of its page that
+leaves by that tunnel, started at the first call; a source that reaches a node on this computer waits on the nodes running through that tunnel. A tunnel with no address
+carries nothing, and the load fails with a message that says so. The
 `fetch` group of the same code is answered by the browser and never by a source; nothing above depends on it.
 
 ### Built-ins

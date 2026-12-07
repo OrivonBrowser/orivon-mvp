@@ -390,6 +390,8 @@ export function boot (runtime: Runtime): void {
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
+      // Whether the sources that run as pages may serve a tunnel's websites is read from whether the tunnel has an address, once, when the host's config is built (`integrationsMayServeTunnelSites`).
+      else if (key === 'network.route.proxy' || key === 'network.route.kind') idleHost()
     })
     const internalPages = startInternalPages(shell, ctx)
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })

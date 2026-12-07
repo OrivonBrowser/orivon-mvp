@@ -154,6 +154,24 @@ describe('mounting', () => {
     expect(nym).toBe(partitionStoreKey(SALT, 'nym\nhttps://site.eth'))
   })
 
+  it.each(['nym', 'socks5', 'integration'] as const)('names the %s tunnel on every call a load of a website on it makes, the mount, each read of a file and the report, so main answers each by the instance on that tunnel', async (route) => {
+    const test = rig(holding({ files: { '/index.html': TEXT.encode('<h1>hi</h1>'), '/more.html': TEXT.encode('more') } }))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT, route }).mount('site.eth', [arweave()], undefined, 'https://site.eth')
+    await bytesOf(await site.open('/'))
+    await bytesOf(await site.open('/more.html'))
+    const made = test.calls.map(({ ask }) => ask.call.fn)
+    expect(made, 'the load made a mount, reads and a report').toEqual(expect.arrayContaining(['mount', 'read', 'report']))
+    expect(test.calls.map(({ ask }) => ask.route), 'no call of the load names another route, or none').toEqual(made.map(() => route))
+  })
+
+  it('names no tunnel on any call of a load that is direct', async () => {
+    const test = rig(holding({ files: { '/index.html': TEXT.encode('<h1>hi</h1>') } }))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave()], undefined, 'https://site.eth')
+    await bytesOf(await site.open('/'))
+    expect(test.calls.length).toBeGreaterThan(1)
+    expect(test.calls.every(({ ask }) => !('route' in ask))).toBe(true)
+  })
+
   it('gives a load that has no profile space a new key every time, so the source can file nothing under it', async () => {
     const first = await mounted({ files: {} }, undefined, [arweave()], null)
     const second = await mounted({ files: {} }, undefined, [arweave()], null)

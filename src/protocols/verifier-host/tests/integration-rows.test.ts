@@ -127,28 +127,28 @@ describe('a website loaded through an installed source that runs as a page', () 
 })
 
 describe('a website in a tunnel\'s profile', () => {
-  it('is not read through the source: it runs outside the tunnel, nothing reaches it, and the person is told why', async () => {
+  it('is not read through the source while its tunnel has no address: nothing reaches it, and the person is told why', async () => {
     const { host, calls } = await started(FILES)
     const page = await get(host, 'nym')
     expect(page.status).not.toBe(200)
-    expect(page.body).toContain('runs as a page outside the tunnel')
-    expect(INTEGRATION_NOT_TUNNELLED).toContain('runs as a page outside the tunnel')
+    expect(page.body).toContain('has no address to carry its requests')
+    expect(INTEGRATION_NOT_TUNNELLED).toContain('has no address to carry its requests')
     expect(calls).toEqual([])
   })
 
-  it('is not read through the source while only the other tunnel is the browser\'s', async () => {
+  it('is not read through the source while only the other tunnel has an address', async () => {
     const { host, calls } = await started(FILES, { tunnelSitesReadIntegrations: { socks5: true } })
     expect((await get(host, 'nym')).status).not.toBe(200)
     expect(calls).toEqual([])
   })
 
-  it('is read through the source when the whole browser is on that tunnel', async () => {
+  it('is read through the source when its tunnel has an address', async () => {
     const { host, calls } = await started(FILES, { tunnelSitesReadIntegrations: { nym: true } })
     expect(await get(host, 'nym')).toEqual({ status: 200, body: '<h1>from the source</h1>' })
     expect(calls.length).toBeGreaterThan(0)
   })
 
-  it('on the tunnel the person made active is read through the source only when the whole browser is on that tunnel', async () => {
+  it('on the third-party tunnel is read through the source only when that tunnel has an address', async () => {
     const away = await started(FILES, { tunnelSitesReadIntegrations: { nym: true } })
     expect((await get(away.host, 'integration')).status).not.toBe(200)
     expect(away.calls).toEqual([])

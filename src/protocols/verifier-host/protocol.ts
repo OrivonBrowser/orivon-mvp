@@ -196,8 +196,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   /** The sources installed integrations brought that run as pages, one gatherer for each, in the rows the load order names. Absent: none. */
   readonly gather?: GatherConfig
   /**
-   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: they leave by the whole
-   * browser's tunnel or by no tunnel, so only the tunnel the whole browser is on is true. Absent: false for both.
+   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: true while the tunnel has an address to leave by. Every call of the
+   * load names the tunnel, so the source's instance on it answers and its requests leave by that tunnel and no other. A row that reaches a node is asked apart (`tunnelSitesReadNodes`). Absent: false for every tunnel.
    */
   readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** w3name-style services asked for an IPNS record after the gateways. */

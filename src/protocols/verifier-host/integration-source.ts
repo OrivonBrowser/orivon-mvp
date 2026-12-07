@@ -44,8 +44,8 @@ const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
 const SHOWN_TEXT = /^[\x20-\x7e]{1,1024}$/
 const INDEX = 'index.html'
 
-/** What the person is told when a source that runs as a page would serve a site that has a tunnel on by itself. */
-export const INTEGRATION_NOT_TUNNELLED = 'this source runs as a page outside the tunnel, and a website that has a tunnel on by itself is not read through it; turn the tunnel off for the site, or put the whole browser on that tunnel, to load it from this source'
+/** What the person is told when a source that runs as a page would serve a site whose tunnel has no address to leave by. */
+export const INTEGRATION_NOT_TUNNELLED = 'this source runs as a page, and the tunnel this website is on has no address to carry its requests; set the address of the tunnel in Settings under Tunnels, or turn the tunnel off for the site, to load it from this source'
 
 /** What the person is told when an integration reads a program on this computer (a node), which keeps the route it was started with, for a website that has a tunnel on by itself. */
 export const NODE_NOT_TUNNELLED = 'this source reads a program on this computer that runs outside the tunnel, and a website that has a tunnel on by itself is not read through it; turn the tunnel off for the site, or put the whole browser on that tunnel and turn on "Use tunnel to run network nodes" in Settings, to load it from this source'

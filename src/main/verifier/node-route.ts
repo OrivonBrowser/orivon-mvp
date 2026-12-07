@@ -12,16 +12,19 @@ import type { TunnelKind } from '../route/route-state.js'
 let followTunnel: () => boolean = () => false
 let nodesTunnel: () => TunnelKind = () => 'nym'
 let systemProxyApplies: () => boolean = () => false
+let tunnelHasTarget: (tunnel: TunnelKind) => boolean = () => false
 
 /**
  * `nodesTunnel` is the tunnel the nodes run through when they do: the default one. `systemProxyApplies` says whether a proxy of the system's own applies now, which
  * the nodes follow the tunnel for as the route hub's rule for a network node's host does (`RouteHubOptions.systemProxyApplies`); a node that follows no tunnel then has no
- * way out (T20).
+ * way out (T20). `tunnelHasTarget` says whether a tunnel has an address to leave by now (the third-party tunnel as the routes read it, `RouteService.presentTargetOf`); until it is
+ * supplied no tunnel has one.
  */
-export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind, systemProxyApplies?: () => boolean }): void {
+export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind, systemProxyApplies?: () => boolean, tunnelHasTarget?: (tunnel: TunnelKind) => boolean }): void {
   followTunnel = options.followTunnel
   nodesTunnel = options.nodesTunnel ?? (() => 'nym')
   systemProxyApplies = options.systemProxyApplies ?? (() => false)
+  tunnelHasTarget = options.tunnelHasTarget ?? (() => false)
 }
 
 const servingListeners = new Set<() => void>()
@@ -80,13 +83,14 @@ export function nodesMayServeTunnelSites (tunnel: TunnelKind): boolean {
 }
 
 /**
- * Whether the sources that run as pages may serve a website whose profile is the tunnel `tunnel`: only while the whole browser is on that same tunnel, a second layer under the
- * instance. Each call of the load names that tunnel (`route` of `gather-call`), so the source's instance on it answers, its requests stay in it, and a node it reads through is the one on it,
- * never its own host's route. The gate keeps a source's own requests to the route of the whole browser as well, since a website on a tunnel of its own is otherwise read through a source
- * whose network sees what the tunnel hides.
+ * Whether the sources that run as pages may serve a website whose profile is the tunnel `tunnel`: whenever that tunnel has an address to leave by, whatever the whole browser is on. Each call
+ * of the load names that tunnel (`route` of `gather-call` and `protocol-call`), so the source's instance on it answers (`route-instances.ts`, started at the first call) and the integration's own host
+ * never does; the instance's requests leave by that tunnel and by no other, and a node it reads through is the one on it. A tunnel with no address carries nothing, so nothing is asked of the
+ * source and the person is told why. What this does not decide is asked of each row: a row that reaches a node waits on `nodesMayServeTunnelSites`, and a page that listens on a port, or is
+ * the tunnel itself, has no instance on a route (`createRouteInstances`), so its call is refused there and never answered by its own host.
  */
 export function integrationsMayServeTunnelSites (tunnel: TunnelKind): boolean {
-  return ownRequestsTunnelled() && nodesTunnel() === tunnel
+  return tunnelHasTarget(tunnel)
 }
 
 /** The line the host's start logs of where the whole browser and the nodes leave (Rule 19): the nodes' route is named with what decided it. */
