@@ -70,6 +70,18 @@ describe('the Info page of a package', () => {
     expect(page.root.all('pwo-verified')).toHaveLength(0)
   })
 
+  it('says "Built in" and no more of where a package comes from when the build carries it, though a site offers it and its name is the site\'s own', async () => {
+    const CARRIED: PackageDetail = { ...IPFS, builtIn: false, carried: true, verified: true, origin: 'https://ipfs.orivon.eth', site: 'ipfs.orivon.eth' }
+    const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: CARRIED } }, { node: entry('node') })
+    await loaded(page)
+    expect(page.root.all('pwo-origin')[0]?.text()).toBe('Built in')
+    expect(page.root.all('pwo-verified')).toHaveLength(0)
+    expect(page.root.all('pwo-stats')[0]?.text()).toContain('Built in')
+    expect(page.root.all('pwo-stats')[0]?.text()).not.toContain('Installed')
+    expect(page.root.all('pwo-stats')[0]?.text()).not.toContain('Verified name')
+    expect(page.root.all('pwo-dl')[0]?.text()).toContain('SourceBuilt in')
+  })
+
   it('opens the package\'s page through main when Open GUI is pressed, never by letting the page follow the address', async () => {
     const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node') })
     await loaded(page)

@@ -105,9 +105,12 @@ export function withoutMarks (card: PackageCard): Omit<PackageCard, 'levelMark' 
 /** Whether the package is a folder on this computer loaded for testing: no site offers it, so it is named by its folder and linked nowhere. */
 export const isUnpackedCard = (card: Pick<PackageCard, 'origin'>): boolean => card.origin !== undefined && isUnpackedOrigin(card.origin)
 
+/** Whether the browser itself supplies the package: one of its own table, or one the build carries (`carried` of the card). A person reads both as "Built in", and neither names a site or a verified name. */
+export const isShippedCard = (card: Pick<PackageCard, 'builtIn' | 'carried'>): boolean => card.builtIn || card.carried === true
+
 /** Where a package comes from, as its card says it: "Built in", the folder it was loaded from, or the site that offers it. */
-export function originWords (card: Pick<PackageCard, 'builtIn' | 'site' | 'origin'>): string {
-  if (card.builtIn) return 'Built in'
+export function originWords (card: Pick<PackageCard, 'builtIn' | 'carried' | 'site' | 'origin'>): string {
+  if (isShippedCard(card)) return 'Built in'
   return isUnpackedCard(card) ? card.site ?? UNPACKED_LABEL : `From ${card.site ?? card.origin ?? 'a site'}`
 }
 
@@ -141,7 +144,7 @@ export function shelfCardOf (card: PackageCard, icons: Readonly<Record<string, s
     tint: tintOf(card.name),
     countWords: `${String(count)} ${count === 1 ? 'integration' : 'integrations'}`,
     origin: originWords(card),
-    verified: card.verified,
+    verified: card.verified && !isShippedCard(card),
     hasGui: card.hasGui,
     guiAddress: guiAddressOf(card.name),
     infoPath: infoPathOf(card.name),

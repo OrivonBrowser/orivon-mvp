@@ -11,7 +11,7 @@ import type { TypeFacts } from '../index-model.js'
 import { vettedIcon } from '../../shared/service-icon.js'
 import { groupsOf, grantsOf, integrationCountWords, levelWords, linesOf, MAX_DETAILED, NOT_INSTALLED, orvintLinkOf, plainLink, providedOf, UNAVAILABLE_WORDS } from '../package-info-model.js'
 import type { InfoGroup, InfoMember } from '../package-info-model.js'
-import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf, withoutMarks } from '../package-model.js'
+import { guiAddressOf, isShippedCard, isUnpackedCard, markOf, originWords, tintOf, withoutMarks } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
@@ -96,10 +96,11 @@ async function read (name: string, ctx: PageContext): Promise<Outcome> {
 /** "Built in", or "From" and the site (a link to it when it is a plain https address), and the verified mark when the name is the site's own. */
 function originView (detail: PackageDetail): HTMLElement {
   const origin = h('span', { className: 'pwo-origin' })
-  const site = detail.builtIn ? undefined : plainLink(detail.origin)
-  if (detail.builtIn || isUnpackedCard(detail) || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
+  const shipped = isShippedCard(detail)
+  const site = shipped ? undefined : plainLink(detail.origin)
+  if (shipped || isUnpackedCard(detail) || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
   else origin.append('From ', site === undefined ? detail.site ?? detail.origin ?? '' : h('a', { className: 'origin-link', href: site.href, textContent: detail.site ?? site.host }))
-  if (detail.verified) origin.append(' ', verifiedMark(true))
+  if (detail.verified && !shipped) origin.append(' ', verifiedMark(true))
   return origin
 }
 
@@ -217,6 +218,7 @@ function extensionsCard (detail: PackageDetail, ctx: PageContext, state: Extensi
 }
 
 function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDetail>): HTMLElement {
+  const shipped = isShippedCard(detail)
   const stat = (strong: string, small?: string): HTMLElement => h('div', { className: 'pwo-st' }, h('b', { textContent: strong }), small === undefined ? null : h('small', { textContent: small }))
   const homepage = plainLink(detail.homepage)
   const term = (name: string, ...children: Array<Node | string>): HTMLElement => h('div', null, h('dt', { textContent: name }), h('dd', null, ...children))
@@ -225,12 +227,12 @@ function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDeta
   return h('aside', { className: 'pwo-colR' }, h('div', { className: 'pwo-card' },
     h('div', { className: 'pwo-stats' },
       stat(integrationCountWords(detail.members.length)),
-      stat(detail.builtIn ? 'Built in' : 'Installed', detail.builtIn ? undefined : detail.site),
-      detail.builtIn ? null : stat(detail.verified ? 'Verified name' : 'Name not verified', detail.verified ? 'the site\'s own' : 'not the site\'s own')),
+      stat(shipped ? 'Built in' : 'Installed', shipped ? undefined : detail.site),
+      shipped ? null : stat(detail.verified ? 'Verified name' : 'Name not verified', detail.verified ? 'the site\'s own' : 'not the site\'s own')),
     h('h3', { className: 'pwo-sh cond', textContent: WORDS.details }),
     h('dl', { className: 'pwo-dl' },
       term('Package name', h('span', { className: 'mono', textContent: detail.name })),
-      term('Source', detail.builtIn || isUnpackedCard(detail) ? originWords(detail) : detail.origin ?? detail.site ?? 'a site'),
+      term('Source', shipped || isUnpackedCard(detail) ? originWords(detail) : detail.origin ?? detail.site ?? 'a site'),
       homepage === undefined ? null : term('Homepage', h('a', { className: 'origin-link', href: homepage.href, textContent: homepage.host })),
       ...provided,
       detail.hasGui ? term('Link to it', h('span', { className: 'mono', textContent: orvintLinkOf(detail.name) })) : null)))

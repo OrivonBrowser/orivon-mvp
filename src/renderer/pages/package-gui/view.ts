@@ -5,7 +5,7 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { badgeCheckIcon } from '../shared/integration-icons.js'
 import { serviceIcon } from '../shared/service-icon.js'
 import { letterTile } from '../shared/letter-tile.js'
-import { isUnpackedCard, originWords } from '../integrations/package-model.js'
+import { isShippedCard, isUnpackedCard, originWords } from '../integrations/package-model.js'
 import type { PackageCandidate, PackageCard } from '../integrations/types.js'
 import { moduleFor, mountModule } from './builtin.js'
 import type { PackageGuiState } from './state.js'
@@ -56,10 +56,10 @@ export class PackageGuiView {
     const mark = card === undefined ? letterTile(name, 'gui-mark') : serviceIcon(card.mark, card.title, 'gui-mark', 'span', card.picture)
     const origin = card === undefined
       ? h('span', { className: 'gui-origin', textContent: this.state.phase.kind === 'loading' ? '' : 'Not installed' })
-      : card.builtIn || isUnpackedCard(card)
+      : isShippedCard(card) || isUnpackedCard(card)
         ? h('span', { className: 'gui-origin', textContent: originWords(card) })
         : h('span', { className: 'gui-origin', title: card.origin ?? '' }, 'From ', h('strong', { textContent: card.site ?? card.origin ?? '' }))
-    const verified = card?.verified === true
+    const verified = card?.verified === true && !isShippedCard(card)
       ? h('span', { className: 'gui-verified', title: VERIFIED_WORDS }, badgeCheckIcon(), 'Verified')
       : null
     return h('div', { className: 'gui-head-row' },
