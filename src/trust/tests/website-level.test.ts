@@ -12,6 +12,11 @@ describe('websiteLevel', () => {
     expect(websiteLevel({ source: 'live', cid: CID, pointersVerified: true }, NOT_CHECKED, undefined, true)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID } })
   })
 
+  it('files an IPFS reader\'s identity cid:<cid> under the CID, as a CID the host gathered is, and files no other prefix a provider does not take', () => {
+    expect(websiteLevel({ source: 'live', identity: `cid:${CID}`, pointersVerified: true }, NOT_CHECKED, undefined, true)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID } })
+    expect(websiteLevel({ source: 'live', identity: `sha256:${'a'.repeat(64)}`, pointersVerified: true }, NOT_CHECKED, undefined, true).assessable).toBeUndefined()
+  })
+
   it('is Level 2 for an installed .eth app, whose files were checked when it was installed', () => {
     expect(websiteLevel({ source: 'pinned', cid: CID, pointersVerified: true }, NOT_CHECKED, HASH, true)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID } })
   })

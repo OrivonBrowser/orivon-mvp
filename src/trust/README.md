@@ -98,9 +98,10 @@ is no code's (none, the hash of no code, zero), for a word that is not an addres
 
 **Website level evidence is a union of four, because a page's content can be named in four ways.**
 `ContentEvidence` in [`website-level.ts`](website-level.ts) is a CID (`cid`), a DDOC hash tree (`tree`, the
-bundle hash) or only a web server (`server`). The first two are Level 2 and say what a Web3 Score provider
-would assess (a CID, or the bundle hash); a server is Level 1 and has nothing to assess, because a server's
-word about its own files is not an identity. `isContentAddressed` is true for the first two only, and it is
+bundle hash), the identity a reader reported (`identity`, as `cid:<cid>`) or only a web server (`server`). The
+first three are Level 2 and say what a Web3 Score provider would assess (a CID, or the bundle hash; a reported
+`cid:` is the CID, as a reported `arw:` is the Arweave transaction); a server is Level 1 and has nothing to assess, because a server's
+word about its own files is not an identity. `isContentAddressed` is true for the first three only, and it is
 what lets the Delivery level reach D2: a name proven on Ethereum that points at a server still leaves the files
 in the server's hands. A server over plain HTTP (`protected: false`) is shown by the red Unprotected mark
 instead of Web2, because a page nobody checked and anyone on the path could change is worse than one only its
