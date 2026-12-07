@@ -14,7 +14,7 @@ import { pinningDomain } from './pinning/pinning-domain.js'
 import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { lendPreviousNode } from './move/install-move.js'
-import { fileOwnedOffs, followNodeRow, memoryOwnedOffs } from './node-follows-row.js'
+import { followIpfsRows } from './node-follows-row.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 import { lendLookupService } from './node-settings/lookup-offer.js'
 import { nodeSettingsDomain } from './node-settings/node-settings-domain.js'
@@ -35,9 +35,10 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
   // An earlier version's node folder and key are lent to the node's page once, when its host starts.
   lendPreviousNode({ folder: inputs.folder, isPrivate: inputs.isPrivate, origin: originOf(IPFS_PACKET), broker: () => ctx.broker })
-  // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. A private
-  // window follows it too, with a record that lives for the run: the rows it switches Off are the window's own copies, and the profile's are never written.
-  if (ctx.integrations !== undefined) followNodeRow(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate || inputs.folder === undefined ? memoryOwnedOffs() : fileOwnedOffs(inputs.folder))
+  // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. The row that reads for a
+  // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
+  // run: the rows it switches Off are the window's own copies, and the profile's are never written.
+  if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
   // The node's own settings are the package's: core reads them through the hook this fills, and the package's reader is told the lookup-service switch, which decides whether it asks a name service for an IPNS record.
   const nodeSettings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
   publishInstalledNodeSettings(ctx, nodeSettings)
