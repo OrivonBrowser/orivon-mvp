@@ -30,15 +30,14 @@ describe('parseBackgroundPinDelayMs', () => {
 describe('parseEthTestSeam -- a fixture IPFS node', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
 
-  it('reads the endpoint a suite serves as the IPFS node, and how long a block it could not give waits to be asked again', () => {
+  it('reads the endpoint a suite serves as the IPFS node, and leaves the wait before a block is asked for again to the IPFS reader', () => {
     const seam = parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1500' })
-    expect(seam?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', retryWaitMs: 1500 })
+    expect(seam?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
   })
 
-  it('has no node unless a suite names one, and the ordinary wait unless it names a valid one', () => {
+  it('has no node unless a suite names one', () => {
     expect(parseEthTestSeam(fixtures)?.ipfsNode).toBeUndefined()
     expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
   })
 
   it('reads what the router did with the node\'s port and how long the node runs before its reach counts, and ignores anything else', () => {

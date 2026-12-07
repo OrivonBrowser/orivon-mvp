@@ -216,8 +216,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
     readonly keyScopeSalt?: string
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
-    /** Test builds only: the wait before a block the node could not give is asked for again, in place of the node's own memory. */
-    readonly retryWaitMs?: number
   }
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless

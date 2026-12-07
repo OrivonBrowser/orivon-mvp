@@ -137,3 +137,26 @@ describe('a space a protocol call handed', () => {
     expect(heard).toEqual([['integration:one', ONE, undefined], ['integration:one', TWO, 'nym'], ['integration:two', THREE, 'socks5']])
   })
 })
+
+describe('a watcher of the spaces told', () => {
+  it('hears each tell as it is made, before or after anyone listens, until it leaves', () => {
+    const spaces = createRetiredSpaces()
+    const heard: Array<readonly string[]> = []
+    const leave = spaces.watch((retired) => { heard.push(retired) })
+    spaces.tell([ONE])
+    const listened = told(spaces)
+    spaces.tell([TWO])
+    leave()
+    spaces.tell([THREE])
+    expect(heard).toEqual([[ONE], [TWO]])
+    expect(listened).toEqual([[ONE], [TWO], [THREE]])
+  })
+
+  it('never keeps the listener from a tell by failing', () => {
+    const spaces = createRetiredSpaces()
+    spaces.watch(() => { throw new Error('a watcher that fails') })
+    const listened = told(spaces)
+    spaces.tell([ONE])
+    expect(listened).toEqual([[ONE]])
+  })
+})

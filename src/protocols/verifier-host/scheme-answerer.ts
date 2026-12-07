@@ -42,6 +42,13 @@ const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MA
 const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
+/** The browser refused a read for a mount it does not hold: it let go of the mounts made in a space it retired (a Delete of the site, a Clear), and the mount can be made again. `refusal` is what the read is refused with when it cannot. */
+class MountEnded extends Error {
+  constructor (readonly refusal: Error) {
+    super(refusal.message)
+  }
+}
+
 /**
  * Runs `call`, one the host makes to a row that main carries to the integration, as the load that is running asking the tunnel the load leaves by (`TunnelLatch.carrying`),
  * and gives its answer back. The answer is the row's word and proves nothing came back through the tunnel.
@@ -127,7 +134,10 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
     } catch (error) {
       if (error instanceof ProtocolCallFailed) {
         switch (error.code) {
-          case 'denied': throw claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+          case 'denied': {
+            const refusal = claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+            throw call.fn === 'read' ? new MountEnded(refusal) : refusal
+          }
           case 'invalid': throw fault(`${nameOf(claim)} answered a call in a way the browser refuses`)
           case 'timeout': throw unavailable(`${nameOf(claim)} did not answer in time`)
           default: throw unavailable(`${nameOf(claim)} could not answer (${error.code})`)
@@ -192,6 +202,20 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
         const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report)
         const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
+        // The mount a read names is the row's, and the row ends the mounts of a space the browser retires (a Delete of the site, a Clear), while this site stays cached here for a later load of the same address.
+        // A read main refuses for a mount it no longer holds is one of a space the browser retired: the mount is made again once, under the space main hands the load now, and the read is asked again, if the row says the same content (`identity`).
+        let held = answer.mountId
+        let remaking: Promise<void> | undefined
+        const remake = async (gone: string): Promise<void> => {
+          if (held !== gone) return
+          remaking ??= (async () => {
+            const again = mountOf(carrier === undefined ? await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal) : await carrier(async () => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal)))
+            if ('problem' in again) throw problemOf(claim, again, name)
+            if (again.identity !== answer.identity) throw unavailable(`${nameOf(claim)} reads another content at ${claim.scheme}://${name} than it did`)
+            held = again.mountId
+          })().finally(() => { remaking = undefined })
+          await remaking
+        }
         const site = createProtocolSite(answer, {
           row: claim.by.row,
           served,
@@ -199,8 +223,20 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           partition,
           ...(signal === undefined ? {} : { signal }),
           read: async (call: ProtocolRead, readSignal, readReport) => {
-            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
-            return carrier === undefined ? await read() : await carrier(read)
+            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+            const carried = async (): Promise<unknown> => carrier === undefined ? await read() : await carrier(read)
+            const used = held
+            try {
+              return await carried()
+            } catch (error) {
+              if (!(error instanceof MountEnded)) throw error
+              await remake(used)
+              try {
+                return await carried()
+              } catch (again) {
+                throw again instanceof MountEnded ? again.refusal : again
+              }
+            }
           }
         })
         loading?.done(CHECK_WORDS.unchecked.words)

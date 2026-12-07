@@ -165,6 +165,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     rowOf: (handle, scheme, key, call) => protocolRowOf(handle, scheme, key, call),
     ...handing
   })
+  // The row lets go of the mounts made in a space the browser retires; the answerer lets go of them with it, so a read of one is told that nobody holds it and the host mounts the address again.
+  retiredSpaces.watch((spaces) => { protocols.retired(spaces) })
   return {
     ethereumNodes,
     nameResolvers,

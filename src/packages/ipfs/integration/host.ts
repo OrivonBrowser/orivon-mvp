@@ -4,11 +4,13 @@
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { createIpfsRow } from './row.js'
 import { storedSequences } from './sequences.js'
+import { ipfsTestFrom } from './test-seam.js'
 
 const PROTOCOL_CODE = 'PROTOCOL_0_1'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
-const row = createIpfsRow({ sequences: storedSequences(window.localStorage) })
+const test = ipfsTestFrom(surface as typeof surface & { readonly testValue?: (name: string) => string | undefined })
+const row = createIpfsRow({ sequences: storedSequences(window.localStorage), ...(test?.retryWaitMs !== undefined && { nodeRetryWaitMs: test.retryWaitMs }) })
 surface.provide(PROTOCOL_CODE, { canonical: row.canonical, mount: row.mount, read: row.read })
 surface.onForget(row.forget)

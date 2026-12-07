@@ -117,6 +117,36 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
   })
 
+  it('holds no mount made in a space the browser retired, so a read of one is denied, and a mount made in another space is read still', async () => {
+    const { answerer } = harness((seen) => seen.fn === 'mount' ? { mountId: `m-${String(seen.args[2])}`, identity: 'fixproto:hello', problem: null, detail: null } : { status: 200 })
+    const other = (space: string): Partial<Message> => ({ partition: space, call: { fn: 'mount', name: 'hello', partition: space } })
+    await answerer.answer(mount(), 1)
+    await answerer.answer(mount(other('space-b')), 1)
+    answerer.retired(['space-a', 'space-unknown'])
+    expect(await answerer.answer(read({}, 'm-space-a'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ partition: 'space-b' }, 'm-space-b'), 1)).toMatchObject({ ok: true })
+    // The space is made again for the next mount, which is read as one made new.
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read({}, 'm-space-a'), 1)).toMatchObject({ ok: true })
+  })
+
+  it('lets go of the mounts of a page by the stamp of its space, which is not the key the host holds them to', async () => {
+    const seen: string[] = []
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, fn, args) => { seen.push(fn === 'mount' ? `mount ${String(args[2])}` : fn); return fn === 'mount' ? { mountId: 'page-mount', identity: 'fixproto:hello', problem: null, detail: null } : { status: 200 } },
+      providerOf: () => PRINCIPAL,
+      spaceOf: () => ({ space: 'stamp-1' }),
+      keyOf: () => 'space-a',
+      inFlight: () => true
+    })
+    expect(await answerer.answer(mount({ origin: 'https://page.example' }), 1)).toMatchObject({ ok: true })
+    answerer.retired(['space-a'])
+    expect(await answerer.answer(read({}, 'page-mount'), 1)).toMatchObject({ ok: true })
+    answerer.retired(['stamp-1'])
+    expect(await answerer.answer(read({}, 'page-mount'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toEqual(['mount stamp-1', 'read'])
+  })
+
   it('reads a mount only on the route it was stamped for: one made on a tunnel is never read directly or on another, and a direct one is never read on a tunnel', async () => {
     const { answerer, seen } = harness()
     await answerer.answer(mount({ route: 'socks5' }), 1)
