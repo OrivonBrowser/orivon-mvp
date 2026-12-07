@@ -15,7 +15,7 @@ import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
-import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
+import type { GatheredFile, GatherRange, ServedFrom } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import { integrationLabel } from '../../scheme-claims.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
@@ -143,10 +143,13 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
   }
 }
 
-/** Who the page step names: the integration behind a claimed scheme, from the site that offered it; else the row that served the page; else the browser. */
-function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined, installed: InstalledRows): string {
-  if (claim !== undefined) return integrationLabel(claim.by, MAX_STEP_BY)
-  return source === undefined ? 'Orivon' : rowNameOf(source, installed)
+/**
+ * Who the page step names: for a page an integration serves for its scheme, the row of the integration that checked it (a typed address is read through the person's rows, which an integration may bring several of,
+ * and the step says which one is fetching), else the integration behind the claim, from the site that offered it; for any other page, the row that served it; else the browser.
+ */
+export function pageFetcher (claim: SchemeClaim | undefined, served: ServedFrom | undefined, installed: InstalledRows): string {
+  if (claim !== undefined) return served?.checkedBy === undefined ? integrationLabel(claim.by, MAX_STEP_BY) : rowNameOf(served.checkedBy.id, installed)
+  return served?.source === undefined ? 'Orivon' : rowNameOf(served.source, installed)
 }
 
 /** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `readFacts` how that root was checked, for a read made for a page (`errorPageHeaders` says what a page does with them). */
@@ -383,7 +386,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    page = openStep(loading, { stage: 'page', by: pageFetcher(integration?.claim, site.servedFrom?.source, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
+    page = openStep(loading, { stage: 'page', by: pageFetcher(integration?.claim, site.servedFrom, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
     // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
     let gathererSpoke = false
     const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
