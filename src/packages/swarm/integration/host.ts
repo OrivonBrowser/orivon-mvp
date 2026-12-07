@@ -90,7 +90,7 @@ const lifecycle = createNodeLifecycle({
 // A warning of the page is what the browser writes to the log a bug report carries, tagged with this host: a slow or partial read leaves its counts there, never an address or a site.
 const log = (line: string): void => { console.warn(line) }
 const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log })
-const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, unavailable: surface.unavailable })
+const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
 surface.provide('SWARM_0_2', { get })

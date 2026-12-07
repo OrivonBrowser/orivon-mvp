@@ -1,6 +1,7 @@
 // What a page gets from SWARM_0_1 through orivon.use, from a real page in the real shell, against a fixture Swarm node at the port the package's
 // declaration lists: it reads a file of content by reference and path with every chunk checked against the reference, and is refused a file whose chunks
-// differ from it, a file over 4 MiB and a path that leaves the content. The handle holds the one function the read group offers.
+// differ from it, a file over 4 MiB and a path that leaves the content. The handle holds the one function the read group offers. The fixture is one node, as the
+// computer has one: a chunk it sends against its address benches it for a while, so the read of a file that differs is the last of the spec.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-swarm.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -12,7 +13,7 @@ import { closeElectron, assertNoElectronSurvivors } from '../support/launch-elec
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
@@ -68,13 +69,12 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:swarm-code-get] reads a file of Swarm content by reference and path, checks every chunk against the reference, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
+it('[app:swarm-code-get] reads a file of Swarm content by reference and path, checks every chunk against the reference, and refuses a file over 4 MiB and a path that leaves the content', async () => {
   const opened = await openSite(app, chrome, 'swarm-get', [{ code: CODE, groups: ['read'] }])
   servers.push(opened.site)
   const run = await runCode(opened.site, opened.view, CODE, [
     { fn: 'get', args: [site, 'note.txt'] },
     { fn: 'get', args: [site, '/deep/inner.txt'] },
-    { fn: 'get', args: [broken, 'note.txt'] },
     { fn: 'get', args: [site, 'big.bin'] },
     { fn: 'get', args: [site, 'missing.txt'] },
     { fn: 'get', args: [site, '../note.txt'] },
@@ -83,12 +83,9 @@ it('[app:swarm-code-get] reads a file of Swarm content by reference and path, ch
   ])
 
   expect(run.functions).toEqual(['get'])
-  const [note, inner, tampered, big, missing, leaving, malformed, add] = run.steps
+  const [note, inner, big, missing, leaving, malformed, add] = run.steps
   expect(note?.ok && textOf(note.value)).toBe(NOTE)
   expect(inner?.ok && textOf(inner.value)).toBe(INNER)
-  // A chunk whose bytes are not the ones its address names is never handed to the page; the node was asked for that chunk, and its answer refused.
-  expect(tampered).toEqual({ ok: false, code: 'unavailable' })
-  expect(node.requests).toContain(`/chunks/${tampered}`)
   expect(big).toEqual({ ok: false, code: 'limit' })
   expect(missing).toEqual({ ok: false, code: 'unavailable' })
   expect(leaving).toEqual({ ok: false, code: 'invalid' })
@@ -99,9 +96,9 @@ it('[app:swarm-code-get] reads a file of Swarm content by reference and path, ch
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:integration-call-carries-the-site-space-it-serves] keeps what a site read apart from every other site: the second site\'s read of the same file asks the node again', async () => {
+  // A site is opened when its reads are about to be made: the address bar navigates the one tab, so a page opened earlier is the next site's page by the time it is used.
   const first = await openSite(app, chrome, 'swarm-space-a', [{ code: CODE, groups: ['read'] }])
-  const second = await openSite(app, chrome, 'swarm-space-b', [{ code: CODE, groups: ['read'] }])
-  servers.push(first.site, second.site)
+  servers.push(first.site)
   const chunks = (): number => node.requests.filter((request) => request.startsWith('/chunks/')).length
   const one = await runCode(first.site, first.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }, { fn: 'get', args: [site, 'note.txt'] }])
   expect(one.steps.map((step) => step.ok && textOf(step.value))).toEqual([NOTE, NOTE])
@@ -111,6 +108,8 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what a site re
   expect(again.steps[0]?.ok && textOf(again.steps[0].value)).toBe(NOTE)
   expect(chunks()).toBe(afterFirst)
   // Another site reads the same file in a space of its own: nothing the first site read answers it, so the node is asked again.
+  const second = await openSite(app, chrome, 'swarm-space-b', [{ code: CODE, groups: ['read'] }])
+  servers.push(second.site)
   const other = await runCode(second.site, second.view, CODE, [{ fn: 'get', args: [site, 'note.txt'] }])
   expect(other.steps[0]?.ok && textOf(other.steps[0].value)).toBe(NOTE)
   expect(chunks()).toBeGreaterThan(afterFirst)
@@ -120,7 +119,7 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what an integr
   const origin = `https://${RELAY_SITE}`
   const relay = integrationPrincipal(origin, 'relay') ?? ''
   const rig = await startRig({ v1: await withDeclaredTree(swarmRelaySiteBundle()) }, {})
-  const shell = await launchPhase(rig, { names: { [RELAY_SITE]: 'v1' }, env: { ...listing.env } })
+  const shell = await launchPhase(rig, { names: { [RELAY_SITE]: 'v1' }, owners: ownedByPublisher(RELAY_SITE), env: { ...listing.env } })
   const opened: AppServer[] = []
   try {
     await stubNativeDialogs(shell)
@@ -131,9 +130,9 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what an integr
     expect(started.ok).toBe(true)
     const chunks = (): number => node.requests.filter((request) => request.startsWith('/chunks/')).length
     const grants = [{ code: RELAY_CODE, groups: ['ask'] }, { code: CODE, groups: ['read'] }]
+    // Each site is opened when its calls are about to be made: the address bar navigates the one tab, so a page opened earlier is the next site's page by the time it is used.
     const first = await openSite(shell, findChrome(shell), 'swarm-pair-a', grants)
-    const second = await openSite(shell, findChrome(shell), 'swarm-pair-b', grants)
-    opened.push(first.site, second.site)
+    opened.push(first.site)
     const throughRelay = async (from: typeof first): Promise<unknown> => {
       const run = await runCode(from.site, from.view, RELAY_CODE, [{ fn: 'relay', args: [site, 'note.txt'] }])
       return run.steps[0]?.ok === true ? run.steps[0].value : run.steps[0]
@@ -162,6 +161,8 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what an integr
     expect(await onItsOwn()).toBe(NOTE)
     expect(chunks()).toBe(itself)
     // The same integration inside another site's call is another pair: nothing the first site's pair holds answers it.
+    const second = await openSite(shell, findChrome(shell), 'swarm-pair-b', grants)
+    opened.push(second.site)
     expect(await throughRelay(second)).toBe(NOTE)
     expect(chunks()).toBeGreaterThan(itself)
     expect(await noNativeDialogs(shell)).toEqual([])
@@ -171,3 +172,12 @@ it('[app:integration-call-carries-the-site-space-it-serves] keeps what an integr
     await rig.close()
   }
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('[app:swarm-code-get] never hands the page a chunk whose bytes are not the ones its address names: the node is asked for it, its answer refused and the read ends unavailable', async () => {
+  const opened = await openSite(app, chrome, 'swarm-tampered', [{ code: CODE, groups: ['read'] }])
+  servers.push(opened.site)
+  const run = await runCode(opened.site, opened.view, CODE, [{ fn: 'get', args: [broken, 'note.txt'] }])
+  expect(run.steps).toEqual([{ ok: false, code: 'unavailable' }])
+  expect(node.requests).toContain(`/chunks/${tampered}`)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
