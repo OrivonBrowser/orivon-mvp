@@ -67,6 +67,17 @@ export function gatewayEnvOf (ports: readonly number[]): Record<string, string> 
 }
 
 /**
+ * The launch environment under which every name the reader may reach (each declared gateway and each name service) is `gateway`, so its request log holds whatever the reader asked
+ * of any of them: a spec that says "nothing was asked of a public service yet" reads that log. `ipfsGatewayEnv` leaves the later gateways and the name services refused, so a request
+ * to one of those never reaches a log.
+ */
+export function everyDeclaredNameEnv (gateway: Gateway): Record<string, string> {
+  if (gateway.tlsPort === undefined) throw new Error('a gateway the reader reads is started with startNamedGateway')
+  const port = gateway.tlsPort
+  return gatewayIdentity().env(Object.fromEntries([...GATEWAY_SERVERS, ...NAME_SERVICE_SERVERS].map((server) => [server, port])))
+}
+
+/**
  * What a tunnel's fixture (a SOCKS5 fixture's `names`, a Nym fixture's `targets`) maps the declared names to, so a read the tunnel carries reaches `gateways` over HTTPS under the
  * real name: the first gateway answers for the first declared name, and so on. A name no gateway is given for is not mapped, so the tunnel refuses it.
  */
