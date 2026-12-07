@@ -9,8 +9,10 @@ export type SiteLane = 'page'
 
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
-  /** `signal` ends this caller's wait; the mount itself ends when no caller is left waiting for it. */
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane, signal?: AbortSignal) => Promise<SiteRecord>
+  /**
+   * `signal` ends this caller's wait; the mount itself ends when no caller is left waiting for it. `unspaced` is a read no page started (`Sites.get`): with no mount of the site to join, it is mounted in no partition and kept nothing.
+   */
+  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane, signal?: AbortSignal, unspaced?: boolean) => Promise<SiteRecord>
   /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
   held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }

@@ -141,12 +141,15 @@ export class Sites {
    * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
    * caller with no signal waits for as long as the mount runs, and keeps it alive for the others.
+   * `unspaced` is a read the shell makes for itself and no page started: it joins a mount of the site that is kept (or served stale), and with none it is mounted as a load with no partition is, once and keeping nothing,
+   * since the site's space is a page's and main stamps one only for a page it has a load in flight for. A read that names a page is never `unspaced`.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal): Promise<SiteRecord> {
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
+    if (unspaced && (current === undefined || (current.expires <= this.now() && current.good === undefined))) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
