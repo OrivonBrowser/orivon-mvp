@@ -8,6 +8,9 @@ import { findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { readShield } from '../support/e2e-helpers.js'
 import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
 import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { IPFS_NODE_DECLARATION_ID } from '../../src/packages/ipfs/node/declaration.js'
 import { packetIntegrationId } from '../support/preinstalled-packets.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
@@ -41,18 +44,26 @@ export const operationBucketFile = (id: string, level: number, privacy = false):
   standard: 'orivon-web3-score/1', subject: 'operation', bucket: bucketOf(id), entries: [{ id, name: 'Contract', evaluated: '2026-10-03', trustlessity: { level, privacy } }]
 })
 
-/** The identifier a provider files each integration Orivon ships under that a page loaded by name rests on: every row of the load order, and the name resolver that answers `.eth`. */
+/**
+ * The identifier a provider files each integration Orivon ships under that a page loaded by name rests on: every built-in row of the load order, the name resolver that answers
+ * `.eth`, and the IPFS package's reader and node, whose rows read a page's files (a row of a package is an integration's, filed under its packet's bundle).
+ */
 export async function shippedSourceIds (): Promise<Array<{ readonly id: string, readonly name: string }>> {
   const rows = BUILTIN_ROW_IDS.map((row) => ({ id: integrationIdOf({ kind: 'builtin', rowId: loadEntryId(row) }) ?? '', name: `Source ${row}` }))
-  return [...rows, { id: await ensResolverId(), name: 'Name resolver ens' }]
+  return [
+    ...rows,
+    { id: await ensResolverId(), name: 'Name resolver ens' },
+    { id: await packetIntegrationId(IPFS_PACKET, IPFS_DECLARATION_ID), name: 'IPFS reader' },
+    { id: await packetIntegrationId(IPFS_PACKET, IPFS_NODE_DECLARATION_ID), name: 'IPFS node' }
+  ]
 }
 
 /** The identifier a provider files the name resolver that answers `.eth` under: the row of the ENS package, an integration the browser adds at a profile's first start. */
 export const ensResolverId = async (): Promise<string> => await packetIntegrationId(ENS_PACKET, ENS_DECLARATION_ID)
 
 /**
- * The `integration` bucket files of a provider that rates every integration Orivon ships that a name's page rests on (the owner's record, the nodes,
- * EthFS, the gateways, the web servers, and the name resolver of `.eth`) at `level`: a page shows no more than the level its source and the name resolver
+ * The `integration` bucket files of a provider that rates every integration Orivon ships that a name's page rests on (the owner's record, the web servers,
+ * the IPFS reader and node, and the name resolver of `.eth`) at `level`: a page shows no more than the level its source and the name resolver
  * that chose its record are rated at, shipped or installed, so a spec that expects a judged level at a name loaded through them has its provider rate them
  * too. Keyed by the path a provider serves each at.
  */
