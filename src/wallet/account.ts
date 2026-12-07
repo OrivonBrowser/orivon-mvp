@@ -16,8 +16,6 @@ export interface AccountSummary {
   readonly id: string
   /** Where the provider comes from, set by the browser from its registry row (the offering origin, or `builtin`), never read from the provider's reply. */
   readonly providerOrigin: string
-  /** Set by the browser, never read from the provider's reply: the Account is of a package the build itself carries, so its label is its own and is shown as the built-in's was, without the origin it came from. */
-  readonly carried?: true
   /** One of the provider's `accountTypes`. */
   readonly type: string
   readonly label: string

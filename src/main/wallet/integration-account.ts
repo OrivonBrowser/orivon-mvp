@@ -9,7 +9,7 @@ import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { ACCOUNT_STATES, CIPHER_DIRECTIONS, CIPHER_SCHEME, MAX_BATCH_REQUESTS, MAX_PLAINTEXT_BYTES, MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import type { AccountProvider, AccountRefusal, AccountState, AccountSummary, CallScope, CipherRequest, CipherResult, KeyRequest, KeyResult, RemoveResult, SignManyResult, SignRequest, SignResult } from '../../wallet/account.js'
-import { cleanAccountLabel, FALLBACK_LABEL } from '../../wallet/account-label.js'
+import { cleanAccountLabel } from '../../wallet/account-label.js'
 import { offersCipher, offersSignMany } from '../../wallet/descriptor.js'
 import { keyListMatches } from '../../wallet/key-list.js'
 import { readOwnIndexes } from '../../wallet/btc/btc-paths.js'
@@ -34,8 +34,6 @@ export interface IntegrationAccountDeps {
   readonly strike: (reason: string) => void
   /** The keys this Account answered first, kept outside the provider so that a new provider for the same Account (an update, a restart) is held to them. Without it they are held in memory for this provider alone. */
   readonly pins?: KeyPins
-  /** Whether the build's own list pairs this Account's origin with a package it carries (`isListedOrigin`): the one thing that lets its label be a name the browser keeps for itself. Absent, never. */
-  readonly carried?: () => boolean
 }
 
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
@@ -185,7 +183,6 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       // A call that fails rejects, so the reader keeps the list it last had; an answer that is no list is an empty one.
       const reply = await askOrFail('accountList', [], undefined)
       if (!Array.isArray(reply)) return []
-      const carried = deps.carried?.() === true
       const seen = new Set<string>()
       const listed: AccountSummary[] = []
       for (const item of reply.slice(0, MAX_ACCOUNTS)) {
@@ -198,7 +195,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
         }
         seen.add(fields['id'])
         listed.push({
-          id: fields['id'], providerOrigin: row.origin, ...(carried ? { carried: true as const } : {}), type: fields['type'], label: cleanAccountLabel(fields['label'], FALLBACK_LABEL, carried),
+          id: fields['id'], providerOrigin: row.origin, type: fields['type'], label: cleanAccountLabel(fields['label']),
           createdAt: fields['createdAt'] as number, backedUp: fields['backedUp'], state: state as AccountState
         })
       }
