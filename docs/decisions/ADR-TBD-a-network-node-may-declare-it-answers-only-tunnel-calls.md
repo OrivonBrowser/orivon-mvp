@@ -47,8 +47,13 @@ and the browser enforces it at one place with a unit that fails without it.
 - An installed node may declare it. What it changes for another site or tab is nothing beyond its place in the person's order: it is skipped for a call that serves no
   tunnel and asked, as any node is, for one that serves a tunnel. The words the page gets for a call nobody answers are the router's own ("no provider can answer this
   call now") and name no tunnel; the line in the log names the integration and no site.
-- The package's second node is a row in Nodes; the person may turn it off, and then a tab on a tunnel reads IPFS from no gateway. *Provisional:* the row starts On.
-- An update that adds the declaration to an installed package asks the person as any added declaration does.
+- The package's second node is a row in Nodes; the person may turn it off, and then a tab on a tunnel reads IPFS from no gateway. It also follows the person's gateways row of
+  "Load sites from": it is On only while that row is On, and Off while it is Off or on Ask, since a site's code has no page to ask on and a gateway learns which content
+  is read even through the tunnel. A row the person turned Off in Nodes stays Off, and the row goes back to the state it was in when the gateways row is On again.
+  *Provisional:* an Ask counts as Off.
+- An update adds no declaration to an installed package: the update path works on the integrations a profile holds, and a declaration the new version adds is offered by
+  Add from a site, with the question any added integration has. A profile that held the package before this one has no such row until then, and a tab on a tunnel reads
+  IPFS from no gateway.
 
 ## Reversibility
 

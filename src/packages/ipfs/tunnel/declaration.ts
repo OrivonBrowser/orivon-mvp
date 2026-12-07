@@ -1,6 +1,8 @@
 // How the package declares its reads for a site on a tunnel: a `network-node` integration that answers the read group of `IPFS_0_1` from the public gateways, and only for a call that serves a
 // tunnel (`tunnelOnly`), by its instance on that tunnel, so the gateways see the tunnel's exit and never this computer. The node on this computer has one route and cannot be reached from a tunnel
-// it does not run through; a call off a tunnel is never asked of this integration, so no read of a site off a tunnel reaches a gateway. Imported by the build (which writes the manifest) and by the page.
+// it does not run through; a call off a tunnel is never asked of this integration, so no read of a site off a tunnel reaches a gateway. Its row follows the person's gateways row
+// (`../main/node-follows-row.ts`): it answers only while that row is On, since a site's code has no page to ask on and a gateway learns which content is read even through a tunnel.
+// Imported by the build (which writes the manifest) and by the page.
 import type { NetworkNodeIntegration } from '../../../contracts/index.js'
 import { GATEWAY_PATTERNS } from '../integration/declaration.js'
 import { IPFS_ICON } from '../node/declaration.js'

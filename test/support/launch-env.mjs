@@ -105,7 +105,8 @@ export function withIpfsRetryWait (current, waitMs) {
  * they answer with. The Ethereum light client (Helios) goes off whole, as `ORIVON_ETH_LIGHT_CLIENT=on` is what turns it on. The IPFS package goes off in two rows only: its node (the
  * `network-node` declaration `ipfs-node`, src/packages/ipfs/node/declaration.ts) and the row of "Load sites from" that reads through it (the load row `node`, of type `data-gathering`), so no real
  * node starts, no read is asked of one and a fixture address is answered by the rest of the order at once, while the package's reader, its gateways row and the page that reads for a website on a
- * tunnel (a `network-node` that runs no program, `ipfs-tunnel-reads`) stay on. A spec about the node turns it on with `ORIVON_TEST_REAL_IPFS_NODE=on`; a spec that
+ * tunnel (a `network-node` that runs no program, `ipfs-tunnel-reads`) stay as the package declares them. That page follows the gateways row, which is on Ask in a fresh profile, so a spec
+ * that reads IPFS for a website on a tunnel seeds the gateways row On (`web3.loadOrder`). A spec about the node turns it on with `ORIVON_TEST_REAL_IPFS_NODE=on`; a spec that
  * stands a node in for the verifier host (`ORIVON_TEST_IPFS_NODE`, a URL) has asked for the node row to be read, so it leaves the node on too. Empty when nothing starts off.
  * @param {Record<string, string | undefined>} env
  * @returns {string}
