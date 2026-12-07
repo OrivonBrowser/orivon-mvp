@@ -2,13 +2,14 @@
 import type { PacketListing } from '../../main/shipped-bundle/packet.js'
 import { GATEWAYS_ROW, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from './integration/declaration.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from './node/declaration.js'
+import { IPFS_TUNNEL_DECLARATION_ID } from './tunnel/declaration.js'
 import { NODE_SETTINGS_FILE } from './node-settings-file.js'
 
-/** The package `orivon.ipfs`, whose packet holds the node's page and the reader's: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
+/** The package `orivon.ipfs`, whose packet holds the node's page, the reader's and the page that reads for a site on a tunnel: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
 export const IPFS_PACKET: PacketListing = {
   name: 'ipfs',
   address: IPFS_ADDRESS,
-  ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID],
+  ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID, IPFS_TUNNEL_DECLARATION_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
   // The node's row and the gateways' row stood in the load order under these ids before the reader declared them: a person who had either Off finds it Off. A person who had chosen
   // the public gateways in Settings (`web3.ipfsSource`, which the load order replaced) finds the node Off and the gateways On, unless the file held an order of its own.

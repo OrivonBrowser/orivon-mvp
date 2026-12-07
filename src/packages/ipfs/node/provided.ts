@@ -33,36 +33,44 @@ export interface Provided {
 /** The time left of the call, for a pin that must end with it; none when the function has no deadline. */
 const msLeft = (context: IntegrationCallContext): number | undefined => Number.isFinite(context.deadlineAt) ? Math.max(1, context.deadlineAt - Date.now()) : undefined
 
-export function createProvided (deps: ProvidedDeps): Provided {
-  /** What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
-  const fails = (reply: Failed, keep: boolean): never => {
-    if (reply.failure === 'refused') throw deps.refusal(reply.reason)
-    if (reply.failure === 'limit') throw deps.limit(reply.reason)
-    const words = keep ? keepWordsOf(reply.reason) : undefined
-    throw deps.unavailable(words ?? '')
+/** What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
+function failureOf (deps: Pick<ProvidedDeps, 'refusal' | 'limit' | 'unavailable'>, reply: Failed, keep: boolean): never {
+  if (reply.failure === 'refused') throw deps.refusal(reply.reason)
+  if (reply.failure === 'limit') throw deps.limit(reply.reason)
+  const words = keep ? keepWordsOf(reply.reason) : undefined
+  throw deps.unavailable(words ?? '')
+}
+
+const space = (context: IntegrationCallContext): string | undefined => context.partition
+const text = (value: unknown): string => typeof value === 'string' ? value : ''
+const optional = (value: unknown): string | undefined => value === undefined ? undefined : text(value)
+
+/** The read group's functions, over `reads`: the ones a page that only reads provides, and the node's page provides beside its keeps. */
+export function createReadFunctions (deps: Pick<ProvidedDeps, 'reads' | 'refusal' | 'limit' | 'unavailable'>): IntegrationImplementation {
+  return {
+    get: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
+      const reply = await deps.reads.get(space(context), text(cid), optional(path), MAX_CODE_READ_BYTES, context.signal)
+      return reply.ok ? reply.bytes : failureOf(deps, reply, false)
+    },
+    // A path is a file or a folder by its own source: nothing here reads a file to measure it. What a mount cannot say, this provider cannot answer, and the next provider in the person's order may.
+    stat: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
+      if (canonicalCid(text(cid)) === undefined) throw deps.refusal('the CID is not a base32 CIDv1')
+      const reply = await deps.reads.stat(space(context), text(cid), optional(path), context.signal)
+      if (reply.ok) return { size: reply.size, kind: reply.kind }
+      return reply.failure === 'refused' || reply.failure === 'limit' ? failureOf(deps, { ...reply, failure: 'unavailable' }, false) : failureOf(deps, reply, false)
+    }
   }
-  const space = (context: IntegrationCallContext): string | undefined => context.partition
+}
+
+export function createProvided (deps: ProvidedDeps): Provided {
+  const fails = (reply: Failed, keep: boolean): never => failureOf(deps, reply, keep)
   const spaceOf = (context: IntegrationCallContext): string => {
     const named = space(context)
     if (named === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks')
     return named
   }
-  const text = (value: unknown): string => typeof value === 'string' ? value : ''
-  const optional = (value: unknown): string | undefined => value === undefined ? undefined : text(value)
 
-  const read: IntegrationImplementation = {
-    get: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
-      const reply = await deps.reads.get(space(context), text(cid), optional(path), MAX_CODE_READ_BYTES, context.signal)
-      return reply.ok ? reply.bytes : fails(reply, false)
-    },
-    // A path is a file or a folder by its own node: nothing here reads a file to measure it. What a mount cannot say, this provider cannot answer, and the next provider in the person's order may.
-    stat: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
-      if (canonicalCid(text(cid)) === undefined) throw deps.refusal('the CID is not a base32 CIDv1')
-      const reply = await deps.reads.stat(space(context), text(cid), optional(path), context.signal)
-      if (reply.ok) return { size: reply.size, kind: reply.kind }
-      return reply.failure === 'refused' || reply.failure === 'limit' ? fails({ ...reply, failure: 'unavailable' }, false) : fails(reply, false)
-    }
-  }
+  const read = createReadFunctions(deps)
 
   const store: IntegrationImplementation = {
     add: async (context: IntegrationCallContext, bytes: unknown) => {

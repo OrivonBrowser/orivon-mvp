@@ -27,6 +27,8 @@ export const GATEWAYS: readonly string[] = ['https://ipfs.orbitor.dev', 'https:/
 export const NAME_SERVICES: readonly string[] = ['https://name.web3.storage']
 
 const patternOf = (origin: string): string => `${new URL(origin).hostname}:443`
+/** The gateways as the patterns a declaration reaches them by, for each declaration of the package that reads them. */
+export const GATEWAY_PATTERNS: readonly string[] = GATEWAYS.map(patternOf)
 
 /** The lookup services the node may ask for who holds a site, by host name: `DELEGATED_ROUTERS` (`../node/config.ts`) names the addresses, and a unit holds the two lists together. */
 export const LOOKUP_SERVICE_HOSTS: readonly string[] = ['delegated-ipfs.dev', 'cid.contact']
