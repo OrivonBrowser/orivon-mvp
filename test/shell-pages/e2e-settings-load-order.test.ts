@@ -66,7 +66,7 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
     expect(await page.locator(`${TABLE} .lo-warning`).isVisible()).toBe(false)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
     expect(await page.locator(`${ROWS}[data-id="owner"] .drag-grip`).getAttribute('aria-label')).toBe('Move Site Owner Default')
-    expect(await page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .drag-grip`).getAttribute('aria-label')).toBe('Move IPFS Public gateways')
+    expect(await page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .drag-grip`).getAttribute('aria-label')).toBe('Move Public gateways')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -138,9 +138,9 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
     await expectOrder(page, afterUp)
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ${IPFS_NODE}:on ${SWARM_ROW}:on ${IPFS_GATEWAYS}:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
-    expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
+    expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "Public gateways moved to 4 of 10")).toBe(true)
     // The arrow that was pressed keeps the keyboard, though the row moved.
-    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways up')
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move Public gateways up')
     await down(IPFS_GATEWAYS).click()
     await expectOrder(page, FRESH_ROW_IDS)
     // An arrow with nowhere to go is switched off: a step that reaches the top hands the keyboard to the arrow beside it.
@@ -163,13 +163,13 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its numb
     const afterUp = ['owner', IPFS_NODE, SWARM_ROW, IPFS_GATEWAYS, ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ${IPFS_NODE}:on ${SWARM_ROW}:on ${IPFS_GATEWAYS}:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
-    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move Public gateways')
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
-    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 10')
+    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('Public gateways moved to 4 of 10')
 
     await page.keyboard.press('Alt+ArrowDown')
     await expectOrder(page, FRESH_ROW_IDS)
-    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move Public gateways')
 
     // At the top there is nowhere further to go: it says so and the order stays.
     const first = page.locator(`${ROWS}[data-id="owner"] .drag-grip`)
@@ -279,7 +279,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     const settings = await openSettings(app, chrome, '/web3')
     await settings.waitForSelector('#row-web3-load-order')
     const line = settings.locator('#row-web3-load-order .value')
-    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then IPFS Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
+    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
     expect(await settings.locator('#row-web3-load-order .lo-row').count()).toBe(0)
 
     await settings.locator('#row-web3-load-order button', { hasText: 'Change in Integrations' }).click()

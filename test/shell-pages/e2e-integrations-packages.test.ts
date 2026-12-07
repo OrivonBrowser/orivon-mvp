@@ -75,6 +75,8 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
   try {
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
+    // The Web3 Score provider's packet reads its provider through the IPFS reader, so it is added by the retry after the first window, and its card is drawn when that has run.
+    await card(page, 'orivon.attila').waitFor({ timeout: 120_000 })
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
     // The cards of the table's own lines come first (`all-packages-model.ts`); IPFS and Swarm are the cards of the packets the build carries, at the first places among the installed ones.
     expect(shipped).toEqual(['orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])

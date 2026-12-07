@@ -68,6 +68,13 @@ const skippedWhileOff = (packet: typeof EXTENSIONS_PACKET, userData: string): { 
   return { held: found[0] === undefined && found[1] === 0 && found[2] === 0 && found[3] === 0, detail: JSON.stringify(found) }
 }
 
+/**
+ * The packets whose check reads the network through another packet (the Web3 Score provider is read over `ipfs://`, through the IPFS reader): the first pass checks the packets before the verifier is configured
+ * and the standards are installed, so such a packet is refused for a passing reason and is added by the retry after the first window (`RETRY_WAITS_MS`). A spec waits for its outcome before it reads its rows.
+ */
+const ADDED_BY_THE_RETRY: ReadonlySet<string> = new Set(['attila'])
+const RETRY_ADDS_WITHIN_MS = 120_000
+
 interface Hook {
   readonly outcomes: Array<{ outcome: string }>
   readonly updated: Array<{ outcome: string }>
@@ -253,7 +260,8 @@ it('the packets and sites the build lists are added at a first start, the rows f
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        if (ADDED_BY_THE_RETRY.has(packet.name)) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
+        check(`${packet.name}: the packet is added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
         // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
         for (const id of packet.ids) check(`${packet.name}: one row for each key ${id} lists, its own, not a built-in's`, rowFaultsOfId(rows, `${origin}#${id}`).length === 0 && rows.every((row) => row.builtIn !== true), JSON.stringify([rowFaultsOfId(rows, `${origin}#${id}`), rows.map((row) => `${row.id} ${row.key}`)]))
@@ -310,7 +318,8 @@ it('the packets the build carries are added before the first window is drawn, ea
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        check(`${packet.name}: added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        if (ADDED_BY_THE_RETRY.has(packet.name)) await waitFor(() => recordedOutcome(userData, origin) === 'installed', RETRY_ADDS_WITHIN_MS)
+        check(`${packet.name}: added and written down by the time the first window is there, or by the retry after it for a packet whose check reads through another`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const ids = new Set(siteRows(userData, origin).map((row) => row.id))
         for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
