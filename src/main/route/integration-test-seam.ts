@@ -1,5 +1,5 @@
-// Test builds only: which loopback port stands in for a name a held `https.connect` pattern names (ORIVON_TEST_INTEGRATION_SERVERS), so a suite
-// can answer for a real server from a fixture. It is read by the one connect path after the name's own pattern check and never widens it: a name no pattern
+// Test builds only: which loopback port stands in for a server a held `https.connect` or `tcp.connect` pattern names (ORIVON_TEST_INTEGRATION_SERVERS), so a suite
+// can answer for a real server, or for a node on this computer's own port, from a fixture. It is read by the one connect path after the name's own pattern check and never widens it: a name no pattern
 // names is refused before it is asked, and loopback is reached only by a pattern that names it, as for every caller. Gated on the same compiled-in flag as
 // the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it, which scripts/guards/dev-grant-absent.mjs proves by looking for the
 // variable's name in the output.
@@ -9,8 +9,8 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 type Env = Readonly<Record<string, string | undefined>>
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
-/** A lower-case name of two or more labels, the last not all digits (so no address), a colon and a port without a leading zero. */
-const SERVER = new RegExp(`^(?:${LABEL}\\.)+(?!\\d+:)${LABEL}:[1-9][0-9]{0,4}$`)
+/** A lower-case name of two or more labels, the last not all digits (so no address), or `localhost` (a node on this computer), a colon and a port without a leading zero. */
+const SERVER = new RegExp(`^(?:(?:${LABEL}\\.)+(?!\\d+:)${LABEL}|localhost):[1-9][0-9]{0,4}$`)
 
 /**
  * The loopback port that stands in for each server, from `ORIVON_TEST_INTEGRATION_SERVERS`: a JSON object `{"<host>:<port>": <loopback port>}`.

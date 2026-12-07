@@ -34,9 +34,10 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    */
   readonly heldPortsChanged?: (listener: () => void) => () => void
   /**
-   * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` pattern for, or undefined for one that has none.
-   * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name. It is asked
-   * only after the name's own pattern check and never widens it: a name no held pattern names is refused before this is read.
+   * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` or `tcp.connect` pattern for, or undefined for one that has none.
+   * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name; a plain one dials that
+   * port in place of the server's, so a fixture can answer for a local node. It is asked only after the pattern check and never widens it: a server no held pattern names is
+   * refused before this is read.
    */
   readonly testServer?: (server: string) => number | undefined
   /**

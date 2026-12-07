@@ -26,6 +26,14 @@ describe('integrationTestServers', () => {
     expect(map?.get('other.example:443')).toBeUndefined()
   })
 
+  it('reads a port that stands in for a node on this computer, named localhost', async () => {
+    const { integrationTestServers } = await seam(true)
+    expect(integrationTestServers({ ORIVON_TEST_INTEGRATION_SERVERS: '{"localhost:24451":40003}' })?.get('localhost:24451')).toBe(40003)
+    for (const value of ['{"localhost":40003}', '{"localhost:0":40003}', '{"Localhost:24451":40003}', '{"localhost.:24451":40003}']) {
+      expect(() => integrationTestServers({ ORIVON_TEST_INTEGRATION_SERVERS: value }), value).toThrow('ORIVON_TEST_INTEGRATION_SERVERS')
+    }
+  })
+
   it('is absent when the variable is unset or empty', async () => {
     const { integrationTestServers } = await seam(true)
     expect(integrationTestServers({})).toBeUndefined()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRowsOff, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, withIpfsNodeStandIn, withWalletTestValue } from './launch-env.mjs'
 
 describe('the test values a launch hands to the integration hosts', () => {
   it('carry the wallet phrase under the package name, keeping what a spec handed over', () => {
@@ -12,6 +12,22 @@ describe('the test values a launch hands to the integration hosts', () => {
     expect(JSON.parse(withWalletTestValue(undefined, ''))).toEqual({})
     expect(JSON.parse(withWalletTestValue('not json', '  '))).toEqual({})
     expect(JSON.parse(withWalletTestValue('[1]', 'test'))).toEqual({ 'orivon.wallet': 'test' })
+  })
+})
+
+describe('the servers a stand-in IPFS node answers for', () => {
+  it('add the IPFS package\'s node port for a spec\'s loopback stand-in, keeping what a spec handed over', () => {
+    expect(JSON.parse(withIpfsNodeStandIn(undefined, 'http://127.0.0.1:40123') ?? '')).toEqual({ 'localhost:24451': 40123 })
+    expect(JSON.parse(withIpfsNodeStandIn('{"mempool.space:443":40001}', ' http://localhost:40123/ ') ?? '')).toEqual({ 'mempool.space:443': 40001, 'localhost:24451': 40123 })
+    expect(JSON.parse(withIpfsNodeStandIn('{"localhost:24451":40002}', 'http://127.0.0.1:40123') ?? '')).toEqual({ 'localhost:24451': 40002 })
+  })
+
+  it('add nothing with no stand-in, or one that is not a loopback http URL', () => {
+    expect(withIpfsNodeStandIn(undefined, undefined)).toBeUndefined()
+    expect(withIpfsNodeStandIn(undefined, ' ')).toBeUndefined()
+    expect(withIpfsNodeStandIn(undefined, 'https://127.0.0.1:40123')).toBeUndefined()
+    expect(withIpfsNodeStandIn(undefined, 'http://example.com:40123')).toBeUndefined()
+    expect(withIpfsNodeStandIn('{"a.example:443":1}', undefined)).toBe('{"a.example:443":1}')
   })
 })
 

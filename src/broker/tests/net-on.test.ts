@@ -80,6 +80,24 @@ describe('a test\'s stand-in server', () => {
     expect(deps.dialSecure.mock.calls.map(([target]) => target.port)).toEqual([4443, 4443])
   })
 
+  it('answers a plain connection to a local node\'s port only after its pattern matched, and dials every other port as it is', async () => {
+    const asked: string[] = []
+    const deps = {
+      ...dialing(),
+      dial: vi.fn(async (_addresses: readonly string[], _port: number): Promise<DialedSocket> => okSocket()),
+      testServer: (server: string) => { asked.push(server); return server === 'localhost:24451' ? 4451 : undefined }
+    }
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: ['localhost:24451', 'localhost:8080'] } } }, [['tcp.connect', ['localhost:24451', 'localhost:8080']]])
+
+    await broker.netOn({ loopbackGate: () => true }).connect(APP, { host: 'localhost', port: 24451 })
+    await broker.net.connect(APP, { host: 'localhost', port: 8080 })
+    expect((await rejection(broker.net.connect(APP, { host: 'localhost', port: 9090 }))).code).toBe('denied')
+
+    expect(deps.dial.mock.calls.map((call) => [call[0], call[1]])).toEqual([[['127.0.0.1'], 4451], [expect.arrayContaining(['127.0.0.1']), 8080]])
+    expect(asked).toEqual(['localhost:24451', 'localhost:8080'])
+  })
+
   it('never answers for an instance that has a route: the connection goes by the route, so a test sees what the route carried', async () => {
     const deps = stood()
     const route = recordedRoute()

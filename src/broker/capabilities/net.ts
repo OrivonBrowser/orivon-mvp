@@ -141,6 +141,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           }
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
           if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key)) throw fail('denied', 'the connection was not authorised')
+          // Test builds only (`CreateBrokerOptions.testServer`), and only after the pattern check above: a loopback port answers for the granted
+          // server, and the grant is still judged by the address the check allowed. It never widens a pattern.
+          const standIn = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
+          if (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)) throw fail('denied', 'the connection was not authorised')
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
           // reach `deps.dial`, and correctness would depend entirely on the
@@ -148,8 +152,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await deps.dial(decision.addresses, opts.port, signal)
-          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port)
+          dialed = standIn === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(['127.0.0.1'], standIn, signal)
+          const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
+          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port)
         }
       } catch (error) {
         throw mapIoError(error, 'net')

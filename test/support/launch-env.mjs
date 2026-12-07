@@ -98,6 +98,39 @@ export function defaultRowsOff (env) {
   return names.join(',')
 }
 
+/** The port the IPFS package's node listens on and its page and reader connect to (src/packages/ipfs/node/declaration.ts `NODE_API_PORT`). */
+const IPFS_NODE_SERVER = 'localhost:24451'
+
+/**
+ * The value of `ORIVON_TEST_INTEGRATION_SERVERS` once a spec's stand-in IPFS node is in it: a spec that stands a node in for the verifier host (`ORIVON_TEST_IPFS_NODE`, a loopback URL) has it
+ * answer the IPFS package's node port as well, so the package's page keeps, pins and reads in the same node the browser reads from, and the run has one node. The JSON object `current` holds
+ * (or none) keeps its own entry for the port; anything it holds that is not a JSON object is dropped. Undefined when there is no stand-in and nothing to keep.
+ * @param {string | undefined} current
+ * @param {string | undefined} node
+ * @returns {string | undefined}
+ */
+export function withIpfsNodeStandIn (current, node) {
+  let servers = {}
+  try {
+    const parsed = current === undefined || current === '' ? {} : JSON.parse(current)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) servers = parsed
+  } catch { /* a value that is not JSON holds nothing */ }
+  const port = loopbackPort(node)
+  if (port !== undefined && !Object.hasOwn(servers, IPFS_NODE_SERVER)) servers = { ...servers, [IPFS_NODE_SERVER]: port }
+  return Object.keys(servers).length === 0 ? current : JSON.stringify(servers)
+}
+
+/** The port of a loopback `http://` URL, or undefined for anything else. @param {string | undefined} url @returns {number | undefined} */
+function loopbackPort (url) {
+  try {
+    const parsed = new URL((url ?? '').trim())
+    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname) || parsed.port === '') return undefined
+    return Number(parsed.port)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * The env a spec hands its launch to keep the real IPFS node: a spec that claims something about the node (its page, its port, its row, the path a request takes through it) says so with it,
  * so `defaultRowsOff` leaves the node and the row that reads it on.
