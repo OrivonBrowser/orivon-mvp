@@ -146,7 +146,7 @@ describe('the integration install subsystem', () => {
     expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
   })
 
-  it('adds no package in afterReady, and adds the packages the build carries once the start asks, with the install published, then the vendored sites after, without waiting', async () => {
+  it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
     built.listed = { packets: [{ site: { folder: 'one' } }, { site: { folder: 'two' } }], sites: [{ site: { folder: 'vendored' } }] }
@@ -160,14 +160,8 @@ describe('the integration install subsystem', () => {
     }
     vi.mocked(startPreinstalls).mockImplementationOnce(slowly as never).mockImplementationOnce(slowly as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    // The standards are installed and the verifier is configured after afterReady, and a packet is checked with both in place: nothing is added before the start asks.
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(events).toEqual([])
-    expect(ctx.integrationInstall?.addPackets).toBeTypeOf('function')
-    await ctx.integrationInstall?.addPackets?.()
-    expect(events.slice(0, 2)).toEqual(['one two: started, install published true', 'one two: done'])
+    expect(events).toEqual(['one two: started, install published false', 'one two: done', 'vendored: started, install published true'])
     await vi.waitFor(() => { expect(events).toContain('vendored: done') })
-    expect(events).toEqual(['one two: started, install published true', 'one two: done', 'vendored: started, install published true', 'vendored: done'])
   })
 
   it('tries again, in the background after the vendored sites, what the passes left refused, over the packets and the sites together and after each of the waits', async () => {
@@ -178,7 +172,6 @@ describe('the integration install subsystem', () => {
     vi.mocked(retryPreinstalls).mockClear()
     vi.mocked(startPreinstalls).mockResolvedValueOnce([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }]).mockResolvedValueOnce([{ origin: 'https://vendored.example', outcome: 'installed' }])
     await integrationInstallSubsystem.afterReady?.(ctx)
-    await ctx.integrationInstall?.addPackets?.()
     await vi.waitFor(() => { expect(retryPreinstalls).toHaveBeenCalledTimes(1) })
     const [deps, passes, waits] = vi.mocked(retryPreinstalls).mock.calls[0]!
     expect(deps.sites.map((each) => (each as unknown as { site: { folder: string } }).site.folder)).toEqual(['one', 'vendored'])
@@ -196,8 +189,7 @@ describe('the integration install subsystem', () => {
       let finish: () => void = () => {}
       const calls = vi.mocked(startPreinstalls).mock.calls.length
       vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
-      await integrationInstallSubsystem.afterReady?.(ctx)
-      const launched = ctx.integrationInstall?.addPackets?.()
+      const launched = integrationInstallSubsystem.afterReady?.(ctx)
       let done = false
       launched?.then(() => { done = true }, () => undefined)
       await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS - 1)
@@ -224,8 +216,7 @@ describe('the integration install subsystem', () => {
       built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
       let finish: () => void = () => {}
       vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
-      await integrationInstallSubsystem.afterReady?.(ctx)
-      const launched = ctx.integrationInstall?.addPackets?.()
+      const launched = integrationInstallSubsystem.afterReady?.(ctx)
       let done = false
       launched?.then(() => { done = true }, () => undefined)
       await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS)
@@ -248,7 +239,6 @@ describe('the integration install subsystem', () => {
     else process.env['ORIVON_DEFAULT_PROFILE'] = value
     try {
       await integrationInstallSubsystem.afterReady?.(ctx)
-      await ctx.integrationInstall?.addPackets?.()
       await vi.waitFor(() => { expect(vi.mocked(startPreinstalls).mock.calls.length).toBeGreaterThanOrEqual(2) })
       const asked = vi.mocked(startPreinstalls).mock.calls.slice(-2).map(([deps]) => deps.withExtensions)
       expect(asked).toEqual([expected, expected])
@@ -288,7 +278,6 @@ describe('the integration install subsystem', () => {
     vi.mocked(startPreinstalls).mockRejectedValueOnce(new Error('the disk is full'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     await integrationInstallSubsystem.afterReady?.(ctx)
-    await ctx.integrationInstall?.addPackets?.()
     expect(error).toHaveBeenCalledWith('[preinstalled] the packages this browser carries were not added:', expect.any(Error))
     expect(ctx.integrationInstall).toBeDefined()
     expect(ctx.preinstalledAdds).toEqual([{ origin: 'https://one.orivon.eth', ids: ['one-id'] }])

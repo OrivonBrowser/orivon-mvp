@@ -23,10 +23,10 @@ export const STARTUP_MARKS = [
   'bootStart', // index.js and everything it imports were evaluated: boot() began
   'beforeReadyDone', // every subsystem's beforeReady hook ran
   'appReady', // Electron's app is ready
+  'packetsStart', // the packages the build carries are about to be added to the profile (a first start adds them; a later one finds them recorded)
+  'packetsAdded', // the start has them
   'afterReadyDone', // every subsystem's afterReady hook ran
   'storesLoaded', // settings, bookmarks, session and the other shell stores were read
-  'packetsStart', // the standards are installed and the verifier is configured: the packages the build carries are about to be added to the profile (a first start adds them; a later one finds them recorded)
-  'packetsAdded', // the start has them
   'firstWindowStart', // the first window's options were chosen and createShellWindow is called
   'firstWindowCreated', // createShellWindow returned: the window, its chrome view and its first tab exist
   'chromeLoaded', // the first window's chrome page finished loading

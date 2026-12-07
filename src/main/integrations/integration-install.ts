@@ -65,11 +65,6 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly rowCarries?: readonly CarriedRow[]
   /** The name resolvers the build's packets add that the profile has not added: what Name resolution lists, with Try again and the place of the engine row. Absent before the packets are tried, and in a build with none. */
   readonly resolverRows?: ResolverRows
-  /**
-   * Begins the first pass that adds the packages the build carries and waits for it, at most `PACKETS_LAUNCH_WAIT_MS`; the shell's first window is drawn after it. The start calls it once, after the standards are installed and the verifier is configured:
-   * a packet is then checked as a runtime install is, and one whose check reads through another packet's provider is checked after that packet is added. Absent in a build whose install did not start.
-   */
-  readonly addPackets?: () => Promise<void>
 }
 
 /**

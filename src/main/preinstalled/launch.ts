@@ -1,5 +1,5 @@
 // Where the pre-install and the launch part ways. The shell's first window waits for the packets' first pass, so their rows are in the registry when it is
-// drawn, but never longer than `PACKETS_LAUNCH_WAIT_MS` from the moment the start begins the pass (`heldPass`): a pass that has not finished by then goes on in the background and the launch does not wait for it. A site a pass
+// drawn, but never longer than `PACKETS_LAUNCH_WAIT_MS`: a pass that has not finished by then goes on in the background and the launch does not wait for it. A site a pass
 // left refused for a passing reason is tried again in the background, after the pass and the vendored sites, each time after one of `RETRY_WAITS_MS`; what is still refused
 // then is tried at the next start, since such a refusal never counts as a try. A quit (`QuitNotice`) ends the tries under way and begins none. No Electron.
 
@@ -35,18 +35,6 @@ export function createQuitNotice (): QuitNotice {
     },
     quitting: () => quitting
   }
-}
-
-/**
- * The first pass over the packets, held until the start begins it: `begin` opens the hold and answers once the pass has settled or `waitMs` (from that moment) ran out, true when it settled.
- * The start begins it once the standards are installed and the verifier is configured, so every packet is checked as a runtime install is, and a packet whose check reads through another
- * packet's provider is checked after that packet is added. `pass` is the pass itself, which `run` must never let reject; it goes on past a wait that ran out.
- */
-export function heldPass<T> (run: () => Promise<T>, waitMs: number = PACKETS_LAUNCH_WAIT_MS): { readonly pass: Promise<T>, readonly begin: () => Promise<boolean> } {
-  let open: () => void = () => {}
-  const held = new Promise<void>((resolve) => { open = resolve })
-  const pass = held.then(run)
-  return { pass, begin: async () => { open(); return await settledWithin(pass, waitMs) } }
 }
 
 /** Resolves after `ms` milliseconds without keeping the process alive. */
