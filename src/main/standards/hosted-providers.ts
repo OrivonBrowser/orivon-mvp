@@ -189,13 +189,15 @@ export function ownRouteOnly (ctx: RouteReads, principal: Principal, reachesAPro
  * A call a network node's host makes on its own behalf, or inside a call another node asked on its own behalf, is routed by the callee on the person's setting for nodes (`nodeRouteOf`) of the node that asked first, not by an entry of its site.
  * A declaration that reaches a program on this computer (`reachesNode`) is answered by an instance, never by the own host, for a website on a tunnel the nodes do not serve (`nodesMayServeTunnelSites`): the own host's
  * loopback is open and an instance's is gated. Where it has no instance (a node) the call is refused.
+ * A node that declares `tunnelOnly` answers only a call that serves a tunnel: a call that serves none is refused here, before the host is asked, so the router's walk goes on to the next node and nothing reaches the servers it reads.
  * What the route decided is said once in the log (Rule 19): the instance that answered, or why no host could.
  */
 function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
   const opens = opensConnection({ type: entry.type, declaration })
   const onCallRoute = ANSWERS_ON_CALL_ROUTE.has(entry.type)
+  const tunnelOnly = declaration.type === 'network-node' && declaration.tunnelOnly === true
   // Any type that opens a connection of its own is looked at, whichever kind it is: what it opens leaves by its host's route. A type whose call carries what a website's person looked up is looked at as soon as it calls a code too.
-  if (!opens && !(onCallRoute && usesOf(declaration).length > 0)) return {}
+  if (!opens && !tunnelOnly && !(onCallRoute && usesOf(declaration).length > 0)) return {}
   // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
   // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
   // The setting, and for a row that is not a node its site's own entry agreeing with it: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
@@ -215,6 +217,10 @@ function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integr
       } catch (error) {
         say(`[integration-host] ${who} was not asked for a call it cannot serve: the call serves an app routed through a tunnel, or websites on two tunnels`)
         throw error
+      }
+      if (tunnelOnly && servedTunnel(callChecks(ctx, () => undefined, parties), parties) === undefined) {
+        say(`[integration-host] ${who} was not asked for a call that serves no tunnel: it declares that it answers only a call in a tunnel`)
+        throw fail('unavailable', 'it answers only a call that serves a tunnel')
       }
       if (route !== undefined && oneRoute) {
         say(`[integration-host] ${who} was not asked for a call in the ${route} tunnel: it declares a port to listen on, so it has one route and no instance on that tunnel`)

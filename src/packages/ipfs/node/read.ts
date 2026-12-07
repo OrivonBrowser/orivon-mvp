@@ -1,7 +1,7 @@
 // What a page's code asks of IPFS through `IPFS_0_1` and `IPFS_0_2` (`get`, `stat`, and the typed entries of a folder): the bytes, size and entries of content a CID names, read through the
-// verifying gatherer over the node on this computer and nowhere else, in the space of the site the call serves (`IntegrationCallContext.partition`), so nothing one site reads warms a block for another.
-// Every block is checked against its CID before a byte of it is used, a path never leaves the content, and one file is at most 4 MiB. A read asks no gateway, whatever the person's order of
-// sources says: the gatherer here has the node's endpoint and no other.
+// verifying gatherer a page gives, in the space of the site the call serves (`IntegrationCallContext.partition`), so nothing one site reads warms a block for another.
+// Every block is checked against its CID before a byte of it is used, a path never leaves the content, and one file is at most 4 MiB. The node's page gives the gatherer over the node on this computer and
+// nowhere else, so its read asks no gateway, whatever the person's order of sources says; the page that reads for a site on a tunnel gives the gateways' (`../tunnel/`).
 import { CID } from 'multiformats/cid'
 import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
@@ -103,7 +103,7 @@ export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: strin
 }
 
 export interface ReadDeps {
-  /** The verifying gatherer over the node's endpoint alone. */
+  /** The verifying gatherer a page reads through: over the node's endpoint alone for the node's page. */
   readonly reader: Pick<IpfsGatherer, 'mount'>
   /** Starts the node unless it runs: a read through the node wakes it by connecting, and this is for the idle clock to start again. */
   readonly touch?: () => void

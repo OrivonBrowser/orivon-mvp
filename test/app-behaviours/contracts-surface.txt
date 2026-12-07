@@ -645,6 +645,7 @@ export interface NetworkNodeIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
   readonly local?: boolean
   readonly runner?: string
+  readonly tunnelOnly?: true
 }
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'

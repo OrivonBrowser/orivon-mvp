@@ -135,7 +135,7 @@ async function openSite (name: string): Promise<{ server: AppServer, view: Page 
   return { server, view }
 }
 
-it('[app:tab-tunnel-page-reads-leave-through-the-tunnel] a page read from IPFS in a tab set to Nym, and one in a tab set to the proxy, are each served through that tunnel and never directly', async () => {
+it('[app:tab-tunnel-page-reads-leave-through-the-tunnel] [app:network-node-tunnel-only-is-asked-only-for-a-tunnelled-call] a page read from IPFS in a tab set to Nym, and one in a tab set to the proxy, are each served through that tunnel and never directly', async () => {
   const nymTab = (await activeTabInfo(chrome)).activeId as string
   await giveChoice(nymTab, 'nym')
   const nym = await openSite(SITE_NYM)

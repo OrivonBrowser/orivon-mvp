@@ -228,6 +228,8 @@ export interface NetworkNodeIntegration extends IntegrationBase {
   readonly local?: boolean
   /** A page of the integration, as a path in the site's bundle, that lets the person run or tune the node. */
   readonly runner?: string
+  /** `true` when the node answers only a call that serves a tunnel, by its instance on that tunnel, and is never asked one that serves none; the walk goes on to the next node. The only accepted value. */
+  readonly tunnelOnly?: true
 }
 
 /** Carries the browser's own traffic. */

@@ -138,6 +138,7 @@ describe('manifest.integrations: what is refused', () => {
     ['an id with an underscore', [{ type: 'dashboard', id: 'my_home', name: 'X' }], 'integrations[0].id must be lower-case'],
     ['a name with a control character', [{ type: 'dashboard', id: 'x', name: 'A\u202eB' }], 'integrations[0].name contains an unsafe character'],
     ['background: false', [{ ...sample, background: false }], 'integrations[0].background must be true'],
+    ['tunnelOnly: false', [{ ...sample, tunnelOnly: false }], 'integrations[0].tunnelOnly must be true'],
     ['a repeated id', [SAMPLES.dashboard, SAMPLES.dashboard], 'integrations[1].id repeats an earlier entry'],
     ['a module with no hash', [{ ...sample, hash: undefined }], 'integrations[0].hash is required with module'],
     ['a hash with no module', [{ ...SAMPLES.dashboard, hash: SHA }], 'integrations[0].hash needs the module'],
@@ -205,6 +206,7 @@ describe('manifest.integrations: what is refused', () => {
 
   it.each([
     ['a field the type does not have', { ...SAMPLES.dashboard, codes: ['BTC_0_1'] }, 'integrations[0] has an unrecognised field: "codes"'],
+    ['tunnelOnly on a type that is no network node', { ...SAMPLES.crypto, tunnelOnly: true }, 'integrations[0] has an unrecognised field: "tunnelOnly"'],
     ['a field in a use', { ...SAMPLES['network-node'], uses: [{ code: 'BTC_0_1', why: 'a', all: true }] }, 'integrations[0].uses[0] has an unrecognised field'],
     ['a field in an account section', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'device', color: 1 } }] }, 'key has an unrecognised field'],
     ['a hosting this build lacks', { ...SAMPLES['network-node'], hosting: 'cloud' }, 'integrations[0].hosting must be'],
@@ -225,6 +227,11 @@ describe('manifest.integrations: what is refused', () => {
     for (const bad of ['../outside.html', '/root.html', 'a/../../b.html', '..%2Fb.html', 'https://evil.example/a.html', 'C:\\a.html', 'a//b.html']) {
       expect(rejection([{ ...base, [key]: bad }]), `${key}: ${bad}`).toContain(`integrations[0].${key}`)
     }
+  })
+
+  it('reads tunnelOnly on a network node back unchanged, and leaves it out of one that does not ask', () => {
+    expect(read([{ ...SAMPLES['network-node'], tunnelOnly: true }]).integrations).toEqual([{ ...SAMPLES['network-node'], tunnelOnly: true }])
+    expect(read([SAMPLES['network-node']]).integrations?.[0]).not.toHaveProperty('tunnelOnly')
   })
 
   it('refuses an AI agent that names no panel, in words that say why, and one whose panel leaves the bundle', () => {
