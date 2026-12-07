@@ -135,7 +135,7 @@ it('says the row is not working when the package\'s host process dies, and recov
   })
 }, 120_000)
 
-it('shows the Helios row failing, and why, when no beacon API can be reached', async () => {
+it('[app:integration-says-what-is-wrong-now] shows the Helios row failing, and why, when no beacon API can be reached', async () => {
   await runPhase('light-client-failed', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
     try {
