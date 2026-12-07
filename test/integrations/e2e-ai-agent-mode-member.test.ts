@@ -62,7 +62,7 @@ it('[app:ai-agent-mode-member-reads-the-persons-choice-and-sets-nothing] a fixtu
 
       // ---- 2. the page is handed mode beside plan, and nothing that sets one ----
       const surface = await hosting<{ keys: string[], agent: string[] | null }>(app, 'surface', PRINCIPAL)
-      check(`the page is handed agent beside provide, use and version, and agent holds mode and plan and no more (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,provide,refusal,secrets,unavailable,use,version' && surface.agent?.join() === 'mode,plan')
+      check(`the page is handed agent beside provide, use and version, and agent holds mode and plan and no more (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,use,version' && surface.agent?.join() === 'mode,plan')
 
       // ---- 3. in each of the four modes the page reads the one the browser holds for it, and an argument sets nothing ----
       for (const mode of MODES) {

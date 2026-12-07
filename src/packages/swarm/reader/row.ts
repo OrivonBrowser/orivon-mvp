@@ -32,7 +32,6 @@ const MAX_WHOLE_BYTES = 16 * 1024 * 1024
 
 const clip = (words: string): string => words.length <= MAX_WORDS ? words : `${words.slice(0, MAX_WORDS - 1)}…`
 const refuse = (message: string): Error => Object.assign(new Error(message), { code: 'invalid' })
-const text = (words: string): Uint8Array => new TextEncoder().encode(words)
 
 export interface RowOptions {
   /** How the reader reaches the node: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
@@ -182,8 +181,8 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
         return await answerOf(file, from, count, held.sizes, key)
       } catch (error) {
         if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
-        const body = text(`Not found: ${clip(error.message)}`)
-        return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
+        // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
+        return { status: 404, headers: [], size: null, bytes: new Uint8Array(), end: true }
       }
     },
 

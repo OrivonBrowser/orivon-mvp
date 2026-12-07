@@ -36,7 +36,6 @@ const LIBP2P_KEY_CODEC = 0x72
 
 const clip = (words: string): string => words.length <= MAX_WORDS ? words : `${words.slice(0, MAX_WORDS - 1)}…`
 const refuse = (message: string): Error => Object.assign(new Error(message), { code: 'invalid' })
-const text = (words: string): Uint8Array => new TextEncoder().encode(words)
 const isScheme = (scheme: unknown): scheme is AddressScheme => scheme === 'ipfs' || scheme === 'ipns'
 
 /** A TXT lookup the reader is never given: a DNS name's records are the browser's to read. */
@@ -214,9 +213,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         if (!(error instanceof ResolutionError)) throw error
         if (error.failure === 'unverifiable') return lied(error)
         if (error.failure !== 'not-found') throw error
-        if (form !== undefined) return bare(404)
-        const body = text(`Not found: ${clip(error.message)}`)
-        return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
+        // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
+        return bare(404)
       }
     },
 

@@ -126,10 +126,10 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(text(listing.bytes)).toContain('a.txt')
   })
 
-  it('answers a missing path with a 404 page and an unknown mount with a refusal, and forgets the oldest mount past its bound', async () => {
+  it('answers a missing path with a bare 404 and an unknown mount with a refusal, and forgets the oldest mount past its bound', async () => {
     const { row } = rowOver()
     const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', CID, '') as { mountId: string }
-    expect(await row.read(contextOf(), mounted.mountId, '/nothing.html', '', 0, 100)).toMatchObject({ status: 404 })
+    expect(await row.read(contextOf(), mounted.mountId, '/nothing.html', '', 0, 100)).toMatchObject({ status: 404, headers: [], bytes: new Uint8Array(), end: true })
     await expect(row.read(contextOf(), 'nope', '/', '', 0, 100)).rejects.toMatchObject({ code: 'invalid' })
     const small = createIpfsRow({ fetch: fakeGateways(dag.blocks).fetch, node: NODE, maxMounts: 1, newMountId: (() => { let n = 0; return () => `s${String(++n)}` })() })
     await small.mount(contextOf(AS_NODE), 'ipfs', CID, '')
