@@ -114,8 +114,8 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
     // The packages are not added while a list cannot be used, so no row of the order reads through the node: its card stands Off, and held.
     expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: false, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
-    // The Swarm switch moves a row of the same registry, so it is held with the same words.
-    expect(await cardOf(popup, 'swarm')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
+    // The Swarm switch moves a row of the same registry, so it is held with the same words, and with no Swarm row in the order its card stands Off as the IPFS card does.
+    expect(await cardOf(popup, 'swarm')).toMatchObject({ on: false, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
     // The switches are held, and a press that reaches main anyway is refused: the file is as it was written.
     for (const id of ['ipfs', 'swarm']) expect(await popup.evaluate(async (card) => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch(card, false), id)).toBe(false)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
@@ -124,7 +124,7 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
     await popup.locator('.card[data-id="nym"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
     expect((await cardOf(popup, 'ipfs'))?.on).toBe(false)
-    expect((await cardOf(popup, 'swarm'))?.on).toBe(true)
+    expect((await cardOf(popup, 'swarm'))?.on).toBe(false)
     await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {
     await closeElectron(app)

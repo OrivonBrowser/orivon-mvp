@@ -13,7 +13,7 @@ import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { rowSourcesOf } from '../../verifier/scheme-claims.js'
 import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
 import { originOf } from '../install-entry-points.js'
-import { asEarlierRows, loadOrderOf, useIpfsSource } from '../builtins/loading.js'
+import { asEarlierRows, loadOrderOf, useNodeCardSource } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installIpfsPacket } from './ipfs-packet.test-helpers.js'
@@ -178,7 +178,7 @@ describe('the IPFS source the Networks view sets, over the rows of the packet th
 
   it('sets the node as On with the gateways asked, and reads it back as the earlier ids', () => {
     const service = open2()
-    expect(service.change(useIpfsSource('node', CARRIES)).ok).toBe(true)
+    expect(service.change(useNodeCardSource('ipfs', 'node', CARRIES)).ok).toBe(true)
     expect(modes(service)).toEqual(['on', 'ask'])
     expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe('node')
   })
@@ -186,7 +186,7 @@ describe('the IPFS source the Networks view sets, over the rows of the packet th
   it('sets the gateways as On with the node Off, keeps every other row, and reads it back', () => {
     const service = open2()
     const before = loadOrderOf(service.entries()).filter((row) => !row.id.startsWith(ORIGIN))
-    expect(service.change(useIpfsSource('gateways', CARRIES)).ok).toBe(true)
+    expect(service.change(useNodeCardSource('ipfs', 'gateways', CARRIES)).ok).toBe(true)
     expect(modes(service)).toEqual(['off', 'on'])
     expect(loadOrderOf(service.entries()).filter((row) => !row.id.startsWith(ORIGIN))).toEqual(before)
     expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe('gateways')
@@ -202,12 +202,28 @@ describe('the IPFS source the Networks view sets, over the rows of the packet th
     for (const mode of ['on', 'off', 'ask'] as const) {
       expect(service.change((rows) => setState(rows, { id: swarm, key: SWARM_RECORD }, mode)).ok).toBe(true)
       for (const choice of ['gateways', 'node'] as const) {
-        expect(service.change(useIpfsSource(choice, both)).ok).toBe(true)
+        expect(service.change(useNodeCardSource('ipfs', choice, both)).ok).toBe(true)
         expect(modeOf(service, swarm), `the ${choice} choice leaves a row of another record type as it was`).toBe(mode)
       }
     }
-    expect(service.change(useIpfsSource('gateways', both)).ok).toBe(true)
+    expect(service.change(useNodeCardSource('ipfs', 'gateways', both)).ok).toBe(true)
     expect(modes(service)).toEqual(['off', 'on'])
+  })
+
+  it('sets the rows of the record type the caller names and no other: the Swarm record moves the Swarm row and leaves the IPFS rows as they were', () => {
+    const service = open2()
+    const swarmOrigin = originOf(SWARM_PACKET)
+    const swarm = `${swarmOrigin}#swarm@bzz`
+    for (const input of [installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, swarmOrigin), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, swarmOrigin, { row: { record: SWARM_RECORD } })]) expect(service.install(input).ok).toBe(true)
+    const both = rowCarriesOf([IPFS_PACKET, SWARM_PACKET])
+    expect(service.change((rows) => setState(rows, { id: swarm, key: SWARM_RECORD }, 'ask')).ok).toBe(true)
+    const ipfsModes = modes(service)
+    expect(service.change(useNodeCardSource(SWARM_RECORD, 'gateways', both)).ok).toBe(true)
+    expect(modeOf(service, swarm), 'a row that reads through a node is the node row of its record: the gateways choice skips it').toBe('off')
+    expect(modes(service), 'the IPFS rows are of another record type than the one asked').toEqual(ipfsModes)
+    expect(service.change(useNodeCardSource(SWARM_RECORD, 'node', both)).ok).toBe(true)
+    expect(modeOf(service, swarm)).toBe('on')
+    expect(modes(service)).toEqual(ipfsModes)
   })
 
   it('keeps the person\'s position of the rows', () => {
@@ -215,7 +231,7 @@ describe('the IPFS source the Networks view sets, over the rows of the packet th
     const ids = (): string[] => loadOrderOf(service.entries()).map((row) => row.id)
     expect(service.change((rows) => moveInList(rows, { id: GATEWAYS, key: 'ipfs' }, 0)).ok).toBe(true)
     const moved = ids()
-    expect(service.change(useIpfsSource('gateways', CARRIES)).ok).toBe(true)
+    expect(service.change(useNodeCardSource('ipfs', 'gateways', CARRIES)).ok).toBe(true)
     expect(ids()).toEqual(moved)
   })
 
