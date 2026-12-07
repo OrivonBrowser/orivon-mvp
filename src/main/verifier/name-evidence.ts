@@ -271,7 +271,7 @@ export function checkedAddressContent (provenance: SiteProvenance): { readonly c
   if (served?.checks !== 'verified' || served.checkedBy === undefined || provenance.root === undefined || !('identity' in provenance.root)) return undefined
   const pointersVerified = pointerChainVerdict(provenance.pointers).verified
   const content = contentOf(provenance, pointersVerified)
-  return content !== undefined && ('cid' in content || 'identity' in content) ? { content, pointersVerified } : undefined
+  return content === undefined || 'server' in content || 'address' in content || 'tree' in content ? undefined : { content, pointersVerified }
 }
 
 /**

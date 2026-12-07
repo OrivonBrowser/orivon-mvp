@@ -671,7 +671,8 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
     expect(liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed), NOW).readBy).toEqual({ row: 'ipfs', name: 'IPFS' })
     expect(content).toMatchObject({ source: 'live', cid: CID, pointersVerified: false, keyedBy: 'IPFS' })
     expect(websiteLevel(content, { status: 'not-published' } as DdocVerdict, undefined, false)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID }, because: expect.stringContaining('said the key this name points to names') })
-    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, { ...keyedServed, keyedBy: undefined }))).toBeUndefined()
+    const { keyedBy: _unnamed, ...unnamed } = keyedServed
+    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, unnamed))).toBeUndefined()
     expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, verified))).toBeUndefined()
   })
 
