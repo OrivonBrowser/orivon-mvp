@@ -346,6 +346,9 @@ export function boot (runtime: Runtime): void {
       ethServers: () => ethServers(),
       gnosisServers: () => gnosisServers()
     })
+    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.
+    const watched = ctx.integrations
+    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     await ctx.integrationInstall?.addPackets?.()
     // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, after the packages the build carries are added (a packet may
     // carry an extension, which the tail then loads with the rest, before web pages may load), and is not awaited: the window below is made while it runs, and the start
@@ -382,9 +385,6 @@ export function boot (runtime: Runtime): void {
     if (!ctx.privateSession) payKeyDebtsWhenReady(ipfsPublishingNode, lastingAddresses)
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     installHeldSources(ctx, shell)
-    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.
-    const watched = ctx.integrations
-    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.nodeLightClient') lightClientSettingChanged()

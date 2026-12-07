@@ -24,8 +24,9 @@ describe('the order of the start around the packets\' first pass', () => {
     expect(at('ctx.integrationInstall?.addPackets?.()')).toBeLessThan(at('startTail({'))
   })
 
-  it('watches the load order only after the pass, which the settle that follows covers', () => {
-    expect(at('ctx.integrationInstall?.addPackets?.()')).toBeLessThan(at('watchLoadOrder(watched'))
+  it('watches the load order before the pass, so a host built while it runs is put to sleep when a packet it reads through is added', () => {
+    expect(at('configureVerifier({')).toBeLessThan(at('watchLoadOrder(watched'))
     expect(at('watchLoadOrder(watched')).toBeLessThan(at('settleInstalledSources()'))
+    expect(at('settleInstalledSources()')).toBeLessThan(at('ctx.integrationInstall?.addPackets?.()'))
   })
 })

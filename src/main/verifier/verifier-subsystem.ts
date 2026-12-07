@@ -68,7 +68,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmChoiceMoved, swarmNode } from './swarm-node-subsystem.js'
+import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
@@ -145,14 +145,7 @@ let nodeRowWasOff = false
 const ethServers = new EthServersSource()
 /** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. */
 export function idleHost (): void { supervisor?.idle() }
-/**
- * Settles what the registry changed since the verifier was configured, which the watch of the load order cannot tell of (it tells of changes made after it began): a choice that flipped
- * (the node rows the packets' first pass adds, and the earlier settings carried to them) is handled as the change it is, and otherwise the host sleeps only when its sources are not those there are now.
- */
-export function settleInstalledSources (): void {
-  if (nodeRowWasOff !== !nodeRowUsed() || swarmChoiceMoved()) loadOrderChanged()
-  else installedSources.settle(idleHost)
-}
+export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
 
