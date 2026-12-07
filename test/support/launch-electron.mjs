@@ -257,16 +257,13 @@ export async function launchElectron ({
   // the 800 the specs ask of `prepareWindow` would be cut to about 737 there. A caller that wants the real cap sets '0'.
   const larger = largerThanScreenDefault(process.platform)
   if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
-  // The same for the Ethereum light client: off unless a caller turns it on,
-  // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
-  // name then fails closed; fixture names still load in a test build. Helios is a package, so its row starts off
-  // (`ORIVON_TEST_ROWS_OFF`, with the IPFS node's rows so no real node is asked first: launch-env.mjs `defaultRowsOff`); Gnosis Chain's client, still the browser's own, follows the variable.
+  // The same for the Ethereum light client: off unless a caller turns it on, so no test run contacts a mainnet RPC or beacon API, and every real `.eth` name fails closed; fixture names
+  // still load in a test build. Helios is a package, so its row starts off (`ORIVON_TEST_ROWS_OFF`, with the IPFS node's rows so no real node is asked first: launch-env.mjs `defaultRowsOff`);
+  // Gnosis Chain's client, still the browser's own, follows the variable. A spec's stand-in IPFS node answers the IPFS package's node port too (launch-env.mjs `withIpfsNodeStandIn`).
   if (env['ORIVON_TEST_ROWS_OFF'] === undefined) env['ORIVON_TEST_ROWS_OFF'] = defaultRowsOff(env)
-  // A spec's stand-in IPFS node answers the IPFS package's node port too, so the package's page keeps and reads in the node the browser reads from (launch-env.mjs `withIpfsNodeStandIn`).
   const servers = withIpfsNodeStandIn(env['ORIVON_TEST_INTEGRATION_SERVERS'], env['ORIVON_TEST_IPFS_NODE'])
   if (servers !== undefined) env['ORIVON_TEST_INTEGRATION_SERVERS'] = servers
-  // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
-  // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
+  // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in fixture-nodes-env.mjs and nowhere in the core; one that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
   if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
   // And the welcome screen: off unless a test asks for it. Every launch here has a fresh profile, so the default would
