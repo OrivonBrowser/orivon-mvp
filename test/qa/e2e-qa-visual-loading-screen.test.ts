@@ -3,10 +3,14 @@
 // the step "Showing the page" waiting for some of the files its page asked for after its document (a long path cut, the count whole), and the five marks a stage can wear. Audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
 // reader (npm run qa:report lists them).
 //
-// The first state is a real load: the node row of the test seam serves the address's root, which its reader reads before the content step is done, and holds the page's file back, so its fetch of the page is the step going. The next two tell
+// The first state is a real load: the node row of the test seam serves the address's root, which its reader reads before the content step is done, and holds the page's file back, so its fetch of the page is the step going. The others tell
 // main the steps of a load that no fixture can hold still (a source that gave up while the next is tried), through the test build's seam, and
 // go the whole way from main's store to the page. The clock of the cover page is held at 3 s so the time reads the same on every run; what
 // moves with the real time (the sliding hairline) is masked.
+//
+// The cover follows a real load only while it goes, and a load of an address an integration serves ends at the deadline of the integration's call (30 s) with the page's file held back: the cover
+// is taken away then, and a message told to main after that reaches no screen. Capturing a state takes ten seconds or more, so each state is drawn over a real load of its own: the load of a group
+// starts in a fresh tab (a tab that closes aborts its load, and a tab that failed would show its error page's title and address above the cover), and a group has one capture.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -19,7 +23,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { windowGeometry } from '../support/qa-evidence.mjs'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { waitOverlay } from '../support/auth-support.js'
+import { overlayShown, runCommand, waitOverlay } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../src/protocols/resolution/progress.js'
 
@@ -82,9 +86,48 @@ async function rulerLineContrast (cover: Page): Promise<number> {
   })
 }
 
+/** Opens a new tab and closes the one before it: the window then holds one tab as it did at its start, and the load the old tab began, if it still goes, is aborted. */
+async function freshTab (app: ElectronApplication, chrome: Page): Promise<void> {
+  const tabs = chrome.getByRole('tab')
+  await runCommand(chrome, 'tab.new')
+  expect(await waitFor(async () => await tabs.count() === 2, 10_000)).toBe(true)
+  await runCommand(chrome, 'tab.previous')
+  expect(await waitFor(async () => await tabs.first().getAttribute('aria-selected') === 'true', 10_000)).toBe(true)
+  await runCommand(chrome, 'tab.close')
+  expect(await waitFor(async () => await tabs.count() === 1 && await tabs.first().getAttribute('aria-selected') === 'true', 10_000)).toBe(true)
+  expect(await waitFor(async () => !(await overlayShown(app, 'loading-screen')), 10_000)).toBe(true)
+  await waitForAddressBarStable(chrome)
+}
+
+/** The marks a stage can wear, drawn by the page's own stylesheet: the list is cloned and each copy is given a state, since a real load cannot be held in each. */
+async function drawMarks (cover: Page): Promise<void> {
+  await cover.evaluate(() => {
+    const list = document.querySelector('.loading-screen-ruler') as HTMLElement
+    const template = list.firstElementChild as HTMLElement
+    const kinds: Array<[string, string]> = [['done', 'Done'], ['current', 'Current'], ['asking', 'Asking'], ['failed', 'Failed'], ['pending', 'Not yet']]
+    list.replaceChildren(...kinds.map(([kind, name]) => {
+      const item = template.cloneNode(true) as HTMLElement
+      item.dataset['state'] = kind
+      const word = item.querySelector('.loading-screen-stage-name') as HTMLElement
+      word.textContent = name
+      return item
+    }))
+  })
+}
+
+/** The cover page keeps the clock it was given before its first override, so a cover shown again for another load starts from the real time. */
+async function releaseClock (cover: Page): Promise<void> {
+  await cover.evaluate(() => {
+    const kept = (globalThis as { __realNow?: () => number }).__realNow
+    if (kept !== undefined) Date.now = kept
+  })
+}
+
 /** Makes the cover page's clock read `seconds` for the step it shows, and stand still. */
 async function holdClock (cover: Page, seconds: number): Promise<void> {
   await cover.evaluate((wanted) => {
+    const clock = globalThis as { __realNow?: () => number }
+    clock.__realNow ??= Date.now
     const shown = Number.parseInt(document.querySelector('.loading-screen-elapsed')?.textContent ?? '0', 10)
     const held = Date.now() + (wanted - shown) * 1000
     Date.now = () => held
@@ -95,6 +138,8 @@ async function holdClock (cover: Page, seconds: number): Promise<void> {
 /** Moves the cover page's clock forward and stands it still, so a step that began a while ahead of the page's own clock reads a time. */
 async function skewClock (cover: Page, ms: number): Promise<void> {
   await cover.evaluate((by) => {
+    const clock = globalThis as { __realNow?: () => number }
+    clock.__realNow ??= Date.now
     const base = Date.now() + by
     Date.now = () => base
   }, ms)
@@ -150,10 +195,46 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual states of the loading screen', async (check) => {
         await waitForAddressBarStable(chrome)
-        await clickAddressBarRetrying(chrome, `ipfs://${root}`)
-        const cover = await waitOverlay(app, 'loading-screen')
+        const address = `ipfs://${root}`
+        /** When the click that started the real load of the group was made. */
+        let began = Date.now()
+        /** Types the address, which starts a real load, and gives the cover that follows it, its clock the real one. */
+        const openLoad = async (): Promise<Page> => {
+          began = Date.now()
+          await clickAddressBarRetrying(chrome, address)
+          const shown = await waitOverlay(app, 'loading-screen')
+          await releaseClock(shown)
+          return shown
+        }
+        let cover = await openLoad()
+        /** The start of the load whose steps the group tells main. */
+        let startedAt = 0
         const ruler = async (): Promise<string> => (await cover.locator('.loading-screen-stage').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['state']))).join()
         const by = async (): Promise<string | null> => await cover.locator('.loading-screen-by').textContent()
+        const elapsedSeconds = async (): Promise<number> => Number.parseInt((await cover.locator('.loading-screen-elapsed').textContent()) ?? '', 10)
+        /**
+         * Ends the group `previous`, which had one real load still going (so its state was drawn over a load that was going), and starts the group `next` in a fresh tab with a real load of its own:
+         * the node row is fetching the page, the time it has taken is only the seconds since the click, and the steps the group tells main begin now, the cover page clock ahead of them.
+         */
+        const nextGroup = async (previous: string, next: string): Promise<void> => {
+          check(`${previous}: the real load it started still covered the tab at its last state`, await overlayShown(app, 'loading-screen'), `${String(Date.now() - began)} ms after its click`)
+          await freshTab(app, chrome)
+          cover = await openLoad()
+          const own = await waitFor(async () => (await ruler()).endsWith('current') && await by() === NODE && await elapsedSeconds() <= 10, 10_000)
+          check(`${next}: its real load is its own, the node row is fetching the page`, own, JSON.stringify([await ruler(), await by(), await elapsedSeconds()]))
+          if (!own) throw new Error(`the screen never reached the node row of the load of ${next}: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
+          startedAt = Date.now()
+          await skewClock(cover, 60_000)
+        }
+        /** Tells main the load of the group ended well with every file its page asked for, and waits for the screen to say so, its clock held. */
+        const showFetched = async (group: string): Promise<void> => {
+          await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 7, failed: 0, bytes: 120_000, lastEndedMs: 33_000 }))
+          const complete = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up' && await by() === 'Orivon', 10_000)
+          check(`${group}: the screen says every file has come, by Orivon`, complete, JSON.stringify([await cover.locator('.loading-screen-detail').textContent(), await by()]))
+          if (!complete) throw new Error(`the screen never said every file has come: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
+          check(`${group}: the source that gave up is still told as tried before`, await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
+          await holdClock(cover, HELD_SECONDS)
+        }
 
         // A real load: the node row serves the root and holds the page's file back, so its fetch of the page is the step going.
         const fetching = await waitFor(async () => await ruler() === 'done,done,current' && await by() === NODE, 30_000)
@@ -169,8 +250,7 @@ for (const scheme of SCHEMES) {
         })
 
         // A load told to main as the host would: the node gave up after its limit and the gateways row is asked for the content.
-        const startedAt = Date.now()
-        await skewClock(cover, 60_000)
+        await nextGroup('the page', 'the content')
         await tellSteps(app, host, `https://${host}`, stepsAfterNode(startedAt, false))
         const trying = await waitFor(async () => await ruler() === 'done,current,pending' && await by() === GATEWAYS, 10_000)
         check('the gateways row is the step going after the node gave up: Name done, Content current, Page not yet', trying, JSON.stringify([await ruler(), await by()]))
@@ -188,6 +268,12 @@ for (const scheme of SCHEMES) {
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
 
+        await nextGroup('the content', 'the source that gave up')
+        // The content step is told first, as it is when the gateways row takes the content: the line of detail is then redrawn with new words, and a line told the same words again is drawn a pixel higher.
+        await tellSteps(app, host, `https://${host}`, stepsAfterNode(startedAt, false))
+        const asking = await waitFor(async () => await ruler() === 'done,current,pending' && await by() === GATEWAYS, 10_000)
+        check('the gateways row is asked for the content before it takes it: Name done, Content current, Page not yet', asking, JSON.stringify([await ruler(), await by()]))
+        if (!asking) throw new Error(`the screen never showed the gateways row asked for the content: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
         // The gateways row took the content, and the page is being fetched: the source that gave up is still told.
         await tellSteps(app, host, `https://${host}`, stepsAfterNode(startedAt, true))
         const paging = await waitFor(async () => await ruler() === 'done,done,current' && await cover.locator('.loading-screen-detail').textContent() === 'Fetching the page', 10_000)
@@ -203,6 +289,7 @@ for (const scheme of SCHEMES) {
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
 
+        await nextGroup('the source that gave up', 'the files')
         // The document was sent and the load ended well: the screen goes on with "Showing the page", and the files the page then asks for reach it after the end.
         await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, undefined))
         const showing = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'Showing the page', 10_000)
@@ -232,26 +319,21 @@ for (const scheme of SCHEMES) {
         await new Promise((resolve) => setTimeout(resolve, 300))
         check('a message in which a count went down changes nothing: the screen never goes back', await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up')
 
-        // The marks a stage can wear, drawn by the page's own stylesheet: the list is cloned and each copy is given a state, since a real load cannot be held in each.
-        await cover.evaluate(() => {
-          const list = document.querySelector('.loading-screen-ruler') as HTMLElement
-          const template = list.firstElementChild as HTMLElement
-          const kinds: Array<[string, string]> = [['done', 'Done'], ['current', 'Current'], ['asking', 'Asking'], ['failed', 'Failed'], ['pending', 'Not yet']]
-          list.replaceChildren(...kinds.map(([kind, name]) => {
-            const item = template.cloneNode(true) as HTMLElement
-            item.dataset['state'] = kind
-            const word = item.querySelector('.loading-screen-stage-name') as HTMLElement
-            word.textContent = name
-            return item
-          }))
-        })
+        await nextGroup('the files', 'the marks')
+        await showFetched('the marks')
+        const fetchedBar = await windowRects(app, cover, ['.loading-screen-bar'])
+        await drawMarks(cover)
         await state(check, app, `loading-screen-marks-${scheme}`, {
           expected: `The same column with the ruler changed to five marks of one kind each, left to right: "Done" (a green disc with a white check, the word dim), "Current" (a filled indigo disc with a soft halo, the word bold), "Asking" (an orange disc with a thin gap of the surface colour inside its edge, so it reads as a ring around a dot, soft orange halo, the word bold), "Failed" (a red disc with a white cross, the word red and bold), "Not yet" (an empty ring in a faint grey, the word faint). The lines between them: green behind the Done mark, a mid grey (3:1 or more against the page in both schemes) elsewhere, never drawn over a mark. Everything else is as in the previous state, but for what the step says: by "Orivon", with the dim time "3 s", and the detail "All 7 files fetched (117 KB); the page is starting up".`,
           action: 'Gave the five copies of the ruler\'s first stage each one of the states, by the page\'s own data attribute.',
-          ignore: sliding,
+          ignore: fetchedBar,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
 
+        await nextGroup('the marks', 'the long byline')
+        await showFetched('the long byline')
+        const longBar = await windowRects(app, cover, ['.loading-screen-bar'])
+        await drawMarks(cover)
         // The line under the address names an integration a site offered with that site, whose name can be as long as a host can: written by hand, since a real load of a protocol shows it only before its first report.
         await cover.evaluate((label) => {
           const byline = document.querySelector('.loading-screen-byline') as HTMLElement
@@ -267,9 +349,10 @@ for (const scheme of SCHEMES) {
         await state(check, app, `loading-screen-long-by-${scheme}`, {
           expected: `The same column, with the line under the address now reading "by Protocol of a long name from" and a host of two long runs of letters joined by a dot and ".eth": dim, 12px, wrapped onto as many lines as the column's width needs, the long runs broken where the column ends and none cut or running past the column's edge.`,
           action: 'Wrote the byline by hand, the way a long site name reads in it.',
-          ignore: sliding,
+          ignore: longBar,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
+        check('the long byline: the real load it started still covered the tab at its last state', await overlayShown(app, 'loading-screen'), `${String(Date.now() - began)} ms after its click`)
       })
     } finally {
       releasePage()
