@@ -54,7 +54,7 @@ mounted site says which row served it and why (`servedFrom`). A reply carries `s
 [`provenance-limits.ts`](provenance-limits.ts), which cuts them to the caps `protocol.ts` names, because main refuses a whole reply that exceeds one.
 With no node chosen (the node's row Off) `ipfsNode` is absent and the gateways serve as the person chose. A name
 service is still asked for an IPNS record after the node, unless the lookup service is off. Each read from the node
-carries the key of the mount's partition (`partition-key.ts`; header `x-orivon-partition`) and no other source sees it. A block the node could not give is asked for again after the node's own memory of it has passed (`../ipfs/README.md`); a test build can name a fixture endpoint as the node and shorten that wait (`HostConfig.ipfsNode.retryWaitMs`).
+carries the key of the mount's partition (`partition-key.ts`; header `x-orivon-partition`) and no other source sees it. A block the node could not give is asked for again after the node's own memory of it has passed (`../ipfs/README.md`); a test build can name a fixture endpoint as the node (`HostConfig.ipfsNode`), and lends the IPFS reader's page the shorter wait it asks again after.
 
 **A host the shell serves from a copy it keeps is not served from here at all.** An allowed app is answered by the handler its partition uses, in main; for a
 shared session to get the same answer, [`serve/shell-relay.ts`](serve/shell-relay.ts) hands such a request of the host's own site (the browser's Fetch Metadata says so) to main over this port (`relay-request`, answered by `relay-head`, `relay-body`, `relay-end` or `relay-error`; `relay-wrote` and `relay-abort`

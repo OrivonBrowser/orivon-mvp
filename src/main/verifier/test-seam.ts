@@ -44,8 +44,8 @@ export type EthFixtures = Readonly<Record<string, string | Readonly<Record<strin
 export interface EthTestSeam {
   readonly fixtures: EthFixtures
   readonly dnsOverHttps: readonly string[] | undefined
-  /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one, and `retryWaitMs` replaces the wait before a block it could not give is asked for again. */
-  readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number, readonly mapping?: 'mapped' | 'none' | 'not-public', readonly settleMs?: number, readonly starts?: true }
+  /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one. The wait before a block it could not give is asked for again is the IPFS reader's own, lent to its page by the test launch (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, `src/packages/ipfs/integration/test-seam.ts`). */
+  readonly ipfsNode?: { readonly endpoint: string, readonly mapping?: 'mapped' | 'none' | 'not-public', readonly settleMs?: number, readonly starts?: true }
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
   readonly recordUrlsOnLoopback?: true
   /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
@@ -141,11 +141,10 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
     throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth" or "name.og": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
   }
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
-  const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const mappingWord = env['ORIVON_TEST_IPFS_MAPPING']
   const mapping: 'mapped' | 'none' | 'not-public' | undefined = mappingWord === 'mapped' || mappingWord === 'none' || mappingWord === 'not-public' ? mappingWord : undefined
   const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
-  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }), ...(mapping !== undefined && { mapping: mapping }), ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
+  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(mapping !== undefined && { mapping: mapping }), ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
   const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
