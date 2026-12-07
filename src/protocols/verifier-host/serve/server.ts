@@ -143,10 +143,7 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
   }
 }
 
-/**
- * Who the page step names: for a page an integration serves for its scheme, the row of the integration that checked it (a typed address is read through the person's rows, which an integration may bring several of,
- * and the step says which one is fetching), else the integration behind the claim, from the site that offered it; for any other page, the row that served it; else the browser.
- */
+/** Who the page step names: the row of an integration that checked the page it serves for its scheme (a typed address is read through the person's rows), else the integration behind the claim, from the site that offered it; else the row that served the page; else the browser. */
 export function pageFetcher (claim: SchemeClaim | undefined, served: ServedFrom | undefined, installed: InstalledRows): string {
   if (claim !== undefined) return served?.checkedBy === undefined ? integrationLabel(claim.by, MAX_STEP_BY) : rowNameOf(served.checkedBy.id, installed)
   return served?.source === undefined ? 'Orivon' : rowNameOf(served.source, installed)

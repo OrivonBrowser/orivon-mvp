@@ -383,11 +383,7 @@ export class Sites {
     return forgetServedVia(this.entries, rows)
   }
 
-  /**
-   * The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, which is once the page has its response. It is mounted with no space of the page's: main stamps
-   * a mount for a page's space only while it has a load of that page in flight (`../../../main/verifier/mount-check.ts`), and the comparison runs after the page was sent, so it reads under a key made for it
-   * alone and keeps nothing for the site. What it holds is the bytes' hashes, and the report it hands back.
-   */
+  /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, with no space of the page's (see serve/DESIGN.md). */
   private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
     const hold = { ...(held.holdUnchecked !== undefined && { holdUnchecked: held.holdUnchecked }), ...(held.holdsSiteData === true && { holdsSiteData: true }) }

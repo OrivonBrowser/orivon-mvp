@@ -20,6 +20,10 @@ The rule looks at who closed the request, not at whether the body was complete:
 
 A cancelled file is counted apart (`PageFiles.cancelled`) rather than taken out of `asked`, because the counts of a load only grow: main drops a message in which one went down, as an older one arriving late. The words of the loading cover and the counts of a report leave cancelled files out of every number, so a reload reads as neither fetched nor failed.
 
+## A cross-check's second source is mounted with no space of the page's
+
+The comparison mounts once the page has its response, and main stamps a mount for a page's space only while it has that page's load in flight (`src/main/verifier/mount-check.ts`), so a row an integration declares (the Swarm node) was denied a mount in the page's partition. The comparison hashes bytes and keeps nothing for the site, so it is mounted with no space (`mountCandidate` without a `partition`): the row is asked under a key made for that mount alone, and nothing is stamped, kept or told to the sender.
+
 ## The certificate is DER-encoded here
 
 [`certificate.ts`](certificate.ts) is about sixty lines over `node:crypto`; Chromium accepts the certificate by fingerprint alone. `@peculiar/x509` would need a process-global `reflect-metadata` polyfill, in the process that holds every untrusted parser.
