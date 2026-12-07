@@ -274,13 +274,13 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
 }
 
 /**
- * The toolbar button's dot, from the cards a person has switched on: red when one of them failed, amber while one starts
- * or syncs or while an integration card shows, green when one runs, none when nothing does (a node that sleeps or is off
- * shows nothing).
+ * The toolbar button's dot, from the cards a person has switched on and the integration cards: red when one of the nodes failed or an
+ * integration's standing report says failing, amber while one starts or syncs or while an integration waits for the person, green
+ * when one runs, none when nothing does (a node that sleeps or is off shows nothing).
  */
-export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>, integrations: readonly unknown[] = []): Dot {
+export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>, integrations: ReadonlyArray<Pick<IntegrationCard, 'tone'>> = []): Dot {
   const live = cards.filter((card) => card.on)
-  if (live.some((card) => card.tone === 'bad')) return 'red'
+  if (live.some((card) => card.tone === 'bad') || integrations.some((card) => card.tone === 'bad')) return 'red'
   if (integrations.length > 0 || live.some((card) => card.tone === 'busy')) return 'amber'
   if (live.some((card) => card.tone === 'ok')) return 'green'
   return 'none'

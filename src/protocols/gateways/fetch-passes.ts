@@ -2,7 +2,7 @@
 // are not cooling, each a hedged race (race.ts), until one answer verifies,
 // a limit makes the answer fatal, or the passes run out.
 
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError, SourceNotRunning } from '../resolution/records.js'
 import type { SlotClaim } from '../resolution/slots.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure } from './gateways.js'
@@ -28,12 +28,15 @@ export interface PassDeps {
  * another pass, and a 5xx marks the gateway `unwell`. A timeout earns
  * another pass only when the caller says so (`timeoutsEarnPass`) and every
  * gateway of the pass timed out (race.ts); a source whose timeout is its answer
- * (a local node) never does, and `retryWhileWanted` waits for it instead. Rethrows anything
+ * (a local node) never does, and `retryWhileWanted` waits for it instead. A refused connection
+ * to a source whose pool takes that as its answer (`PoolOptions.refusalIsAnswer`) ends the
+ * whole fetch at once as `SourceNotRunning`: no other pass or wait can start it. Rethrows anything
  * that is not a GatewayFailure.
  */
 export function failedAttempt (error: unknown, gateway: string, unwell: Set<string>, timeoutsEarnPass = false): AttemptOutcome<never> {
   if (!(error instanceof GatewayFailure)) throw error
   if (error.outcome.kind === 'cancelled') return { kind: 'failed', retryable: false, reason: `${gateway}: cancelled` }
+  if (error.refused) return { kind: 'fatal', error: new SourceNotRunning(`${gateway} refused the connection: it is not running`) }
   if (error.outcome.kind === 'server-error') unwell.add(gateway)
   else unwell.delete(gateway)
   const retryable = error.outcome.kind === 'rate-limited' || error.outcome.kind === 'unreachable' || error.outcome.kind === 'server-error'
@@ -57,7 +60,8 @@ export interface PatientRetry {
  * `attempt`, and again after `retry.waitMs` each time it ends `unavailable`, while the caller still
  * wants it (`signal`), within `retry.maxRetries` and starting no retry later than `retry.startByMs`
  * after the first try began. Any other failure (a lie, an unsupported CID, a bug) ends it at once, and
- * the last failure is the one thrown.
+ * the last failure is the one thrown, as is a source that is not running (`SourceNotRunning`): the
+ * source's memory of an empty lookup is what the wait is for, and a source that is down remembers nothing.
  */
 export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: PatientRetry, now: () => number, signal: AbortSignal): Promise<T> {
   const startedAt = now()
@@ -65,7 +69,7 @@ export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: Pat
     try {
       return await attempt()
     } catch (error) {
-      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || signal.aborted) throw error
+      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || error instanceof SourceNotRunning || signal.aborted) throw error
       if (retries >= retry.maxRetries || now() - startedAt + retry.waitMs > retry.startByMs) throw error
       await sleepOrAbort(retry.waitMs, signal)
       if (signal.aborted) throw error

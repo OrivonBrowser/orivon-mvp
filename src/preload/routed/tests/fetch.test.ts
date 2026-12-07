@@ -149,6 +149,16 @@ describe('installFetchRoute -- routing decisions', () => {
     const second = await timedOut.fetch!('https://slow.example/').catch((e: unknown) => e) as TypeError
     expect((second.cause as Error).message).toBe('orivon: connection to slow.example failed (timeout: dial timed out)')
   })
+
+  it('names a refused connection by its errno in the error cause, which is where a reader of a node on this computer tells that the node is not running', async () => {
+    const closed = fakeTarget({
+      connectSecure: async () => { throw Object.assign(new Error('could not connect to 127.0.0.1:24451'), { code: 'unreachable', platformCode: 'ECONNREFUSED' }) }
+    })
+    installRouted(closed)
+    const error = await closed.fetch!('https://closed.example/health').catch((e: unknown) => e) as TypeError
+    expect(error).toMatchObject({ message: 'Failed to fetch' })
+    expect((error.cause as Error).message).toBe('orivon: connection to closed.example failed (ECONNREFUSED: could not connect to 127.0.0.1:24451)')
+  })
 })
 
 // A MAIN-world extension script calling the replaced fetch() must reach only

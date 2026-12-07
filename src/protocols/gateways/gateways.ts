@@ -25,6 +25,8 @@ export interface PoolOptions {
   readonly lieQuarantineMs?: number
   /** A 5xx is the source's final answer, not a sign it is unwell: for a local node, which answers 502 or 504 once its own lookup has found nothing, and which asking again would only make search again. */
   readonly serverErrorsAreAnswers?: boolean
+  /** A refused connection is the source's final answer, not a sign it is unwell: for a local node, which is then not running, and which a wait does not start. It is neither cooled for nor asked again after a pause (`SourceNotRunning`). */
+  readonly refusalIsAnswer?: boolean
   /** The route this pool's requests travel: how long a request may take to its first byte, and a body go without one. Direct when unset. */
   readonly route?: RoutePace
   /** The most of one gateway's slots the requests of one partition hold at once, so a partition whose requests hang cannot keep every other partition's from starting. A request made for no partition is never held to it; unset, none is. */
@@ -111,6 +113,11 @@ export class GatewayPool {
   /** Whether a 5xx from a source is its answer that it does not have the content, to be neither retried nor cooled for. */
   get serverErrorsAreAnswers (): boolean {
     return this.options.serverErrorsAreAnswers === true
+  }
+
+  /** Whether a refused connection to a source is its final answer that it is not running, to be neither cooled for nor waited out. */
+  get refusalIsAnswer (): boolean {
+    return this.options.refusalIsAnswer === true
   }
 
   /** `gateway` sent bytes that failed the check of `resource`: dropped for the session, or sat out for the pool's `lieQuarantineMs`. */
@@ -229,10 +236,34 @@ export type GatewayFailureOutcome = RecordedFailure | { readonly kind: 'cancelle
  * the same way whoever asked. */
 export class GatewayFailure extends Error {
   override readonly name = 'GatewayFailure'
-  /** @param status the HTTP status of an answer that was not a success, when there was one */
-  constructor (readonly outcome: GatewayFailureOutcome, message: string, readonly status?: number) {
+  /**
+   * @param status the HTTP status of an answer that was not a success, when there was one
+   * @param refused the connection was refused and the pool takes that as the source's answer (`PoolOptions.refusalIsAnswer`): nothing was noted against the source
+   */
+  constructor (readonly outcome: GatewayFailureOutcome, message: string, readonly status?: number, readonly refused = false) {
     super(message)
   }
+}
+
+/** How a refused connection reads in what a `fetch` throws: the errno or its name in a `code` or `platformCode`, or in the words of the error or of its `cause`. */
+const REFUSED_WORDS = /\b(ECONNREFUSED|ERR_CONNECTION_REFUSED)\b/
+/** How deep the causes of an error are read for a refusal. */
+const CAUSES_READ = 4
+
+/**
+ * Whether `error`, as a `fetch` throws it, says the connection was refused: nothing listens at the address. A page's `fetch` over the browser's own sockets throws
+ * `TypeError('Failed to fetch')` and names the refusal only in its `cause` (`orivon: connection to <host> failed (ECONNREFUSED: ...)`); Node's throws `TypeError('fetch failed')`
+ * with the errno in the `code` of its cause; Chromium's network stack words it `net::ERR_CONNECTION_REFUSED`.
+ */
+export function connectionRefused (error: unknown): boolean {
+  let link = error
+  for (let depth = 0; depth < CAUSES_READ && typeof link === 'object' && link !== null; depth++) {
+    const { code, platformCode, message, cause } = link as { code?: unknown, platformCode?: unknown, message?: unknown, cause?: unknown }
+    if (code === 'ECONNREFUSED' || platformCode === 'ECONNREFUSED') return true
+    if (typeof message === 'string' && REFUSED_WORDS.test(message)) return true
+    link = cause
+  }
+  return false
 }
 
 /** Statuses a gateway answers while it is the one that is unwell, as opposed to not having the block. */
@@ -308,8 +339,9 @@ export async function askGateway<T> (
         // A redirect is how some gateways refuse a single item (a content filter): it says nothing about
         // the gateway being up, so it must not cool it for the next item.
         const outcome: RecordedFailure = error instanceof RedirectRefused ? { kind: 'miss' } : { kind: clock.signal.aborted ? 'timeout' : 'unreachable' }
-        note(outcome)
-        throw new GatewayFailure(outcome, `${gateway}: ${clock.reason === undefined ? message(error) : `${stalled(clock.reason)} (${message(error)})`}`)
+        const refused = pool.refusalIsAnswer && outcome.kind === 'unreachable' && connectionRefused(error)
+        if (!refused) note(outcome)
+        throw new GatewayFailure(outcome, `${gateway}: ${clock.reason === undefined ? message(error) : `${stalled(clock.reason)} (${message(error)})`}`, undefined, refused)
       }
       clock.progress()
       const retryAfter = response.headers.get('retry-after')

@@ -121,7 +121,7 @@ export type IpfsGatherer = DataGatherer & {
 export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer {
   const local = options.localNode === true
   const limits: IpfsLimits = { ...DEFAULT_LIMITS, ...(local && { perGatewayConcurrency: LOCAL_NODE_CONCURRENCY, perPartitionConcurrency: LOCAL_NODE_PARTITION_CONCURRENCY, blockTimeoutMs: LOCAL_NODE_BLOCK_TIMEOUT_MS, recordTimeoutMs: LOCAL_NODE_RECORD_TIMEOUT_MS, blockRetry: LOCAL_NODE_BLOCK_RETRY }), ...options.limits }
-  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(limits.perPartitionConcurrency !== undefined && { partitionShare: limits.perPartitionConcurrency }), ...(options.route !== undefined && { route: options.route }) })
+  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, refusalIsAnswer: true }), ...(limits.perPartitionConcurrency !== undefined && { partitionShare: limits.perPartitionConcurrency }), ...(options.route !== undefined && { route: options.route }) })
   const cache = new BlockCache()
   const nodeOrigins = new Set(options.gateways.map((gateway) => new URL(gateway).origin))
 

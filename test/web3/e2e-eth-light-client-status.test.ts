@@ -149,10 +149,10 @@ it('shows the Helios row failing, and why, when no beacon API can be reached', a
       const failed = await waitFor(async () => /^Failing: .+/.test((await heliosCardNow(app)).state), 45_000)
       const shown = await heliosCardNow(app)
       check(`the card says Failing with a reason (${JSON.stringify(shown)})`, failed && shown.report)
-      // The dot is red for a node card that failed; a package's row is an integration, whose card makes it amber while it shows.
-      const amber = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'amber', 10_000)
-      check('and the dot on the toolbar button turns amber while the failing card shows', amber)
-      expect([quiet, failed, amber]).toEqual([true, true, true])
+      // The dot is red for a node card that failed and for an integration card that says Failing, a package's row among them.
+      const red = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'red', 10_000)
+      check('and the dot on the toolbar button turns red while the failing card shows', red)
+      expect([quiet, failed, red]).toEqual([true, true, true])
     } finally {
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     }

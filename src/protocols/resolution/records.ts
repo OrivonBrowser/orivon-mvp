@@ -295,6 +295,17 @@ export class SourceOffered extends ResolutionError {
 }
 
 /**
+ * A source on this computer refused the connection: nothing listens at its address, which is the person's own node not running. An
+ * `unavailable` failure, so the walk goes on to the next row, but not one a wait can cure: a source that is asked again after a
+ * pause for a lookup it remembers as empty (`retryWhileWanted`) is not asked again for this.
+ */
+export class SourceNotRunning extends ResolutionError {
+  constructor (message: string) {
+    super('unavailable', message)
+  }
+}
+
+/**
  * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
  * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
  * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node

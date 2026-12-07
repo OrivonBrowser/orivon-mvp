@@ -49,8 +49,9 @@ A switch that cannot move is disabled with its reason on the card: Nym while the
 is `Asleep`, never `Off`: `Off` is the person's switch, or a reason (the whole browser goes through the tunnel, a test build
 serves the content itself), and the reason is on the card.
 
-**The dot counts only what the person switched on.** Red when such a node failed, amber while one starts or syncs, green while
-one runs, nothing otherwise. It reaches the chrome through `ShellState` (`../shell/state/networks.ts`), from memory, so a
+**The dot counts only what the person switched on, and the integration cards.** Red when such a node failed or an integration card says it
+is failing, amber while one starts or syncs or an integration waits for the person (setup, or its publisher's OK), green while one runs,
+nothing otherwise. The rule is one function of the cards (`dotOf`), whichever integration they stand for. It reaches the chrome through `ShellState` (`../shell/state/networks.ts`), from memory, so a
 push never measures a process.
 
 **A card that failed is noted when the popup shows it, and a press names only the card.** `networks-source.ts` notes a card with tone
@@ -72,7 +73,7 @@ by the process id the supervisor holds, or by service name when it has none; CPU
 failing or needs setup, one card for a declaration however many codes it answers, in words (`Failing: did not answer 3 times`, `Needs
 setup: no Bitcoin node`; for one Orivon could not start, the reason alone, since the person owes nothing). A built-in row is not here except the Account: the four cards above are the other built-ins that run. The card's button asks main to
 close the popup and open the Integrations page at its Health view; the popup says only that it was pressed, and the address is fixed in
-the main process. The dot goes amber while any card shows and stays red for a node that failed.
+the main process. The dot goes red while a card says `Failing`, as it does for a node that failed, and amber while any other card shows.
 
 **An integration that failed is noted when the popup shows its card, and the card says so only once the note was made.** `networks-source.ts`
 gives the facts of every integration to `../integrations/integration-problems.ts`, which notes a row that is failing or that Orivon could not start

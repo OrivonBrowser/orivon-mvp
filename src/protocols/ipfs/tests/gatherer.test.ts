@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha256, sha512 } from 'multiformats/hashes/sha2'
-import { rootId } from '../../resolution/records.js'
+import { SourceNotRunning, rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { generateKeyPair } from '@libp2p/crypto/keys'
@@ -193,6 +193,62 @@ describe('the IPFS gatherer over a node on this computer', () => {
     expect(await read(site, '/app.js')).toBe('run()')
     expect(Date.now() - started).toBeGreaterThanOrEqual(PATIENT.waitMs - 5)
     expect(new Set(gw.requests.map((url) => new URL(url).origin))).toEqual(new Set([NODE]))
+  })
+
+  /** A patience long enough that a test which waited for it would be seen to. */
+  const SLOW_RETRY = { waitMs: 5_000, maxRetries: 2, startByMs: 60_000 }
+  /** What a page's `fetch` throws when nothing listens at the node's port: the refusal is named in the cause only. */
+  const refused = (): TypeError => new TypeError('Failed to fetch', { cause: new Error('orivon: connection to 127.0.0.1:20123 failed (ECONNREFUSED: the network operation failed)') })
+  /** The gateways' fetch with the node's origin refused, so the node is not running and anything else answers as it does. */
+  const nodeRefused = (gw: ReturnType<typeof fakeGateways>): ReturnType<typeof fakeGateways> => ({
+    ...gw,
+    fetch: async (url, init) => {
+      if (new URL(url).origin === NODE) { gw.requests.push(url); throw refused() }
+      return await gw.fetch(url, init)
+    }
+  })
+
+  it('ends the node\'s try at once, with no wait and no second pass, when the connection is refused: the node is not running, so the next row is asked', async () => {
+    const gw = fakeGateways(dag.blocks)
+    const started = Date.now()
+    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })], undefined, undefined, { fallback: true }).catch((failure: unknown) => failure)
+    // The probe of the root block words the failure again, as it does for any source that did not serve it.
+    expect(error).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('refused the connection') as string })
+    expect(Date.now() - started).toBeLessThan(SLOW_RETRY.waitMs / 2)
+    expect(gw.requests).toHaveLength(1)
+  })
+
+  it('does not cool the node after a refusal: the next read asks it again at once and fails as quickly', async () => {
+    const gw = fakeGateways(dag.blocks)
+    const node = nodeGatherer(nodeRefused(gw), SLOW_RETRY)
+    const record = [onChain({ kind: 'ipfs', cid: dag.root.toString() })]
+    const first = await node.mount('a.eth', record, undefined, undefined, { fallback: true }).catch((error: unknown) => error)
+    const started = Date.now()
+    const second = await node.mount('a.eth', record, undefined, undefined, { fallback: true }).catch((error: unknown) => error)
+    expect(first).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('refused the connection') as string })
+    expect(second).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('refused the connection') as string })
+    // A node cooled by the first refusal would be waited for here, two seconds at least.
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(gw.requests).toHaveLength(2)
+  })
+
+  it('keeps its patience for a node that runs and lacks the block: it is asked again after its wait, however many times it answers 404', async () => {
+    const gw = fakeGateways(dag.blocks)
+    gw.failNext(NODE, 404, 10)
+    const site = await nodeGatherer(gw).mount('a.eth', [onChain({ kind: 'ipfs', cid: dag.root.toString() })])
+    const error = await read(site, '/').catch((failure: unknown) => failure)
+    expect(error).toMatchObject({ failure: 'unavailable' })
+    expect(error).not.toBeInstanceOf(SourceNotRunning)
+    expect(gw.requests).toHaveLength(1 + PATIENT.maxRetries)
+  })
+
+  it('ends an IPNS lookup at once when the node refuses the connection and nothing else holds the record', async () => {
+    const key = await generateKeyPair('Ed25519')
+    const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
+    const gw = fakeGateways(dag.blocks)
+    const error = await nodeGatherer(nodeRefused(gw), SLOW_RETRY).mount('k.eth', [onChain({ kind: 'ipns-key', key: name })]).catch((failure: unknown) => failure)
+    expect(error).toBeInstanceOf(SourceNotRunning)
+    expect(gw.requests).toHaveLength(1)
   })
 
   it('stops asking the node the moment the request is no longer wanted', async () => {

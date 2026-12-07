@@ -4,6 +4,7 @@ import { fetchVerifiedBlock } from '../block-fetch.js'
 import { MAX_PASSES } from '../../gateways/fetch-passes.js'
 import type { FetchDeps } from '../block-fetch.js'
 import { GatewayPool, MIN_HEDGE_DELAY_MS } from '../../gateways/gateways.js'
+import { SourceNotRunning } from '../../resolution/records.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import type { IpfsLimits } from '../limits.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
@@ -299,5 +300,23 @@ describe('fetchVerifiedBlock -- a gateway that is only slow', () => {
     const d = { ...deps(gateways, [A], { blockTimeoutMs: 20 }), pool: new GatewayPool([A], 4, Date.now, { serverErrorsAreAnswers: true }) }
     await expect(fetchVerifiedBlock(leaf, d, signal, noRefusal)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(gateways.requests).toHaveLength(1)
+  })
+
+  describe('a refused connection', () => {
+    const refusing = (gateways: ReturnType<typeof fakeGateways>): FetchDeps['fetch'] => async (url) => {
+      gateways.requests.push(url)
+      throw new TypeError('Failed to fetch', { cause: new Error('orivon: connection to localhost:24451 failed (ECONNREFUSED: the network operation failed)') })
+    }
+    const PATIENT = { waitMs: 60_000, maxRetries: 2, startByMs: 600_000 }
+
+    it('ends a local node\'s fetch at once as a source that is not running: one request, no second pass, and the patient retry never starts', async () => {
+      const gateways = fakeGateways(dag.blocks)
+      const d: FetchDeps = { ...deps(gateways, [A], { blockRetry: PATIENT }), fetch: refusing(gateways), pool: new GatewayPool([A], 4, Date.now, { serverErrorsAreAnswers: true, refusalIsAnswer: true }) }
+      const started = Date.now()
+      await expect(fetchVerifiedBlock(leaf, d, signal, noRefusal)).rejects.toBeInstanceOf(SourceNotRunning)
+      expect(Date.now() - started).toBeLessThan(PATIENT.waitMs / 10)
+      expect(gateways.requests).toHaveLength(1)
+      expect(d.pool.candidates()).toEqual([A])
+    })
   })
 })

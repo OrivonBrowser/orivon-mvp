@@ -409,7 +409,7 @@ describe('what wakes a listener', () => {
 })
 
 describe('the integrations in the view', () => {
-  it('shows an installed integration that fails, and the dot goes amber and back as it recovers', () => {
+  it('shows an installed integration that fails, and the dot goes red and back as it recovers', () => {
     const r = rig()
     let health: IntegrationFacts['health'] = { status: 'working' }
     const listeners = new Set<() => void>()
@@ -425,7 +425,7 @@ describe('the integrations in the view', () => {
     for (const listener of listeners) listener()
     expect(heard).toHaveBeenCalled()
     expect(source.view().integrations).toEqual([{ id: 'https://x.eth#node', name: 'X node', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad' }])
-    expect(source.dot()).toBe('amber')
+    expect(source.dot()).toBe('red')
     health = { status: 'working' }
     for (const listener of listeners) listener()
     expect(source.dot()).toBe('none')
@@ -517,7 +517,7 @@ describe('noting an integration that failed', () => {
   it('notes nothing for the toolbar dot or for the states a bug report reads', () => {
     const asked = noter()
     const source = sourceOf()
-    expect(source.dot()).toBe('amber')
+    expect(source.dot()).toBe('red')
     expect(source.states()).toHaveLength(4)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
