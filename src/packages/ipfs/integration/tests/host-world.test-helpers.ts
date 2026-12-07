@@ -18,16 +18,19 @@ import type { IpfsRow, RowOptions } from '../row.js'
 
 export { GATEWAYS_ROW_ID, IPFS_ORIGIN, NODE_ROW_ID }
 
-/** The handles main gives the two rows and the scheme's claim: each maps back to one function of the declaration. */
+/** The handles main gives the two rows and the claim of each scheme: each maps back to one function of the declaration, and a claim's handle names its scheme, as main's does. */
 export const NODE_HANDLE = 'p00000000a001'
 export const GATEWAYS_HANDLE = 'p00000000a002'
 export const CLAIM_HANDLE = 'p00000000a003'
+export const IPNS_CLAIM_HANDLE = 'p00000000a004'
 
 const SCHEMES = ['ipfs', 'ipns'] as const
+const CLAIM_HANDLES = { ipfs: CLAIM_HANDLE, ipns: IPNS_CLAIM_HANDLE } as const
 const OWN = new Map<string, { readonly id: string, readonly own: string } | undefined>([
   [NODE_HANDLE, { id: NODE_ROW_ID, own: NODE_ROW }],
   [GATEWAYS_HANDLE, { id: GATEWAYS_ROW_ID, own: GATEWAYS_ROW }],
-  [CLAIM_HANDLE, undefined]
+  [CLAIM_HANDLE, undefined],
+  [IPNS_CLAIM_HANDLE, undefined]
 ])
 
 /**
@@ -40,12 +43,12 @@ export function ipfsRowSources (reaching = false): SchemeRowSource[] {
     return declared === undefined ? undefined : { source: declared.source ?? IPFS_DECLARATION.name, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
   }
   return [{ row: NODE_ROW_ID, handle: NODE_HANDLE, words: wordsOf(NODE_ROW) }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE, words: wordsOf(GATEWAYS_ROW) }]
-    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', claim: CLAIM_HANDLE, name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(IPFS_DECLARATION.identity === IPFS_RECORD ? { checksIdentity: true as const } : {}), ...(words === undefined ? {} : { words }) }))
+    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', claims: [CLAIM_HANDLE, IPNS_CLAIM_HANDLE], name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(IPFS_DECLARATION.identity === IPFS_RECORD ? { checksIdentity: true as const } : {}), ...(words === undefined ? {} : { words }) }))
 }
 
 /** The claims `followSchemeClaims` makes for the two schemes the reader serves. */
 export function ipfsClaims (reaching = false): SchemeClaim[] {
-  return SCHEMES.map((scheme) => ({ scheme, followsNames: true, identity: IPFS_RECORD, ...(reaching ? { reachesNode: true as const } : {}), by: { row: CLAIM_HANDLE, name: IPFS_READER_NAME } }))
+  return SCHEMES.map((scheme) => ({ scheme, followsNames: true, identity: IPFS_RECORD, ...(reaching ? { reachesNode: true as const } : {}), by: { row: CLAIM_HANDLES[scheme], name: IPFS_READER_NAME } }))
 }
 
 /** The person's order with the package's two rows where the declaration places them (the node's early, the gateways' late), and the two built-in IPFS rows after the rest, which load nothing. */
@@ -88,6 +91,12 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
   const stoppable = new Map<number, AbortController>()
   let running: RunningHost | undefined
   const answer = async (message: Extract<FromHost, { type: 'protocol-call' }>): Promise<void> => {
+    // Main drops a call whose party names another scheme than the call is for (`isProtocolAsk`), so one scheme's row is never credited with another's load: here it is told and answered invalid.
+    if (!message.onBehalfOf.startsWith(`load of ${message.scheme}://`)) {
+      calls.push(`malformed:${message.call.fn}`)
+      running?.protocolReply({ type: 'protocol-reply', id: message.id, ok: false, code: 'invalid' })
+      return
+    }
     const own = OWN.get(message.row)
     const controller = new AbortController()
     stoppable.set(message.id, controller)

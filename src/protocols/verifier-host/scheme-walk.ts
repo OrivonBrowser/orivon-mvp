@@ -128,7 +128,8 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
         const budget = subDeadlineMs(walk.deadlineAt - Date.now(), left)
         const timed = deadlineSignal(signal ?? new AbortController().signal, budget)
         try {
-          const mounted = await unlessAborted(answerer.mount(scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via), timed.timeout)
+          // The row is asked under its own scheme, as a name's record asks it: a protocol that serves several reads its rows under the first, and main answers a call for a row only under that scheme.
+          const mounted = await unlessAborted(answerer.mount(via.scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via), timed.timeout)
           // As a name's walk judges what a source reports (`checkedReport`): an identity that is not the one the address names is a source that sent what failed its check, so the next row is asked.
           const report = checkAddressReport(claim.identity as RecordType, name, mounted.root)
           if (!report.ok) throw new ResolutionError('unverifiable', clipMessage(`its report of what it loaded was refused: ${report.reason}`), true)

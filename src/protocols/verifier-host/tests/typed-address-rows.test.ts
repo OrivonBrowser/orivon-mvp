@@ -22,6 +22,9 @@ const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
 const dag = await buildDag({ 'index.html': '<h1>typed</h1>' })
 const TYPED = `${dag.root.toString()}.ipfs.orivon`
+/** An IPNS key as an address names it: the scheme is the integration's second, whose claim has a handle of its own. */
+const KEY = 'k51qzi5uqu5dhhewuej9j91t82l1czvjpyka2sg2amb9avxvyatzk548lxx2ur'
+const TYPED_KEY = `${KEY}.ipns.orivon`
 const SERVED = { status: 200, body: '<h1>typed</h1>' }
 const onPage = (words: string): string => words.replaceAll('"', '&#34;')
 const running: RunningHost[] = []
@@ -53,9 +56,9 @@ async function started (order: readonly LoadRow[], overrides: Partial<HostConfig
   return { host, reader, gw }
 }
 
-async function get (host: RunningHost, tunnel: TunnelRoute | undefined, headers: Record<string, string> = DOCUMENT, path = '/'): Promise<{ status: number, body: string }> {
+async function get (host: RunningHost, tunnel: TunnelRoute | undefined, headers: Record<string, string> = DOCUMENT, path = '/', typed = TYPED): Promise<{ status: number, body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port: tunnel === undefined ? host.port : host.routePorts[tunnel], path, servername: TYPED, rejectUnauthorized: false, headers: { host: TYPED, 'x-orivon-partition': `https://${TYPED}`, ...headers } }, (res) => {
+    request({ host: '127.0.0.1', port: tunnel === undefined ? host.port : host.routePorts[tunnel], path, servername: typed, rejectUnauthorized: false, headers: { host: typed, 'x-orivon-partition': `https://${typed}`, ...headers } }, (res) => {
       let body = ''
       res.on('data', (chunk: Buffer) => { body += chunk.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -87,6 +90,16 @@ describe('a website\'s typed address, with the person\'s rows', () => {
     expect(asked(reader)).toEqual(new Set(['gateways']))
     expect(toGateway(gw).length).toBeGreaterThan(0)
     expect(toNode(gw)).toEqual([])
+  })
+
+  it('asks the row for an address of the integration\'s second scheme, as it does for its first: an IPNS key is read for a row and never for none', async () => {
+    const { host, reader, gw } = await started(ipfsOrder('off', 'on'))
+    const answer = await get(host, undefined, DOCUMENT, '/', TYPED_KEY)
+    expect(answer.body).not.toContain('names none')
+    expect(reader.calls.filter((call) => call.endsWith(':mount'))).toEqual(['gateways:mount'])
+    expect(asked(reader)).toEqual(new Set(['gateways']))
+    expect(toNode(gw)).toEqual([])
+    expect(toGateway(gw).some((url) => url.includes(`/ipns/${KEY}`))).toBe(true)
   })
 
   it('reads the node and no gateway when the node\'s row is On and the gateways are on Ask', async () => {

@@ -57,6 +57,11 @@ function handleFor (source: ClaimSource, entries: readonly IntegrationEntry[], f
   return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(entry) ?? 'none')
 }
 
+/** The handle of each claim the protocol `reader` is in the registry `source` reads, one for each scheme it serves: a handle names its scheme, so a claim of any of them is told by its own. */
+function claimsOfReader (source: ClaimSource, entries: readonly IntegrationEntry[], reader: IntegrationEntry): string[] {
+  return [...new Set(entries.filter((each) => each.type === 'protocol' && each.id === reader.id).map((each) => handleFor(source, entries, { row: each.id, scheme: each.key })))]
+}
+
 /** The handle of a row a protocol brought, in the registry `source` reads: it names the row, the scheme it asks about, and the code and reach of the protocol that reads it. */
 function rowHandleFor (source: ClaimSource, entries: readonly IntegrationEntry[], found: ClaimedRow): string {
   const identity = identityOfEntry(found.reader, (principal) => source.grants?.get(principal))
@@ -74,8 +79,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     record: found.record,
     scheme: found.scheme,
     handle: rowHandleFor(source, entries, found),
-    // The claim of the integration that reads the row, whose handle the host compares with a scheme's claim to know whose rows are the claimant's.
-    claim: handleFor(source, entries, { row: found.reader.id, scheme: found.scheme }),
+    // The claims of the integration that reads the row, one handle for each scheme it serves, which the host compares with a scheme's claim to know whose rows are the claimant's: the row is filed under the first scheme, and a claim of another of its schemes is as much its own.
+    claims: claimsOfReader(source, entries, found.reader),
     // A row another integration brought is shown under that integration's name and site: its server is the one the person chose, and the reader only reads it.
     name: found.endpoint?.name ?? found.reader.name,
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
