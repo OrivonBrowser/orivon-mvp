@@ -36,6 +36,12 @@ address answer would otherwise stand in front of the served row.
 ## Consequences
 
 - The shield and the Web3 Score page name an unrated reader as the cap on a page it checked, as for any row.
+- The CID a reader reports (`cid:<cid>`) is what a Web3 Score provider is asked about, as the CID of bytes the host hashed was, only when the walk marked the answer `verified` and named the reader: the page's evidence is then
+  that CID, held to the reader's rating like every limit above. A report nothing marked verified, one that names no reader, and one whose identity the record does not name give no CID to ask about, and the identity score client
+  still refuses any `cid:` a source claims (`scoreIdOfReported`). A reader the providers rate Level 1 is not believed, so its page names no CID either (`withoutReadersCheck`).
+- A name that leads to a key (`ipns-key`) fixes no content, so the reader's report of the CID the key points at is the reader's word on the name's value as well as on the bytes. A reader that hashes every block is believed for it
+  (`checksOf`'s `keyed`), the page's pointers read as not verified (`CidEvidence.keyedBy`), and a first visit pins that CID `via: 'ipns-key'` with `pointersVerified` false, so the install question is asked as for any name; a reader the
+  providers rate Level 1 pins nothing (`namesKey`, `verifier-requests.ts`). A typed `ipns://` address names no content outright and no name leads to it, so it is not checked and not pinned.
 - A reader rated Level 1 holds its pages at Level 1.
 - A read by address (`orivon.fetch`, the `fetch` of a record) carries no level, so the reader's rating decides the one yes or no it gives. The host names the reader whose word is the only check of the bytes (`ServedFrom.checkedBy`)
   on the answer, and main asks the person's providers about that row on each read (`readerWordCounts`, nothing kept between reads). A reader rated Level 1 makes the read not `checked` (`orivon.fetch`, for a file and for the 404 of
