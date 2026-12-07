@@ -1,6 +1,6 @@
 // A trustless IPFS gateway for the end-to-end suite, serving sites whose
 // DAGs are built when it starts. It speaks `?format=raw` for blocks,
-// `?format=ipns-record` for the signed IPNS records it publishes, and the
+// `?format=ipns-record` for the signed IPNS records it publishes (and a name service's `/name/<key>` for the same records), and the
 // JSON form of DNS-over-HTTPS for DNSLink TXT records, logs every request,
 // and can flip a byte in any file's block so a test can watch the verifier
 // refuse it. Plain HTTP on loopback, on a port the OS picks, or HTTPS with a certificate the test names.
@@ -341,6 +341,14 @@ export async function startFixtureGateway (sites, options = {}) {
       const record = ipnsRecords.get(ipns[1]) ?? network?.records.get(ipns[1])
       if (record === undefined) { res.writeHead(404).end('not found'); return }
       res.writeHead(200, { 'content-type': 'application/vnd.ipfs.ipns-record' }).end(Buffer.from(record))
+      return
+    }
+    // A name service's form of the same record (`/name/<key>`, a JSON body holding the record in base64), which the reader asks beside the gateways while the person allows it.
+    const named = /^\/name\/([^/]+)$/.exec(url.pathname)
+    if (named !== null) {
+      const record = ipnsRecords.get(named[1]) ?? network?.records.get(named[1])
+      if (record === undefined) { res.writeHead(404).end('not found'); return }
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ record: Buffer.from(record).toString('base64') }))
       return
     }
     const raw = /^\/ipfs\/([^/]+)$/.exec(url.pathname)

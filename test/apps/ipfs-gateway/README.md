@@ -3,7 +3,7 @@
 [`gateway.mjs`](gateway.mjs) builds the sites an end-to-end test names into UnixFS DAGs when it
 starts, then serves their blocks the way a public trustless gateway does (`?format=raw`), the
 signed IPNS record of each site named in `ipnsKeys` under a key made at start (`?format=ipns-record`,
-the key in `keys`), and DNSLink TXT answers in the JSON form of DNS-over-HTTPS. A file is text or
+the key in `keys`, and the same record as a name service's `/name/<key>` answers it), and DNSLink TXT answers in the JSON form of DNS-over-HTTPS. A file is text or
 bytes. It logs every request, so a test can count what the verifier asked for; it can flip one byte
 in any file's block, so a test can watch the verifier refuse it; `failNext` makes a file's block answer
 a status (a 502, say) for its next few requests and then serve it, as a gateway that is briefly
