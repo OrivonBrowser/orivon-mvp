@@ -5,9 +5,10 @@ import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 /** A Swarm reference is 64 hexadecimal characters, or 128 for an encrypted one. */
 const REFERENCE = /^(?:[0-9a-fA-F]{64}){1,2}$/
 
-export function swarmWakeRow (host: Pick<OrivonIntegrationHost, 'refusal' | 'unavailable'>, wake: () => Promise<void>): { readonly get: (reference: unknown) => Promise<never> } {
+/** A function the page provides is called with the call's context first, then the arguments the asker gave. */
+export function swarmWakeRow (host: Pick<OrivonIntegrationHost, 'refusal' | 'unavailable'>, wake: () => Promise<void>): { readonly get: (context: unknown, reference: unknown) => Promise<never> } {
   return {
-    get: async (reference) => {
+    get: async (_context, reference) => {
       if (typeof reference !== 'string' || !REFERENCE.test(reference)) throw host.refusal('a Swarm reference is 64 hexadecimal characters, or 128 for an encrypted one')
       await wake()
       throw host.unavailable('the Swarm node is starting')
