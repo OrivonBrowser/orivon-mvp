@@ -112,6 +112,8 @@ export interface RouteServiceOptions {
   readonly followRelay?: (settings: ProxySettings) => void
   /** How the fronts of the shared identity and of the tunnel profiles carry a host on the integration path; none carries one when left out. */
   readonly integrationOpen?: TunnelIntegration
+  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own looks a name up through, over the route (`RouteHubOptions.lookupEndpoints`). */
+  readonly lookupEndpoints?: readonly string[]
   /** Whether the host of an integration is a network node, which `nodesFollow` decides the route of (`RouteHubOptions.nodeHost`). */
   readonly nodeHost?: (principal: string) => boolean
   /** Whether the person asked the network nodes to follow the tunnel the whole browser is on. */
@@ -188,7 +190,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     movedListeners.add(listener)
     return () => { movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.lookupEndpoints === undefined ? {} : { lookupEndpoints: options.lookupEndpoints }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   // The one watch on the host that carries the tunnel, which listens at another port and secret at each start: a tunnel through it before is not the one after, so what answered through the tunnel is
   // forgotten (`RouteHub.carrierMoved`), and an address a node was handed stops being the tunnel's.
