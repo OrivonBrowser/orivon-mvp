@@ -90,6 +90,22 @@ describe('what the page answers', () => {
     expect(await told(async () => await functions.get?.(context(), file.root.toString()))).toBe('unavailable')
   })
 
+  it('reaches a gateway only through the fetch it is given: content no gateway holds is unavailable, and no other way out is tried', async () => {
+    const asked: string[] = []
+    const direct = globalThis.fetch
+    globalThis.fetch = (async (input: unknown) => { asked.push(`direct:${String(input)}`); throw new Error('a direct request') }) as typeof fetch
+    try {
+      const gateways = fakeGateways(new Map())
+      const carried: Fetch = async (url, init) => { asked.push(`route:${new URL(url).origin}`); return await gateways.fetch(url, init) }
+      const functions = createReadFunctions({ reads: createReads({ reader: createGatewayReader(carried, GATEWAYS, FAST) }), refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') })
+      expect(await told(async () => await functions.get?.(context(), file.root.toString()))).toBe('unavailable')
+      expect(asked.length, 'the gateways were asked through the route').toBeGreaterThan(0)
+      expect(asked.filter((line) => !line.startsWith('route:')), 'nothing was asked directly').toEqual([])
+    } finally {
+      globalThis.fetch = direct
+    }
+  })
+
   it('refuses a path that leaves the content, and a CID that is not a base32 CIDv1, as the node page does', async () => {
     const { functions, asked } = page()
     expect(await told(async () => await functions.get?.(context(), folder.root.toString(), '../a.txt'))).toBe('invalid')

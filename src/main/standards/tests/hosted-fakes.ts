@@ -65,6 +65,8 @@ export interface SetupOptions {
   readonly local?: boolean
   readonly authorized?: true
   readonly hosts?: readonly HostDocument[]
+  /** The pool refuses to start an instance on a route (a tunnel with no address to carry it): the host of the declaration itself is started as ever. */
+  readonly refuseRoutes?: true
   readonly privateSession?: boolean
   readonly spacesFile?: string
   readonly replaceSalt?: () => void
@@ -116,7 +118,7 @@ export function setup (options: SetupOptions = {}) {
         backgroundEnded: () => {},
         strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
       },
-      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: options.hosts?.find((host) => host.principal === principal && host.route === route)?.adapter ?? doc.adapter } },
+      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; if (options.refuseRoutes === true && route !== undefined) return { ok: false, reason: 'failed' }; return { ok: true, adapter: options.hosts?.find((host) => host.principal === principal && host.route === route)?.adapter ?? doc.adapter } },
       principalOfPort: (port: unknown) => options.hosts?.find((host) => host.adapter.port === port)?.principal ?? ('ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL),
       routeOfPort: (port: unknown) => { const held = options.hosts?.find((host) => host.adapter.port === port); return held === undefined ? routeStarted : held.route }
     }

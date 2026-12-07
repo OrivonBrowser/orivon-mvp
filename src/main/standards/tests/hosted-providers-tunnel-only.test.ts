@@ -14,9 +14,9 @@ const never = new AbortController().signal
 afterEach(() => { setTabTunnelSource(undefined) })
 
 /** The router's walk over the one hosted node, with its host ready: whether the host was asked, the route of the host the walk started, and what the page is told. */
-async function walk (routes: Routes, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number, readonly tunnel?: TunnelKind }, tunnelOnly: boolean) {
+async function walk (routes: Routes, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number, readonly tunnel?: TunnelKind }, tunnelOnly: boolean, refuseRoutes = false) {
   const declaration: Integration = { ...withNet(nodeDeclaration('mine', [READ])), ...(tunnelOnly ? { tunnelOnly: true as const } : {}) } as Integration
-  const made = setup({ routes, mine: { declaration, key: READ } })
+  const made = setup({ routes, mine: { declaration, key: READ }, ...(refuseRoutes ? { refuseRoutes: true as const } : {}) })
   const entry = made.row('mine')
   const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
   if (provider === undefined) throw new Error('no provider')
@@ -30,7 +30,7 @@ async function walk (routes: Routes, who: { readonly caller: string, readonly on
   await new Promise((resolve) => setTimeout(resolve, 20))
   const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
   if (sent.length > 0) made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: 1 })
-  return { reached: sent.length > 0, outcome: await outcome, route: made.startedRoutes.at(-1), started: made.started.length, log: made.log.join('\n') }
+  return { reached: sent.length > 0, outcome: await outcome, route: made.startedRoutes.at(-1), routes: made.startedRoutes, started: made.started.length, log: made.log.join('\n') }
 }
 
 describe('a node that answers only a call that serves a tunnel', () => {
@@ -55,6 +55,15 @@ describe('a node that answers only a call that serves a tunnel', () => {
     setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
     expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, true)).toMatchObject({ reached: true, outcome: 'answered', route: 'nym' })
     expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 8 }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+  })
+
+  it('is refused, and never answered by its own host, when the tunnel of the tab cannot start an instance of it (a tunnel with no address to carry it)', async () => {
+    setTabTunnelSource({ choiceOfContents: () => 'nym', kindShowing: () => undefined, choiceShowing: () => undefined })
+    const refused = await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, true, true)
+    expect(refused).toMatchObject({ reached: false, outcome: 'unavailable' })
+    expect(refused.routes.length, 'the tunnel was asked for an instance').toBeGreaterThan(0)
+    expect(refused.routes.every((route) => route === 'nym'), 'no host was started off the tunnel in its place').toBe(true)
+    expect((await walk({ profiles: { [SHOP]: 'socks5' } }, { caller: SHOP }, true, true)).routes.every((route) => route === 'socks5')).toBe(true)
   })
 
   it('is asked of no host when the call serves two tunnels, or an app the person routed: no tunnel carries what it reads for them', async () => {
