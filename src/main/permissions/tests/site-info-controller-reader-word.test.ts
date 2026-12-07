@@ -11,7 +11,8 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import type { SourceLevelFor } from '../../browsing/site-trust.js'
 import type { SubsystemContext } from '../../registry.js'
-import { liveNameEvidence } from '../../verifier/name-evidence.js'
+import { liveNameEvidence, withoutReadersCheck } from '../../verifier/name-evidence.js'
+import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 
@@ -33,12 +34,12 @@ const reader: DataGatherer = {
 const record: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }
 const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: READER, mode: 'on' }, { id: 'ipfs-node', mode: 'off' }, { id: 'ipfs-gateways', mode: 'off' }, { id: 'https', mode: 'off' }, { id: 'http', mode: 'off' }]
 
-/** What the page's trust reads of a load the reader answered for the record: the walk's own answer, as the verifier reports it. */
-async function evidenceOfLoad () {
-  const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: READER, gatherer: reader, installed: READER_ROW }] })])
+/** What the page's trust reads of a load the reader answered for the record: the walk's own answer, as the verifier reports it. `row` is how the table describes the reader, `changed` what happens to the provenance after the walk. */
+async function evidenceOfLoad (row: InstalledRow = READER_ROW, changed: (provenance: SiteProvenance) => SiteProvenance = (provenance) => provenance) {
+  const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: READER, gatherer: reader, installed: row }] })])
   const { site } = await registry.walk('a.eth', [record], { order, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000 })
   const provenance: SiteProvenance = { host: 'a.eth', resolver: 'address', ...(site.root === undefined ? {} : { root: site.root }), pointers: [{ step: 'contenthash', name: 'a.eth', pointer: record.pointer, provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: NOW - 1000, ...(site.servedFrom === undefined ? {} : { servedFrom: site.servedFrom }) }
-  return liveNameEvidence(provenance, NOW, {}, false, INSTALLED)
+  return liveNameEvidence(changed(provenance), NOW, {}, false, { [READER]: row })
 }
 
 const loader = (): Loader => ({ load: async (): Promise<LoadResult> => ({ outcome: 'rejected', reason: 'unused' }), pinFor: async () => null, ddocFor: async () => undefined } as unknown as Loader)
@@ -48,8 +49,8 @@ const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4>>): SourceLevelFor 
   return level === undefined ? 'not rated' : { level, by: 'Attila' }
 }
 
-async function trustOf (levelFor: SourceLevelFor, answerers: readonly { row: string, name: string }[] = []) {
-  const name = await evidenceOfLoad()
+async function trustOf (levelFor: SourceLevelFor, answerers: readonly { row: string, name: string }[] = [], evidence?: Promise<NameEvidence>, asked?: (string | undefined)[], judgedAt = 4) {
+  const name = await (evidence ?? evidenceOfLoad())
   const sources: SiteTrustSources = {
     isOriginServedFromCacheSync: () => false,
     pinCoverageFor: () => undefined,
@@ -57,7 +58,10 @@ async function trustOf (levelFor: SourceLevelFor, answerers: readonly { row: str
     levelOverrideFor: () => undefined,
     deliveryOverrideFor: () => undefined,
     localDdocHashFor: async () => undefined,
-    providerVerdictFor: async () => mixedVerdict([{ status: 'not-assessable', address: 'http://127.0.0.1:7860/score' }], true),
+    providerVerdictFor: async (id) => {
+      asked?.push(id)
+      return mixedVerdict([id === undefined ? { status: 'not-assessable', address: 'http://127.0.0.1:7860/score' } : { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: judgedAt, privacy: judgedAt === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
+    },
     sourceLevelFor: levelFor,
     ...(answerers.length === 0 ? {} : { addressAnswerersFor: () => answerers })
   }
@@ -85,5 +89,45 @@ describe('the trust of a page an installed protocol answered for the identity of
 
   it('shows the whole level once the integration that answered and the reader are both rated Level 4', async () => {
     expect(await trustOf(rated({ [FIRST.row]: 4, [READER]: 4 }), [FIRST])).toMatchObject({ cappedBySource: false, sourceCap: { level: 4 } })
+  })
+})
+
+describe('the CID a reader reported, which a provider is asked about only as far as the reader is believed', () => {
+  const asking = async (levelFor: SourceLevelFor, evidence?: Promise<NameEvidence>) => {
+    const asked: (string | undefined)[] = []
+    const trust = await trustOf(levelFor, [], evidence, asked)
+    return { asked, trust }
+  }
+
+  it('is the id a provider is asked, and the page it is judged for is held to what the reader is rated at', async () => {
+    for (const [rating, held] of [[{ [READER]: 4 }, 4], [{ [READER]: 3 }, 3], [{ [READER]: 2 }, 2], [{ [READER]: 1 }, 1], [{}, 2]] as const) {
+      const { asked, trust } = await asking(rated(rating))
+      expect(asked, JSON.stringify(rating)).toEqual([`cid:${CID}`])
+      expect(trust.sourceCap, JSON.stringify(rating)).toMatchObject({ level: held, source: 'IPFS Mynet reader' })
+      expect(trust.displayedLevel, JSON.stringify(rating)).toBeLessThanOrEqual(held)
+    }
+  })
+
+  it('is no id at all for an answer nothing marked verified: a reader that does not say it hashes every block is only a source\'s claim', async () => {
+    const { asked, trust } = await asking(rated({ [READER]: 4 }), evidenceOfLoad({ type: 'ipfs', name: 'Mynet reader' }))
+    expect(asked).toEqual([undefined])
+    expect(trust.displayedLevel).toBe(2)
+  })
+
+  it('is no id at all once the reader\'s word does not count, since the providers rate it Level 1', async () => {
+    const { asked } = await asking(rated({ [READER]: 1 }), evidenceOfLoad(READER_ROW, withoutReadersCheck))
+    expect(asked).toEqual([undefined])
+  })
+
+  it('is no id at all when no reader is named on the answer, whatever the walk said', async () => {
+    const unnamed = (provenance: SiteProvenance): SiteProvenance => { const { checkedBy: _named, ...rest } = provenance.servedFrom ?? {}; return { ...provenance, servedFrom: rest } }
+    const { asked } = await asking(rated({ [READER]: 4 }), evidenceOfLoad(READER_ROW, unnamed))
+    expect(asked).toEqual([undefined])
+  })
+
+  it('is no id at all when the identity reported is not the content the record names', async () => {
+    const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+    const { asked } = await asking(rated({ [READER]: 4 }), evidenceOfLoad(READER_ROW, (provenance) => ({ ...provenance, root: { identity: `cid:${other}` } })))
+    expect(asked).toEqual([undefined])
   })
 })

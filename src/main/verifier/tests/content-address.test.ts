@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { contentAddressOf } from '../content-address.js'
+import { contentAddressOf, namesKey } from '../content-address.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 
@@ -163,6 +163,46 @@ describe('contentAddressOf', () => {
 
     it('records nothing when the identity the reader reported is not the id the address names', () => {
       expect(() => contentAddressOf(typed(hop({ kind: 'ipfs', cid: CID }), verified, `cid:${OTHER}`))).toThrow(/IPFS or Swarm/)
+    })
+  })
+
+  describe('a name that leads to a key, whose latest value an installed reader read', () => {
+    const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+    const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+    const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
+    const read = (identity: string, served: SiteProvenance['servedFrom'] | null = verified): SiteProvenance => ({
+      ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios, record: 'ipfs' }]),
+      root: { identity },
+      ...(served === null ? {} : { servedFrom: served })
+    })
+
+    it('records the CID the reader reported for the key, via the key, with the chain not verified: the key\'s value is the reader\'s word', () => {
+      expect(contentAddressOf(read(`cid:${CID}`))).toEqual({ cid: CID, via: 'ipns-key', record: 'ipfs', block: 7, pointersVerified: false })
+    })
+
+    it('records nothing for an answer the walk did not mark verified, one that names no reader, or one that carries no walk', () => {
+      expect(() => contentAddressOf(read(`cid:${CID}`, { ...verified, checks: 'unchecked' }))).toThrow(/IPFS or Swarm/)
+      const { checkedBy: _named, ...unnamed } = verified
+      expect(() => contentAddressOf(read(`cid:${CID}`, unnamed))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${CID}`, null))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('records nothing for an identity that is not a CID the pin can keep, or that a record of this type does not allow', () => {
+      expect(() => contentAddressOf(read(`arw:${'a'.repeat(43)}`))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read('cid:QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${OTHER}x!`))).toThrow(/IPFS or Swarm/)
+    })
+
+    it('says the first hop names a key only when it does', () => {
+      expect(namesKey(read(`cid:${CID}`))).toBe(true)
+      expect(namesKey(provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: helios }]))).toBe(false)
+      expect(namesKey(provenance([]))).toBe(false)
+    })
+
+    it('leaves a key the browser itself hashed the content of as it was: verified when the signed record was', () => {
+      const hashed = { ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios }, { step: 'ipns-record', key: KEY, sequence: 3n, target: CID }]), root: { kind: 'ipfs' as const, cid: CID } }
+      expect(contentAddressOf(hashed)).toEqual({ cid: CID, via: 'ipns-key', block: 7, pointersVerified: true })
     })
   })
 

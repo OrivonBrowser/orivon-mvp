@@ -95,6 +95,33 @@ describe('a record that names a DNS name, whose published value the browser read
   })
 })
 
+describe('a record that names a key, whose latest value only a reader could read', () => {
+  const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
+  const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+  const keyed = typed('ipfs', { kind: 'ipns-key', key: KEY })
+
+  it('is believed for the CID it reports when it says it hashes every block, and the answer names the reader whose word it is', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), keyed, READER)
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, checks: 'verified', checkedBy: { id: READER } })
+  })
+
+  it('is not believed when it does not say so, and names nobody', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), keyed, READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  })
+
+  it('is refused for an identity a record of this type does not allow, as for any record', async () => {
+    const error = await walk(registryOf({ [READER]: reports({ identity: `arw:${ARWEAVE_ID}` }) }, installed), keyed, READER).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', { kind: 'dnslink', domain: 'example.org' }), READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+  })
+})
+
 describe('an installed reader that does not say so', () => {
   it('is never verified for IPFS content, and names no reader on an answer nothing checked', async () => {
     const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), ipfsRecord, READER)

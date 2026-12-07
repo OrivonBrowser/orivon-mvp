@@ -17,7 +17,9 @@ import { codePartition, EVERY_PARTITION } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
-import { contentAddressOf } from './content-address.js'
+import { contentAddressOf, namesKey } from './content-address.js'
+import { withoutReadersCheck } from './name-evidence.js'
+import { checkerWordCounts } from './reader-word.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
 import { fixtureProvenReply } from './test-seam.js'
@@ -191,7 +193,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
     if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
     try {
-      return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs), inputs.resolverCarried)
+      const mounted = await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs)
+      // The CID a key leads to is the reader's word alone, so a reader the person's providers rate Level 1 (`checkerWordCounts`) pins nothing; a CID a record names is the record's own, whoever read the bytes.
+      return contentAddressOf(namesKey(mounted) && !await checkerWordCounts(mounted) ? withoutReadersCheck(mounted) : mounted, inputs.resolverCarried)
     } finally {
       if (noted !== undefined) inputs.loads?.end(noted)
     }

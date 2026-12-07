@@ -20,6 +20,7 @@ import { checkReport } from '../../standards/record-identity.js'
 import type { ReportCheck } from '../../standards/record-identity.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import { namesKey } from './content-address.js'
 import { ago } from './status-view.js'
 
 /** Source addresses that have a name of their own, by address: the nodes Orivon runs, whose endpoints are known to main alone. */
@@ -248,6 +249,19 @@ function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefi
 }
 
 /**
+ * The CID an installed reader hashed every block of and reported (`cid:<cid>`), when the walk marked its answer `verified` and named the reader, so that what the reader is rated at limits the page
+ * and a provider may assess the CID: the reader's word is the check, as a pin's CID is the answer of the resolver it records. A name that leads to a key (`keyedBy`) is the reader's word for the key's
+ * value as well, which is then no pointer of this chain: the name's pointers are not verified. Undefined for a report nothing marked `verified`, one that names no reader, and one whose identity
+ * the record does not fix, which a source claims and no provider may be asked about.
+ */
+function readersCid (provenance: SiteProvenance, identity: string, check: ReportCheck | undefined): { readonly cid: string, readonly keyedBy?: string } | undefined {
+  const served = provenance.servedFrom
+  const keyed = namesKey(provenance)
+  if (served?.checks !== 'verified' || served.checkedBy === undefined || check?.ok !== true || !(check.fixed || keyed) || !identity.startsWith('cid:')) return undefined
+  return { cid: identity.slice('cid:'.length), ...(keyed ? { keyedBy: served.checkedBy.name } : {}) }
+}
+
+/**
  * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, the address of a contract an
  * integration read, or only the web server the record named. A report the record does not allow is no evidence of anything.
  */
@@ -261,7 +275,9 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   const provenBy = provenFirstResolver(provenance.pointers)
   const said = { ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(provenBy === undefined ? {} : { provenBy }) }
   const check = 'identity' in root ? reportCheck(provenance) : undefined
-  if ('identity' in root && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
+  if ('identity' in root && !(check?.ok === true && check.fixed) && readersCid(provenance, root.identity, check) === undefined) return serverEvidence(provenance)
+  const reader = 'identity' in root ? readersCid(provenance, root.identity, check) : undefined
+  if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...said }
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'
@@ -458,7 +474,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   const name = unprovenBy !== undefined
     ? said
     : !content.pointersVerified
-      ? 'Through a DNSLink, which anyone on the network path could forge'
+      ? content.via === 'ipns-key' ? "Through a key whose latest value only a reader said, which nothing here checked" : 'Through a DNSLink, which anyone on the network path could forge'
       : address
         ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said

@@ -107,6 +107,8 @@ export interface CidEvidence {
   readonly provenBy?: string
   /** A file of a live page that failed its check from every source. */
   readonly failedResource?: string
+  /** The installed reader, by the name the person sees, whose word is the CID a key the name points to names: the key's own record was not checked here, so the pointers are not verified. */
+  readonly keyedBy?: string
 }
 
 /** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`). */
@@ -199,6 +201,9 @@ function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): 
     return content.pointersVerified
       ? { level: 2, because: `${checked} against the hash tree its name's DDOC record names on Ethereum.` }
       : { level: 2, because: `${checked} against the hash tree its name's DDOC record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
+  }
+  if ('keyedBy' in content && content.keyedBy !== undefined) {
+    return { level: 2, because: `${checked} against the content ${content.keyedBy} said the key this name points to names. Nothing here checked that key's own record, which the Delivery level below shows unproven.` }
   }
   return content.pointersVerified
     ? { level: 2, because: `${checked} against the content this name points to on Ethereum.` }

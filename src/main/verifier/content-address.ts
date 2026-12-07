@@ -1,6 +1,7 @@
+import { CID_PATTERN } from '../../broker/policy/pin.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { readPointerOf } from '../../protocols/resolution/record-address.js'
-import { HELIOS } from '../../protocols/resolution/records.js'
+import { HELIOS, pinnedRootId } from '../../protocols/resolution/records.js'
 import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
 import { checkReport } from '../../standards/record-identity.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
@@ -9,18 +10,30 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 /**
  * The CID a pin may record for a mounted site, or undefined when its root names none. A root that is a CID is the host's own word. A root that is an identity (a site an installed
  * reader read: the IPFS and Swarm readers are such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
- * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID: a reader's word about a CID the
- * record does not name, or about what an IPNS key pointed at, is not a content address the pin may keep. A DNS name's value the browser read itself names its content outright, as a record
- * of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified.
+ * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID. A DNS name's value the browser read itself
+ * names its content outright, as a record of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified. A key's latest
+ * value only a reader could read is that reader's word: the pin keeps the CID the reader reported for the key when the walk marked the answer `verified` and named the reader, so that what the reader
+ * is rated at limits the page, and `keyedByReader` says the chain from the key to the CID was never checked here. Any other reader's word about a CID the record does not name is not a content address the pin may keep.
  */
-function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): string | undefined {
-  if (!('identity' in root)) return root.kind === 'ddoc' ? undefined : root.cid
+function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): { readonly cid: string, readonly keyedByReader: boolean } | undefined {
+  if (!('identity' in root)) return root.kind === 'ddoc' ? undefined : { cid: root.cid, keyedByReader: false }
   const served = provenance.servedFrom
   if (served?.checks !== 'verified' || served.record === undefined) return undefined
   const read = readPointerOf(served.record, pointer, provenance.pointers)
+  if (read.pointer.kind === 'ipns-key') {
+    const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
+    const cid = pinnedRootId(root)
+    return served.checkedBy !== undefined && report.ok && root.identity.startsWith('cid:') && CID_PATTERN.test(cid) ? { cid, keyedByReader: true } : undefined
+  }
   if (read.pointer.kind !== 'ipfs' && read.pointer.kind !== 'swarm') return undefined
   const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
-  return report.ok && report.fixed ? read.pointer.cid : undefined
+  return report.ok && report.fixed ? { cid: read.pointer.cid, keyedByReader: false } : undefined
+}
+
+/** Whether the name's first hop names a key: the value of the key is then what the reader said, nothing the browser read or the record fixes. */
+export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean {
+  const first = provenance.pointers[0]
+  return first?.step === 'contenthash' && first.pointer.kind === 'ipns-key'
 }
 
 /**
@@ -39,8 +52,8 @@ export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow
     return undefined
   }
   const root = provenance.root
-  const cid = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
-  if (first?.step !== 'contenthash' || cid === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  const kept = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
+  if (first?.step !== 'contenthash' || kept === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // A pin records who answered, and an installed resolver's word is not kept, whatever it said of its proof: only the answer of one the build carries is.
   const said = first.provenance.via === 'integration' ? first.provenance : undefined
   if (said !== undefined && (provenance.nameRow === undefined || carried?.(provenance.nameRow) !== true)) throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
@@ -53,12 +66,12 @@ export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow
   const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
   const block = chain?.block ?? said?.block
   return {
-    cid,
+    cid: kept.cid,
     via,
     ...(record === undefined ? {} : { record }),
     ...(block === undefined ? {} : { block }),
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),
     ...(said === undefined ? {} : { resolver: { provider: said.provider, proven: said.proven, ...(said.provedBy === undefined || said.provedBy.length === 0 ? {} : { provedBy: said.provedBy }) } }),
-    pointersVerified: pointerChainVerdict(provenance.pointers).verified
+    pointersVerified: !kept.keyedByReader && pointerChainVerdict(provenance.pointers).verified
   }
 }

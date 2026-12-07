@@ -68,7 +68,7 @@ export interface ContentAddress {
   readonly record?: 'ipfs' | 'bzz'
   /** The block the name was proven at, the newest the light client had verified; absent for a test build's fixture name. */
   readonly block?: number
-  /** Whether every pointer from the name to the CID was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
+  /** Whether every pointer from the name to the CID was verified: false through a DNSLink, through a key whose latest value only a reader said, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
   /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Absent: Helios, which proves every answer (unless `resolver` is there). */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
