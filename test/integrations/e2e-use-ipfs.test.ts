@@ -16,6 +16,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switc
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { activeTabId, closeSiteTab, deleteButton } from '../support/web3site-data-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { askUseTracked, bytesOf, openSite, readRows, runCode, textOf, verifierListening } from './code-support.js'
@@ -86,7 +87,7 @@ async function newSite (id: string, grants = READ_AND_STORE): Promise<{ site: Ap
 /** The tab shows one site at a time: a site opened after another has the tab, so a site is shown again before it is asked anything. */
 const shown = async (opened: { readonly site: AppServer }): Promise<Page> => await visit(app, chrome, `${opened.site.origin}/`)
 
-// Before the read of the altered file below: once a block has failed its hash the node is not asked for a while, whatever the site.
+// Before the read of the altered file, the last test of this file: once a block has failed its hash the node is not asked for 30 s, whatever the site, so a test that came after it would wait for the node (an add reads its bytes back from it) to be asked again.
 it('[app:ipfs-code-stat-kind] says a folder is a folder with or without an index.html, a file by its size, and a path below the root by what it is, a file over 4 MiB included, and a folder is still no file to get', async () => {
   const { site, view } = await newSite('ipfs-stat')
   const docs = node.roots['docs']!
@@ -124,40 +125,6 @@ it('[app:ipfs-code-stat-kind] says a folder is a folder with or without an index
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:ipfs-code-get-verified] [app:integration-limit-ends-the-walk-as-limit] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
-  const { site, view } = await newSite('ipfs-get')
-  const docs = node.roots['docs']!
-  const single = node.roots['single']!
-  // The node is the only source of blocks, and one that sent a block failing its hash is not asked again for that site, so the read of the altered file comes last.
-  const run = await runCode(site, view, CODE, [
-    { fn: 'get', args: [docs, 'note.txt'] },
-    { fn: 'get', args: [docs, '/deep/inner.txt'] },
-    { fn: 'get', args: [single] },
-    { fn: 'stat', args: [docs, 'note.txt'] },
-    { fn: 'get', args: [docs, 'big.bin'] },
-    { fn: 'get', args: [docs, '../note.txt'] },
-    { fn: 'get', args: ['not a content id'] },
-    { fn: 'get', args: [docs, 'bad.txt'] }
-  ])
-
-  expect(run.functions?.slice().sort()).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
-  const [note, inner, whole, stat, big, leaving, malformed, tampered] = run.steps
-  expect(note?.ok && textOf(note.value)).toBe(NOTE)
-  expect(inner?.ok && textOf(inner.value)).toBe(INNER)
-  expect(whole?.ok && textOf(whole.value)).toBe(SINGLE)
-  expect(stat).toEqual({ ok: true, value: { size: NOTE.length, kind: 'file' } })
-  // A block whose bytes are not the ones its content id names is never handed to the page: the read is unavailable, as for a node that cannot serve.
-  expect(tampered).toEqual({ ok: false, code: 'unavailable' })
-  expect(big).toEqual({ ok: false, code: 'limit' })
-  expect(leaving).toEqual({ ok: false, code: 'invalid' })
-  expect(malformed).toEqual({ ok: false, code: 'invalid' })
-
-  // The blocks came from the node, and a read for code never goes to a public gateway.
-  expect(node.requests.some((request) => request.startsWith(`/ipfs/${node.blockOf('docs', 'note.txt')}`))).toBe(true)
-  expect(publicGateway.requests).toEqual([])
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS * 2)
-
 it('[app:ipfs-code-add-pin-local] adds bytes to the IPFS node and gets their content id, pins and unpins it, and sees only what its own site added and pinned', async () => {
   const { site, view } = await newSite('ipfs-keep')
   const payload = Buffer.from('bytes a page keeps on this computer through IPFS')
@@ -178,7 +145,8 @@ it('[app:ipfs-code-add-pin-local] adds bytes to the IPFS node and gets their con
   expect(readBack?.ok && textOf(readBack.value)).toBe(payload.toString())
   expect(pinsBefore).toEqual({ ok: true, value: [] })
   expect(pin).toEqual({ ok: true, value: { cid, bytes: payload.length } })
-  expect(pinUnserved).toEqual({ ok: false, code: 'unavailable' })
+  // A function of the store group writes: whatever the node says of it, a failure that is not the page's to fix or a bound is told `timeout`, since what was sent may have left and no other provider is handed it (docs/architecture/integration-hosting.md).
+  expect(pinUnserved).toEqual({ ok: false, code: 'timeout' })
   expect(pinsAfter).toEqual({ ok: true, value: [cid] })
 
   // Another site has its own space: it sees nothing this one pinned.
@@ -192,7 +160,7 @@ it('[app:ipfs-code-add-pin-local] adds bytes to the IPFS node and gets their con
   // The node is trusted to store, not to name: a content id that is not the bytes' own is never handed to the page.
   node.lieOnNextAdd(await cidOf(Buffer.from('other bytes than were added')))
   const lied = await runCode(site, again, CODE, [{ fn: 'add', args: [bytesOf('bytes the node names wrongly')] }])
-  expect(lied.steps).toEqual([{ ok: false, code: 'unavailable' }])
+  expect(lied.steps).toEqual([{ ok: false, code: 'timeout' }])
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -242,8 +210,7 @@ it('[app:integration-hears-the-spaces-the-browser-retired] lets go of what a sit
 
   // The browser retires the space it kept for the site and tells the IPFS package, which lets go of every pin the node held in it.
   const settings = await openSettings(app, chrome, '/apps')
-  const row = settings.locator('li.w3s-site', { hasText: 'Forgotten site' })
-  await row.locator('.w3s-actions').waitFor()
+  const row = await openWeb3site(settings, 'Forgotten site')
   const remove = deleteButton(row)
   await remove.click()
   await remove.click()
@@ -253,6 +220,40 @@ it('[app:integration-hears-the-spaces-the-browser-retired] lets go of what a sit
   const again = await newSite('ipfs-forgotten')
   const afterwards = await runCode(again.site, again.view, CODE, [{ fn: 'pins' }])
   expect(afterwards.steps).toEqual([{ ok: true, value: [] }])
+  expect(publicGateway.requests).toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:ipfs-code-get-verified] [app:integration-limit-ends-the-walk-as-limit] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
+  const { site, view } = await newSite('ipfs-get')
+  const docs = node.roots['docs']!
+  const single = node.roots['single']!
+  // The node is the only source of blocks, and one that sent a block failing its hash is not asked again for that site, so the read of the altered file comes last.
+  const run = await runCode(site, view, CODE, [
+    { fn: 'get', args: [docs, 'note.txt'] },
+    { fn: 'get', args: [docs, '/deep/inner.txt'] },
+    { fn: 'get', args: [single] },
+    { fn: 'stat', args: [docs, 'note.txt'] },
+    { fn: 'get', args: [docs, 'big.bin'] },
+    { fn: 'get', args: [docs, '../note.txt'] },
+    { fn: 'get', args: ['not a content id'] },
+    { fn: 'get', args: [docs, 'bad.txt'] }
+  ])
+
+  expect(run.functions?.slice().sort()).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
+  const [note, inner, whole, stat, big, leaving, malformed, tampered] = run.steps
+  expect(note?.ok && textOf(note.value)).toBe(NOTE)
+  expect(inner?.ok && textOf(inner.value)).toBe(INNER)
+  expect(whole?.ok && textOf(whole.value)).toBe(SINGLE)
+  expect(stat).toEqual({ ok: true, value: { size: NOTE.length, kind: 'file' } })
+  // A block whose bytes are not the ones its content id names is never handed to the page: the read is unavailable, as for a node that cannot serve.
+  expect(tampered).toEqual({ ok: false, code: 'unavailable' })
+  expect(big).toEqual({ ok: false, code: 'limit' })
+  expect(leaving).toEqual({ ok: false, code: 'invalid' })
+  expect(malformed).toEqual({ ok: false, code: 'invalid' })
+
+  // The blocks came from the node, and a read for code never goes to a public gateway.
+  expect(node.requests.some((request) => request.startsWith(`/ipfs/${node.blockOf('docs', 'note.txt')}`))).toBe(true)
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
