@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRowsOff, withIpfsNodeStandIn, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, withIpfsNodeStandIn, withIpfsRetryWait, withWalletTestValue } from './launch-env.mjs'
 
 describe('the test values a launch hands to the integration hosts', () => {
   it('carry the wallet phrase under the package name, keeping what a spec handed over', () => {
@@ -12,6 +12,20 @@ describe('the test values a launch hands to the integration hosts', () => {
     expect(JSON.parse(withWalletTestValue(undefined, ''))).toEqual({})
     expect(JSON.parse(withWalletTestValue('not json', '  '))).toEqual({})
     expect(JSON.parse(withWalletTestValue('[1]', 'test'))).toEqual({ 'orivon.wallet': 'test' })
+  })
+})
+
+describe('the wait before the IPFS node is asked again', () => {
+  it('reaches the IPFS package\'s reader under its package name, keeping what a spec handed over', () => {
+    expect(JSON.parse(withIpfsRetryWait('{}', '1500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":1500}' })
+    expect(JSON.parse(withIpfsRetryWait(undefined, '500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":500}' })
+    expect(JSON.parse(withIpfsRetryWait('{"orivon.wallet":"phrase"}', '500') ?? '')).toEqual({ 'orivon.wallet': 'phrase', 'orivon.ipfs': '{"retryWaitMs":500}' })
+    expect(JSON.parse(withIpfsRetryWait('{"orivon.ipfs":"own"}', '500') ?? '')).toEqual({ 'orivon.ipfs': 'own' })
+  })
+
+  it('adds nothing for no wait, or one that is not a positive whole number', () => {
+    expect(withIpfsRetryWait('{"a":"b"}', undefined)).toBe('{"a":"b"}')
+    for (const wait of ['', ' ', 'soon', '0', '-5', '1.5', 'Infinity']) expect(withIpfsRetryWait('{}', wait), wait).toBe('{}')
   })
 })
 

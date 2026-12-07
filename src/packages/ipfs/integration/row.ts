@@ -9,7 +9,7 @@ import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
-import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
 import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
@@ -48,6 +48,8 @@ export interface RowOptions {
   readonly sequences?: SequenceStore
   /** The waits and bounds of the gatherers, where the defaults do not fit the surroundings. */
   readonly limits?: Partial<IpfsLimits>
+  /** Test builds only: the wait before the node's reads ask again for a block it could not give, in place of `LOCAL_NODE_BLOCK_RETRY`'s; the gateways' reads keep theirs. */
+  readonly nodeRetryWaitMs?: number
   readonly node?: string
   readonly gateways?: readonly string[]
   readonly nameServices?: readonly string[]
@@ -122,7 +124,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
   const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: nameServices, ...(options.limits !== undefined && { limits: options.limits }) }
-  const node = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
+  const nodeLimits = options.nodeRetryWaitMs === undefined ? options.limits : { ...options.limits, blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: options.nodeRetryWaitMs } }
+  const node = createIpfsGatherer({ ...common, ...(nodeLimits !== undefined && { limits: nodeLimits }), gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
   const gateways = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
 

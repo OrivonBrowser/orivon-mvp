@@ -82,6 +82,25 @@ export function withWalletTestValue (current, phrase) {
 }
 
 /**
+ * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the wait before the IPFS node is asked again is in it (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, the name a spec has always used): the IPFS package's reader
+ * is the one that asks the node, so it is handed the wait under its package name as `{"retryWaitMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept, and a wait
+ * that is not a positive whole number adds none.
+ * @param {string | undefined} current
+ * @param {string | undefined} waitMs
+ * @returns {string | undefined}
+ */
+export function withIpfsRetryWait (current, waitMs) {
+  const wait = Number(waitMs)
+  if (waitMs === undefined || !Number.isSafeInteger(wait) || wait <= 0) return current
+  let values = {}
+  try {
+    const parsed = current === undefined || current === '' ? {} : JSON.parse(current)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) values = parsed
+  } catch { /* a value that is not JSON holds nothing */ }
+  return JSON.stringify(Object.hasOwn(values, 'orivon.ipfs') ? values : { ...values, 'orivon.ipfs': JSON.stringify({ retryWaitMs: wait }) })
+}
+
+/**
  * The value of `ORIVON_TEST_ROWS_OFF` a launch gets when its caller gave none: the packages whose rows start off in a run (src/main/preinstalled/rows-off.ts), so no run reaches what
  * they answer with. The Ethereum light client (Helios) goes off whole, as `ORIVON_ETH_LIGHT_CLIENT=on` is what turns it on. The IPFS package goes off in two rows only: its node (type
  * `network-node`) and the row of "Load sites from" that reads through it (the load row `node`, of type `data-gathering`), so no real node starts, no read is asked of one and a fixture address is

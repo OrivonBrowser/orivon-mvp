@@ -274,6 +274,29 @@ describe('the IPFS row for a row another integration brought with a server', () 
   })
 })
 
+describe('the wait before the node is asked again for a block it could not give', () => {
+  /** A row over a fake node that answers the first ask of every block with `status`, with the retry wait a test build is lent. */
+  const answered = async (status: number, nodeRetryWaitMs: number | undefined): Promise<{ elapsed: number, body: string, asked: number }> => {
+    const gw = fakeGateways(dag.blocks)
+    const row = createIpfsRow({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], ...(nodeRetryWaitMs !== undefined && { nodeRetryWaitMs }), limits: { blockTimeoutMs: 500 }, newMountId: () => 'm1' })
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', CID, 'partition-a') as { mountId: string }
+    gw.failNext(NODE, status, 1)
+    const before = gw.requests.length
+    const started = Date.now()
+    const answer = await row.read(contextOf(), mounted.mountId, '/app.js', '', 0, 1000) as { status: number, bytes: Uint8Array }
+    return { elapsed: Date.now() - started, body: `${String(answer.status)} ${text(answer.bytes)}`, asked: gw.requests.length - before }
+  }
+
+  it.each([404, 504])('is the one a test build lends the page, so a file the node answers %i for is asked for again at once', async (status) => {
+    const { elapsed, body, asked } = await answered(status, 40)
+    expect(body).toBe('200 run()')
+    expect(asked).toBe(2)
+    expect(elapsed).toBeGreaterThanOrEqual(35)
+    // The node's own memory of an empty lookup is 32 s: a read that came back within a few seconds waited the lent wait and not that one.
+    expect(elapsed).toBeLessThan(5_000)
+  })
+})
+
 describe('the servers the IPFS row reaches', () => {
   const declared = new Set([...(IPFS_DECLARATION.capabilities?.net?.tcp?.connect ?? []), ...(IPFS_DECLARATION.capabilities?.net?.https?.connect ?? [])] as string[])
   const hostOf = (url: string): string => { const parsed = new URL(url); return `${parsed.hostname}:${parsed.port === '' ? (parsed.protocol === 'https:' ? '443' : '80') : parsed.port}` }
