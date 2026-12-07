@@ -60,7 +60,7 @@ export async function checkerWordCounts (provenance: SiteProvenance, settledFirs
 }
 
 /** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */
-export function readerCountsOf (ctx: Parameters<typeof sourceLevelOf>[0] & Parameters<typeof protocolRowsOfContext>[0], scores: Parameters<typeof sourceLevelOf>[1]): (row: string) => Promise<boolean> {
+export function readerCountsOf (ctx: Parameters<typeof sourceLevelOf>[0] & Parameters<typeof protocolRowsOfContext>[0], scores: Parameters<typeof sourceLevelOf>[1]): (row: string, settledFirst?: boolean) => Promise<boolean> {
   const levelFor = sourceLevelOf(ctx, scores, protocolRowsOfContext(ctx))
   return async (row, settledFirst) => await readerWordCounts(row, levelFor, undefined, settledFirst === true)
 }
