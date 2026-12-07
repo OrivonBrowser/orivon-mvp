@@ -82,7 +82,7 @@ lower-case hexadecimal digits.
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
-| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `net?` | `page` |
+| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
 | `name-resolution` | The records of a namespace such as `.sol`, the account a name is paid to and the account that controls it | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`, `NAMES_OWNER_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` only beside one of the first three), `contracts?` (section Name resolution) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?`, `net?` | `page`; `data` when only `endpoint` is given |
@@ -96,6 +96,8 @@ lower-case hexadecimal digits.
 | `link-scheme` | Opens links of schemes such as `magnet`; with `opens: 'payment'` it reads the links as the person follows them and the browser opens the payment sheet on the tab (`LINK_PAYMENT_0_1`) | `schemes`, `opens?` (then `entry`) | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
 | `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?`, `net?` | `page` |
+
+`tunnelOnly: true` on a `network-node` says the node answers only a call that serves a website or app on a tunnel of its own, by its instance on that tunnel (the router asks it nothing else, and the walk goes on to the next node). It is for a node that reads servers which learn who asks, so that what a site reads off a tunnel is never read from them: a call that serves no tunnel is refused before the node's host is asked or started, and a call that serves a tunnel is answered by the instance on that tunnel, whose requests leave by it and by no other. The flag has no effect on a type other than `network-node`, which refuses the field.
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.

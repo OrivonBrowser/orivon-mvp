@@ -35,6 +35,14 @@ function booleanFlag (raw: Fields, path: string, key: string): boolean | undefin
   return value
 }
 
+/** A flag whose only accepted value is `true`: absent means it was not asked for. */
+function trueFlag (raw: Fields, path: string, key: string): true | undefined {
+  const value = present(raw, key)
+  if (value === undefined) return undefined
+  if (value !== true) reject(`${path}.${key} must be true when present, got ${describeValue(value)}`)
+  return true
+}
+
 function codes (raw: Fields, path: string): Fields {
   return { codes: stringList(raw, path, 'codes', checkStandardCode, true) }
 }
@@ -168,7 +176,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   payment: (raw, path) => ({
     legs: stringList(raw, path, 'legs', (leg, at) => { if (!LEG.test(leg)) reject(`${at} must look like atomic-swap:BTC>XMR, got ${describeValue(leg)}`) }, true)
   }),
-  'network-node': (raw, path) => compact({ ...codes(raw, path), local: booleanFlag(raw, path, 'local'), runner: bundlePath(raw, path, 'runner') }),
+  'network-node': (raw, path) => compact({ ...codes(raw, path), local: booleanFlag(raw, path, 'local'), runner: bundlePath(raw, path, 'runner'), tunnelOnly: trueFlag(raw, path, 'tunnelOnly') }),
   tunnel: (raw, path) => ({
     kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),

@@ -1,0 +1,64 @@
+// A network node that declares `tunnelOnly` answers only a call that serves a tunnel, and by its instance on that tunnel: a call that serves no tunnel is refused before its host is asked or started, so the
+// router's walk goes on to the next node and what the node reads is never read for a website off a tunnel. A node that declares nothing of the kind is asked off a tunnel as before.
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { ORIGIN, nodeDeclaration } from '../../integrations/tests/support.js'
+import type { TunnelKind } from '../../route/route-state.js'
+import { setTabTunnelSource } from '../../route/tab-tunnel.js'
+import { withNet, READ, setup } from './hosted-fakes.js'
+import type { Routes } from './hosted-fakes.js'
+
+const SHOP = 'https://shop.example'
+const never = new AbortController().signal
+
+afterEach(() => { setTabTunnelSource(undefined) })
+
+/** The router's walk over the one hosted node, with its host ready: whether the host was asked, the route of the host the walk started, and what the page is told. */
+async function walk (routes: Routes, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number, readonly tunnel?: TunnelKind }, tunnelOnly: boolean) {
+  const declaration: Integration = { ...withNet(nodeDeclaration('mine', [READ])), ...(tunnelOnly ? { tunnelOnly: true as const } : {}) } as Integration
+  const made = setup({ routes, mine: { declaration, key: READ } })
+  const entry = made.row('mine')
+  const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+  if (provider === undefined) throw new Error('no provider')
+  made.standards.providers.add(provider)
+  made.observers[0]?.(provider.id, made.doc.adapter)
+  made.doc.deliver({ type: 'ready', provides: [READ] })
+  const done = who.onBehalfOf === undefined
+    ? made.standards.router.forBroker.call({ caller: who.caller, depth: 1, deadlineAt: Date.now() + 5_000, code: 'ETH_NET_0_1', fn: 'chainId', args: [] }, never)
+    : made.standards.router.callInternal(who.caller, 'ETH_NET_0_1', 'chainId', [], { onBehalfOf: who.onBehalfOf, ...(who.sender === undefined ? {} : { sender: who.sender }), ...(who.tunnel === undefined ? {} : { tunnel: who.tunnel }) })
+  const outcome = done.then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
+  if (sent.length > 0) made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: 1 })
+  return { reached: sent.length > 0, outcome: await outcome, route: made.startedRoutes.at(-1), started: made.started.length, log: made.log.join('\n') }
+}
+
+describe('a node that answers only a call that serves a tunnel', () => {
+  it('is refused a call that serves no tunnel before its host is asked or started, so no site off a tunnel reads what it reads', async () => {
+    const own = await walk({}, { caller: SHOP }, true)
+    expect(own).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+    expect(own.log).toContain('answers only a call in a tunnel')
+    expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+    expect(await walk({ kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP }, true), 'a node whose host leaves by a tunnel is still asked only for a call that serves one').toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+  })
+
+  it('is asked, as any node is, off a tunnel when it does not declare it', async () => {
+    expect(await walk({}, { caller: SHOP }, false)).toMatchObject({ reached: true, outcome: 'answered', route: undefined })
+  })
+
+  it('is answered by its instance on the tunnel of a website that has one of its own, never by its own host', async () => {
+    expect(await walk({ profiles: { [SHOP]: 'nym' } }, { caller: SHOP }, true)).toMatchObject({ reached: true, outcome: 'answered', route: 'nym' })
+    expect(await walk({ profiles: { [SHOP]: 'socks5' } }, { caller: SHOP }, true)).toMatchObject({ reached: true, outcome: 'answered', route: 'socks5' })
+  })
+
+  it('is answered by its instance on the tunnel of a tab the person set to one, and refused a tab with no choice', async () => {
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, true)).toMatchObject({ reached: true, outcome: 'answered', route: 'nym' })
+    expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 8 }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+  })
+
+  it('is asked of no host when the call serves two tunnels, or an app the person routed: no tunnel carries what it reads for them', async () => {
+    expect(await walk({ profiles: { [SHOP]: 'nym' } }, { caller: 'internal:verifier', onBehalfOf: SHOP, tunnel: 'socks5' }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+    expect(await walk({ apps: [SHOP], kinds: { [SHOP]: 'nym' } }, { caller: SHOP }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
+  })
+})
