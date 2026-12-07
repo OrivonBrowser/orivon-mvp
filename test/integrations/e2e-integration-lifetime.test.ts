@@ -119,7 +119,7 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
       console.log(`[lifetime-crash] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    // No packet is added: a packet row that needs a node shows its own card, and the toolbar dot is amber while any card shows, so this spec's card and dot would not be told from it.
+    // No packet is added: a packet row that needs a node shows its own card, and the toolbar dot is amber while a card waits for the person, so this spec's card and dot would not be told from it.
     const noPackets = withoutPackets()
     const run = await launchSites({ nodeBackground: false, env: noPackets.env })
     try {
@@ -157,8 +157,8 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
         return await integrationCardsOf(popup)
       })()
       check(`the card says which one and why (${JSON.stringify(cardsShown)})`, cardsShown.length === 1 && cardsShown[0]?.name === 'Chain node' && cardsShown[0].type === 'network node' && cardsShown[0].state === 'Failing: stopped 3 times' && cardsShown[0].button === 'Open in Integrations')
-      const dot = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'amber', 10_000)
-      check('and the toolbar dot is amber while it shows', dot)
+      const dot = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'red', 10_000)
+      check('and the toolbar dot is red while it shows', dot)
     } finally {
       await run.close()
       noPackets.dispose()
@@ -172,7 +172,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       console.log(`[lifetime-timeouts] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    // No packet is added, as in the test above: the toolbar dot is amber while any card shows.
+    // No packet is added, as in the test above: the toolbar dot is red while a card says Failing.
     const noPackets = withoutPackets()
     const run = await launchSites({ nodeBackground: false, secondNode: true, env: noPackets.env })
     try {
@@ -205,7 +205,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       await waitFor(async () => (await integrationCardsOf(popup)).length > 0)
       const shown = await integrationCardsOf(popup)
       check(`the Available networks popup has a card for it (${JSON.stringify(shown)})`, shown.length === 1 && shown[0]?.name === 'Chain node' && shown[0].type === 'network node' && shown[0].state === 'Failing: did not answer 3 times' && shown[0].button === 'Open in Integrations')
-      check('the toolbar dot is amber', await waitFor(async () => await dotOf() === 'amber', 10_000))
+      check('the toolbar dot is red', await waitFor(async () => await dotOf() === 'red', 10_000))
       await popup.locator('#integrations .open-integrations').click()
       check('the button gives the popup way', await waitFor(() => app.windows().every((window) => window.isClosed() || !window.url().endsWith('/renderer/networks/index.html'))))
       const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings/integrations') && window.url().endsWith('/health'))
@@ -218,7 +218,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check(`once the wait is over a call is let through, and a clean answer recovers it (${JSON.stringify(trial)})`, trial.ok)
       const recovered = await lifetimeOf(app, run.node)
       check(`it is no longer failing or skipped (${JSON.stringify(recovered)})`, recovered.failing === undefined && !recovered.skipped && recovered.state === 'running')
-      check('the card is gone and the dot with it', await waitFor(async () => await dotOf() !== 'amber', 10_000))
+      check('the card is gone and the dot with it', await waitFor(async () => { const now = await dotOf(); return now !== 'amber' && now !== 'red' }, 10_000))
     } finally {
       await run.close()
       noPackets.dispose()

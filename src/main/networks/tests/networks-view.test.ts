@@ -282,13 +282,26 @@ describe('the integrations that do not work', () => {
     expect(integrationCards([fact('a', health), fact('a', health)])).toHaveLength(1)
   })
 
-  it('turns the toolbar dot amber while any card shows, and leaves red to a node that failed', () => {
+  it('turns the toolbar dot amber while a card waits for the person, and red for a node that failed', () => {
     const waiting = [fact('a', { status: 'needs-setup', reason: 'no Bitcoin node' })]
     expect(buildNetworksView(facts({ integrations: waiting })).dot).toBe('amber')
     expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('amber')
     expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
-    expect(dotOf([], [{}])).toBe('amber')
+    expect(dotOf([], [{ tone: 'busy' }])).toBe('amber')
     expect(dotOf([])).toBe('none')
+  })
+
+  it('turns the toolbar dot red while an integration card says it is failing, and back to amber or none as it recovers', () => {
+    const failing = fact('a', { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 })
+    const waiting = fact('b', { status: 'needs-setup', reason: 'no Bitcoin node' })
+    expect(buildNetworksView(facts({ integrations: [failing] })).dot).toBe('red')
+    // A card that waits beside one that fails does not hide it, and one that fails is red whatever the nodes do.
+    expect(buildNetworksView(facts({ integrations: [waiting, failing] })).dot).toBe('red')
+    expect(buildNetworksView(facts({ integrations: [failing], ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(buildNetworksView(facts({ integrations: [waiting] })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: [fact('a', { status: 'working' })] })).dot).toBe('none')
+    expect(dotOf([], [{ tone: 'bad' }])).toBe('red')
+    expect(dotOf([], [{ tone: 'busy' }, { tone: 'bad' }])).toBe('red')
   })
 })
 

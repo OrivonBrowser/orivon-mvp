@@ -50,8 +50,8 @@ How long a hosted integration's host lives, and when the browser stops asking it
   place; with no built-in the call ends as `unavailable`.
 - **A failing or waiting integration is shown, never announced.** The Health view lists it, and the Available networks popup gains an
   Integrations group with a card for each: its name, what it is, and a state such as `Failing: did not answer 3 times` or
-  `Needs setup: no Bitcoin node`, with a button that opens the Integrations page at its Health view. The toolbar dot goes amber while any
-  card shows. There is no toast, no notification and no sound.
+  `Needs setup: no Bitcoin node`, with a button that opens the Integrations page at its Health view. The toolbar dot goes red while a card says
+  `Failing` and amber while any other card shows. There is no toast, no notification and no sound.
 - **A component node may keep running between calls** through a second, background instance (owner decision). The WIT world gains an
   optional `background.run` export; the browser starts it once, only under the Background execution grant, in a second instance that
   shares only the host's files with the instance serving calls. The host's document starts it when the host is up and starts it again
