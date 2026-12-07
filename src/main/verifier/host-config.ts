@@ -56,11 +56,12 @@ export interface HostConfigInputs {
 const declaredGateways = (row: LoadRow): boolean => row.id.includes('#') && row.id.endsWith('.gateways')
 
 /**
- * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, so a row an integration declares for public gateways is On in it,
- * whatever the person's order says: the build's fixture gateways are what it reads. Every other row stays as it is.
+ * The order the host loads by: the person's, except that a test build with no stand-in for the node serves IPFS from its own endpoints, so a row an integration declares for public gateways is On in it,
+ * whatever the person's order says: the build's fixture gateways are what it reads. A build that names a stand-in for the node (`ORIVON_TEST_IPFS_NODE`) reads IPFS from that node as the person's order
+ * says, the gateways' row in the mode the order gives it (Ask in a fresh profile), so a second source, an offer or an Off row follows the rows as it does for a person. Every other row stays as it is.
  */
 export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
-  if (seam === undefined) return rows
+  if (seam === undefined || seam.ipfsNode !== undefined) return rows
   return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 

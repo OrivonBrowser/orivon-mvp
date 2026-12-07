@@ -348,7 +348,7 @@ the lookup service switch changes and its next start reads the routing mode agai
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test
-build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order). The node's reason for being off
+build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order; a build that names a fixture for the node reads the person's rows as they are). The node's reason for being off
 names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
