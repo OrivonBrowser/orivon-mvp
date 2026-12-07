@@ -315,8 +315,7 @@ export function boot (runtime: Runtime): void {
     ctx.routes?.followSettings(shell.settings)
     // The domains found for a proxy go with its address.
     foundDomains()?.followProxy(shell.settings)
-    // The verifier is configured, and then the packages this build carries are added: the standards are installed and the verifier answers, so each packet is checked as a runtime install is
-    // (a packet whose check reads through another packet's provider finds it once that one is added). The first window waits for the pass, at most `PACKETS_LAUNCH_WAIT_MS`.
+    // The verifier is configured, then the packages this build carries are added: each is checked as a runtime install is, a packet that reads through another's provider after that one (the first window waits at most `PACKETS_LAUNCH_WAIT_MS`).
     // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
@@ -350,9 +349,8 @@ export function boot (runtime: Runtime): void {
     const watched = ctx.integrations
     if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     await ctx.integrationInstall?.addPackets?.()
-    // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, after the packages the build carries are added (a packet may
-    // carry an extension, which the tail then loads with the rest, before web pages may load), and is not awaited: the window below is made while it runs, and the start
-    // ends when it has (startup/window-first.ts; DESIGN.md in startup/ says why each interleaving is safe).
+    // The slow tail (the route's first read of the system's settings, loading the extensions) starts after the packages are added, so a packet's extension is loaded before web pages may load;
+    // it is not awaited: the window is made while it runs, and the start ends when it has (startup/window-first.ts; DESIGN.md in startup/).
     const tail = startTail({
       afterWindow: async () => await runAfterWindow(subsystems, ctx, noteStartupHook),
       report,
