@@ -198,14 +198,21 @@ export function integrationGrantRisk (type: IntegrationType, reach: ExtensionRea
   return integrationGrantRow(type, reach).risk
 }
 
+/** The codes a name is looked up through, as against the companions that say who a name is paid to or who controls it. */
+const LOOKUP_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']
+
 /**
- * The grant of a name resolver. One that lists `NAMES_0_3` may answer a name with the address of a server, so its row says that a name can be sent to
- * a server it chooses: that is what the person decides on, and the risk is the type's, because the site's own certificate is still checked. One that lists
- * `NAMES_PAY_0_1` says which account a name is paid to, and `NAMES_OWNER_0_1` which account controls it, which its row says too; the risk stays the type's, as a payment facilitator's does.
+ * The grant of a name resolver. One that looks names up (lists `NAMES_0_1`, `NAMES_0_2` or `NAMES_0_3`, or none, which reads as `NAMES_0_1`) may have a node follow
+ * an offchain lookup while it answers a call, so its row says that a node can be made to contact a server a name's contract chooses: the channel of an integration's calls
+ * keeps that option for exactly these codes (`resolvesNames`, `src/main/integration-host/channel-ccip.ts`, which a test holds to this list). One that lists `NAMES_0_3` may answer a name
+ * with the address of a server, so its row says that a name can be sent to a server it chooses: that is what the person decides on, and the risk is the type's, because the site's own
+ * certificate is still checked. One that lists `NAMES_PAY_0_1` says which account a name is paid to, and `NAMES_OWNER_0_1` which account controls it, which its row says too; the risk
+ * stays the type's, as a payment facilitator's does.
  */
 export function nameResolutionRow (codes: readonly string[] | undefined): IntegrationGrantRow {
   const own = TYPE_ROWS['name-resolution']
   const adds = [
+    ...(codes === undefined || codes.some((code) => LOOKUP_CODES.includes(code)) ? ["can make a node contact a server a name's contract chooses"] : []),
     ...(codes?.includes('NAMES_0_3') === true ? ['can send a name to a server it chooses'] : []),
     ...(codes?.includes('NAMES_PAY_0_1') === true ? ['says which account a name is paid to'] : []),
     ...(codes?.includes('NAMES_OWNER_0_1') === true ? ['says which account controls a name'] : [])

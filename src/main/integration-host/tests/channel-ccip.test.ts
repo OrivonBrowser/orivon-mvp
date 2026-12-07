@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { providesOf } from '../../../integrations/dependency-graph.js'
+import { nameResolutionRow } from '../../../standards/risk-table.js'
 import type { InboundCall } from '../channel.js'
 import { resolvesNames, withoutCcipRead } from '../channel-ccip.js'
 import { ETH, NET, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
@@ -16,6 +19,14 @@ describe('what a name resolver is allowed to ask of a node', () => {
     expect(resolvesNames(['PROTOCOL_0_1', 'NAMES_0_3'])).toBe(true)
     expect(resolvesNames(['BTC_NET_0_1', 'PROTOCOL_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'])).toBe(false)
     expect(resolvesNames([])).toBe(false)
+  })
+
+  it('is said in the words of the resolver\'s grant for exactly the declarations it keeps the option for', () => {
+    const codeLists: Array<readonly string[] | undefined> = [undefined, ['NAMES_0_1'], ['NAMES_0_2'], ['NAMES_0_3'], ['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], ['NAMES_PAY_0_1'], ['NAMES_OWNER_0_1'], ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']]
+    for (const codes of codeLists) {
+      const declaration = { type: 'name-resolution', id: 'r', name: 'R', namespaces: ['.sol'], ...(codes === undefined ? {} : { codes }) } as Integration
+      expect(nameResolutionRow(codes).words.includes("a server a name's contract chooses"), String(codes)).toBe(resolvesNames(providesOf(declaration)))
+    }
   })
 
   it('keeps the option as it was asked only when the caller may follow lookups and named ccipRead true, and is false in every other case', () => {
@@ -47,10 +58,8 @@ async function ask (r: Rig, id: number, parent?: number): Promise<void> {
 }
 
 describe('a host that asks the node to follow a lookup', () => {
-  const resolver = { provides: [NET, 'NAMES_0_1'], uses: [NET, ETH] }
-
-  it('is handed what a name resolver of a carried package asked while it answers a call, and false when it asks on its own behalf', async () => {
-    const r = rig({ eth: true, carried: true, declared: resolver })
+  it('is handed what a name resolver asked while it answers a call, and false when it asks on its own behalf', async () => {
+    const r = rig({ eth: true, declared: { provides: [NET, 'NAMES_0_1'], uses: [NET, ETH] } })
     r.answerWith(() => ({ data: null, revert: null, offchainLookup: new Uint8Array([1]) }))
     await ask(r, 10, await serving(r))
     await ask(r, 11)
@@ -58,17 +67,9 @@ describe('a host that asks the node to follow a lookup', () => {
     expect(answersOf(r.sent).map((answer) => answer.ok)).toEqual([true, true])
   })
 
-  it('is handed false when an installed resolver with the same codes asks, whatever it names', async () => {
-    const r = rig({ eth: true, declared: resolver })
+  it('is handed false when it is no name resolver, whoever it answers', async () => {
+    const r = rig({ eth: true })
     await ask(r, 10, await serving(r))
     expect(r.seen.map((seen) => seen.args)).toEqual([[transaction, '0x10', { ccipRead: false }]])
-  })
-
-  it('is handed false when it is no name resolver, carried or not, whoever it answers', async () => {
-    const carried = rig({ eth: true, carried: true })
-    await ask(carried, 10, await serving(carried))
-    const installed = rig({ eth: true })
-    await ask(installed, 10, await serving(installed))
-    expect([...carried.seen, ...installed.seen].map((seen) => seen.args)).toEqual([[transaction, '0x10', { ccipRead: false }], [transaction, '0x10', { ccipRead: false }]])
   })
 })

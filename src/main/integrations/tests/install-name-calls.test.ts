@@ -136,7 +136,7 @@ describe('adding a name resolver that declares the contracts of its name system'
     const made = createRig({ site: { integrations: [withPage(resolverOf(honest()))], files: FILES } })
     rigs.push(made)
     const planned = await buildInstallPlan(made.deps, { hintedUrl: ORIGIN })
-    expect(planned.ok && planned.plan.items[0]?.grants.map((grant) => grant.words)).toEqual(['Looks up the records of names', ROW])
+    expect(planned.ok && planned.plan.items[0]?.grants.map((grant) => grant.words)).toEqual(["Looks up the records of names, and can make a node contact a server a name's contract chooses", ROW])
   })
 })
 

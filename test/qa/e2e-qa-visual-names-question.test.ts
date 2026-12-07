@@ -16,7 +16,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
-import { integrationGrantRow } from '../../src/standards/risk-table.js'
+import { nameResolutionRow } from '../../src/standards/risk-table.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { AnswererLine, CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
@@ -75,9 +75,9 @@ function payQuestion (...answerers: AnswererLine[]): ReturnType<typeof codeGrant
   return codeGrantQuestion(SITE, describeCodeGrant(SITE, payPlan, () => facts, NO_SOFTENING), NOT_RATED, [])
 }
 
-/** The install question of a name resolver that serves `.alt`: built by the function the browser asks with. */
+/** The install question of a name resolver that serves `.alt`: built by the function the browser asks with, over the grant row the browser gives a resolver that lists no codes. */
 function resolverInstallQuestion (): ReturnType<typeof describeInstall>['question'] {
-  const row = integrationGrantRow('name-resolution')
+  const row = nameResolutionRow(undefined)
   const item: PromptItem = {
     id: 'https://alt.example#alt',
     name: 'Alt names',
@@ -209,7 +209,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-install-question-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://alt.example" and the heading reads "Add Alt names to your browser?", with the bold line "Alt names from https://alt.example will be used by your browser for every site." under it, then the facts "Web3 Score: Not rated" and "Uses from your browser: none". One row with a Medium chip, "Name resolver: looks up the records of names", the tag "Required" and, in dim text under it, "Sites already allowed to look up names will reach it for the endings it serves: .alt." wrapping onto a second line. The buttons Cancel and Add to browser are both in view and nothing is cut.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://alt.example" and the heading reads "Add Alt names to your browser?", with the bold line "Alt names from https://alt.example will be used by your browser for every site." under it, then the facts "Web3 Score: Not rated" and "Uses from your browser: none". One row with a Medium chip, "Name resolver: looks up the records of names, and can make a node contact a server a name\'s contract chooses" (the words of a resolver that lists no codes, wrapping onto a second line), the tag "Required" and, in dim text under it, "Sites already allowed to look up names will reach it for the endings it serves: .alt." wrapping onto a second line. The buttons Cancel and Add to browser are both in view and nothing is cut.',
           action: 'Asked the panel the install question of a name resolver that serves .alt, through the test hook.',
           pointer: 'keep'
         }))

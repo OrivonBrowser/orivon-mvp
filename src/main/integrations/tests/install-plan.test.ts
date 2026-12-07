@@ -436,13 +436,14 @@ describe('a name resolver', () => {
     expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.eth'])
   })
 
-  it('shows in the words of its grant that it can send a name to a server it chooses, when it lists NAMES_0_3, and the words of the type when it does not', async () => {
+  it('shows in the words of its grant that a node can be made to contact a server a name\'s contract chooses, and that it can send a name to a server it chooses when it lists NAMES_0_3', async () => {
     const wordsOf = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items[0]?.grants.map((grant) => grant.words) ?? []
     const resolver = resolverDeclaration('r', ['.sol'])
-    expect(await wordsOf(resolver)).toEqual([integrationGrantRow('name-resolution').words])
-    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1'] } as Integration)).toEqual([integrationGrantRow('name-resolution').words])
-    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_3'] } as Integration)).toEqual(['Looks up the records of names, and can send a name to a server it chooses'])
-    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_0_3'] } as Integration)).toEqual(['Looks up the records of names, and can send a name to a server it chooses'])
+    const follows = "can make a node contact a server a name's contract chooses"
+    expect(await wordsOf(resolver)).toEqual([`${integrationGrantRow('name-resolution').words}, and ${follows}`])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1'] } as Integration)).toEqual([`${integrationGrantRow('name-resolution').words}, and ${follows}`])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_3'] } as Integration)).toEqual([`Looks up the records of names, ${follows}, and can send a name to a server it chooses`])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_0_3'] } as Integration)).toEqual([`Looks up the records of names, ${follows}, and can send a name to a server it chooses`])
   })
 
   it('is installable when it lists NAMES_0_2, and its plan keeps the declaration that says so', async () => {

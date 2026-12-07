@@ -379,13 +379,13 @@ describe('its grants', () => {
     expect(plain).toEqual({ id: 'browser-calls', words: 'Answers your browser\'s own payments', icon: 'code-network', risk: 6, optional: false, on: true })
   })
 
-  it('words the grant of a resolver that lists NAMES_0_3 as one that can send a name to a server it chooses, and the grant of one that does not as the type\'s', () => {
+  it('words the grant of a resolver as one that can make a node contact a server a name\'s contract chooses, and one that lists NAMES_0_3 as one that can also send a name to a server it chooses', () => {
     const plain: Integration = { type: 'name-resolution', id: 'plain', name: 'Plain', namespaces: ['.sol'] }
     const addresses: Integration = { type: 'name-resolution', id: 'addresses', name: 'Addresses', namespaces: ['.sol'], codes: ['NAMES_0_3'] }
     const all = seeded(installed(plain, '.sol'), installed(addresses, '.sol'))
     const held = (declaration: Integration): IntegrationGrant => grantFor(declaration, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }] })
-    expect(detailOf(all, `${ORIGIN}#plain`, held(plain)).grants[0]?.words).toBe('Looks up the records of names')
-    expect(detailOf(all, `${ORIGIN}#addresses`, held(addresses)).grants[0]?.words).toBe('Looks up the records of names, and can send a name to a server it chooses')
+    expect(detailOf(all, `${ORIGIN}#plain`, held(plain)).grants[0]?.words).toBe('Looks up the records of names, and can make a node contact a server a name\'s contract chooses')
+    expect(detailOf(all, `${ORIGIN}#addresses`, held(addresses)).grants[0]?.words).toBe('Looks up the records of names, can make a node contact a server a name\'s contract chooses, and can send a name to a server it chooses')
   })
 
   it('says an installed Account answered a different key for an address it gave before, and only while it is otherwise working', () => {
@@ -472,7 +472,7 @@ describe('its grants', () => {
     const declared = resolverOf([describing(plain())])
     const held = grantFor(declared, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }, { id: 'name-calls', risk: 3, optional: false, on: true }] })
     const words = detailOf(seeded(installed(declared, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)
-    expect(words).toEqual(['Looks up the records of names', 'Reads calls to 1 contract on Ethereum for .demo names, once your Web3 Score providers check it'])
+    expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on Ethereum for .demo names, once your Web3 Score providers check it'])
     const bare = resolverOf(undefined)
     expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
   })

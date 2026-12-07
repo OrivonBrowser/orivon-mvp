@@ -3,10 +3,10 @@ import { NAMES_CODES } from '../../protocols/verifier-host/name-resolver-protoco
 
 /**
  * What an integration may ask of `ETH_NET_0_1.call`: never to follow an off-chain lookup. Reading the chain is free for any
- * consumer only while the node reaches nothing but the chain, and a lookup is an address the contract chose. Only a name resolver of a package
- * the build itself carries (`ChannelDeps.carried`) that is answering a call may ask for it (`followsLookups`): following a name's lookup is how a name
- * whose records sit off the chain is read, and the router still hands `ccipRead: false` to a chain an AI agent or a protocol integration roots. It asks
- * for it by naming `ccipRead: true`; one that names nothing is handed false, and so is an installed resolver with the same codes, whatever it names.
+ * consumer only while the node reaches nothing but the chain, and a lookup is an address the contract chose. A name resolver that is
+ * answering a call is the one kind that may ask for it (`followsLookups`): following a name's lookup is how a name whose records sit
+ * off the chain is read, and the router still hands `ccipRead: false` to a chain an AI agent or a protocol integration roots. A resolver asks
+ * for it by naming `ccipRead: true`; one that names nothing is handed false.
  */
 export function withoutCcipRead (module: string | undefined, fn: string, args: readonly unknown[], followsLookups = false): readonly unknown[] {
   if (module !== 'ETH_NET_0_1' || fn !== 'call' || args.length === 0 || args.length > 3) return args

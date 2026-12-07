@@ -70,8 +70,6 @@ export interface SetupOptions {
   readonly replaceSalt?: () => void
   /** The declaration of the integration `mine` and the code it is kept under, in place of the node's. */
   readonly mine?: { readonly declaration: Integration, readonly key: string }
-  /** The build's own list pairs this origin with a package (`isListedOrigin`); absent, no origin is listed. */
-  readonly listed?: string
   /** Takes the arguments of every call the host asks the broker to authorize, in order. */
   readonly authorizedArgs?: unknown[][]
 }
@@ -94,7 +92,6 @@ export function setup (options: SetupOptions = {}) {
     integrations: service,
     privateSession: options.privateSession === true,
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string, args: readonly unknown[]) => { if (options.authorized !== true) throw new Error('not reached'); options.authorizedArgs?.push([...args]); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
-    ...(options.listed === undefined ? {} : { integrationInstall: { packageNames: { of: (origin: string) => origin === options.listed ? { name: 'orivon.names' } : undefined, paired: (name: string, origin: string) => name === 'orivon.names' && origin === options.listed } } }),
     ...(options.routes === undefined ? {} : {
       routes: {
         hub: {

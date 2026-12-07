@@ -304,7 +304,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       inside = { ...next.context, onBehalfOf: chainRoot, ...(next.context.tunnel === undefined && deps.route !== undefined ? { tunnel: deps.route } : {}) }
     }
     if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
-    const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args, parent !== undefined && deps.carried?.() === true && resolvesNames(deps.declared.provides))
+    const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args, parent !== undefined && resolvesNames(deps.declared.provides))
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
     const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route ?? deps.nodeRoute?.())
