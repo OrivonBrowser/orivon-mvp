@@ -5,7 +5,7 @@
 // holds the provider's description and an empty bucket file for every integration bucket, so a lookup of an integration the provider judged nothing about is answered
 // "no evaluation" at once, as a provider that holds nothing about it answers, instead of staying asked for ever. A launch that gives its own fixture names is left alone.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -114,12 +114,25 @@ export async function answerPacketProviders (env, appPath) {
   const keyFile = join(dir, 'key.pem')
   if (names.length > 0) execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${names[0]}`, '-addext', `subjectAltName=${names.map((name) => `DNS:${name}`).join(',')}`, '-days', '2', '-keyout', keyFile, '-out', certFile], { stdio: 'pipe' })
   const { startFixtureGateway } = await import('../apps/ipfs-gateway/gateway.mjs')
-  const { readFileSync } = await import('node:fs')
   const gateway = await startFixtureGateway(sites, names.length === 0 ? {} : { named: { cert: readFileSync(certFile, 'utf8'), key: readFileSync(keyFile, 'utf8') } })
   env['ORIVON_TEST_ETH_FIXTURES'] = JSON.stringify(Object.fromEntries(Object.keys(sites).map((host) => [host, `ipfs://${gateway.roots[host]}`])))
   if (gateway.tlsPort !== undefined && env['ORIVON_TEST_INTEGRATION_SERVERS'] === undefined) {
-    env['NODE_EXTRA_CA_CERTS'] = certFile
+    env['NODE_EXTRA_CA_CERTS'] = trustedWith(env['NODE_EXTRA_CA_CERTS'], certFile, join(dir, 'ca-bundle.pem'))
     env['ORIVON_TEST_INTEGRATION_SERVERS'] = JSON.stringify(Object.fromEntries(servers.map((server, at) => [server, at === 0 ? gateway.tlsPort : 1])))
   }
   return async () => { await gateway.close(); rmSync(dir, { recursive: true, force: true }) }
+}
+
+/**
+ * The file the launch hands the app as the extra certificates it trusts: the gateway's alone when the launch trusts no file of its own, else a bundle of that file and the gateway's, so a spec's own
+ * server stays trusted beside the gateway. The spec's file is read, never written.
+ * @param {string | undefined} own The file the launch already names, if any.
+ * @param {string} gateway The gateway's certificate file.
+ * @param {string} bundle Where the bundle is written when the launch names a file.
+ * @returns {string} The path to set.
+ */
+function trustedWith (own, gateway, bundle) {
+  if (own === undefined || own === '') return gateway
+  writeFileSync(bundle, `${readFileSync(own, 'utf8').trimEnd()}\n${readFileSync(gateway, 'utf8')}`)
+  return bundle
 }
