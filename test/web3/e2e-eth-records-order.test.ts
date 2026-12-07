@@ -140,7 +140,8 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       const button = errorView.locator(`[id="load-through-${SWARM_ROW}"]`)
       const offered = await button.textContent({ timeout: 10_000 }).catch(() => null)
       const text = await evaluateRetrying(errorView, () => document.body.innerText)
-      check(`it offers "${SWARM_WORDS.offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === SWARM_WORDS.offer)
+      // A row an installed integration brought, a package of the build among them, is worded by the integration and quoted: the button is the browser's own, and the page says what the integration offers.
+      check(`it offers the integration's words, quoted: "${SWARM_WORDS.offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === 'Load it once' && text.includes(`It offers: ${SWARM_WORDS.offer}`))
       check('it points to the table in its words', text.includes(LOAD_ORDER_PLACE.words))
       check(`nothing was asked of the Swarm node before the press (${String(swarm.requests.length - swarmBefore)})`, swarm.requests.length === swarmBefore)
       await button.click({ timeout: 5_000 }).catch(() => {})
@@ -151,7 +152,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
 
       expect(first.ok && swarmLoad.ok && ipfsRecord.ok && asked.ok && pressed.ok && again.ok).toBe(true)
-      expect(offered).toBe(SWARM_WORDS.offer)
+      expect(offered).toBe('Load it once')
     } finally {
       if (running !== undefined) await closeElectronApp(running)
       await node.close()
