@@ -142,12 +142,12 @@ afterAll(async () => {
 })
 
 /**
- * Waits until the row of the page that reads for a website on a tunnel is in the profile's registry in `state`: the package's rows arrive some seconds after the shell is up, and the row
- * follows the gateways row, so a call made before then finds no provider whatever the person chose.
+ * Waits until the row of the page that reads for a website on a tunnel is in the profile's registry in `state`: the package's rows arrive when the first start's pass has added the packets (42 to
+ * 50 s on the heavy server, a few seconds here), and the row follows the gateways row, so a call made before then finds no provider whatever the person chose. It returns as soon as the row is so.
  */
 async function tunnelRowIs (state: 'on' | 'off'): Promise<void> {
   const userData = await shell().evaluate(({ app: electron }) => electron.getPath('userData'))
-  const found = await waitFor(async () => readInstalledEntries(userData).find((entry) => entry.declaration?.id === IPFS_TUNNEL_DECLARATION_ID)?.state === state, 60_000)
+  const found = await waitFor(async () => readInstalledEntries(userData).find((entry) => entry.declaration?.id === IPFS_TUNNEL_DECLARATION_ID)?.state === state, 150_000)
   expect(found, `the row that reads for a website on a tunnel is ${state}: ${JSON.stringify(readInstalledEntries(userData).filter((entry) => entry.declaration?.id === IPFS_TUNNEL_DECLARATION_ID).map((entry) => entry.state))}`).toBe(true)
 }
 
