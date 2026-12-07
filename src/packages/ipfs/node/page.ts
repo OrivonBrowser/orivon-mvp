@@ -12,7 +12,7 @@ import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
-import { createNodeReader } from './node-reader.js'
+import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createProvided } from './provided.js'
 import { createReads } from './read.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
@@ -79,7 +79,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
-  const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note })
+  const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: createReadBackReader(async (url, init) => await fetch(url, init)), pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note })
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
   const provided = createProvided({ reads: createReads({ reader }), keeps, imports, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
   host.provide('IPFS_0_1', provided.IPFS_0_1)

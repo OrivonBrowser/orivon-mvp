@@ -87,7 +87,7 @@ async function newSite (id: string, grants = READ_AND_STORE): Promise<{ site: Ap
 /** The tab shows one site at a time: a site opened after another has the tab, so a site is shown again before it is asked anything. */
 const shown = async (opened: { readonly site: AppServer }): Promise<Page> => await visit(app, chrome, `${opened.site.origin}/`)
 
-// Before the read of the altered file, the last test of this file: once a block has failed its hash the node is not asked for 30 s, whatever the site, so a test that came after it would wait for the node (an add reads its bytes back from it) to be asked again.
+// Before the read of the altered file, the last test of this file: once a block has failed its hash the node is not asked for 30 s, whatever the site, so a read in a test that came after it would wait for the node to be asked again (a keep's read-back has a reader of its own and is not held).
 it('[app:ipfs-code-stat-kind] says a folder is a folder with or without an index.html, a file by its size, and a path below the root by what it is, a file over 4 MiB included, and a folder is still no file to get', async () => {
   const { site, view } = await newSite('ipfs-stat')
   const docs = node.roots['docs']!
