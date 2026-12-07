@@ -9,6 +9,8 @@ import { createSiteEvidence } from '../site-evidence.js'
 import { useReaderWordRule } from '../reader-word.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
+import { FORGOTTEN_RESOLVER } from '../name-evidence.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -182,5 +184,24 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
     useReaderWordRule(async () => false)
     const hashed = { ...checkedByReader('plain.eth', 'ipfs-node'), servedFrom: { source: 'ipfs-node', checks: 'verified' } }
     expect((await evidenceOf(hashed).verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('verified')
+  })
+})
+
+describe('verifierNameEvidence for a page kept offline from a name resolver\'s answer', () => {
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const ROW = { row: 'https://names.example#names', name: 'Names', carried: false }
+  const pinnedFrom = (row: string): PinRecord => ({ schema: 1, origin: 'https://kept.eth', bundleHash: 'a'.repeat(64), content: { cid: CID, via: 'ipfs', pointersVerified: true, block: 9, resolver: { row, provider: 'Names', proven: true } } }) as unknown as PinRecord
+  const evidenceHolding = (heldRowOf?: (row: string) => typeof ROW | undefined) =>
+    createSiteEvidence({ supervisor: () => ({ request: async () => null }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client', ...(heldRowOf === undefined ? {} : { heldRowOf }) })
+
+  it('names the row the pin records by the registry as it holds it now, which is what holds the page', async () => {
+    const found = await evidenceHolding((row) => row === ROW.row ? ROW : undefined).verifierNameEvidence('https://kept.eth', pinnedFrom(ROW.row), true)
+    expect(found?.resolvedBy).toEqual({ row: ROW.row, name: 'Names' })
+  })
+
+  it('holds the page as one whose resolver nobody can check when the registry holds no such row now, and when it is not asked', async () => {
+    const gone = { row: UNREPLIED_ROW, name: FORGOTTEN_RESOLVER }
+    expect((await evidenceHolding(() => undefined).verifierNameEvidence('https://kept.eth', pinnedFrom(ROW.row), true))?.resolvedBy).toEqual(gone)
+    expect((await evidenceHolding().verifierNameEvidence('https://kept.eth', pinnedFrom(ROW.row), true))?.resolvedBy).toEqual(gone)
   })
 })

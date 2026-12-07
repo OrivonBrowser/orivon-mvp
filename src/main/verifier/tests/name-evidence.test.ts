@@ -305,18 +305,19 @@ describe('the node that answered', () => {
 })
 
 describe('pinnedNameEvidence', () => {
-  it('words a pin that records the resolver the build carries as that resolver said it, and holds the page to the nodes it read through', () => {
+  it('words a pin that records a name resolver as that resolver said it, and holds the page to the nodes it read through', () => {
     const rowOf = (handle: string): { row: string, name: string } | undefined => handle === 'nabc' ? { row: 'node-row', name: 'A node' } : undefined
-    const proven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true, resolver: { provider: 'Names', proven: true, provedBy: ['nabc'] } }, false, rowOf)
+    const heldRowOf = (row: string): { row: string, name: string, carried: boolean } | undefined => row === 'ens-row' ? { row, name: 'Names', carried: true } : row === 'installed-row' ? { row, name: 'Names', carried: false } : undefined
+    const proven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nabc'] } }, false, rowOf, heldRowOf)
     expect(proven.rows[1]).toEqual({ term: 'Name', value: 'Names said, proven at block 7 when it was kept offline' })
     expect(proven.provedBy).toEqual([{ row: 'node-row', name: 'A node' }])
     expect(proven.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
-    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { provider: 'Names', proven: false } }, false)
+    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { row: 'ens-row', provider: 'Names', proven: false } }, false, undefined, heldRowOf)
     expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As Names said at block 7, not proven when it was kept offline' })
     expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'Names' })
     expect(unproven).not.toHaveProperty('provedBy')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { provider: 'Names', proven: true } }, false).rows[1]?.value).toBe('Names said, proven when it was kept offline')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false).provedBy).toEqual([{ row: 'node:nunheld', name: 'an Ethereum node this browser no longer holds' }])
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'installed-row', provider: 'Names', proven: true } }, false, undefined, heldRowOf).rows[1]?.value).toBe('Names said, proven when it was kept offline')
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false, undefined, heldRowOf).provedBy).toEqual([{ row: 'node:nunheld', name: 'an Ethereum node this browser no longer holds' }])
   })
 
   it('says what an installed app came from and how its name was proven', () => {

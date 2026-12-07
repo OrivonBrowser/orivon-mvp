@@ -313,10 +313,12 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by: what a proving node named on an answer is held to. */
 export const provingNodeRowOf = hostAsks.ethereumNodes.rowOf
+/** The row of the registry a pin or an offered update records as the name resolver that said a name, as the person's name resolvers hold it now: what an offer words the resolver by (`recordedResolverName`). */
+export const heldResolverRowOf = hostAsks.nameResolvers.heldRow
 
 const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
@@ -327,7 +329,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   profileOf: (origin, webContentsId) => profileOf(origin, webContentsId),
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
-  outcomeAdmitted: hostAsks.nameResolvers.admits, resolverCarried: hostAsks.nameResolvers.carried,
+  outcomeAdmitted: hostAsks.nameResolvers.admits, resolverRowOf: hostAsks.nameResolvers.rowOf,
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },

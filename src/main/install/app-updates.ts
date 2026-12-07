@@ -43,13 +43,13 @@ export interface UpdateOffer {
   readonly newDomain: string | undefined
   /** The name the app is shown at, which the offered version's evaluation must list to be verified. */
   readonly shownName: string
-  /** The Ethereum node or the name resolver the build carries that said where the name points, when it cannot prove its answers. */
+  /** The Ethereum node or the name resolver that said where the name points, when it cannot prove its answers. */
   readonly unprovenBy?: string
 }
 
-/** Who said where the name points without proving it: the node that answered, or the resolver the build carries, worded as `carriedWordsOf` words it. */
-const unprovenByOf = (result: LoadUpdateAvailable, carriedWordsOf: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string): string | undefined =>
-  result.answeredBy !== undefined && !result.answeredBy.proven ? result.answeredBy.provider : result.resolver !== undefined && !result.resolver.proven ? carriedWordsOf(result.resolver) : undefined
+/** Who said where the name points without proving it: the node that answered, or the name resolver, worded as `resolverWordsOf` words it. */
+const unprovenByOf = (result: LoadUpdateAvailable, resolverWordsOf: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string): string | undefined =>
+  result.answeredBy !== undefined && !result.answeredBy.proven ? result.answeredBy.provider : result.resolver !== undefined && !result.resolver.proven ? resolverWordsOf(result.resolver) : undefined
 
 /** `null` is a question nobody answered: the tab left, so the offer is raised again on the next visit. */
 export interface UpdatePrompts {
@@ -81,8 +81,8 @@ export interface AppUpdatesDeps {
   readonly coverTabs: (origin: string, offer: UpdateOffer) => UpdateCover
   /** False in a private session: a tick lasts the session and writes nothing. */
   readonly persistQuiet: boolean
-  /** How an offer words a name resolver of the build that said where the name points without proving it: the way a held question words it, the nodes it read through named. Left out, the resolver's own name. */
-  readonly carriedWordsOf?: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string
+  /** How an offer words a name resolver that said where the name points without proving it: a resolver of the build the way a held question words it, the nodes it read through named, and an installed one by its own name. Left out, the resolver's own name. */
+  readonly resolverWordsOf?: (resolver: NonNullable<LoadUpdateAvailable['resolver']>) => string
 }
 
 export type ApplyOutcome = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -128,7 +128,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
     const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(pin.content.cid))
     const at = shownAt(origin, cidId(result.toCid), false)
-    const unproven = unprovenByOf(result, deps.carriedWordsOf ?? ((resolver) => resolver.provider))
+    const unproven = unprovenByOf(result, deps.resolverWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({
       verdict,
       pinnedVerdict,

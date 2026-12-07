@@ -402,6 +402,30 @@ export function carriedWords (said: { readonly provider: string, readonly proven
   return nodes.size > 0 ? { name: [...nodes].join(' and '), throughNodes: true } : { name: carriedResolverName(said.provider), throughNodes: false }
 }
 
+/** A name resolver as a pin or an offered update records it (`ContentAddress.resolver`). */
+type RecordedResolver = NonNullable<ContentAddress['resolver']>
+
+/** The row of the registry whose id a pin records, as the person's name resolvers hold it now, and whether it is of a package the build itself carries; undefined for a row the browser no longer holds. */
+export type HeldRowOf = (row: string) => (ResolverRow & { readonly carried: boolean }) | undefined
+
+/**
+ * What a name resolver a pin or an offer records is said by: as `carriedWords` says it when the row it records is of a package the build itself carries, and as it was recorded for any other, an installed
+ * resolver's name never passing for one of the build's, whether the row is still held or not.
+ */
+export function recordedResolverName (said: RecordedResolver, heldRowOf: HeldRowOf, nodeRowOf: NodeRowOf): string {
+  const held = said.row === undefined ? undefined : heldRowOf(said.row)
+  return held?.carried === true ? carriedWords(said, nodeRowOf).name : said.provider
+}
+
+/**
+ * The row a pinned page is held to, as the live path holds a page to the row of the mount (`resolvedBy`): the row the pin records, by the name it has now, so that what the Web3 Score providers rate it at limits the page.
+ * A row the browser no longer holds, and a pin that records none, is a name resolver nobody can check: the page is held as one whose reply main could not tie to a row (`UNREPLIED_ROW`), never as one nobody rated.
+ */
+function pinnedResolverRow (resolver: RecordedResolver, heldRowOf: HeldRowOf): ResolverRow {
+  const held = resolver.row === undefined ? undefined : heldRowOf(resolver.row)
+  return held === undefined ? { row: UNREPLIED_ROW, name: resolver.row === undefined ? UNCHECKED_RESOLVER : FORGOTTEN_RESOLVER } : { row: held.row, name: held.name }
+}
+
 /** `provenance` with a carried resolver's first hop worded by `carriedWords`; the same object for any other. */
 function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => boolean, nodeRowOf: NodeRowOf): SiteProvenance {
   if (provenance.nameRow === undefined || !carriedRow(provenance.nameRow)) return provenance
@@ -443,12 +467,14 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
   }
 }
 
-/** `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. */
-export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined): NameEvidence {
+/**
+ * `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. A pin that records a name resolver holds the page to that row's rating, read now through `heldRowOf`
+ * (`resolvedBy`), as the live mount of the name does.
+ */
+export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined, heldRowOf: HeldRowOf = () => undefined): NameEvidence {
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
-  // A pin records only the answer of a resolver the build carries (`./content-address.ts`).
-  const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: carriedWords(content.resolver, nodeRowOf).name }
+  const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: recordedResolverName(content.resolver, heldRowOf, nodeRowOf) }
   const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
   const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node.proven ? undefined : node.provider
   const kept = ' when it was kept offline'
@@ -463,6 +489,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   return {
     content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,
+    ...(content.resolver === undefined ? {} : { resolvedBy: pinnedResolverRow(content.resolver, heldRowOf) }),
     ...(provedBy === undefined ? {} : { provedBy }),
     nameProven: content.pointersVerified,
     line: `Kept offline from the content its ${term.toLowerCase()} pointed to. ${name}`,
@@ -487,9 +514,10 @@ export function chooseNameEvidence (
   installed: InstalledRows = {},
   rowOf: ResolverRowOf = () => undefined,
   nodeRowOf: NodeRowOf = () => undefined,
-  carriedRow: (handle: string) => boolean = () => false
+  carriedRow: (handle: string) => boolean = () => false,
+  heldRowOf: HeldRowOf = () => undefined
 ): NameEvidence {
-  if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf)
+  if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf, heldRowOf)
   if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed, rowOf, nodeRowOf, carriedRow)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }
