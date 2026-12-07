@@ -739,3 +739,24 @@ describe('startHeliosLightClient -- a client for each network', () => {
     expect(mainnet.mock.calls.map(([url]) => url)).toEqual(['https://beacon.example/eth/v1/beacon/headers'])
   })
 })
+
+describe('startHeliosLightClient -- in a page, where a timer is a plain number and has no unref', () => {
+  it('schedules the retry of a failed start and the refresh of a synced client without throwing', async () => {
+    const timeout = globalThis.setTimeout
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, delay?: number) => Number(timeout(handler, delay))) as never)
+    try {
+      const helios = fakeHelios()
+      helios.waitSynced = vi.fn().mockRejectedValueOnce(new Error('sync failed: no server answered')).mockResolvedValue(undefined)
+      vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+      const client = startHeliosLightClient(CONFIG, serversAhead(0), () => {})
+      await vi.waitFor(() => { if (client.status().state !== 'failed') throw new Error('not failed yet') }, { timeout: 5_000 })
+      expect(client.status()).toMatchObject({ state: 'failed', reason: expect.stringContaining('no server answered') as unknown })
+      await vi.advanceTimersByTimeAsync(60_000)
+      await synced(client)
+      expect(createHeliosProvider).toHaveBeenCalledTimes(2)
+      await client.stop?.()
+    } finally {
+      vi.mocked(globalThis.setTimeout).mockRestore()
+    }
+  })
+})
