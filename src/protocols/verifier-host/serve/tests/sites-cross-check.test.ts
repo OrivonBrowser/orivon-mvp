@@ -57,7 +57,7 @@ describe('Sites, for a site the person compares with a second source', () => {
     expect((await sitesWithSwarm(registry).get('a.eth', P)).crossCheck).toBeUndefined()
   })
 
-  it("compares with the next source of the person's order that has a record, and mounts it at the first file, in the page's partition", async () => {
+  it("compares with the next source of the person's order that has a record, and mounts it at the first file, with no space of the page's: main stamps a page's space only while the page's load is in flight, and the comparison runs once the response is over", async () => {
     const { registry, state } = rig([ipfsRecord, swarmRecord], [NODE_ROW_ID, SWARM_ROW])
     const loaded = await sitesWithSwarm(registry).get('a.eth', P, false, false, ON)
     expect(loaded.site.servedFrom?.source).toBe(NODE_ROW_ID)
@@ -66,7 +66,7 @@ describe('Sites, for a site the person compares with a second source', () => {
 
     loaded.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
-    expect(state.mounts.map((m) => [m.row, m.record.type, m.partition])).toEqual([[NODE_ROW_ID, 'contenthash', P], [SWARM_ROW, 'bzz', P]])
+    expect(state.mounts.map((m) => [m.row, m.record.type, m.partition])).toEqual([[NODE_ROW_ID, 'contenthash', P], [SWARM_ROW, 'bzz', undefined]])
     expect(loaded.crossCheck?.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [] })
   })
 
