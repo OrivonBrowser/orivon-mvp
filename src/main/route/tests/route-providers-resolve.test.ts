@@ -7,7 +7,9 @@ import type { AddressInfo, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer as createTlsServer } from 'node:tls'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { APP } from '../../../broker/tests/index.test-helpers.js'
+import { registerAndGrant, routedBroker } from '../../../broker/tests/net-route.test-helpers.js'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import { createSocks5Provider } from '../../../broker/route/socks5.js'
 import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
@@ -24,6 +26,38 @@ const never = (): Promise<never> => new Promise<never>(() => {})
 function refusing (): { provider: RouteProvider, connects: string[] } {
   const connects: string[] = []
   return { connects, provider: { connect: async (host, port) => { connects.push(`${host}:${String(port)}`); throw new Error('the route carries nothing') } } }
+}
+
+/** A TLS DNS-over-HTTPS server for `doh.test` that answers an A query with 93.184.216.34, the queries it was asked, and a SOCKS5 fixture that maps `doh.test:443` to it. */
+async function dohBehindProxy () {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-route-resolve-'))
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=doh.test', '-addext', 'subjectAltName=DNS:doh.test', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '1'], { stdio: 'pipe' })
+  const pem = { cert: readFileSync(join(dir, 'cert.pem'), 'utf8'), key: readFileSync(join(dir, 'key.pem'), 'utf8') }
+  const questions: string[] = []
+  const open = new Set<Socket>()
+  const doh = createTlsServer({ key: pem.key, cert: pem.cert }, (socket) => {
+    open.add(socket)
+    socket.on('close', () => open.delete(socket))
+    let request = ''
+    socket.on('data', (chunk) => {
+      request += chunk.toString()
+      if (!request.includes('\r\n\r\n')) return
+      const line = request.split('\r\n')[0] ?? ''
+      questions.push(line)
+      const type = /type=(\w+)/.exec(line)?.[1]
+      const body = JSON.stringify({ Status: 0, Answer: type === 'A' ? [{ name: 'peer.test', type: 1, TTL: 60, data: '93.184.216.34' }] : [] })
+      socket.write(`HTTP/1.1 200 OK\r\nContent-Type: application/dns-json\r\nContent-Length: ${String(Buffer.byteLength(body))}\r\nConnection: keep-alive\r\n\r\n${body}`)
+      request = ''
+    })
+    socket.on('error', () => {})
+  })
+  await new Promise<void>((resolve) => { doh.listen(0, '127.0.0.1', resolve) })
+  cleanups.push(async () => { for (const socket of open) socket.destroy(); await new Promise<void>((resolve) => { doh.close(() => { resolve() }) }) })
+  const proxy = await startSocks5Fixture({ preferAuth: true, names: { 'doh.test:443': { host: '127.0.0.1', port: (doh.address() as AddressInfo).port } } })
+  cleanups.push(proxy.close)
+  const provider = createSocks5Provider({ host: proxy.host, port: proxy.port, credentials: { userId: 'integration-user', password: 'secret' } })
+  return { pem, questions, proxy, provider }
 }
 
 describe('a route with no name resolution of its own', () => {
@@ -74,33 +108,7 @@ describe('a route with no name resolution of its own', () => {
   })
 
   it.skipIf(!HAS_OPENSSL)('answers with what the endpoint says, over a SOCKS5 proxy, both record types asked and the endpoint\'s name sent to the proxy unresolved', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-route-resolve-'))
-    cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=doh.test', '-addext', 'subjectAltName=DNS:doh.test', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '1'], { stdio: 'pipe' })
-    const pem = { cert: readFileSync(join(dir, 'cert.pem'), 'utf8'), key: readFileSync(join(dir, 'key.pem'), 'utf8') }
-    const questions: string[] = []
-    const open = new Set<Socket>()
-    const doh = createTlsServer({ key: pem.key, cert: pem.cert }, (socket) => {
-      open.add(socket)
-      socket.on('close', () => open.delete(socket))
-      let request = ''
-      socket.on('data', (chunk) => {
-        request += chunk.toString()
-        if (!request.includes('\r\n\r\n')) return
-        const line = request.split('\r\n')[0] ?? ''
-        questions.push(line)
-        const type = /type=(\w+)/.exec(line)?.[1]
-        const body = JSON.stringify({ Status: 0, Answer: type === 'A' ? [{ name: 'peer.test', type: 1, TTL: 60, data: '93.184.216.34' }] : [] })
-        socket.write(`HTTP/1.1 200 OK\r\nContent-Type: application/dns-json\r\nContent-Length: ${String(Buffer.byteLength(body))}\r\nConnection: keep-alive\r\n\r\n${body}`)
-        request = ''
-      })
-      socket.on('error', () => {})
-    })
-    await new Promise<void>((resolve) => { doh.listen(0, '127.0.0.1', resolve) })
-    cleanups.push(async () => { for (const socket of open) socket.destroy(); await new Promise<void>((resolve) => { doh.close(() => { resolve() }) }) })
-    const proxy = await startSocks5Fixture({ preferAuth: true, names: { 'doh.test:443': { host: '127.0.0.1', port: (doh.address() as AddressInfo).port } } })
-    cleanups.push(proxy.close)
-    const provider = createSocks5Provider({ host: proxy.host, port: proxy.port, credentials: { userId: 'integration-user', password: 'secret' } })
+    const { pem, questions, proxy, provider } = await dohBehindProxy()
     expect(provider.resolve, 'a SOCKS5 provider has no name resolution of its own').toBeUndefined()
 
     const answers = await resolvingByRoute(provider, ENDPOINTS, { ca: pem.cert }).resolve?.('peer.test', new AbortController().signal)
@@ -111,5 +119,21 @@ describe('a route with no name resolution of its own', () => {
     expect(proxy.requests.map((request) => `${request.addressType}:${request.destination}:${String(request.port)}`)).toEqual(expect.arrayContaining(['domain:doh.test:443']))
     expect(proxy.requests.every((request) => request.userId === 'integration-user'), 'signed in as the route\'s own caller').toBe(true)
     expect(proxy.requests.some((request) => request.destination === 'peer.test'), 'the name looked up never went to the proxy').toBe(false)
+  })
+
+  it.skipIf(!HAS_OPENSSL)('is what a routed app\'s net.lookup is answered with: the broker is denied without it, and never asks this computer\'s resolver with it', async () => {
+    const { pem, proxy, provider } = await dohBehindProxy()
+    const deps = { resolveLookup: vi.fn(async () => { throw new Error('this computer\'s resolver was asked') }), proxyConfigured: vi.fn(async () => false) }
+    const grants = [['tcp.connect', ['*:*']]] as const
+    const bare = routedBroker({ provider }, deps)
+    await registerAndGrant(bare, { net: { tcp: { connect: ['*:*'] } } }, grants)
+    await expect(bare.net.lookup(APP, { hostname: 'peer.test' }), 'a SOCKS5 route has no resolve: denied').rejects.toMatchObject({ code: 'denied' })
+
+    const broker = routedBroker({ provider: resolvingByRoute(provider, ENDPOINTS, { ca: pem.cert }) }, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: ['*:*'] } } }, grants)
+    expect(await broker.net.lookup(APP, { hostname: 'peer.test' })).toEqual([{ address: '93.184.216.34', family: 'IPv4' }])
+    expect(proxy.requests.some((request) => request.addressType === 'domain' && request.destination === 'doh.test')).toBe(true)
+    expect(deps.resolveLookup).not.toHaveBeenCalled()
+    expect(deps.proxyConfigured).not.toHaveBeenCalled()
   })
 })
