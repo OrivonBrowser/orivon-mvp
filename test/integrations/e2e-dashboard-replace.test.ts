@@ -19,7 +19,7 @@ import { runCommand } from '../support/auth-support.js'
 import { builtIn, CODE, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { AWAY_ADDRESS, awaySiteFiles, dashboardSiteFiles } from '../apps/integrations/dashboard-fixture/site.mjs'
@@ -110,7 +110,7 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(dashboardSiteFiles({ version: '1.0.0' })), away: awaySiteFiles() }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' }, owners: ownedByPublisher(SITE) })
       let chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -245,7 +245,7 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       writeFileSync(installedFile, JSON.stringify(installed))
 
       // ---- 6. the next normal launch keeps the choice; removing the dashboard returns Orivon's new tab, with no reason ----
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' }, owners: ownedByPublisher(SITE), reuse: userData })
       chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
       await runCommand(chrome, 'tab.new')

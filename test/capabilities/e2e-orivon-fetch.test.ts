@@ -108,7 +108,8 @@ beforeAll(async () => {
   app = await launchPhase(rig, {
     names: { [RESOLVER_SITE]: 'resolver', [PROTOCOL_SITE]: 'protocol', [PRIORITY]: 'ens', [HOME]: 'home', [FLIPPED]: 'flipped', [HELD]: { 'content.bzz': `bzz://${SWARM_REFERENCE}` } },
     owners: ownedByPublisher(RESOLVER_SITE, PROTOCOL_SITE),
-    env: { ORIVON_DEV_ORIGINS: '1' }
+    // ENS is the package that answers `.eth` by default and the resolver the fixture names stand in for, so it keeps its turn while the resolver this spec installs stands below it.
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' }
   })
   await stubNativeDialogs(app)
   chrome = findChrome(app)

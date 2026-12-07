@@ -14,6 +14,7 @@ import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierView } fro
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
+import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
@@ -35,6 +36,7 @@ function readMetrics (): readonly ProcessMetric[] {
 }
 
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
+  const carried = carriedOriginsOf(ctx)
   const source = createNetworksSource({
     loadOrder: {
       nodeSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : nodeCardSourcesOf(ctx.integrations),
@@ -58,7 +60,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       // The nodes and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person.
       list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => (entry.builtIn && entry.type !== 'account') || ctx.integrationHealth === undefined
         ? []
-        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry), ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}) }]),
+        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry), ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}), ...(carried(entry.origin) ? { shipped: true as const } : {}) }]),
       onChange: (listener) => ctx.integrationHealth?.onChange(listener) ?? (() => {})
     },
     metrics: readMetrics

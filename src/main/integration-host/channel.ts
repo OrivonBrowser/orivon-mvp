@@ -195,7 +195,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       failures.note('condition', 'limit', 'too many requests, so this report was dropped')
       return
     }
-    deps.condition?.(message.id, message.words)
+    deps.condition?.(message.id, message.words, message.standing)
   }
 
   function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {

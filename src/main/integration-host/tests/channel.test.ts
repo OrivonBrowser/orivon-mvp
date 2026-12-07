@@ -136,6 +136,14 @@ describe('a call to the integration', () => {
     expect(r.strikes).toEqual([])
   })
 
+  it('passes on a standing report as one, and a report with no mark as it was', () => {
+    const r = rig()
+    r.channel.receive({ type: 'condition', id: 'client', words: 'it could not start', standing: true })
+    r.channel.receive({ type: 'condition', id: 'client' })
+    expect(r.conditions).toEqual([{ id: 'client', words: 'it could not start', standing: true }, { id: 'client', words: undefined }])
+    expect(r.strikes).toEqual([])
+  })
+
   it('refuses a condition that is not the shape a host sends, as a strike, and passes nothing on', () => {
     const r = rig()
     r.channel.receive({ type: 'condition', id: 7 })

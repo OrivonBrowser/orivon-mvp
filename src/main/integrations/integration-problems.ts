@@ -3,9 +3,11 @@
 // has one note whichever of them is asked for a report. Electron-free: the clock comes in, and diagnostics is reached through the hook.
 
 import type { IntegrationHealth } from '../../integrations/health.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { noteProblem, problemReportPath, REMEMBERED_NOTES } from '../diagnostics/problem-hook.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'
+import { typeWords } from './install-refusals.js'
 
 /** One integration as a page or the popup knows it. */
 export interface ProblemRow {
@@ -14,6 +16,15 @@ export interface ProblemRow {
   /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
   readonly typeWords: string
   readonly health: IntegrationHealth
+  /** The row is one the browser's own build carries (a package), so what it is called is Orivon's and not a site's. */
+  readonly shipped?: true
+}
+
+/** The first of `rows` that reads as a problem, by the health `healthOf` gives it, as the row a note is made for; `carried` tells the rows of the packages the build carries. */
+export function firstProblemRow (rows: readonly IntegrationEntry[], healthOf: (entry: IntegrationEntry) => IntegrationHealth, carried?: (origin: string | undefined) => boolean): ProblemRow | undefined {
+  return rows
+    .map((row): ProblemRow => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: healthOf(row), ...(carried?.(row.origin) === true ? { shipped: true as const } : {}) }))
+    .find((row) => integrationProblem(row) !== undefined)
 }
 
 const BUILT_IN_PREFIX = 'builtin:'
@@ -23,13 +34,13 @@ const NAME_CHARS = 80
 
 /**
  * The problem to note for a row that is failing, or that Orivon could not start, and undefined for any other. The summary is
- * fixed words, because it reaches a report's `diagnostics` block: a built-in is named, an integration someone else wrote is
- * only a thing the person installed, of its kind. The reason, the name and the id reach the log only.
+ * fixed words, because it reaches a report's `diagnostics` block: a built-in, or a row of a package the build carries, is named; an
+ * integration someone else wrote is only a thing the person installed, of its kind. The reason, the name and the id reach the log only.
  */
 export function integrationProblem (row: ProblemRow): NewProblem | undefined {
   const { health } = row
   if (health.status !== 'failing' && !(health.status === 'needs-setup' && health.startFailed === true)) return undefined
-  const subject = row.id.startsWith(BUILT_IN_PREFIX) ? row.name : `An integration you installed (${row.typeWords})`
+  const subject = row.id.startsWith(BUILT_IN_PREFIX) || row.shipped === true ? row.name : `An integration you installed (${row.typeWords})`
   const lines = [`row ${row.id.slice(0, ID_CHARS)}`, `name ${row.name.slice(0, NAME_CHARS)}`, health.reason]
   if (health.status === 'failing') lines.push(`${String(health.strikes)} strikes, since ${isoOf(health.since)}`)
   return {

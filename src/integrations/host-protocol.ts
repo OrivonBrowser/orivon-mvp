@@ -153,9 +153,9 @@ export type FromIntegration =
   /**
    * `orivonIntegration.condition(id, words?)`: a report of how the integration stands, or with no `words` the clearing of `id`. `id` is at most 64 characters and is judged by the browser
    * (a report under an id that breaks the rule is dropped and logged, never a strike); `words` is text as `conditionWordsOf` leaves it, or empty when the page gave words that are no text
-   * or are empty once cleaned, which the browser drops and logs the same way.
+   * or are empty once cleaned, which the browser drops and logs the same way. `standing` is the page's `{ standing: true }`: the report states what is wrong now, and it comes only with words.
    */
-  | { readonly type: 'condition', readonly id: string, readonly words?: string }
+  | { readonly type: 'condition', readonly id: string, readonly words?: string, readonly standing?: true }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
   /**
@@ -321,12 +321,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, id, detail: data.detail, fraction: data.fraction as number } }
     }
     case 'condition': {
-      const extra = keysOnly(data, ['type', 'id', 'words'])
+      const extra = keysOnly(data, ['type', 'id', 'words', 'standing'])
       if (extra !== undefined) return refuse(undefined, extra)
       if (typeof data.id !== 'string' || data.id.length > MAX_CONDITION_ID_CHARS) return refuse(undefined, `a condition names its matter in text of at most ${String(MAX_CONDITION_ID_CHARS)} characters`)
-      if (data.words === undefined) return { ok: true, message: { type, id: data.id } }
+      if (data.words === undefined) return data.standing === undefined ? { ok: true, message: { type, id: data.id } } : refuse(undefined, 'a standing condition comes with words')
       if (typeof data.words !== 'string' || (data.words !== '' && !isConditionWords(data.words))) return refuse(undefined, 'the words of a condition are plain text of at most 80 characters, or empty')
-      return { ok: true, message: { type, id: data.id, words: data.words } }
+      if (data.standing === undefined) return { ok: true, message: { type, id: data.id, words: data.words } }
+      return data.standing === true ? { ok: true, message: { type, id: data.id, words: data.words, standing: true } } : refuse(undefined, 'a condition is standing as true, or it has no mark')
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'failure', 'detail'])

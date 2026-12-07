@@ -15,6 +15,7 @@ import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, re
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { useEngineSource } from '../../src/main/browsing/search-engines.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { askUseTracked, closeSiteInfo, NAMED_HOST_RULES, openSiteInfo, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
@@ -60,11 +61,15 @@ async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string 
 for (const scheme of SCHEMES) {
   it(`the missing-provider sheet lists the site's own integration first and selected, with where it runs and its score (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
+    // The sheet looks for a provider in the Web3 search engine the person has open, which the running browser reads from its registry; this process builds the question,
+    // so it is handed the one engine the search package carries for the Web3, the way the registry hands the browser its own.
+    const handBack = useEngineSource({ web2: () => [], web3: () => [{ id: 'https://search-engines.orivon.eth#explore', label: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' }] })
     try {
       await stubNativeDialogs(app)
       await runPhase('visual state of the missing-provider sheet with the site\'s own integration', async (check) => {
         await visit(app, chrome, `${server.origin}/`)
-        const request = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'https://bisq.eth', isPrivate: false }
+        // The site as the running browser names it: a bare name, as in the missing-provider state of the Integrations visual spec.
+        const request = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'bisq.eth', isPrivate: false }
         const own = { option: { id: 'on-the-fly-0', message: OWN_ENTRY, detail: 'runs only inside bisq.eth · Score L3', score: 3 as const }, preselected: true, choose: () => {} }
         await askDevQuestion(app, missingProviderQuestion(request, [own]))
         const panel = await waitQuestion(app)
@@ -86,6 +91,7 @@ for (const scheme of SCHEMES) {
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
+      handBack()
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)

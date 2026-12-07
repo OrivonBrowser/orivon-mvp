@@ -1,6 +1,6 @@
-// The Available networks popup in the running shell: it lists the four nodes Orivon runs on this computer, each with
+// The Available networks popup in the running shell: it lists the three nodes Orivon runs on this computer, each with
 // its status and a switch; a switch writes the setting or the row Settings and Integrations use for the same thing, so they show it moved;
-// Helios's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
+// Helios is a package, so it has no node card: while the run forces it off its row draws no card; and the dot on the toolbar button says nothing runs
 // while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
@@ -37,7 +37,8 @@ async function openPopup (app: ElectronApplication, chrome: Page): Promise<Page>
 interface CardRead { readonly id: string, readonly name: string, readonly status: string, readonly on: boolean, readonly disabled: boolean, readonly note: string }
 
 async function cards (popup: Page): Promise<CardRead[]> {
-  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLElement>('.card')).map((card) => {
+  // The nodes' own list: the cards of the packages the build adds, which draw while a node they need is not set up, are in the integrations' list below it.
+  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLElement>('#cards .card')).map((card) => {
     const control = card.querySelector<HTMLButtonElement>('.switch')
     return {
       id: card.dataset['id'] ?? '',
@@ -52,7 +53,7 @@ async function cards (popup: Page): Promise<CardRead[]> {
 
 /** The mark on each card, and whether the browser decoded it: a file the page may not load, or one that is not there, has no width. */
 async function marksOf (popup: Page): Promise<Array<{ readonly id: string, readonly drawn: boolean }>> {
-  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLImageElement>('.card .card-mark')).map((mark) => ({
+  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLImageElement>('#cards .card .card-mark')).map((mark) => ({
     id: mark.closest<HTMLElement>('.card')?.dataset['id'] ?? '',
     drawn: !mark.hidden && mark.complete && mark.naturalWidth > 0
   })))
@@ -76,19 +77,20 @@ async function savedSwarmRow (app: ElectronApplication): Promise<string | undefi
   return readInstalledEntries(userData).find((entry) => entry.id === SWARM_ROW)?.state
 }
 
-it('lists the four nodes in order, each with a status word and a switch, under a heading and one plain line', async () => {
-  const { app, chrome } = await launchShell()
+it('lists the three nodes in order, each with a status word and a switch, under a heading and one plain line', async () => {
+  // With Helios on, no package of the build waits for an Ethereum node, so no integration card shows and the dot is the nodes' alone.
+  const { app, chrome } = await launchShell({ env: { ORIVON_ETH_LIGHT_CLIENT: 'on' } })
   try {
     const popup = await openPopup(app, chrome)
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
     const read = await cards(popup)
-    expect(read.map((card) => card.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+    expect(read.map((card) => card.name)).toEqual(['IPFS node', 'Swarm node', 'Nym tunnel'])
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
-    expect(await popup.locator('.card .switch').count()).toBe(4)
+    expect(await popup.locator('#cards .card .switch').count()).toBe(3)
     // Each card wears the mark of the service it is, drawn from a file this build bundles (the popup's CSP allows nothing else).
-    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === 4)).toBe(true)
-    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(['light-client', 'ipfs', 'swarm', 'nym'])
+    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === 3)).toBe(true)
+    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(['ipfs', 'swarm', 'nym'])
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
     expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')
@@ -127,11 +129,16 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('says Helios is off and fixes its switch while the run forces it off', async () => {
+it('has no Helios card while the run switches the package off, and the integrations that need an Ethereum node say so', async () => {
   const { app, chrome } = await launchShell()
   try {
     const popup = await openPopup(app, chrome)
-    expect(await cardOf(popup, 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
+    // Helios runs as a package: its row draws a card only when it fails or waits, and a row that is off does neither, so the popup holds no card for it, in the nodes' list or under it.
+    expect(await cardOf(popup, 'light-client')).toBeUndefined()
+    expect(await popup.locator('.integration-card[data-id^="https://helios.orivon.eth#"]').count()).toBe(0)
+    // What the switch leaves undone is told where it is felt: a package that needs an Ethereum node has the card that says none answers.
+    const waiting = async (): Promise<string[]> => await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card .card-state')).map((state) => state.textContent ?? ''))
+    expect(await waitFor(async () => (await waiting()).includes('Needs setup: no Ethereum node'))).toBe(true)
   } finally {
     await closeElectron(app)
   }
@@ -205,7 +212,8 @@ it('offers a report on the card of an installed integration that failed, and ope
     for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', run.node, 'deadline')
     const popup = await openPopup(app, chrome)
     expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
-    const link = popup.locator('#integrations .integration-card .card-report')
+    // The packages the build adds have cards of their own here, each with a report link it keeps hidden: the spec's node is the card at its own address.
+    const link = popup.locator(`#integrations .integration-card[data-id^="${run.nodeOrigin}#"] .card-report`)
     expect(await waitFor(async () => await link.isVisible())).toBe(true)
     expect(await link.textContent()).toBe('Report this problem')
     // The nodes run, so only the integration's card offers a report.

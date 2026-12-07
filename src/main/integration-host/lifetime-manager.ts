@@ -28,8 +28,12 @@ export interface IntegrationLifetime {
   skipped: (principal: Principal) => boolean
   /** The health a host adds to its row's own: failing (by its host's strikes, or by what the integration reports of itself), starting, or waiting for the person. Undefined for a host that works. */
   conditionOf: (principal: Principal) => HostedCondition | undefined
-  /** What the integration says of how it stands (`orivonIntegration.condition`): a report under `id` with `words`, or without them the clearing of `id`. Never throws; a report that breaks a rule is dropped and logged. It changes how the row reads and never its place in the router's order. */
-  report: (principal: Principal, id: string, words: string | undefined) => void
+  /**
+   * What the integration says of how it stands (`orivonIntegration.condition`): a report under `id` with `words`, or without them the clearing of `id`. Never throws; a report that breaks a rule is dropped and logged.
+   * A `standing` one states what is wrong now: it reads as failing at once and lasts until it is cleared, the document that said it is replaced or gone, or the integration is forgotten.
+   * It changes how the row reads and never its place in the router's order.
+   */
+  report: (principal: Principal, id: string, words: string | undefined, standing?: boolean) => void
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
   /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. The note lasts until a host of the integration provides the code, or the integration is forgotten: a host asleep or restarted is not a provider that gained the function. */
@@ -318,17 +322,24 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     onEvent (principal, event) {
       switch (event.kind) {
         case 'up':
+          // A new document starts with nothing said: what the one before it stood on is its to say again.
+          reports.dropStanding(principal)
           step(principal, 'up')
           // A host the supervisor started again after a crash was not asked for by a call, and still sleeps once it goes unused.
           watchIdle(principal)
           return
         case 'exit':
           stopTimer(lifeOf(principal))
+          // A host the pool put to sleep or ended has no document left to say anything. One that crashed is told as down and restarting right after: what its page said is kept until a new document is up.
+          if (event.planned === true) reports.dropStanding(principal)
           step(principal, 'exit')
           return
         case 'down':
           // A host that was put to sleep, or ended, is not a crash; only one the supervisor will start again is.
-          if (!event.restarting) return
+          if (!event.restarting) {
+            reports.dropStanding(principal)
+            return
+          }
           step(principal, 'crash')
           if (strikes.record(principal, 'crash') !== undefined) {
             // Starting it again and again would not help: it waits to be asked for, and the router lets a call through in time.
@@ -348,8 +359,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
       return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
-    report (principal, id, words) {
-      if (isIntegration(principal)) reports.report(principal, id, words)
+    report (principal, id, words, standing) {
+      if (isIntegration(principal)) reports.report(principal, id, words, standing === true)
     },
     noteLack (principal, code, missing) {
       if (!isIntegration(principal)) return

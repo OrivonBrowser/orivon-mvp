@@ -71,6 +71,8 @@ export interface IntegrationFacts {
   readonly typeWords: string
   readonly health: IntegrationHealth
   readonly icon?: string
+  /** The row is one the browser's own build carries: a report names it (`ProblemRow.shipped`). */
+  readonly shipped?: true
 }
 
 /** What `app.getAppMetrics()` and the supervisor say of one process; a field not known is absent. */

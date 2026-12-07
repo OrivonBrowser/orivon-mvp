@@ -56,13 +56,21 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return false
   }
   /**
-   * `orivonIntegration.condition(id, words?)`: hands what it was given to the bridge, which cleans the words and sends them; the browser judges the id and the number of matters. Returns nothing and
+   * `orivonIntegration.condition(id, words?, options?)`: hands what it was given to the bridge, which cleans the words and sends them; the browser judges the id and the number of matters. Only
+   * `options.standing === true` makes the report a standing one: any other options, and an options object whose `standing` throws when read, make an ordinary report. Returns nothing and
    * never throws, whatever it is given. An id that is no text, and words that are given and are no text, go on as the empty text, which the browser drops and logs; text is cut here to what a message may
    * carry (64 characters of id, 1,024 of words), so a huge string never crosses.
    */
-  const condition = (id?: unknown, words?: unknown): void => {
+  const condition = (id?: unknown, words?: unknown, options?: unknown): void => {
     try {
-      bridge.condition(typeof id === 'string' ? id.slice(0, 64) : '', words === undefined ? undefined : typeof words === 'string' ? words.slice(0, 1024) : '')
+      let standing = false
+      try {
+        standing = typeof options === 'object' && options !== null && (options as { standing?: unknown }).standing === true
+      } catch { /* an options object that throws when read makes an ordinary report */ }
+      const idText = typeof id === 'string' ? id.slice(0, 64) : ''
+      const wordsText = words === undefined ? undefined : typeof words === 'string' ? words.slice(0, 1024) : ''
+      if (standing) bridge.condition(idText, wordsText, true)
+      else bridge.condition(idText, wordsText)
     } catch { /* a report never fails what the page was doing */ }
   }
   /**
