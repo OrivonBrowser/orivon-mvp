@@ -1,18 +1,24 @@
 // An ipfs:// page is never read from a public gateway on the browser's own: when the node Orivon runs cannot give it, the
 // tab shows a page that says so, with a "Load through public gateways" button, and not one request goes to a gateway until
 // the button is pressed. The press loads this site, and only this site, through the gateways; another site is refused again.
-// A fixture that cannot give the sites' roots stands in for the node (the test seam), and a second fixture for the public gateways.
+// A fixture that cannot give the sites' roots stands in for the node (the test seam), and a second fixture for the public gateways: every gateway and name service the reader may
+// reach is that one fixture, so a request to any of them is in its log.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { LOAD_ORDER_PLACE } from '../../src/protocols/resolution/load-order.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { everyDeclaredNameEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import type { Page } from 'playwright'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION } from '../../src/packages/ipfs/integration/declaration.js'
 
 const RETRY_WAIT_MS = 1_000
+// The gateways row's words are the package's own: the page quotes them after the integration that brought the row, and says nothing about the row beyond them.
+const GATEWAYS_WORDS = IPFS_DECLARATION.loadRows?.find((row) => row.id === GATEWAYS_ROW)
+const OFFER_LEAD = new RegExp(`${IPFS_DECLARATION.name}(?: from [^,]+)?, can load this site instead, so Orivon asks first\\. Nothing has been asked of it yet\\.`)
+const OFFER_HINT = new RegExp(`To load this way every time, set the row of ${IPFS_DECLARATION.name}(?: from [^ ]+)? to On in ${LOAD_ORDER_PLACE.words}\\.`)
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 120_000
 const SITES = {
   one: { 'index.html': '<!doctype html><meta charset="utf-8"><title>consent one</title><h1>one</h1>' },
@@ -38,7 +44,7 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ...ipfsGatewayEnv(publicGateway),
+          ...everyDeclaredNameEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: nodeUrl,
           ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: String(RETRY_WAIT_MS)
@@ -65,13 +71,15 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
 
       await clickAddressBarRetrying(chrome, `ipfs://${rootOne}`)
       const refused = await shown(rootOne)
-      check(`the page offers the gateways, says nothing was sent to them, and points to Integrations, under Loading (${refused.slice(0, 160).replaceAll('\n', ' | ')})`, /Nothing has been sent to any gateway/.test(refused) && refused.includes('set the "IPFS Public gateways" row to On in Integrations, under Loading') && refused.includes(LOAD_ORDER_PLACE.words))
+      check(`the page offers the gateways in the package's own words, says nothing has been asked of them yet, and points to Integrations, under Loading (${refused.replaceAll('\n', ' | ')})`, GATEWAYS_WORDS?.note !== undefined && GATEWAYS_WORDS.offer !== undefined && OFFER_LEAD.test(refused) && refused.includes(GATEWAYS_WORDS.note) && refused.includes(GATEWAYS_WORDS.offer) && OFFER_HINT.test(refused))
       check(`no gateway was asked before the press (${JSON.stringify(publicGateway.requests)})`, publicGateway.requests.length === 0)
       expect(publicGateway.requests).toEqual([])
 
       const view = findViewShowing(running, chrome, `https://${rootOne}.ipfs.orivon/`)
       if (view === undefined) throw new Error('no view shows the refused site')
       await shoot(running, chrome, view, 'ipfs-gateway-offer')
+      check(`and still none when the person is about to press (${JSON.stringify(publicGateway.requests)})`, publicGateway.requests.length === 0)
+      expect(publicGateway.requests).toEqual([])
       // A real press: the browser marks a navigation the person started, and the host follows no other.
       await view.locator(`[id="load-through-${IPFS_GATEWAYS}"]`).click()
       const loaded = await waitForTab(chrome, { title: 'consent one' }, 60_000)
