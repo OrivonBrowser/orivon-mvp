@@ -1,4 +1,4 @@
-// The package page, `orivon://integrations/GUI/<name>`, in the running shell: its own tab with no Settings sidebar, at the address a person sees. A built-in package shows its module (the Pinning service for
+// The package page, `orivon://integrations/GUI/<name>`, in the running shell: its own tab with no Settings sidebar, at the address a person sees. A built-in package shows its module (the IPFS node's settings and the Pinning service for
 // orivon.ipfs, the Swarm storage for orivon.swarm), and one whose page already exists opens that page. An installed package with a page shows the page its site pinned, drawn by the browser in the sealed session of
 // the site's host as a view over the page's body, kept at the place the body reports and gone when the tab goes elsewhere; an installed package without one says so, and its button goes back to Integrations. A name
 // nothing holds, and a name that is not a package name, say that no package of that name is installed or listed.
@@ -32,10 +32,11 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       const shown = await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })
       check(`the address bar shows the address of the package page (${JSON.stringify(shown.info)})`, shown.ok)
       check('the page has no Settings sidebar', await page.locator('.sidebar, .nav-item').count() === 0)
-      check('the header says the package is built in', (await page.locator('.gui-origin').textContent()) === 'Built in')
+      check(`the header says the package is built in, with no verified mark (${JSON.stringify(await page.locator('.gui-meta').textContent())})`, (await page.locator('.gui-origin').textContent()) === 'Built in' && await page.locator('.gui-verified').count() === 0)
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'IPFS' && (await page.locator('.gui-name').textContent()) === 'orivon.ipfs')
       await page.waitForSelector('#row-pinning-service .pinning-form')
-      check('the Pinning service section is drawn', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Pinning service')
+      check('the node\'s settings are drawn, and then the Pinning service section', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Your IPFS node,Pinning service')
+      check('the node\'s settings are the lookup service, the relay and keeping sites announced', (await page.locator('.gui-module-host [id^="row-node-"]').evaluateAll((rows) => rows.map((row) => row.id))).join() === 'row-node-lookup,row-node-relay,row-node-keep-announced')
       check('Info and Integrations are the header\'s links', (await page.locator('.gui-links button').allTextContents()).join() === 'Info,Integrations')
 
       page = await openPackagePage(running, chrome, 'orivon.swarm')

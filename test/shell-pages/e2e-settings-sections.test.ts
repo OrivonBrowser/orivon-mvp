@@ -12,7 +12,7 @@ import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
-import { FRESH_LOAD_ORDER, loadRowModes, savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
+import { FRESH_LOAD_ORDER, loadRowModes, savedLoadOrder, setLoadRowMode, SWARM_ROW } from '../support/load-order-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -116,27 +116,33 @@ it('draws no switch, state line or server list for the Ethereum light client, wh
   }
 }, TEST_TIMEOUT_MS)
 
-it('summarises the load order, shows the node\'s state, and hides the lookup service switch once the IPFS node row is Off in Integrations', async () => {
+it('summarises the load order, shows the node\'s state, and hides the router port switch once no row that reads through a node is on in Integrations', async () => {
   const { app, chrome } = await launched(REAL_IPFS_NODE)
   try {
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')
     expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
     expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
-    expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
-    expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
+    // The node's own settings (lookup service, relay, keeping sites announced) are the IPFS package's page, not Settings'; the router port switch stays here, shown while the node is in use.
+    expect(await page.locator('#row-web3-ipfs-lookup, #row-web3-ipfs-relay, #row-web3-ipfs-keep-announced').count()).toBe(0)
+    expect(await page.locator('#row-web3-ipfs-open-port input[type=checkbox]').isChecked()).toBe(true)
+    expect(await page.locator('#row-web3-ipfs-open-port label, #row-web3-ipfs-open-port .label').first().textContent()).toContain('Open a port for published sites')
     const nodeShown = await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent({ timeout: 1_000 }).catch(() => '')) !== '')
     expect(nodeShown, `the Web3 rows drawn: ${JSON.stringify(await page.locator('[id^="row-web3-"]').evaluateAll((rows) => rows.map((row) => `${row.id}=${(row.querySelector('.value')?.textContent ?? '').slice(0, 60)}`)))}`).toBe(true)
-    expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
+    // The launch names fixtures (a test build), so the node's row says why the node is not what loads IPFS here, as an ordinary build's says "Off" while no address needs it.
+    expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Not in use: a test build serves IPFS from its own endpoints/)
 
     const loading = await openIntegrations(app, chrome, '/loading')
     expect(await loadRowModes(loading)).toEqual(FRESH_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
+    // The switch follows every row that reads through a node on this computer, and the Swarm package's row does as the IPFS node's does, so both go Off.
     await setLoadRowMode(loading, IPFS_NODE, 'off')
     expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${IPFS_NODE}:off`) === true)).toBe(true)
+    await setLoadRowMode(loading, SWARM_ROW, 'off')
+    expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${SWARM_ROW}:off`) === true)).toBe(true)
     // The Web3 section is drawn again in the same tab, from what the table saved.
     const web3 = await openSettings(app, chrome, '/web3')
     await web3.waitForSelector('#row-web3-load-order .value')
-    expect(await waitFor(async () => await web3.locator('#row-web3-ipfs-lookup').count() === 0)).toBe(true)
+    expect(await waitFor(async () => await web3.locator('#row-web3-ipfs-open-port').count() === 0)).toBe(true)
     expect(await waitFor(async () => await web3.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
     expect(await web3.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
     expect(await web3.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
