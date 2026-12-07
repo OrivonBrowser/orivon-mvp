@@ -56,8 +56,9 @@ async function inPopup<T> (app: ElectronApplication, chrome: Page, act: (popup: 
   }
 }
 
+/** The row is an argument: the function runs in the popup, where this file's imports are not. */
 const chooseSwarm = async (popup: Page): Promise<boolean> =>
-  await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom(SWARM_ROW))
+  await popup.evaluate(async (row) => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom(row), SWARM_ROW)
 
 const choiceIn = (userData: string): unknown => {
   try {
