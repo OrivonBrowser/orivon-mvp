@@ -22,6 +22,7 @@ import { NEEDS_SETUP_WORDS, noticeSpec } from '../../src/main/wallet/wallet-noti
 import type { CodeGrantContent, WalletAdditions } from '../../src/main/consent/code-grant-words.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { verifierListening } from '../integrations/code-support.js'
+import { WALLET_ACCOUNT_NAME } from '../integrations/wallet-package-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -317,9 +318,9 @@ for (const scheme of SCHEMES) {
         await popup.waitForSelector('#wallet-list .wallet-row')
         await popup.mouse.move(1, 1)
         const row = await popup.locator('#wallet-list .wallet-row').evaluate((el) => ({ title: el.querySelector('.wallet-title')?.textContent ?? '', address: el.querySelector('.wallet-address')?.textContent ?? '', meta: el.querySelector('.wallet-meta')?.textContent ?? '', change: el.querySelector('.link-button')?.textContent ?? '' }))
-        check(`the row names the code, the address cut to fit, whose Account holds it and the link (${JSON.stringify(row)})`, row.title === 'Ethereum address: ' && row.address === ETH_ADDRESS_0 && row.meta.startsWith('Main account · Main address') && row.change === 'Change')
+        check(`the row names the code, the address cut to fit, whose Account holds it and the link (${JSON.stringify(row)})`, row.title === 'Ethereum address: ' && row.address === ETH_ADDRESS_0 && row.meta.startsWith(`${WALLET_ACCOUNT_NAME} · Main address`) && row.change === 'Change')
         await state(check, app, `site-info-wallet-row-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, three rounded rows with a switch each, all on ("Ethereum (addresses)", "Ethereum (series)" and "Ethereum (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Main account · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, three rounded rows with a switch each, all on ("Ethereum (addresses)", "Ethereum (series)" and "Ethereum (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Account from wallet.orivon.eth · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
           action: 'Visited a registered site, allowed Ethereum addresses on it, opened the key and pressed the Uses row.',
           ignore: [FIXTURE_ADDRESS]
         })

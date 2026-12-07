@@ -216,7 +216,7 @@ for (const scheme of SCHEMES) {
         await activity.evaluate(() => { window.scrollTo(0, 0) })
         await tablesFit(check, activity, `wallet-activity-${scheme}`)
         await state(check, app, `wallet-activity-${scheme}`, {
-          expected: 'orivon://wallet at /activity: the left column with "Activity" selected and, on the right, the heading "Activity" with a drop-down "Show" reading "All sites" at its right, a grey sentence saying what the list holds, and a table with the columns Time, Site, Account, What and Result and three rows, newest first: "Sign a message" with a pill "Failed" (orange), "Send 0.1 ETH to 0x9858..." with a grey pill "Rejected", and "Sign a message" with a green pill "Signed". The Account column reads "Main account" in each row, the Site column the address of a site, and the Time column a date and a time. No text is cut and the table fits inside the pane.',
+          expected: 'orivon://wallet at /activity: the left column with "Activity" selected and, on the right, the heading "Activity" with a drop-down "Show" reading "All sites" at its right, a grey sentence saying what the list holds, and a table with the columns Time, Site, Account, What and Result and three rows, newest first: "Sign a message" with a pill "Failed" (orange), "Send 0.1 ETH to 0x9858..." with a grey pill "Rejected", and "Sign a message" with a green pill "Signed". The Account column reads "Account from wallet.orivon.eth" in each row, the Site column the address of a site, and the Time column a date and a time. No text is cut and the table fits inside the pane.',
           action: 'Wrote three lines to the signing log and opened orivon://wallet/activity.',
           ignore: [SITE_COLUMN_OF_THE_LOG]
         })

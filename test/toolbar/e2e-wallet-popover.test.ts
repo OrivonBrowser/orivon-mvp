@@ -19,7 +19,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
-import { COIN_CODES, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { COIN_CODES, WALLET_ACCOUNT_NAME, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
@@ -83,7 +83,7 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
       await waitForWalletProviders(app)
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
-      expect(await popover.locator('h1').textContent()).toBe('Main account')
+      expect(await popover.locator('h1').textContent()).toBe(WALLET_ACCOUNT_NAME)
       expect(await popover.locator('.row').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['chain']))).toEqual(['ethereum', 'bitcoin', 'nostr'])
       expect(await popover.locator('.row[data-chain="ethereum"] .address').textContent()).toBe('0x9858..da94')
       expect(await popover.locator('.row[data-chain="ethereum"] .address').getAttribute('title')).toBe(ETH_ADDRESS_0)

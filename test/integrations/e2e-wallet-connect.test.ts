@@ -28,6 +28,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
+import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const LEVEL_2 = 'sha256:' + '2b'.repeat(32)
@@ -220,7 +221,7 @@ it('[app:eth-0-1-connects-silently-at-level-4] connects a Level 4 site without a
   // A Level 2 site is asked, and the question names the address it would be given.
   const two = await siteAt('wallet-level-2', LEVEL_2)
   const second = await allowAsked(two)
-  expect(second.said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
+  expect(second.said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (${WALLET_ACCOUNT_NAME})`)
   expect(second.said.checkbox).toBe('Use a separate address for this site')
   expect(sameAddress(second.address, ETH_ADDRESS_0)).toBe(true)
 
@@ -296,7 +297,7 @@ it('[app:eth-0-1-address-list-per-site] takes the address from the list the pers
   expect(sameAddress(await connectedAddress(rated), ETH_ADDRESS_0), 'a Level 4 site is connected before the clear').toBe(true)
   await clearSiteSettings()
   const afterClear = await allowAsked(picked)
-  expect(afterClear.said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
+  expect(afterClear.said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (${WALLET_ACCOUNT_NAME})`)
   expect(sameAddress(afterClear.address, ETH_ADDRESS_0)).toBe(true)
 
   // The Level 4 site reconnects silently, by design: the rule, not a remembered grant, connects it.
@@ -319,6 +320,6 @@ it('[app:eth-0-1-address-list-per-site] takes the address from the list the pers
   await grantApp(app, kept.origin, appManifest('wallet-delete', { fs: { quotaBytes: 1_048_576 } }), [{ capability: 'fs', patterns: [] }])
   const reopened = await visitInNewTab(app, chrome, `${kept.origin}/`)
   const afterDelete = await allowAsked({ ...kept, view: reopened.view })
-  expect(afterDelete.said.facts, 'the address it was given of its own is gone with the site').toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
+  expect(afterDelete.said.facts, 'the address it was given of its own is gone with the site').toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (${WALLET_ACCOUNT_NAME})`)
   expect(sameAddress(afterDelete.address, ETH_ADDRESS_0)).toBe(true)
 }, QA_TEST_TIMEOUT_MS * 3)

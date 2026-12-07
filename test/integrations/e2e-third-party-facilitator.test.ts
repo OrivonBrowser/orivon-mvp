@@ -27,6 +27,7 @@ import type { AppServer } from './use-support.js'
 import { seam } from './channel-support.js'
 import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
 import type { SwapRun } from './swap-facilitator-support.js'
+import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
 
 const servers: AppServer[] = []
 let rpc: RunningEthRpcFixture
@@ -132,7 +133,7 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   // The browser's own routes come first on the sheet: a route that is not rated is ranked after them.
   expect(thirdParty).toBeGreaterThan(0)
   const row = rows[thirdParty]
-  expect(row?.text).toContain('Main account')
+  expect(row?.text).toContain(WALLET_ACCOUNT_NAME)
   expect(row?.text).toContain('ETH (Ethereum) -> USDC (Test Swap)')
   expect(row?.text).toContain('not rated')
   expect(row?.text).toMatch(/fee 0\.9 USDC/)

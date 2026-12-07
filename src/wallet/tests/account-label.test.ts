@@ -51,15 +51,6 @@ describe('the label of an account an Account holds', () => {
     expect(cleanAccountLabel('Account 10')).toBe('Account 10')
   })
 
-  it('keeps a reserved label for an Account of a package the build carries, cleaned as any other, and nothing for an empty one', () => {
-    expect(cleanAccountLabel('Main account', FALLBACK_LABEL, true)).toBe('Main account')
-    expect(cleanAccountLabel('  Main\u202E   account ', FALLBACK_LABEL, true)).toBe('Main account')
-    expect(cleanAccountLabel('\u202E\u200B ', FALLBACK_LABEL, true)).toBe(FALLBACK_LABEL)
-    expect(cleanAccountLabel(5, FALLBACK_LABEL, true)).toBe(FALLBACK_LABEL)
-    expect(cleanAccountLabel('Main account', FALLBACK_LABEL, false)).toBe(FALLBACK_LABEL)
-    expect(cleanAccountLabel('M\u0430in account')).toBe(FALLBACK_LABEL)
-  })
-
   it('leaves a name that only resembles one', () => {
     expect(isReservedLabel('Mainnet account')).toBe(false)
     expect(isReservedLabel('Computer room')).toBe(false)

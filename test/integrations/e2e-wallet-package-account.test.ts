@@ -18,7 +18,7 @@ import { packageNameOf, recordedOutcome, siteRows } from './preinstalled-support
 import { packetRowId } from '../support/preinstalled-packets.js'
 import { windowViews } from './panel-support.js'
 import { verifies } from './third-party-account-support.js'
-import { COIN_CODES, MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, answeredCoins, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
+import { COIN_CODES, MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_ACCOUNT_NAME, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, answeredCoins, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
 import type { SigningSite, WalletRun, WalletSetup } from './wallet-package-support.js'
 
 const TEST_TIMEOUT_MS = QA_TEST_TIMEOUT_MS * 2
@@ -72,11 +72,11 @@ it('adds the packet at the first start under its package name, makes one account
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ type: 'mnemonic', label: MAIN_ACCOUNT, backedUp: false, state: 'ready' })])
 
-    // A site asked for its key: the wallet's own is the only Account, so the question lists none to pick from and names the one that answers by its label, which a package the build carries keeps whole. The consent sheet signs.
+    // A site asked for its key: the wallet's own is the only Account, so the question lists none to pick from and names the one that answers as it names any Account added: by a label of its own and where it comes from, never by the name the browser keeps for itself. The consent sheet signs.
     const site = await newSite(run, 'wallet-package-sign')
     const picked = await connectAs(run, site, 0)
     expect(picked.options).toEqual([])
-    expect(picked.said).toContain(`(${MAIN_ACCOUNT})`)
+    expect(picked.said).toContain(`(${WALLET_ACCOUNT_NAME})`)
     const key = keyOf(await picked.run)
     expect(key).toMatch(/^[0-9a-f]{64}$/)
     expect((await signOnSheet(run, site)).pubkey).toBe(key)

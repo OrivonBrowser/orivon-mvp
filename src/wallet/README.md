@@ -1,7 +1,7 @@
 # `src/wallet/`: the three layers over the integration registry, and the triage
 
 **What lives here.** The interfaces of the three wallet layers and the view that joins them to the registry. The
-**Account** holds keys and signs (`account.ts`: `AccountProvider`, `AccountSummary`, `SignRequest`, `CipherRequest`); the name it gives its account is shown through `account-label.ts`, which keeps the browser's own names (`Main account`) for the Account of a package the build carries alone ([`DESIGN.md`](DESIGN.md)).
+**Account** holds keys and signs (`account.ts`: `AccountProvider`, `AccountSummary`, `SignRequest`, `CipherRequest`).
 A **Crypto** implements one crypto code and holds no key (`crypto.ts`: `CryptoProvider`, `CryptoRequires`). An
 **Address list** turns an Account and a Crypto into addresses by index and holds no key (`address-list.ts`). What an
 Account can do is the contract's `AccountDescriptor` (`descriptor.ts` adds the checks its shape does not carry),

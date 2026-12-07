@@ -23,6 +23,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
+import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const ETH = 'ETH_0_1'
@@ -92,7 +93,7 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(said.buttons).toEqual(['Not now', 'Only this time'])
   expect(said.detail).toContain('cannot tell which connections you switched off for this site')
   expect(said.detail).toContain('holds for this time only')
-  expect(said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
+  expect(said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (${WALLET_ACCOUNT_NAME})`)
   await answerQuestion(app, 'Only this time')
   expect((await first.address)?.toLowerCase()).toBe(ETH_ADDRESS_0.toLowerCase())
 
