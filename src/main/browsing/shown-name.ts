@@ -24,7 +24,7 @@ function isJudgedContent (judgedId: string | undefined, cid: string | undefined)
   return judgedId !== undefined && cid !== undefined && judgedId === `cid:${cid}`
 }
 
-/** The identifier a provider files content under that an address of `recordType` names outright, when the record type fixes one (a content id: its own form, `cid:<id>` for IPFS), which no source may report (`scoreIdOfReported`). */
+/** The identifier a provider files content under that an address of `recordType` names outright, when the record type fixes one (a content id: the `cid:<id>` form its record type marks `fixedByRecord`), which no source may report (`scoreIdOfReported`). */
 function ownIdentifierOf (recordType: string, name: string): string | undefined {
   const form = recordTypeDefinition(recordType)?.identifierForms.find((candidate) => candidate.fixedByRecord)
   return form?.prefix === 'cid' ? scoreIdOf({ kind: 'cid', value: name }) : undefined
