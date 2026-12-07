@@ -153,7 +153,7 @@ export function resolversOnly (socket: UdpSocket): UdpSocket {
       if ((refusalQueue?.desiredSize ?? 0) > 0) refusalQueue?.enqueue(value)
     }
   }
-  void forward()
+  forward().catch((error: unknown) => { console.error('[node-net-policy] passing the socket\'s refusals on failed:', error) })
   return {
     id: socket.id,
     closed: socket.closed,

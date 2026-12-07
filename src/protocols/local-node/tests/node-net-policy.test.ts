@@ -155,6 +155,18 @@ describe('resolversOnly', () => {
     expect((await refusals.read()).value).toMatchObject({ address: '8.8.8.8', port: 443, code: 'denied' })
   })
 
+  it('reports a refusal feed that cannot be read instead of leaving an unhandled rejection', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const inner = datagramSocket()
+      inner.refusals.getReader()
+      const udp = resolversOnly(inner)
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('refusals'), expect.any(TypeError))
+      expect(udp.droppedOutbound).toBe(0)
+    } finally { report.mockRestore() }
+  })
+
   it('reads only what a public resolver sent from its port, and counts the rest as dropped', async () => {
     const udp = resolversOnly(datagramSocket([resolver(443), resolver(DNS_PORT, '192.168.0.1'), resolver(DNS_PORT, '1.1.1.1')]))
     const reader = udp.readable.getReader()
