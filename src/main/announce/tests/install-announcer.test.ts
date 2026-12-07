@@ -26,7 +26,7 @@ function rig () {
     verifierIpfsFolder: vi.fn(async () => unavailable),
     verifierIpfsGet: vi.fn(async () => unavailable)
   }
-  const gate = installPublishGate(verifier as never)
+  const gate = installPublishGate(verifier as never, async () => { throw new Error('off') })
   const publishing = { refresh: vi.fn(async () => {}), forgotten: vi.fn(), reading: vi.fn(), held: () => false, settingsChanged: vi.fn(), resume: vi.fn(async () => {}) } satisfies PublishingHold as unknown as PublishingHold
   const tell = (kind: 'changed' | 'cleared'): void => { for (const listener of [...listeners[kind]]) listener() }
   return { forgets, verifier, gate, publishing, tell, listeners }
