@@ -68,6 +68,14 @@ describe('packet rows a test build adds off', () => {
     expect(switchOffNamed([{ origin: ORIGIN, outcome: 'installed' }], packets, s as never, parseRowsOff('orivon.helios/network-node,orivon.helios/data-gathering:node'))).toEqual([ORIGIN])
     expect(s.switched).toEqual([`${ORIGIN}#x-ETH_NET_0_1`, `${ORIGIN}#reader@chain.node`])
   })
+
+  it('switches the one declaration of a type that its id names, and leaves the package\'s other rows of that type on', () => {
+    const declared = (id: string, key: string): IntegrationEntry => ({ ...row(ORIGIN, key), id: `${ORIGIN}#${id}`, declaration: { type: 'network-node', id } as never })
+    const rows = [declared('own-node', 'ETH_NET_0_1'), declared('own-node', 'ETH_NET_0_2'), declared('reads-only', 'ETH_NET_0_1'), { ...row(ORIGIN, 'chain', 'data-gathering'), id: `${ORIGIN}#reader@chain.own-node`, declaration: { type: 'data-gathering', id: 'reader' } as never }]
+    const s = service(rows)
+    expect(switchOffNamed([{ origin: ORIGIN, outcome: 'installed' }], packets, s as never, parseRowsOff('orivon.helios/network-node:own-node'))).toEqual([ORIGIN])
+    expect(s.switched).toEqual([`${ORIGIN}#own-node`, `${ORIGIN}#own-node`])
+  })
 })
 
 describe('the names the seam reads', () => {
