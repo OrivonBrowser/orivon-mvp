@@ -23,7 +23,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
+import { WALLET_ACCOUNT_NAME, waitForWalletProviders } from './wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const ETH = 'ETH_0_1'
@@ -82,7 +82,23 @@ function connect (view: Page): { readonly address: Promise<string | undefined>, 
   return { address, settled: () => done }
 }
 
+/**
+ * The question names the address the site would be given, and waits 3 s for the wallet to spell it: a first read that takes longer is asked as the plain question, with no line for the address,
+ * and that question is not redrawn. On a first start the wallet package's Account answers some seconds in, and its host is slow to give the first key on a loaded machine, so the spec waits for
+ * the browser's providers of the wallet's coins and opens the popover, which spells the same address, before the site asks.
+ */
+async function warmWallet (): Promise<void> {
+  await waitForWalletProviders(app)
+  const popover = (): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
+  await chrome.locator('#identity').click()
+  expect(await waitFor(() => popover() !== undefined)).toBe(true)
+  await (popover() as Page).locator('.row[data-chain="ethereum"] .address').waitFor({ timeout: 60_000 })
+  await chrome.locator('#identity').click()
+  expect(await waitFor(() => popover() === undefined)).toBe(true)
+}
+
 it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site while a record of the connections file cannot be read, offers only this time, asks again next time, keeps the record as written, and lists it in the report', async () => {
+  await warmWallet()
   const { view, tabId } = await visitInNewTab(app, chrome, `${server.origin}/`)
 
   const first = connect(view)

@@ -19,7 +19,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
-import { COIN_CODES, WALLET_ACCOUNT_NAME, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { WALLET_ACCOUNT_NAME, accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, startWalletSetup, waitForWalletProviders, walletAccountNamed } from '../integrations/wallet-package-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
@@ -37,15 +37,6 @@ afterAll(async () => {
 })
 
 const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
-
-/**
- * Waits until the browser has a provider for each coin the popover lists. The wallet package's first start adds them some seconds in, once its Account and its Address lists have answered, and a
- * popover opened before then is built from what the wallet knew at that moment and draws no row for a coin that had no provider yet.
- */
-async function waitForWalletProviders (app: ElectronApplication): Promise<void> {
-  const ready = await waitFor(async () => (await answeredCoins(app)).length === COIN_CODES.length, 90_000)
-  expect(ready, 'the browser has a provider for each coin of the popover').toBe(true)
-}
 
 async function openPopover (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.locator('#identity').click()
@@ -306,7 +297,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
         // The popover now shows the account the setup made, with its addresses.
         const again = await openPopover(run.app, run.chrome)
         await again.locator('.row[data-chain="nostr"]').waitFor()
-        expect(await again.locator('h1').textContent()).toBe('Imported')
+        expect(await again.locator('h1').textContent()).toBe(walletAccountNamed('Imported'))
         expect(await again.locator('[data-key="set-up"]').count()).toBe(0)
       } finally {
         await closeElectron(run.app)

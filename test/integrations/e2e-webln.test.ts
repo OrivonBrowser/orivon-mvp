@@ -27,7 +27,7 @@ import { waitNotice } from './pay-support.js'
 import { buttonOf, named, openName, readMark, seedHttpRowOn } from './plain-http-name-support.js'
 import { NAMED_HOST_RULES } from './use-support.js'
 import type { AppServer } from './use-support.js'
-import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
+import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
 import { armWebln, clickWebln, DENIED_WORDS, NO_CLICK_WORDS, UNREACHABLE_WORDS, weblnCall, weblnSettled, weblnShape } from './webln-support.js'
 
 let rpc: RunningEthRpcFixture
@@ -106,7 +106,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   const rows = await rowsOf(sheet)
   expect(rows.length).toBeGreaterThanOrEqual(1)
   expect(rows[0]?.selected).toBe(true)
-  expect(rows[0]?.text).toContain(WALLET_ACCOUNT_NAME)
+  expect(rows[0]?.text).toContain(`${WALLET_ACCOUNT_LABEL} ETH`)
 
   await pressConfirm(sheet)
   // Pay signs nothing: the one signature is asked in a sheet of its own.
