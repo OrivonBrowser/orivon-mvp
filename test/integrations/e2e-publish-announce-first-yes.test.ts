@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { AnnouncingReading } from '../../src/main/announce/stats.js'
-import { NOT_ON_NETWORK_WORDS, NO_WAY_WORDS, PAUSED_WORDS } from '../../src/protocols/verifier-host/keep-words.js'
+import { NO_WAY_WORDS, PAUSED_WORDS } from '../../src/protocols/verifier-host/keep-words.js'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
@@ -188,9 +188,9 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
     await setSetting('web3.ipfsOpenPort', true)
   }
 
-  // A node that cannot fetch what a page asked it to keep says so: the fixture has no block for this content id.
+  // A node that cannot fetch what a page asked it to keep fails a write, and a write that fails is told `timeout` with the browser's words, never the node's: what was sent may have left and no other provider is handed it (docs/architecture/integration-hosting.md).
   const absent = (await buildDag({ 'index.html': '<!doctype html><title>nobody has this</title>' })).root.toString()
-  expect(await toldBy(site, view, 'pin', [absent])).toEqual({ code: 'unavailable', message: NOT_ON_NETWORK_WORDS })
+  expect(await toldBy(site, view, 'pin', [absent])).toEqual({ code: 'timeout', message: 'the call took too long' })
   expect(await questionGone(app)).toBe(true)
   expect(await peerHas(cid)).toBe(false)
   expect(await noNativeDialogs(app)).toEqual([])

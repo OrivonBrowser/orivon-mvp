@@ -54,7 +54,9 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
     const rig = await startRig({ v1: await withDeclaredTree(arwSourceSiteFiles({ store: `http://127.0.0.1:${String(store.port)}` })) }, {})
     let page: AppServer | undefined
     try {
-      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE) })
+      // The stand-in node is named from the first start: the IPFS package's node rows start Off in a run that has no node (launch-env.mjs `defaultRowsOff`), only when the start adds its packet, and a profile carries them Off into every later start.
+      const nodeEnv = { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
+      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE), env: nodeEnv })
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${SOURCE_ORIGIN}/`, ['arw-liar', 'arw-source'])
       if (installed.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(installed)}`)
@@ -65,7 +67,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
         names: { [SOURCE_SITE]: 'v1', [LOADED_SITE]: { 'content.arw': `ar://${LOADED_ID}` } },
         owners: ownedByPublisher(SOURCE_SITE),
         reuse: profile,
-        env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
+        env: nodeEnv
       })
       const liar = integrationPrincipal(SOURCE_ORIGIN, 'arw-liar') ?? ''
       const started = [await seam<{ ok: boolean }>(app, 'start', liar), await seam<{ ok: boolean }>(app, 'start', SOURCE)]

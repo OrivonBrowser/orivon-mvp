@@ -26,3 +26,12 @@ export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT
     storeKey: { header: PARTITION_HEADER, key: (space) => space }
   })
 }
+
+/**
+ * What the read-back of a keep is given: no second try. The node has just said it stored the bytes under that content id, so a block it lacks or cannot give is not one it will find later, and
+ * the patience a read has for a node that was asked for something the person kept (`LOCAL_NODE_BLOCK_RETRY`) would hold the call until its deadline for a node that names what it does not hold.
+ */
+export const READ_BACK_LIMITS: Partial<IpfsLimits> = { blockRetry: { waitMs: 0, maxRetries: 0, startByMs: 0 } }
+
+/** The reader a keep's read-back goes through: the node's own endpoint and every block checked, as for a read, and no patience for a block the node does not give. Its own reader, so a node a read found lying does not hold the read-back back, and the other way round. */
+export const createReadBackReader = (fetch: Fetch, endpoint: string = NODE_ENDPOINT): IpfsGatherer => createNodeReader(fetch, endpoint, READ_BACK_LIMITS)

@@ -133,13 +133,14 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
   // The node is trusted to store, not to name: a root other than the CAR's is never handed to the page.
   node.lieOnNextImport(await cidOf(Buffer.from('other content than the CAR holds')))
   const lied = await run(site, again, CODE, [{ fn: 'importBegin', args: ['lied', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['lied', bytesOf(chunk)] })), { fn: 'importEnd', args: ['lied'] }])
-  expect(lied.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
+  // The import writes: a failure that is not the page's to fix or a bound is told `timeout`, since what was sent may have left and no other provider is handed it (docs/architecture/integration-hosting.md).
+  expect(lied.steps.at(-1)).toEqual({ ok: false, code: 'timeout' })
 
   // A node of an older build does not advertise the import: the CAR is never sent to it, and the page is told it cannot.
   node.setFeatures('add,pin')
   const before = importsAsked()
   const older = await run(site, again, CODE, [{ fn: 'importBegin', args: ['older', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['older', bytesOf(chunk)] })), { fn: 'importEnd', args: ['older'] }])
-  expect(older.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
+  expect(older.steps.at(-1)).toEqual({ ok: false, code: 'timeout' })
   expect(importsAsked()).toBe(before)
   node.setFeatures('add,pin,car')
 
