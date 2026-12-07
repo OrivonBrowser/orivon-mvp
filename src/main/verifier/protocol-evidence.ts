@@ -5,7 +5,7 @@
 import { CHECK_WORDS } from '../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import type { ServingIntegration } from './document-loads.js'
-import { checkedAddressContent } from './name-evidence.js'
+import { checkedAddressContent } from './content-evidence.js'
 import type { LoadedFrom, NameEvidence } from './name-evidence.js'
 import { ago } from './status-view.js'
 
