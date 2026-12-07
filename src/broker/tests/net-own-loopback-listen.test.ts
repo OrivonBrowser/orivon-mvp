@@ -180,6 +180,56 @@ describe('a refusal of a held port reads as a port in use', () => {
   })
 })
 
+// A loopback port Orivon listens on itself (the verifier's, a held node's, a route front's) is refused to a listener before anything is bound, and to a connection before anything is dialled,
+// whatever the caller's grants name: the listener as a port in use, which is what it is and what a port another program holds answers, the connection as a refusal.
+describe('a port Orivon listens on itself is neither listened on nor dialled', () => {
+  const OWN = [23_001, 24_002, 25_003]
+  const own = ownLoopbackPortCheck({ verifier: () => new Set([OWN[0]!]), nodes: () => new Set([OWN[1]!]), declared: () => [], routeFront: (port) => port === OWN[2] })
+
+  async function world () {
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
+    const listenSecure = vi.fn(async () => okListenedSecureServer())
+    const dial = vi.fn()
+    const broker = createBroker(baseDeps({ ownLoopbackPort: own, listen, listenSecure, dial, resolve: async () => ['127.0.0.1'] }))
+    const listening = ['23000-25999']
+    broker.registerApp(APP, manifestWith({ net: { tcp: { listen: { local: listening, network: listening }, connect: OWN.map((port) => `127.0.0.1:${String(port)}`) } } }))
+    await broker.grant(APP, 'tcp.listen.local', listening)
+    await broker.grant(APP, 'tcp.listen.network', listening)
+    await broker.grant(APP, 'tcp.connect', OWN.map((port) => `127.0.0.1:${String(port)}`))
+    return { broker, listen, listenSecure, dial }
+  }
+
+  it('answers a listener on one as a port in use, in the very words of a port a program holds, and binds nothing', async () => {
+    const real = await (async () => {
+      const holder = createServer()
+      await new Promise<void>((resolve) => { holder.listen(0, '127.0.0.1', resolve) })
+      try {
+        return await bindTcpServer([{ lo: (holder.address() as { port: number }).port, hi: (holder.address() as { port: number }).port }], new AbortController().signal, 'local').then(() => undefined, (error: unknown) => error as Error & { code?: string, platformCode?: string })
+      } finally {
+        await new Promise<void>((resolve) => { holder.close(() => { resolve() }) })
+      }
+    })()
+    const { broker, listen, listenSecure } = await world()
+    for (const port of OWN) {
+      for (const scope of ['local', 'network'] as const) {
+        for (const refusal of [await rejection(broker.net.listen(APP, { port, scope })), await rejection(broker.net.listenSecure(APP, { port, scope, ...TLS }))]) {
+          expect([refusal.code, refusal.platformCode, refusal.message], `${String(port)} ${scope}`).toEqual([real?.code, real?.platformCode, real?.message])
+        }
+      }
+    }
+    expect(listen).not.toHaveBeenCalled()
+    expect(listenSecure).not.toHaveBeenCalled()
+  })
+
+  it('refuses a connection to one as denied before it dials, and lets the ports around it listen', async () => {
+    const { broker, listen, dial } = await world()
+    for (const port of OWN) expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port }))).code, String(port)).toBe('denied')
+    expect(dial).not.toHaveBeenCalled()
+    for (const port of OWN) await broker.net.listen(APP, { port: port + 1, scope: 'local' })
+    expect(listen).toHaveBeenCalledTimes(OWN.length)
+  })
+})
+
 // A port becomes held when an integration is installed or updated to declare it, which can be after another principal opened a listener there: the
 // registry tells the broker, which ends every other principal's listener on a port that is now held for someone else.
 describe('a port that becomes held ends the listeners other principals already have on it', () => {
