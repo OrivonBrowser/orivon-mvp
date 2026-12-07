@@ -79,7 +79,7 @@ export interface ContentAddress {
    */
   readonly resolver?: { readonly row?: string, readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
   /**
-   * The installed reader whose word is the CID of a name that leads to a key (`via: 'ipns-key'`, `pointersVerified` false): the registry id of its row. Nothing here read the key's latest value, so the page
+   * The installed reader whose word is the CID of a name that leads to a key whose latest value only a reader could read (`pointersVerified` is then false): the registry id of its row. Nothing here read the key's latest value, so the page
    * rests on the reader as much as on the CID, and a reader holds the page to the row's rating now: a pin whose row the browser no longer holds, or no longer reads as a reader that hashes every block, is held as a page nobody checked.
    */
   readonly reader?: { readonly row: string }
@@ -114,7 +114,7 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   const record = ownProperty(raw, 'record', isString)
   if (Object.hasOwn(raw, 'record') && (record === undefined || !CONTENT_RECORDS.has(record))) return null
   const reader = parseReader(raw)
-  if (reader === null || (reader !== undefined && (via !== 'ipns-key' || pointersVerified))) return null
+  if (reader === null || (reader !== undefined && pointersVerified)) return null
   return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
 }
 

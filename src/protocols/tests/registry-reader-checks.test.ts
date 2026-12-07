@@ -128,9 +128,9 @@ describe('a record that names a key, whose latest value only a reader could read
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
 
-  it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s', async () => {
+  it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s, and names the reader whose word it is', async () => {
     const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', { kind: 'dnslink', domain: 'example.org' }), READER)
-    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: READER } })
   })
 })
 
