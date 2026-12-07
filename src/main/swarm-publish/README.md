@@ -32,7 +32,7 @@ with nothing sent.
 
 1. The text is a base32 CIDv1. Text that is not one is `invalid`.
 2. The content id is a root the caller keeps in its own space. One never imported, one another site keeps and text that is no content id are all
-   `invalid`, so a site cannot probe another's space. What the caller keeps is asked of the IPFS code's `pins` as the caller itself would ask it (`../../packages/ipfs/main/kept-root.ts`): the folder was kept by whichever provider answers the store group, so no other list says it. A store that cannot say is `unavailable`, never "not kept". This is asked
+   `invalid`, so a site cannot probe another's space. A store that cannot say what a caller keeps is `unavailable`, never "not kept". This is asked
    before any job of the caller and the folder is looked at: a caller that dropped the folder is refused, in the same words, and learns nothing of an
    upload of it that ended, failed or is still under way (a failure that was not handed over stays for the caller that keeps the folder).
 3. The node is ready, the folder is read as a list of paths and sizes (a file of more than 4 MiB, more than 2,000 files or 500 folders, a name an
