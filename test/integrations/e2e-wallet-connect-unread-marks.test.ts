@@ -23,7 +23,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
+import { WALLET_ACCOUNT_NAME, waitForWalletProviders } from './wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const ETH = 'ETH_0_1'
@@ -60,6 +60,8 @@ beforeAll(async () => {
   chrome = launched.chrome
   userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
   await stubNativeDialogs(app)
+  // The question names the address the site would be given only once the wallet package's Account has answered: on a first start that is some seconds in, and longer on a loaded machine.
+  await waitForWalletProviders(app)
   const tree = JSON.stringify({ bundleHash: LEVEL_4, leaves: { '/index.html': 'sha256:' + 'c'.repeat(64) } })
   server = await startAppServer({ '/.well-known/orivon-ddoc.json': { type: 'application/json', body: tree } })
   await registerBareSite(app, server.origin, 'wallet-unread-marks')

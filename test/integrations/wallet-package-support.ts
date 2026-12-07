@@ -153,6 +153,15 @@ export const answeredCoins = async (app: ElectronApplication): Promise<readonly 
   return codes.filter((code) => (routing?.answering(code) ?? []).length > 0)
 }, [...COIN_CODES])
 
+/**
+ * Waits until the browser has a provider for each coin of the wallet. The wallet package's first start adds them some seconds in, once its Account and its Address lists have answered; a popover or a
+ * question drawn before then is built from what the wallet knew at that moment, so it has no row for a coin that had no provider yet and no line for the address a site would be given.
+ */
+export async function waitForWalletProviders (app: ElectronApplication): Promise<void> {
+  const ready = await waitFor(async () => (await answeredCoins(app)).length === COIN_CODES.length, 90_000)
+  expect(ready, 'the browser has a provider for each coin of the wallet').toBe(true)
+}
+
 /** Whether the wallet's host holds a view now. */
 export const hostLive = async (app: ElectronApplication): Promise<boolean> => (await seamRaw<readonly string[]>(app, 'live')).includes(WALLET_PRINCIPAL)
 
