@@ -11,7 +11,7 @@ import type { FromHost, LightClientConfig, LightClientState } from '../../../pro
 import type { LightClient } from '../../../protocols/verifier-host/service.js'
 import { createCcipRequest } from './ccip.js'
 import { SERVERS, checkpointsOf } from './checkpoints.js'
-import type { CheckpointStore, EthereumNetwork } from './checkpoints.js'
+import type { CheckpointReading, CheckpointStore, EthereumNetwork } from './checkpoints.js'
 import { ServersWaiting } from './servers.js'
 import type { ServersInUse } from './servers.js'
 
@@ -36,10 +36,12 @@ export interface ChainSourceDeps {
   readonly servers?: () => Promise<ServersInUse>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
+  /** A test build's stand-ins for the checkpoint's servers and the release's age (`test-seam.ts`); Ethereum's own network only. */
+  readonly test?: { readonly beaconApis?: readonly string[], readonly shippedAgeDays?: number }
 }
 
 /** The source of one network, and the way to give its client back at once (the person changed the servers). */
-export type ChainSource = EthSource & { readonly release: () => void }
+export type ChainSource = EthSource & { readonly release: () => void, readonly checkpointReading: () => CheckpointReading }
 
 export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const { network, fetch, store } = deps
@@ -48,7 +50,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const start = deps.start ?? startHeliosLightClient
   /** The servers the running client was started with; the checkpoint's voices follow them. */
   let chosen: ServersInUse | undefined
-  const checkpoints = checkpointsOf({ network, fetch, store, now, servers: () => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true }) })
+  const checkpoints = checkpointsOf({ network, fetch, store, now, servers: () => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true }), ...(deps.test === undefined ? {} : { test: deps.test }) })
   const pace = network === 'mainnet' ? DIRECT_LIGHT_CLIENT_PACE : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
 
   let running: Promise<LightClient> | undefined
@@ -127,6 +129,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     status: () => state,
     ccipRequest: createCcipRequest(fetch),
     by: 'helios',
-    release
+    release,
+    checkpointReading: checkpoints.reading
   }
 }

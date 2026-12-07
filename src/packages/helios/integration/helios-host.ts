@@ -10,6 +10,7 @@ import { CLIENT_CONDITION, createClientCondition } from './client-condition.js'
 import { storedCheckpoints } from './checkpoints.js'
 import { ETHEREUM_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
 import { SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
+import { heliosTestFrom, offerReading } from './test-seam.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
@@ -19,6 +20,8 @@ const routed = globalThis.fetch.bind(globalThis)
 const fetch = async (url: string, init?: RequestInit): Promise<Response> => await routed(url, init)
 const storage = window.localStorage
 const store = storedCheckpoints(storage)
+// A test build lends the page its own beacon servers and the age it takes the release's checkpoint to be; an ordinary build lends nothing, and the page then offers no reading of its checkpoint.
+const test = heliosTestFrom(surface as typeof surface & { readonly testValue?: (name: string) => string | undefined })
 
 // What an earlier version kept as the server settings, when the browser lends it, is kept here before any client can start on the person's choice.
 const carry = carryGate(importOffered({
@@ -39,12 +42,14 @@ const ethereum = createChainSource({
   fetch,
   store,
   onState: clientOf('mainnet'),
+  ...(test === undefined ? {} : { test }),
   servers: async () => {
     if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your earlier servers did not finish: restart Orivon to try again')
     return effectiveServers(readSettings(storage), DEFAULT_ENDPOINTS)
   }
 })
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
+offerReading(window, test, ethereum.checkpointReading)
 window.addEventListener('storage', (event) => { if (event.key === SETTINGS_KEY || event.key === null) ethereum.release() })
 
 surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum }))

@@ -260,13 +260,13 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
       throw new TypeError('unreachable')
     }
     /** Both servers vouch for `root` as the first block of the epoch `ageSeconds` before `now`, and the consensus server bootstraps it. */
-    const serve = (root: string, now: number, ageSeconds: number): void => {
+    const serve = (root: string, now: number, ageSeconds: number, vouching: readonly string[] = [FIRST, SECOND], bootstrapping: string = DEFAULT_ENDPOINTS.consensusRpc): void => {
       const slot = epochStart(now, ageSeconds)
-      for (const server of [FIRST, SECOND]) {
+      for (const server of vouching) {
         answers.set(server, { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } })
         answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
       }
-      answers.set(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
+      answers.set(`${bootstrapping}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
     }
     return { fetch, asked, serve, headers: () => asked.filter((url) => url.endsWith('/headers/finalized')) }
   }
@@ -284,6 +284,36 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
 
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
+
+  it('says its checkpoint is the release\'s while that stands, and asks the servers a test build lends, with the release taken to be as old as it says, when it has aged out', async () => {
+    const { started, servers, clock, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(source.checkpointReading()).toMatchObject({ ok: true, source: 'release', asked: DEFAULT_ENDPOINTS.checkpointBeaconApis })
+    expect(started).toHaveLength(1)
+    const lent = ['http://127.0.0.1:41001', 'http://127.0.0.1:41002']
+    const standing = standIn()
+    const beacons = beacon()
+    const aged = createChainSource({ network: 'mainnet', fetch: beacons.fetch, store: storedCheckpoints(memory()), now: () => clock.at, start: standing.start, test: { beaconApis: lent, shippedAgeDays: 30 } })
+    expect(aged.checkpointReading()).toMatchObject({ ok: false, problem: 'too-old', asked: lent })
+    beacons.serve(ROOT, clock.at, 600, lent, lent[0] as string)
+    await aged.provider.request({ method: 'eth_blockNumber' })
+    expect(standing.started[0]?.config.checkpoint).toBe(ROOT)
+    expect(beacons.headers().sort()).toEqual(lent.map((server) => `${server}/eth/v1/beacon/headers/finalized`))
+    expect(aged.checkpointReading()).toMatchObject({ ok: true, source: 'fetched', asked: lent })
+    expect(servers.asked).toEqual([])
+  })
+
+  it('says why no checkpoint is usable when the servers a test build lends disagree', async () => {
+    const standing = standIn()
+    const beacons = beacon()
+    const clock = { at: (SHIPPED.timestamp + DAY) * 1000 }
+    const lent = ['http://127.0.0.1:41001', 'http://127.0.0.1:41002']
+    beacons.serve(ROOT, clock.at, 600, [lent[0] as string], lent[0] as string)
+    beacons.serve(`0x${'cd'.repeat(32)}`, clock.at, 600, [lent[1] as string], lent[1] as string)
+    const source = createChainSource({ network: 'mainnet', fetch: beacons.fetch, store: storedCheckpoints(memory()), now: () => clock.at, start: standing.start, test: { beaconApis: lent, shippedAgeDays: 30 } })
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(source.checkpointReading()).toMatchObject({ ok: false, problem: 'too-old', fetchProblem: 'disagree' })
+  })
 
   it('asks nobody while the checkpoint in use stands, and renews at once, from what two servers agree on, when the consensus server has no bootstrap for it', async () => {
     const { started, servers, clock, store, source } = launch()
