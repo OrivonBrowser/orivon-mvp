@@ -27,12 +27,12 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       await stubNativeDialogs(running)
       const chrome = findChrome(running)
 
-      // A built-in package: its module is drawn in a page of its own.
+      // A package the build carries: its module is drawn in a page of its own, its header naming the site it updates from as an added package's does.
       let page = await openPackagePage(running, chrome, 'orivon.ipfs')
       const shown = await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })
       check(`the address bar shows the address of the package page (${JSON.stringify(shown.info)})`, shown.ok)
       check('the page has no Settings sidebar', await page.locator('.sidebar, .nav-item').count() === 0)
-      check(`the header says the package is built in, with no verified mark (${JSON.stringify(await page.locator('.gui-meta').textContent())})`, (await page.locator('.gui-origin').textContent()) === 'Built in' && await page.locator('.gui-verified').count() === 0)
+      check(`the header names the site the package updates from, as an added package's does (${JSON.stringify(await page.locator('.gui-meta').textContent())})`, (await page.locator('.gui-origin').textContent()) === 'From ipfs.orivon.eth')
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'IPFS' && (await page.locator('.gui-name').textContent()) === 'orivon.ipfs')
       await page.waitForSelector('#row-pinning-service .pinning-form')
       check('the node\'s settings are drawn, and then the Pinning service section', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Your IPFS node,Pinning service')
