@@ -109,7 +109,7 @@ export interface CidEvidence {
   readonly failedResource?: string
 }
 
-/** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`). */
+/** What a reader checked its bytes against: `<type>:<value>`, which the record type allows (`cid:` for content an IPFS reader read, `arw:`, `btmh:`, `btih:`). */
 export interface IdentityEvidence {
   readonly source: 'live'
   readonly identity: string
@@ -243,9 +243,9 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
   return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
 }
 
-const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih', 'ethfs'])
+const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['cid', 'arw', 'btmh', 'btih', 'ethfs'])
 
-/** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. */
+/** What a provider files an identity a source reported under: its prefix and the rest (`cid:<cid>` is the CID a provider files a page of IPFS content under, as a root the host gathered is); none for a prefix no provider takes, whatever a source says. */
 function assessableOf (identity: string): Assessable | undefined {
   const colon = identity.indexOf(':')
   const kind = identity.slice(0, colon)
