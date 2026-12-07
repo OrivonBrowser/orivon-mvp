@@ -1,6 +1,7 @@
 // A row a protocol brought to the load order: a name's record that names an address of the protocol's scheme becomes a call to the integration that declared the row,
 // with the record's own authority and no second look-up of the name.
 import { describe, expect, it } from 'vitest'
+import { pointerChainVerdict } from '../../resolution/pointer-chain.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
@@ -242,6 +243,16 @@ describe('a row that serves content by id', () => {
     expect(asked).toEqual(['example.org'])
     expect(seen.canonical).toEqual([CID])
     expect(loaded.root).toEqual({ identity: `cid:${CID}` })
+  })
+
+  it('records the host\'s own read of the DNS name as a hop of the chain, which no source followed, so the chain is not verified through DNS', async () => {
+    const loaded = await createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`), async () => `/ipfs/${CID}`).mount('example.org', [named], undefined, 'https://example.org')
+    expect(loaded.pointers).toEqual([
+      expect.objectContaining({ step: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` } }),
+      { step: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }
+    ])
+    expect(pointerChainVerdict(loaded.pointers)).toMatchObject({ verified: false })
+    expect((await createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`)).mount('example.org', [byId], undefined, 'https://example.org')).pointers).toHaveLength(1)
   })
 
   it('is refused before the DNS name is looked up, and the row is asked nothing, when the host refuses the integration for this load', async () => {

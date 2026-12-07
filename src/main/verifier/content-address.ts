@@ -1,4 +1,5 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
+import { readPointerOf } from '../../protocols/resolution/record-address.js'
 import { HELIOS } from '../../protocols/resolution/records.js'
 import type { ContentIdentity, ContentPointer, ContentRoot } from '../../protocols/resolution/records.js'
 import { checkReport } from '../../standards/record-identity.js'
@@ -9,14 +10,17 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
  * The CID a pin may record for a mounted site, or undefined when its root names none. A root that is a CID is the host's own word. A root that is an identity (a site an installed
  * reader read: the IPFS and Swarm readers are such) names a CID only when the walk marked the answer `verified` (the reader's protocol declares that record type its identity, and it
  * reported the identity the record itself names outright, so the pin's CID is the one the contenthash holds) and the record's own pointer is that CID: a reader's word about a CID the
- * record does not name, or about what an IPNS key or a DNSLink name pointed at, is not a content address the pin may keep.
+ * record does not name, or about what an IPNS key pointed at, is not a content address the pin may keep. A DNS name's value the browser read itself names its content outright, as a record
+ * of it does (`readPointerOf`), so the pin keeps that CID, and the hop through DNS stays in the chain, which is then not verified.
  */
 function pinnedCid (provenance: SiteProvenance, root: ContentRoot | ContentIdentity, pointer: ContentPointer): string | undefined {
   if (!('identity' in root)) return root.kind === 'ddoc' ? undefined : root.cid
   const served = provenance.servedFrom
-  if (served?.checks !== 'verified' || served.record === undefined || (pointer.kind !== 'ipfs' && pointer.kind !== 'swarm')) return undefined
-  const report = checkReport(served.record, { pointer }, root, provenance.pointers)
-  return report.ok && report.fixed ? pointer.cid : undefined
+  if (served?.checks !== 'verified' || served.record === undefined) return undefined
+  const read = readPointerOf(served.record, pointer, provenance.pointers)
+  if (read.pointer.kind !== 'ipfs' && read.pointer.kind !== 'swarm') return undefined
+  const report = checkReport(served.record, { pointer: read.pointer }, root, read.followed)
+  return report.ok && report.fixed ? read.pointer.cid : undefined
 }
 
 /**
