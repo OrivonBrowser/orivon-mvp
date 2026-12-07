@@ -34,8 +34,9 @@ type Fixture = Awaited<ReturnType<typeof listFixtureSite>>
  * The listing a launch is given: the vendored `sites` and, added before the first window and holding their `orivon.<folder>` names, the `packets` that stand in for the build's own (absent: the build's own
  * are added). Each of `swap` stands in for the build's packet of the same folder while the others are added as they are; it is read only where `packets` is absent.
  * `alongside` adds the `packets` to the build's own instead, for a spec whose subject is not the packets the build carries and whose names the build's resolvers answer (the ENS package answers `.eth`).
+ * `only` keeps just the build's own packets of the folders it names, each adding the ids listed for it (all of its ids when the list is empty), and adds no other; it is read only where `packets` is absent.
  */
-export function writeListing (sites: readonly Fixture[], packets?: readonly Fixture[], swap?: readonly Fixture[], alongside = false): Listing {
+export function writeListing (sites: readonly Fixture[], packets?: readonly Fixture[], swap?: readonly Fixture[], alongside = false, only?: Readonly<Record<string, readonly string[]>>): Listing {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-preinstalled-'))
   const path = join(folder, 'sites.json')
   let count = 0
@@ -47,7 +48,7 @@ export function writeListing (sites: readonly Fixture[], packets?: readonly Fixt
     }
     return { site, directory }
   })
-  writeFileSync(path, JSON.stringify({ sites: written(sites), ...(packets === undefined ? {} : { [alongside ? 'alsoPackets' : 'packets']: written(packets) }), ...(swap === undefined ? {} : { swap: written(swap) }) }))
+  writeFileSync(path, JSON.stringify({ sites: written(sites), ...(packets === undefined ? {} : { [alongside ? 'alsoPackets' : 'packets']: written(packets) }), ...(swap === undefined ? {} : { swap: written(swap) }), ...(only === undefined ? {} : { only }) }))
   return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
 }
 

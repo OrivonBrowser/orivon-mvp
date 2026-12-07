@@ -112,6 +112,13 @@ export const loadedExtensionCount = async (app: ElectronApplication): Promise<nu
 export const withoutPackets = (): Listing => writeListing([], [])
 
 /**
+ * The listing a launch is given when the packets are not what the spec is about but one integration of one of them is what it reads through: the build adds the packets of the folders `only` names (a package's name
+ * without `orivon.`) as it has them, each adding just the ids listed for it, and no other packet. A site served from the address of its own content is read by the IPFS package's reader, so a spec that installs one
+ * adds that reader and leaves the package's node, and every other packet, out: a node that stands Off for its reading row shows a card of its own.
+ */
+export const withOnlyPackets = (only: Readonly<Record<string, readonly string[]>>): Listing => writeListing([], undefined, undefined, false, only)
+
+/**
  * Writes the profile's record of the sites tried as the browser leaves it for a packet that was added and then removed by the person: `packet` is held and is not added at the
  * first start. A spec that seeds a profile with a person's own extensions leaves the browser's default extension out this way, so the profile holds those alone.
  */

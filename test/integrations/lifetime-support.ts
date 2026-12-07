@@ -6,7 +6,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import type { LifetimeFacts } from '../../src/main/dev/dev-integration-lifetime.js'
 import { closeElectron } from '../support/launch-electron.mjs'
-import { isPacketRow } from '../support/preinstalled-packets.js'
+import { isPacketRow, packetRowId } from '../support/preinstalled-packets.js'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
@@ -16,6 +16,8 @@ import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.m
 import { sealProbeSiteFiles } from '../apps/integrations/seal-probe/site.mjs'
 import { seam } from './channel-support.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 
 export const PROBE_SITE = 'lifeprobe.eth'
 export const PROBE_ORIGIN = `https://${PROBE_SITE}`
@@ -62,6 +64,15 @@ export interface LaunchOptions {
 
 const NAMES = (probe: boolean): Record<string, string> => probe ? { [PROBE_SITE]: 'probe' } : {}
 
+/** How long a launch waits for the IPFS package's reader to be added: a pass the first window does not wait for in full, or that is tried again in the background, adds it after the window is up. */
+const READER_ADDED_MS = 45_000
+
+/** Whether the profile holds a row of the IPFS package's reader, which reads the address each site here is served from: a site is installed once it does. */
+async function readerAdded (app: ElectronApplication): Promise<boolean> {
+  const reader = packetRowId(IPFS_PACKET, IPFS_DECLARATION_ID)
+  return await waitFor(() => readInstalledEntries(profileOf(app)).some((entry) => entry.id === reader || entry.id.startsWith(`${reader}@`)), READER_ADDED_MS)
+}
+
 /** Launches the shell and installs the node (and the probe), the question answered Add to browser. Nothing starts a host but a browser start that finds one asking for Background execution. */
 export async function launchSites (options: LaunchOptions): Promise<LifetimeRun> {
   const probe = options.probe === true
@@ -75,6 +86,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   let app: ElectronApplication | undefined
   try {
     app = await launchPhase(rig, { names: NAMES(probe), owners: ownedByPublisher(...Object.keys(NAMES(probe))), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    if (!await readerAdded(app)) throw new Error('the IPFS package\'s reader was not added, so no site served from the address of its content can be installed')
     await devGrant(app, grantRequest(nodeOrigin, manifestOf('app.orivon.integrations.lifetime.node', 'Node site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
