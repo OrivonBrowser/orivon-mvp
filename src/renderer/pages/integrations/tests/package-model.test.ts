@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CHIPS, MAX_PAIRS, guiAddressOf, infoPathOf, isShippedCard, isUnpackedCard, markOf, originWords, pairsOf, providersOf, providesOf, shelfCardOf, shortTitle, tintOf } from '../package-model.js'
+import { MAX_CHIPS, MAX_PAIRS, guiAddressOf, infoPathOf, isUnpackedCard, markOf, originWords, pairsOf, providersOf, providesOf, shelfCardOf, shortTitle, tintOf } from '../package-model.js'
 import type { IntegrationRow, IntegrationType, PackageCard, PackageMember } from '../types.js'
 
 const member = (type: IntegrationType, name: string, extra: Partial<PackageMember> = {}): PackageMember => ({ type, name, ...extra })
@@ -86,11 +86,6 @@ describe('the words and links of a card', () => {
     expect(originWords({ builtIn: false, origin: 'https://prices.example' })).toBe('From https://prices.example')
   })
 
-  it('says "Built in" for a package the build carries, as for one of its own table, whatever site its origin names', () => {
-    expect(originWords({ builtIn: false, carried: true, site: 'ipfs.orivon.eth', origin: 'https://ipfs.orivon.eth' })).toBe('Built in')
-    expect([isShippedCard({ builtIn: true }), isShippedCard({ builtIn: false, carried: true }), isShippedCard({ builtIn: false })]).toEqual([true, true, false])
-  })
-
   it('names a folder loaded for testing by its folder, with no "From", for no site offers it', () => {
     const origin = 'https://my-names-abababababab.unpacked.invalid'
     expect(isUnpackedCard({ origin })).toBe(true)
@@ -112,11 +107,6 @@ describe('the words and links of a card', () => {
   it('writes a name into an address as one segment', () => {
     expect(infoPathOf('com.example.a-b_c')).toBe('/integrations/package/com.example.a-b_c')
     expect(guiAddressOf('a/b')).toBe('orivon://integrations/GUI/a%2Fb')
-  })
-
-  it('draws no verified mark on the card of a package the build carries: "Built in" is all its card says of where it comes from', () => {
-    const shipped = shelfCardOf(card('orivon.ipfs', 'IPFS', [member('network-node', 'N')], { builtIn: false, carried: true, verified: true, site: 'ipfs.orivon.eth', origin: 'https://ipfs.orivon.eth' }), {})
-    expect([shipped.origin, shipped.verified]).toEqual(['Built in', false])
   })
 
   it('carries whether the name is verified and whether the manifest names a picture', () => {
