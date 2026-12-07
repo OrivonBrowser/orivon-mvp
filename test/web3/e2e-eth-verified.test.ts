@@ -59,11 +59,13 @@ async function listen (handler: Parameters<typeof createServer>[1]): Promise<{ s
 
 it('[app:eth-name-loads-verified] loads a .eth name from verified IPFS content, refuses a tampered block, and grants the page no loopback privilege', async () => {
   await runPhase('eth-verified', async (check) => {
-    // Two gateways, each the only source of its sites: the one that lies about
-    // script.eth is dropped for the session, and broken.eth's refusal must
-    // still come from its own tampered block, on the other.
+    // The reader asks the three gateways its declaration lists, in that order. The first two are each the only source of their sites: the one that lies about
+    // script.eth is dropped for the session, and broken.eth's refusal must still come from its own tampered block, on the other. The third is up and holds
+    // none of these sites, so it answers "not found" at once; a third that refused the connection would be an outage, which the reader waits out across its
+    // passes (about 10 s) before it says the block failed its check, longer than the address bar waits for the page.
     const gateway = await startNamedGateway({ site: SITE, script: SCRIPTED })
     const brokenGateway = await startNamedGateway({ broken: BROKEN, single: SINGLE_FILE })
+    const bystander = await startNamedGateway({})
     const loopback = await listen((_req, res) => { res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('loopback service') })
     const publicPage = await listen((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>public page</title><body>public</body>') })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
@@ -75,7 +77,7 @@ it('[app:eth-name-loads-verified] loads a .eth name from verified IPFS content, 
         args: [HERMETIC_RESOLVER, `--ip-address-space-overrides=${HOST}:${String(publicPage.port)}=public`],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}`, 'broken.eth': `ipfs://${brokenGateway.roots['broken']!}`, 'script.eth': `ipfs://${gateway.roots['script']!}`, 'single.eth': `ipfs://${brokenGateway.roots['single']!}` }),
-          ...ipfsGatewayEnv(gateway, brokenGateway)
+          ...ipfsGatewayEnv(gateway, brokenGateway, bystander)
         }
       })
       const running = app
@@ -120,6 +122,7 @@ it('[app:eth-name-loads-verified] loads a .eth name from verified IPFS content, 
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()
       await brokenGateway.close()
+      await bystander.close()
       loopback.server.close()
       publicPage.server.close()
     }
