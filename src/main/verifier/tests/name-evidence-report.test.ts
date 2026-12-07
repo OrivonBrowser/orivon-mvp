@@ -46,7 +46,7 @@ describe('a source that reported the identity its record names', () => {
   })
 
   it('gives a CID a reader reported as cid:<cid> to a score provider as the CID only when the walk marked it verified and named the reader', () => {
-    const reported = (served: SiteProvenance['servedFrom']) => provenance({ root: { identity: `cid:${CID}` }, servedFrom: served })
+    const reported = (served: NonNullable<SiteProvenance['servedFrom']>) => provenance({ root: { identity: `cid:${CID}` }, servedFrom: served })
     const verified = { source: IPFS_NODE, record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: IPFS_NODE, name: 'IPFS' } }
     const evidence = liveNameEvidence(reported(verified), NOW, {}, false, IPFS_INSTALLED_ROWS)
     expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
