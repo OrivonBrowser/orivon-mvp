@@ -52,9 +52,9 @@ describe.skipIf(!fetched)('the IPFS node while the whole browser and the nodes a
     const nodeRequests = (): typeof socks.requests => socks.requests.filter((request) => request.userId === own)
     expect(await waitFor(() => nodeRequests().length >= 2, 120_000), `the node reached the tunnel as its integration: ${JSON.stringify(socks.requests.slice(0, 6))}`).toBe(true)
     expect(nodeRequests().every((request) => request.password !== undefined), 'every request signed in').toBe(true)
-    // The node reads by the peers it holds an address for (the light DHT's literal bootstrap peer), so it asks the browser for no name of its own while it does. A name it does ask
-    // for, as its HTTP client does for a host (a lookup service by name), is the page's `net.lookup`: the spec asks it as the node's principal, and the name must reach the tunnel
-    // as a DNS-over-HTTPS endpoint dialled by name, never answered by this computer.
+    // The check holds in either routing mode. The node's page does not yet hand it the person's lookup-service choice, so it starts on the light DHT and asks the browser for no name of
+    // its own while it reads by a literal bootstrap peer; with the choice restored it asks its lookup services by name. Either way a name it asks for is the page's `net.lookup`, so
+    // the spec asks that as the node's principal: the name must reach the tunnel as a DNS-over-HTTPS endpoint dialled by name, never answered by this computer.
     await netCall(app, `lookup({ hostname: ${JSON.stringify(LOOKED_UP)} })`)
     expect(await waitFor(() => nodeRequests().some((request) => request.addressType === 'domain' && DOH_HOSTS.includes(request.destination)), 60_000), `its names went to the tunnel unresolved, the DNS-over-HTTPS endpoint among them: ${JSON.stringify(nodeRequests().map((request) => [request.addressType, request.destination]))}`).toBe(true)
     expect(nodeRequests().every((request) => request.addressType !== 'domain' || request.destination !== LOOKED_UP), 'the name itself is never dialled: it travels inside the endpoint\'s query').toBe(true)
