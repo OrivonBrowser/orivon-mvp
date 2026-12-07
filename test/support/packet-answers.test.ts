@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -63,6 +63,28 @@ describe('the answer a test launch gives the provider a built packet names', () 
       expect(servers['first.example:443']).toBeGreaterThan(1)
       expect([servers['second.example:443'], servers['names.example:443']]).toEqual([1, 1])
       expect(env['NODE_EXTRA_CA_CERTS']).toMatch(/cert\.pem$/)
+    } finally {
+      await stop?.()
+    }
+  }, 60_000)
+
+  it('adds the gateway\'s certificate to the ones the launch already trusts, so a spec\'s own server stays trusted', async () => {
+    const app = appWith(provider('https://scores.example.eth/score'))
+    const folder = join(app, 'out', 'main', 'packets', 'ipfs', '.well-known')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'orivon.json'), JSON.stringify({ integrations: [{ type: 'protocol', id: 'ipfs', schemes: ['ipfs'], capabilities: { net: { https: { connect: ['first.example:443'] } } } }] }))
+    const own = join(app, 'own.pem')
+    const pem = '-----BEGIN CERTIFICATE-----\nc3BlYydzIG93biBzZXJ2ZXI=\n-----END CERTIFICATE-----\n'
+    writeFileSync(own, pem)
+    const env: Record<string, string | undefined> = { NODE_EXTRA_CA_CERTS: own }
+    const stop = await answerPacketProviders(env, app)
+    try {
+      const trusted = env['NODE_EXTRA_CA_CERTS'] ?? ''
+      expect(trusted, 'the path the launch hands the app').not.toBe('')
+      const bundle = readFileSync(trusted, 'utf8')
+      expect(bundle, 'the spec\'s own certificate is still there').toContain(pem)
+      expect(bundle.match(/-----BEGIN CERTIFICATE-----/g), 'and the gateway\'s beside it').toHaveLength(2)
+      expect(readFileSync(own, 'utf8'), 'the file the spec wrote is not touched').toBe(pem)
     } finally {
       await stop?.()
     }
