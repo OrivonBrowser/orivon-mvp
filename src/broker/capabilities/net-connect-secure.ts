@@ -117,7 +117,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && deps.ownAddress !== undefined && !isLiteral(host)
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
-        standIn = deps.testServer?.(`${host}:${String(port)}`)
+        // A caller on a route has none: its connection goes by the route, as a plain connection's does, so a test sees what the route carried.
+        standIn = viaRoute ? undefined : deps.testServer?.(`${host}:${String(port)}`)
         if (standIn !== undefined) {
           if (reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')

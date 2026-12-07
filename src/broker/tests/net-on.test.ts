@@ -111,6 +111,24 @@ describe('a test\'s stand-in server', () => {
   })
 })
 
+describe('a test\'s stand-in server and the broker\'s own route for a key', () => {
+  const stood = () => ({ ...dialing(), testServer: (server: string) => server === 'carried.example:443' ? 4443 : undefined })
+
+  it('never answers a secure connection of a key that has a route: the route carries it, as it carries a plain one', async () => {
+    const deps = stood()
+    const route = recordedRoute()
+    const broker = routedBroker(route.route, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: ['carried.example:443'] } } }, [['https.connect', ['carried.example:443']], ['tcp.connect', ['carried.example:443']]])
+
+    await rejection(broker.net.connectSecure(APP, { host: 'carried.example', port: 443 }))
+    await rejection(broker.net.connect(APP, { host: 'carried.example', port: 443 }))
+
+    expect(route.connects).toEqual([{ host: 'carried.example', port: 443 }, { host: 'carried.example', port: 443 }])
+    expect(deps.dialSecure).not.toHaveBeenCalled()
+    expect(deps.dial).not.toHaveBeenCalled()
+  })
+})
+
 describe('the loopback rule of a host instance', () => {
   it('refuses a connection to a local port the gate says another route holds, before anything is dialled, and serves every other port', async () => {
     const deps = dialing()
