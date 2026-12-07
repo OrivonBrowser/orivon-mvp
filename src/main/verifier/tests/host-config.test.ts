@@ -80,10 +80,14 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     expect(used(seam(), rowsOf('off', 'ask'))).toBe(false)
   })
 
-  it('keeps the node and the gateways as they are for a test seam that names a fixture for the node, but for the gateways row, which a test build reads', () => {
+  it('keeps the node and the gateways as the person\'s order has them for a test seam that names a fixture for the node, so the gateways Ask or are Off as they are for a person', () => {
     const named = seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } })
-    expect(effectiveLoadOrder(rowsOf('on', 'off'), named)).toEqual(rowsOf('on', 'on'))
-    expect(used(named, rowsOf('on', 'ask'))).toBe(true)
+    const asking = rowsOf('on', 'ask')
+    expect(effectiveLoadOrder(asking, named)).toBe(asking)
+    expect(effectiveLoadOrder(rowsOf('on', 'off'), named)).toEqual(rowsOf('on', 'off'))
+    expect(effectiveLoadOrder(rowsOf('off', 'on'), named)).toEqual(rowsOf('off', 'on'))
+    expect(used(named, asking)).toBe(true)
+    expect(used(named, rowsOf('off', 'on'))).toBe(false)
   })
 
   it('keeps the other rows of the order as they are', () => {

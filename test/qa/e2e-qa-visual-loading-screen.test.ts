@@ -3,7 +3,7 @@
 // the step "Showing the page" waiting for some of the files its page asked for after its document (a long path cut, the count whole), and the five marks a stage can wear. Audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
 // reader (npm run qa:report lists them).
 //
-// The first state is a real load: the node row of the test seam never answers, so its fetch of the page is the step going. The next two tell
+// The first state is a real load: the node row of the test seam serves the address's root, which its reader reads before the content step is done, and holds the page's file back, so its fetch of the page is the step going. The next two tell
 // main the steps of a load that no fixture can hold still (a source that gave up while the next is tried), through the test build's seam, and
 // go the whole way from main's store to the page. The clock of the cover page is held at 3 s so the time reads the same on every run; what
 // moves with the real time (the sliding hairline) is masked.
@@ -138,7 +138,8 @@ function endedWithFiles (startedAt: number, files: PageFiles | undefined): LoadS
 for (const scheme of SCHEMES) {
   it(`the loading screen shows the ruler, the step being tried and what failed before (${scheme})`, async () => {
     const site = { 'index.html': '<!doctype html><meta charset="utf-8"><title>loading screen fixture</title><body>the page</body>' }
-    const node = await startNamedGateway({ site }, { hang: true })
+    const node = await startNamedGateway({ site })
+    const releasePage = node.hold('site', 'index.html')
     const gateway = await startNamedGateway({ site })
     const root = gateway.roots['site']!
     const host = `${root}.ipfs.orivon`
@@ -154,7 +155,7 @@ for (const scheme of SCHEMES) {
         const ruler = async (): Promise<string> => (await cover.locator('.loading-screen-stage').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['state']))).join()
         const by = async (): Promise<string | null> => await cover.locator('.loading-screen-by').textContent()
 
-        // A real load: the node row never answers, so its fetch of the page is the step going.
+        // A real load: the node row serves the root and holds the page's file back, so its fetch of the page is the step going.
         const fetching = await waitFor(async () => await ruler() === 'done,done,current' && await by() === NODE, 30_000)
         check('the node row is fetching the page: Name done, Content done, Page current', fetching, JSON.stringify([await ruler(), await by()]))
         if (!fetching) throw new Error(`the screen never reached the node row: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
@@ -162,7 +163,7 @@ for (const scheme of SCHEMES) {
         const hairline = await windowRects(app, cover, ['.loading-screen-bar'])
         await state(check, app, `loading-screen-page-${scheme}`, {
           expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "Orivon's IPFS node" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching the page"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time). No line of what was tried before. ${SAME_FRAME}`,
-          action: 'Typed ipfs://<root> with the node row never answering; read the screen while the node row fetched the page, with the cover page clock held at 3 s.',
+          action: 'Typed ipfs://<root> with the node row holding the page\'s file back; read the screen while the node row fetched the page, with the cover page clock held at 3 s.',
           ignore: hairline,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
@@ -271,6 +272,7 @@ for (const scheme of SCHEMES) {
         })
       })
     } finally {
+      releasePage()
       await closeElectron(app)
       await node.close()
       await gateway.close()
