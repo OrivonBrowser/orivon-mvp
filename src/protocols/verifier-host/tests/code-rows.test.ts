@@ -14,7 +14,9 @@ const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 const OWN_ROW = 'https://reader.example#reader@ipfs'
 const ENDPOINT_ROW = 'https://mirror.example#mirror@ipfs'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
-const source = (row: string, handle: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle, claim: CLAIM.by.row, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
+/** The claim of the second scheme the same integration serves: a handle of its own, as a claim's handle names its scheme. */
+const CLAIM_SECOND: SchemeClaim = { scheme: 'ipns', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000002', name: 'Mynet reader' } }
+const source = (row: string, handle: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle, claims: [CLAIM.by.row, CLAIM_SECOND.by.row], name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
 const order = (...ids: readonly string[]): LoadRow[] => ids.map((id) => ({ id, mode: 'on' as const }))
 const siteOf = (identity: string | undefined, more: Partial<MountedSite> = {}): MountedSite => ({ gatherer: 'p00000000001', root: identity === undefined ? undefined : { identity }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }), ...more })
 
@@ -23,15 +25,16 @@ function rig (says: (row: string) => string | undefined = () => `cid:${CID}`, co
   const sources = [source(OWN_ROW, 'p00000000own', true), source(ENDPOINT_ROW, 'p0000000end0', false)]
   const handles = new Map(sources.map((each) => [each.handle, each.row]))
   const mounted: string[] = []
+  const schemes: string[] = []
   const asked: string[] = []
   const base: SchemeMounter = { mount: async () => { throw new Error('the scheme\'s own claim is never asked') } }
   const mounter = (walked: readonly LoadRow[]) => byRows({
     config: { protocolRows: sources },
-    claimOf: () => CLAIM,
-    answerer: { mount: async (_scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; mounted.push(row); return siteOf(says(row), more) } },
+    claimOf: (scheme) => scheme === CLAIM_SECOND.scheme ? CLAIM_SECOND : CLAIM,
+    answerer: { mount: async (scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; mounted.push(row); schemes.push(scheme); return siteOf(says(row), more) } },
     readerCounts: async (row) => { asked.push(row); return counts(row) }
   }, base, undefined, () => walked)
-  return { mounted, asked, read: async (walked: readonly LoadRow[], name = CID, signal?: AbortSignal) => await mounter(walked).mount('ipfs', name, 'code:https://app.example', signal, undefined) }
+  return { mounted, asked, schemes, read: async (walked: readonly LoadRow[], name = CID, signal?: AbortSignal, scheme = 'ipfs') => await mounter(walked).mount(scheme, name, 'code:https://app.example', signal, undefined) }
 }
 
 describe('a principal\'s code read through a row that does not check the content', () => {
@@ -40,6 +43,13 @@ describe('a principal\'s code read through a row that does not check the content
     await read(order(ENDPOINT_ROW, OWN_ROW))
     expect(asked).toEqual([OWN_ROW])
     expect(mounted).toEqual([OWN_ROW])
+  })
+
+  it('asks the row under its own scheme for an address of the integration\'s second scheme: main answers a call for a row under that scheme alone', async () => {
+    const { read, mounted, schemes } = rig()
+    await read(order(OWN_ROW), CID, undefined, 'ipns')
+    expect(mounted).toEqual([OWN_ROW])
+    expect(schemes).toEqual(['ipfs'])
   })
 
   it('answers unverifiable, and reads nothing, when every row the person has On is one that does not check', async () => {

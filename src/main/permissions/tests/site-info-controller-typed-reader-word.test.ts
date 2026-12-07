@@ -25,7 +25,7 @@ const ORIGIN = 'http://127.0.0.1:8875'
 const READER = 'https://reader.example#reader@ipfs'
 const CLAIM_ROW = 'pclaim000001'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: CLAIM_ROW, name: 'Mynet reader' } }
-const ROW_SOURCE = { row: READER, record: 'ipfs', scheme: 'ipfs', handle: 'prow000000001', claim: CLAIM_ROW, name: 'Mynet reader', checksIdentity: true as const }
+const ROW_SOURCE = { row: READER, record: 'ipfs', scheme: 'ipfs', handle: 'prow000000001', claims: [CLAIM_ROW], name: 'Mynet reader', checksIdentity: true as const }
 
 /** What the reader says it read: its identity, or nothing. */
 const siteOf = (identity: string | undefined): MountedSite => ({ gatherer: 'prow000000001', root: identity === undefined ? undefined : { identity }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })

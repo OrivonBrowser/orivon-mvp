@@ -17,7 +17,7 @@ const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 const ROW = 'https://reader.example#reader@ipfs'
 const SECOND = 'https://reader.example#reader@ipfs-second'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
-const source = (row: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle: `p${row.length.toString().padStart(11, '0')}`, claim: CLAIM.by.row, name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
+const source = (row: string, checks: boolean) => ({ row, record: 'ipfs', scheme: 'ipfs', handle: `p${row.length.toString().padStart(11, '0')}`, claims: [CLAIM.by.row], name: 'Mynet reader', ...(checks ? { checksIdentity: true as const } : {}) })
 const order = (...ids: readonly string[]): LoadRow[] => ids.map((id) => ({ id, mode: 'on' as const }))
 const walkOf = (rows: readonly LoadRow[], extra: Partial<SchemeWalk> = {}): SchemeWalk => ({ order: rows, deadlineAt: Date.now() + 10_000, consent: () => false, ...extra })
 

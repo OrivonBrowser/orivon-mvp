@@ -97,7 +97,8 @@ export function byRows ({ config, claimOf, answerer, readerCounts: asked }: Code
       const via = viaOfRow(source)
       const refused = tunnelReadRefusal(config, tunnel, via)
       if (refused !== undefined) throw refused
-      const mounted = await answerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+      // Under the row's own scheme: a protocol that serves several reads its rows under the first, and main answers a call for a row only under that scheme.
+      const mounted = await answerer.mount(via.scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
       const report = checkAddressReport(claim.identity as RecordType, name, mounted.root)
       if (!report.ok) throw new ResolutionError('unverifiable', clipMessage(`its report of what it loaded was refused: ${report.reason}`), true)
       // The bar of a page's walk and of a fetch's `checked`: a row's word is the check only when it reported the identity the address names.
