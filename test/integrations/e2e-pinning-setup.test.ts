@@ -87,7 +87,8 @@ it('[app:ipfs-pinning-service-connect] keeps a service only after it accepts the
   const file = readFileSync(credentialsFile(), 'utf8')
   for (const secret of [service.token, '127.0.0.1', port]) expect(file).not.toContain(secret)
   expect(await page.content()).not.toContain(service.token)
-  expect(await page.evaluate(() => [...document.querySelectorAll('input')].map((input) => input.value).join(''))).toBe('')
+  // Every box that holds typed text is empty; the node settings' two switches beside the form are checkboxes, which carry the value a checkbox has without one.
+  expect(await page.evaluate(() => [...document.querySelectorAll('input')].filter((input) => input.type !== 'checkbox').map((input) => input.value).join(''))).toBe('')
 
   // A new visit finds it kept, and Forget takes it away from the page and the file.
   const again = await openSection()
