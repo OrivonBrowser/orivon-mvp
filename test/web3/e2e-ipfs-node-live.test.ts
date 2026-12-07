@@ -16,7 +16,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, launchElectron, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER } from '../../src/protocols/ipfs-node/protocol.js'
 import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
@@ -53,7 +53,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
 
   /** The browser on the real network (the node's lookups are the browser's resolver's), on a fresh profile or on the kept `reuse`; its node page runs and holds the API port. */
   async function launchNode (reuse?: string): Promise<ElectronApplication> {
-    const launched = await launchOnNetwork({ env: { ORIVON_IPFS_NODE_DIR: COMPONENT_DIR }, ...(reuse === undefined ? {} : { reuseProfile: reuse }) })
+    const launched = await launchOnNetwork({ env: { ...REAL_IPFS_NODE, ORIVON_IPFS_NODE_DIR: COMPONENT_DIR }, ...(reuse === undefined ? {} : { reuseProfile: reuse }) })
     app = launched.app
     expect(await nodePageRuns(app), 'the node\'s page runs').toBe(true)
     return app
@@ -217,7 +217,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     const car = carOfDag(dag)
     const chunks: Uint8Array[] = []
     for (let at = 0; at < car.length; at += 300 * 1024) chunks.push(car.subarray(at, at + 300 * 1024))
-    const launched = await launchShell({ env: { ORIVON_IPFS_NODE_DIR: process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node') } })
+    const launched = await launchShell({ env: { ...REAL_IPFS_NODE, ORIVON_IPFS_NODE_DIR: process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node') } })
     const sites: AppServer[] = []
     try {
       const { site, view } = await openSite(launched.app, launched.chrome, 'ipfs-import-live', [{ code: 'IPFS_0_2', groups: ['read', 'store'] }])
@@ -242,7 +242,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
 
   it('opens an ipns:// DNSLink site through the shell: the node starts on demand and serves it', async () => {
     const componentDir = process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node')
-    const shell = await launchElectron({ appPath: '.', env: { ORIVON_IPFS_NODE_DIR: componentDir } })
+    const shell = await launchElectron({ appPath: '.', env: { ...REAL_IPFS_NODE, ORIVON_IPFS_NODE_DIR: componentDir } })
     try {
       await waitFor(async () => await shellWindowCount(shell) === 2)
       const chrome = findChrome(shell)

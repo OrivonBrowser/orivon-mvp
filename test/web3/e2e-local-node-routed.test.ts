@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -27,7 +27,7 @@ describe.skipIf(!fetched)('the IPFS node while the whole browser and the nodes a
 
   beforeAll(async () => {
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true })
-    const launched = await launchShell({ seedProfile: async (userDataDir) => { seedTunnel(userDataDir, socks.port, { nodes: true }) } })
+    const launched = await launchShell({ env: REAL_IPFS_NODE, seedProfile: async (userDataDir) => { seedTunnel(userDataDir, socks.port, { nodes: true }) } })
     app = launched.app
     chrome = launched.chrome
   }, 180_000)

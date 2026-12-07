@@ -35,7 +35,7 @@ import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION_ID } from '../../
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
 import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
-import { assertNoElectronSurvivors, closeElectron, collectProcessTree } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, collectProcessTree, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
 import { THORCHAIN_NAMES, startThorchainNames } from '../support/devnets/thorchain-mock.js'
@@ -434,7 +434,7 @@ const ipfsNodeFetched = existsSync(IPFS_FILES('ipfs-node.json')) && existsSync(I
 
 test(title('the processes core runs beside the hosts, and the IPFS node, a page of its own package, at rest and started offline'), async () => {
   await runPhase('host-memory-utility', async (record) => {
-    await withRig({}, async (rig) => await launchPhase(rig, { names: {} }), async (app) => {
+    await withRig({}, async (rig) => await launchPhase(rig, { names: {}, env: REAL_IPFS_NODE }), async (app) => {
       await recordMachine(app)
       const names = new Names()
       // The node is the page of the IPFS package, a background host the browser starts with itself: it holds the node's API port and runs no node until a connection arrives.

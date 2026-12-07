@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order.test.ts
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
@@ -30,7 +30,7 @@ const idsOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).
 const modesOf = loadRowModes
 
 async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, page: Page }> {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   // A drag from the HTTPS row to the Swarm row needs both on screen, and four steps of the ladder lie between them: the window is
   // 1280 by 800 (724 high below the chrome), as it opens on a display that size, not the 692 or 661 a 768 high display leaves.
   await prepareWindow(app)
@@ -259,7 +259,7 @@ it('changes a row\'s mode at once, and asks for a second press before the HTTP r
 }, QA_TEST_TIMEOUT_MS)
 
 it('opens the table from the address the rest of the browser points people at, under the link back to the index', async () => {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
     expect(LOAD_ORDER_PLACE.url).toBe('orivon://settings/integrations/loading')
     const page = await openIntegrations(app, chrome, '/loading')
@@ -274,7 +274,7 @@ it('opens the table from the address the rest of the browser points people at, u
 }, QA_TEST_TIMEOUT_MS)
 
 it('shows the order in Settings > Web3 as one line that follows the table, and leads to it', async () => {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
     const settings = await openSettings(app, chrome, '/web3')
     await settings.waitForSelector('#row-web3-load-order')

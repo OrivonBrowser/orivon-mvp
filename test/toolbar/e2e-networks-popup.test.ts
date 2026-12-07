@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
 import { SWARM_ROW, loadRowMode, savedLoadOrder } from '../support/load-order-support.js'
@@ -77,7 +77,7 @@ async function savedSwarmRow (app: ElectronApplication): Promise<string | undefi
 }
 
 it('lists the four nodes in order, each with a status word and a switch, under a heading and one plain line', async () => {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
     const popup = await openPopup(app, chrome)
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
@@ -105,7 +105,7 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
     mkdirSync(join(dir, 'integrations'), { recursive: true })
     writeFileSync(join(dir, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
   }
-  const { app, chrome } = await launchShell({ seedProfile: newerChoices })
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE, seedProfile: newerChoices })
   try {
     const popup = await openPopup(app, chrome)
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
@@ -138,7 +138,7 @@ it('says Helios is off and fixes its switch while the run forces it off', async 
 }, QA_TEST_TIMEOUT_MS)
 
 it('moves the IPFS, Swarm and Nym switches by the rows and the setting Integrations and Settings use, and they show them moved', async () => {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
     const popup = await openPopup(app, chrome)
     expect((await cardOf(popup, 'ipfs'))?.on).toBe(true)

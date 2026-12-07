@@ -15,7 +15,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
 import { seamOf } from '../support/network-service-restart.js'
 import { delay } from '../support/smoke-helpers.mjs'
@@ -35,6 +35,7 @@ describe.skipIf(!fetched)('the IPFS node\'s name lookups and sockets', () => {
 
   beforeAll(async () => {
     const launched = await launchShell({
+      env: REAL_IPFS_NODE,
       args: [`--host-resolver-rules=MAP ${NAME} ${MAPPED}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
       seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'privacy.secureDns': 'cloudflare' } })) }
     })

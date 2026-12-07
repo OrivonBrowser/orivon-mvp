@@ -16,7 +16,7 @@ import { createFakeKeyring } from '../../src/main/passwords/dev-password-storage
 import { PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, MOVE_STATE_FILE } from '../../src/packages/ipfs/main/move/previous-node.js'
 import { NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, launchElectron, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import type { ElectronApplication } from 'playwright'
 
@@ -54,7 +54,7 @@ describe('an earlier profile\'s IPFS node', () => {
     let profile = ''
     app = await launchElectron({
       chrome: false,
-      env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
+      env: { ...REAL_IPFS_NODE, ORIVON_TEST_PASSWORD_KEYRING: '1' },
       seedProfile: async (dir: string) => {
         profile = dir
         await mkdir(join(dir, PREVIOUS_FOLDER), { recursive: true })

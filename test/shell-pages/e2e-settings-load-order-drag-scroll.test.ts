@@ -5,7 +5,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order-drag-scroll.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
@@ -23,7 +23,7 @@ const SHORT_WINDOW = { width: 1024, height: 700 }
 const REST = 6
 
 async function openShortLadder (): Promise<{ app: ElectronApplication, page: Page }> {
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   await prepareWindow(app, SHORT_WINDOW)
   const page = await openIntegrations(app, chrome, '/loading')
   await page.waitForSelector(LOAD_ROWS)

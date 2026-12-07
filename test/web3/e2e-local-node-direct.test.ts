@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -54,7 +54,7 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     const controlPort = (server.address() as AddressInfo).port
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${CONTROL}:${String(CONTROL_PORT)}`]: { host: '127.0.0.1', port: controlPort } } })
     const running = socks
-    const launched = await launchShell({ seedProfile: async (userDataDir) => { seedTunnel(userDataDir, running.port, { nodes }) } })
+    const launched = await launchShell({ env: REAL_IPFS_NODE, seedProfile: async (userDataDir) => { seedTunnel(userDataDir, running.port, { nodes }) } })
     app = launched.app
     return { ...launched, socks: running }
   }

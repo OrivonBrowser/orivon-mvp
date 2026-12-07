@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
@@ -58,6 +58,7 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
   async function launch (values: Record<string, unknown>, extraEnv: Record<string, string> = {}, options: { readonly onNetwork?: boolean, readonly nodeOutside?: boolean } = {}): Promise<void> {
     const config = {
       env: {
+        ...REAL_IPFS_NODE,
         ...extraEnv,
         ...(process.env['ORIVON_NYM_TUNNEL_DIR'] === undefined ? {} : { ORIVON_NYM_TUNNEL_DIR: process.env['ORIVON_NYM_TUNNEL_DIR'] }),
         ...(process.env['ORIVON_IPFS_NODE_DIR'] === undefined ? {} : { ORIVON_IPFS_NODE_DIR: process.env['ORIVON_IPFS_NODE_DIR'] })

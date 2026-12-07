@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
-import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, launchElectron, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 
@@ -139,7 +139,7 @@ describe.skipIf(!LIVE)('.og names on mainnet, live', () => {
   }
 
   beforeAll(async () => {
-    app = await launchElectron({ appPath: '.', env: { ORIVON_ETH_LIGHT_CLIENT: 'on' } })
+    app = await launchElectron({ appPath: '.', env: { ...REAL_IPFS_NODE, ORIVON_ETH_LIGHT_CLIENT: 'on' } })
     const running = app
     expect(await waitFor(async () => await shellWindowCount(running) === 2)).toBe(true)
     chrome = findChrome(running)

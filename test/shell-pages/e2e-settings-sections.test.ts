@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
@@ -24,8 +24,8 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TEST_TIMEOUT_MS = 60_000
 
-async function launched (): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+async function launched (env: Record<string, string> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   return { app, chrome: findChrome(app) }
 }
@@ -116,7 +116,7 @@ it('draws no switch, state line or server list for the Ethereum light client, wh
 }, TEST_TIMEOUT_MS)
 
 it('summarises the load order, shows the node\'s state, and hides the lookup service switch once the IPFS node row is Off in Integrations', async () => {
-  const { app, chrome } = await launched()
+  const { app, chrome } = await launched(REAL_IPFS_NODE)
   try {
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')

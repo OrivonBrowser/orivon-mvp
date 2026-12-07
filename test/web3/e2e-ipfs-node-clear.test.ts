@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { fileLedger } from '../../src/main/integration-host/forget-ledger.js'
 import { PARTITION_HEADER } from '../../src/protocols/ipfs-node/protocol.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -71,7 +71,7 @@ describe.skipIf(!fetched)('the IPFS node\'s store at a Clear of cached files', (
 
   /** The browser on a fresh profile, or on the kept `reuse`; the page of the node runs and holds the API port, and the node itself does not run until something connects. */
   async function launch (reuse?: string): Promise<{ readonly app: ElectronApplication, readonly chrome: Page }> {
-    const launched = await launchShell(reuse === undefined ? {} : { reuseProfile: reuse })
+    const launched = await launchShell({ env: REAL_IPFS_NODE, ...(reuse === undefined ? {} : { reuseProfile: reuse }) })
     app = launched.app
     chrome = launched.chrome
     await stubNativeDialogs(launched.app)

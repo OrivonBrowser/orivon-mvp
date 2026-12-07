@@ -97,3 +97,9 @@ export function defaultRowsOff (env) {
   if (env['ORIVON_TEST_REAL_IPFS_NODE'] !== 'on' && !standIn) names.push('orivon.ipfs/network-node', 'orivon.ipfs/data-gathering:node')
   return names.length === 0 ? undefined : names.join(',')
 }
+
+/**
+ * The env a spec hands its launch to keep the real IPFS node: a spec that claims something about the node (its page, its port, its row, the path a request takes through it) says so with it,
+ * so `defaultRowsOff` leaves the node and the row that reads it on.
+ */
+export const REAL_IPFS_NODE = Object.freeze({ ORIVON_TEST_REAL_IPFS_NODE: 'on' })

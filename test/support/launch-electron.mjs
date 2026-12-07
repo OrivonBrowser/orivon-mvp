@@ -27,6 +27,9 @@ import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
+/** The env a spec that claims something about the real IPFS node gives its launch (launch-env.mjs). */
+export { REAL_IPFS_NODE } from './launch-env.mjs'
+
 export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
 /**

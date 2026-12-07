@@ -18,7 +18,7 @@ import { FIXTURE_ROW, FIXTURE_ROW_POINTER, FIXTURE_ROW_RECORD, fixtureProtocolSi
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
-import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
 import { dragBefore, ETHFS_ROW, FRESH_ROW_IDS, loadRowModes, savedLoadOrder, setLoadRowMode, WEB3_ROW } from '../support/load-order-support.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -111,7 +111,7 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
     const owners = ownedByPublisher(SITE_A, RESOLVER_SITE)
     try {
       // ---- 1. a fresh profile; the person moves the Swarm row down, among the sources tried after the first; the integrations are added ----
-      let app = await launchPhase(rig, { names: sites, owners })
+      let app = await launchPhase(rig, { names: sites, owners, env: REAL_IPFS_NODE })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const profile = profileOf(app)
@@ -143,7 +143,7 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // ---- 3. a name loads from the row ----
-      app = await launchPhase(rig, { names: sites, owners, reuse: profile })
+      app = await launchPhase(rig, { names: sites, owners, reuse: profile, env: REAL_IPFS_NODE })
       await prepareWindow(app)
       await stubNativeDialogs(app)
       const running = app
