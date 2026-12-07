@@ -320,6 +320,13 @@ describe('what an integration says of how it stands, and of a call it declined',
     expect(parseFromIntegration({ type: 'condition', id: 'vaults' })).toEqual({ ok: true, message: { type: 'condition', id: 'vaults' } })
   })
 
+  it('reads a condition marked standing, only with words, and only as true', () => {
+    expect(parseFromIntegration({ type: 'condition', id: 'client', words: 'it could not start', standing: true })).toEqual({ ok: true, message: { type: 'condition', id: 'client', words: 'it could not start', standing: true } })
+    for (const message of [{ type: 'condition', id: 'client', standing: true }, { type: 'condition', id: 'client', words: 'down', standing: false }, { type: 'condition', id: 'client', words: 'down', standing: 'yes' }]) {
+      expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
+    }
+  })
+
   it('leaves the rule for an id to the browser that keeps the reports, and carries empty words for what was no text, so neither is a strike', () => {
     expect(parseFromIntegration({ type: 'condition', id: 'Bad Id', words: 'x' })).toEqual({ ok: true, message: { type: 'condition', id: 'Bad Id', words: 'x' } })
     expect(parseFromIntegration({ type: 'condition', id: '', words: '' })).toEqual({ ok: true, message: { type: 'condition', id: '', words: '' } })

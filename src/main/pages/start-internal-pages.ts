@@ -309,6 +309,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       openReport: (path, caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', path) },
       showFile: (path) => { shell.showItemInFolder(path) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      carriedOrigin: carriedOriginsOf(ctx),
       marks: integrationMarks,
       found: foundDomains,
       // Read at each ask: the install publishes it once the packets are tried.

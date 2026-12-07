@@ -102,9 +102,9 @@ export interface HostBridge {
   /**
    * What the integration says of how it stands: a report under `id` with `words`, or with none the clearing of `id`. Whatever it is given: it never throws. The words are cleaned and cut to the
    * eighty characters a person is shown (words that are no text, or empty once cleaned, go on as empty, which the browser drops and logs), an `id` is sent only as text of at most 64
-   * characters, and the browser judges the id itself.
+   * characters, and the browser judges the id itself. `standing` is true when the page asked for the report to state what is wrong now; any other value is an ordinary report.
    */
-  readonly condition: (id: unknown, words: unknown) => void
+  readonly condition: (id: unknown, words: unknown, standing?: unknown) => void
 }
 
 export interface HostRuntime {
@@ -436,11 +436,11 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         // Whatever the page handed over, a line never fails the call.
       }
     },
-    condition: (id, words) => {
+    condition: (id, words, standing) => {
       try {
         if (typeof id !== 'string' || id.length > MAX_CONDITION_ID_CHARS) return
         if (words === undefined) post({ type: 'condition', id })
-        else post({ type: 'condition', id, words: conditionWordsOf(words) ?? '' })
+        else post({ type: 'condition', id, words: conditionWordsOf(words) ?? '', ...(standing === true ? { standing: true as const } : {}) })
       } catch {
         // The queue is full or the port is gone: a report is not worth a failure.
       }
