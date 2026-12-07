@@ -24,6 +24,7 @@ import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { bytesOf, grantCode, runCode } from '../integrations/code-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { callHeld, holdHandle, registerBareSite, startAppServer } from '../integrations/use-support.js'
+import { WALLET_ACCOUNT_NAME } from '../integrations/wallet-package-support.js'
 
 const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const LEVEL_2 = 'sha256:' + '2b'.repeat(32)
@@ -335,7 +336,7 @@ it('lists a signature and a rejection at orivon://wallet/activity, newest first,
   expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Activity')
   await page.locator('.atable.log tbody tr').nth(2).waitFor()
   const rows = await page.locator('.atable.log tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.children, (cell) => cell.textContent ?? '')))
-  expect(rows.map((cells) => cells.slice(2))).toEqual([['Main account', 'Sign a message', 'Signed'], ['Main account', 'Sign a message', 'Rejected'], ['Main account', 'Sign a message', 'Signed']])
+  expect(rows.map((cells) => cells.slice(2))).toEqual([[WALLET_ACCOUNT_NAME, 'Sign a message', 'Signed'], [WALLET_ACCOUNT_NAME, 'Sign a message', 'Rejected'], [WALLET_ACCOUNT_NAME, 'Sign a message', 'Signed']])
   expect(rows[0]?.[1]).toContain(second.origin.replace('http://', ''))
   expect(rows[1]?.[1]).toContain(first.origin.replace('http://', ''))
   expect(await page.locator('.atable.log th').allTextContents()).toEqual(['Time', 'Site', 'Account', 'What', 'Result'])

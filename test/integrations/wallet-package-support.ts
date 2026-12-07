@@ -36,7 +36,10 @@ export const WALLET_PRINCIPAL = integrationPrincipal(WALLET_ORIGIN, 'account') ?
 export const WALLET_PACKAGE = 'orivon.wallet'
 /** The name the Account is listed under, and the name of the one account its first run makes. */
 export const WALLET_NAME = 'Orivon Wallet'
+/** The label the Account answers for its one account: the package's own word, read raw from the Account (`asked`, `accountsOf`). */
 export const MAIN_ACCOUNT = 'Main account'
+/** How a question, a row or a sheet of the browser names that account: `Main account` is a name the browser keeps for itself, so the label reads `Account`, and the line says where the Account comes from, as it does for every Account added. */
+export const WALLET_ACCOUNT_NAME = `Account from ${WALLET_PACKET.address}`
 /** The test phrase whose keys are published (the Hardhat default). */
 export const PHRASE = 'test test test test test test test test test test test junk'
 
