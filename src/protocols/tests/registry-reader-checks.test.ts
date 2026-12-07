@@ -1,3 +1,4 @@
+import { loadedUnderOf } from '../resolution/loaded-under.js'
 import { describe, expect, it } from 'vitest'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../resolution/records.js'
@@ -92,6 +93,44 @@ describe('a record that names a DNS name, whose published value the browser read
   it('leaves the content unchecked when no hop says what the browser read', async () => {
     const walked = await served(`cid:${CID}`, [])
     expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+  })
+})
+
+describe('a record that names a key, whose latest value only a reader could read', () => {
+  const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
+  const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+  const keyed = typed('ipfs', { kind: 'ipns-key', key: KEY })
+
+  it('is no check of the bytes, whatever it says: the answer stays unchecked, and names the reader whose word the key\'s CID is', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), keyed, READER)
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, checks: 'unchecked', keyedBy: { id: READER } })
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+  })
+
+  it('is no check for any reader of the bytes: not for a service worker\'s script (`checks` is read as `unchecked`), not for a load (`unchecked-https`), not for a read that wants only checked content', async () => {
+    const registry = registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed)
+    const walked = await walk(registry, keyed, READER)
+    expect(walked.site.servedFrom?.checks).toBe('unchecked')
+    expect(loadedUnderOf({ pointers: [], servedFrom: walked.site.servedFrom })).toBe('unchecked-https')
+    const only = await registry.walk('a.eth', [keyed], { order: order(READER), signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, checkedOnly: true }).catch((e: unknown) => e)
+    expect(only).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('vouched for no identity') })
+  })
+
+  it('is not believed when it does not say so, and names nobody', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), keyed, READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+    expect(walked.site.servedFrom).not.toHaveProperty('checkedBy')
+    expect(walked.site.servedFrom).not.toHaveProperty('keyedBy')
+  })
+
+  it('is refused for an identity a record of this type does not allow, as for any record', async () => {
+    const error = await walk(registryOf({ [READER]: reports({ identity: `arw:${ARWEAVE_ID}` }) }, installed), keyed, READER).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('leaves a record that names a DNS name unchecked when the browser read no value, since the choice is then the source\'s, and names the reader whose word it is', async () => {
+    const walked = await walk(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), typed('ipfs', { kind: 'dnslink', domain: 'example.org' }), READER)
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: READER } })
   })
 })
 

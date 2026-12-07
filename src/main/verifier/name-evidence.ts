@@ -6,22 +6,19 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
-import { loadedUnderOf, provenFirstResolver, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
+import { loadedUnderOf } from '../../protocols/resolution/loaded-under.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
-import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
-import { readPointerOf, recordAddressOf } from '../../protocols/resolution/record-address.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
-import { checkReport } from '../../standards/record-identity.js'
-import type { ReportCheck } from '../../standards/record-identity.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import { contentOf, refusedReport, serverOf } from './content-evidence.js'
 import { ago } from './status-view.js'
-import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nameOfRecorded, nodeRowsOf, pinnedResolverRow } from './resolver-rows.js'
+import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nameOfRecorded, nodeRowsOf, pinnedReaderRow, pinnedResolverRow } from './resolver-rows.js'
 import type { HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
 export { FORGOTTEN_NODE, FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nodeRowsOf, recordedResolverName } from './resolver-rows.js'
 export type { HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
@@ -92,6 +89,8 @@ export interface NameEvidence {
    * as the resolver's row does: a page is never shown above the level of the node that proved its name. A node main no longer holds is named `FORGOTTEN_NODE`, never left out. Absent when no node answered.
    */
   readonly provedBy?: readonly ResolverRow[]
+  /** The installed reader whose word is the CID of the key the name leads to (`ServedFrom.keyedBy`, or a pin's `reader`): the page rests on it as on the name resolver, so what it is rated at holds the page. A reader main no longer holds is named `FORGOTTEN_READER`, never left out. */
+  readonly readBy?: ResolverRow
   /** Present when a name resolver chose the record and main named no provider its reads went through (`namesNoReader`): the page is held to the nodes of a resolver that declares one, as one no node proved. */
   readonly readersUnnamed?: true
   /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
@@ -175,72 +174,6 @@ function sourceName (source: string, endpointNames: EndpointNames): string {
   return endpointNames[source] ?? source
 }
 
-/** The web server a mount's record named, when it is one. */
-function serverOf (provenance: SiteProvenance): { host: string, scheme: 'https' | 'http' } | undefined {
-  for (const step of provenance.pointers) {
-    if (step.step === 'contenthash' && step.pointer.kind === 'url' && URL.canParse(step.pointer.url)) return { host: new URL(step.pointer.url).host, scheme: step.pointer.scheme }
-  }
-  return undefined
-}
-
-/** The evidence a server alone gives: where the record sent the page, with nothing tying its files to the name. */
-function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
-  const server = serverOf(provenance)
-  return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
-}
-
-/** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
-const unprovenNode = (provenance: SiteProvenance): string | undefined => unprovenFirstHop(provenance.pointers)
-
-/** Why the identity the source reported is not one the record allows, checked here as the host checked it (`../../standards/record-identity.ts`); undefined when it is. */
-function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
-  const first = provenance.pointers[0]
-  if (first?.step !== 'contenthash') return undefined
-  const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
-  if (type === undefined) return undefined
-  const read = readPointerOf(type, first.pointer, provenance.pointers)
-  return checkReport(type, { pointer: read.pointer }, provenance.root, read.followed)
-}
-
-function refusedReport (provenance: SiteProvenance): string | undefined {
-  const check = reportCheck(provenance)
-  return check === undefined || check.ok ? undefined : check.reason
-}
-
-/** A contract a name's `web3` record names, read by the integration that serves web3:// addresses: filed under the subject that integration's own page of the same contract has (`protocol-evidence.ts`; `DESIGN.md`). */
-function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
-  const first = provenance.pointers[0]
-  const via = provenance.servedFrom?.via
-  if (first?.step !== 'contenthash' || first.pointer.kind !== 'web3' || via === undefined) return undefined
-  const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
-  const named = recordAddressOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
-  if (named === undefined || via.scheme === undefined || via.spelling === undefined || !named.spelledAs(via.spelling) || identity === undefined || !named.identifies(identity)) return undefined
-  return { source: 'live', address: `${via.scheme}://${via.spelling}`, integration: via.name, identity }
-}
-
-/**
- * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, the address of a contract an
- * integration read, or only the web server the record named. A report the record does not allow is no evidence of anything.
- */
-function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
-  const contract = contractEvidence(provenance)
-  if (contract !== undefined) return refusedReport(provenance) === undefined ? contract : undefined
-  const root = provenance.root
-  if (root === undefined) return serverEvidence(provenance)
-  if (refusedReport(provenance) !== undefined) return undefined
-  const unprovenBy = unprovenNode(provenance)
-  const provenBy = provenFirstResolver(provenance.pointers)
-  const said = { ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(provenBy === undefined ? {} : { provenBy }) }
-  const check = 'identity' in root ? reportCheck(provenance) : undefined
-  if ('identity' in root && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
-  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
-  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
-  const evidence = root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
-    : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
-  return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
-}
-
 /**
  * Whether the load behind `provenance` was one Orivon checked (`../../protocols/resolution/loaded-under.ts`). What a grant given during the load is
  * recorded as, so that broad grants given while it was checked are asked about again on the first load that is not.
@@ -255,6 +188,11 @@ export function loadedUnder (provenance: SiteProvenance): GivenUnder {
  */
 export function withoutReadersCheck (provenance: SiteProvenance): SiteProvenance {
   const served = provenance.servedFrom
+  // The reader of a key's CID stays named as the one whose rating limits the page, and no longer as the one whose CID a provider is asked about.
+  if (served?.keyedBy !== undefined) {
+    const { keyedBy, ...rest } = served
+    return { ...provenance, servedFrom: { ...rest, checkedBy: keyedBy } }
+  }
   return served?.checkedBy === undefined || served.checks !== 'verified' ? provenance : { ...provenance, servedFrom: { ...served, checks: 'unchecked' } }
 }
 
@@ -399,6 +337,7 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
     loadedFrom: loaded,
     ...(provedBy === undefined ? {} : { provedBy }),
     ...(namesNoReader(provenance.pointers) ? { readersUnnamed: true as const } : {}),
+    ...(provenance.servedFrom?.keyedBy === undefined ? {} : { readBy: { row: provenance.servedFrom.keyedBy.id, name: provenance.servedFrom.keyedBy.name } }),
     ...(provenance.nameRow === undefined ? {} : { resolvedBy: provenance.nameRow === UNREPLIED_ROW ? { row: UNREPLIED_ROW, name: UNCHECKED_RESOLVER } : rowOf(provenance.nameRow) ?? { row: provenance.nameRow, name: FORGOTTEN_RESOLVER } }),
     plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],
@@ -413,7 +352,7 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
  * `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. A pin that records a name resolver holds the page to that row's rating, read now through `heldRowOf`
  * (`resolvedBy`), as the live mount of the name does.
  */
-export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined, heldRowOf: HeldRowOf = () => undefined): NameEvidence {
+export function pinnedNameEvidence (content: ContentAddress, address: boolean, nodeRowOf: NodeRowOf = () => undefined, heldRowOf: HeldRowOf = () => undefined, installed: InstalledRows = {}): NameEvidence {
   const term = address ? 'Address' : 'Name'
   const node = content.answeredBy ?? HELIOS
   // The row is read once: it is the registry as it is now, and the words and the cap must come from the same reading.
@@ -426,7 +365,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   const name = unprovenBy !== undefined
     ? said
     : !content.pointersVerified
-      ? 'Through a DNSLink, which anyone on the network path could forge'
+      ? content.via === 'ipns-key' ? "Through a key whose latest value only a reader said, which nothing here checked" : 'Through a DNSLink, which anyone on the network path could forge'
       : address
         ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
@@ -434,6 +373,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
     content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,
     ...(content.resolver === undefined ? {} : { resolvedBy: pinnedResolverRow(content.resolver, held) }),
+    ...(content.reader === undefined ? {} : { readBy: pinnedReaderRow(content.reader, installed) }),
     ...(provedBy === undefined ? {} : { provedBy }),
     nameProven: content.pointersVerified,
     line: `Kept offline from the content its ${term.toLowerCase()} pointed to. ${name}`,
@@ -461,7 +401,7 @@ export function chooseNameEvidence (
   carriedRow: (handle: string) => boolean = () => false,
   heldRowOf: HeldRowOf = () => undefined
 ): NameEvidence {
-  if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf, heldRowOf)
+  if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf, heldRowOf, installed)
   if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed, rowOf, nodeRowOf, carriedRow)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }

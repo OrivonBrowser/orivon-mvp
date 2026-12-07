@@ -107,9 +107,11 @@ export interface CidEvidence {
   readonly provenBy?: string
   /** A file of a live page that failed its check from every source. */
   readonly failedResource?: string
+  /** The installed reader, by the name the person sees, whose word is the CID a key the name points to names: the key's own record was not checked here, so the pointers are not verified. */
+  readonly keyedBy?: string
 }
 
-/** What a reader checked its bytes against: `<type>:<value>`, which the record type allows (`cid:` for content an IPFS reader read, `arw:`, `btmh:`, `btih:`). */
+/** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`); a reader's `cid:` that nothing marked verified stays here, unfiled. */
 export interface IdentityEvidence {
   readonly source: 'live'
   readonly identity: string
@@ -200,6 +202,9 @@ function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): 
       ? { level: 2, because: `${checked} against the hash tree its name's DDOC record names on Ethereum.` }
       : { level: 2, because: `${checked} against the hash tree its name's DDOC record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
   }
+  if ('keyedBy' in content && content.keyedBy !== undefined) {
+    return { level: 2, because: `${checked} against the content ${content.keyedBy} said the key this name points to names. Nothing here checked that key's own record, which the Delivery level below shows unproven.` }
+  }
   return content.pointersVerified
     ? { level: 2, because: `${checked} against the content this name points to on Ethereum.` }
     : { level: 2, because: `${checked} against the content a DNSLink record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
@@ -243,9 +248,9 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
   return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
 }
 
-const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['cid', 'arw', 'btmh', 'btih', 'ethfs'])
+const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih', 'ethfs'])
 
-/** What a provider files an identity a source reported under: its prefix and the rest (`cid:<cid>` is the CID a provider files a page of IPFS content under, as a root the host gathered is); none for a prefix no provider takes, whatever a source says. */
+/** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. A `cid:` is never taken from a report: the CID of a reader that hashed every block is `CidEvidence`, which the walk's mark and the reader's name make (`name-evidence.ts`). */
 function assessableOf (identity: string): Assessable | undefined {
   const colon = identity.indexOf(':')
   const kind = identity.slice(0, colon)

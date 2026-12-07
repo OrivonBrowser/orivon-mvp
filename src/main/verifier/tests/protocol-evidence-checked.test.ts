@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { buildSiteTrust, providerIdFor } from '../../browsing/site-trust.js'
 import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
 
 // A page an integration served for a typed address of a scheme it claims is shown as checked only when the walk named the row that checked it (`ServedFrom.checkedBy`): that row's word is the check, so
@@ -80,5 +81,39 @@ describe('a document another row served than the mount\'s', () => {
   it('keeps the mount\'s own check for a document the same row served', () => {
     const own = mount({ source: CLAIM, checks: 'verified', checkedBy: READER })
     expect(provenanceOfDocument(own, { row: CLAIM, name: 'Mynet reader' })).toBe(own)
+  })
+})
+
+describe('the evidence of a typed address of a scheme whose record type fixes an identity (a content id), checked by a named reader', () => {
+  const OTHER = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+  const hop = { step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } } as const
+  const checkedBy = { source: CLAIM, record: 'ipfs', checks: 'verified', checkedBy: READER } as const
+  const typed = (servedFrom: SiteProvenance['servedFrom'], root: SiteProvenance['root'] = { identity: `cid:${CID}` }, pointers: SiteProvenance['pointers'] = [hop]): SiteProvenance => ({ ...mount(servedFrom), root, pointers })
+  const filedUnder = (evidence: ReturnType<typeof protocolNameEvidence>): string | undefined => providerIdFor(buildSiteTrust('https://x.ipfs.orivon', null, false, undefined, undefined, NOW, evidence))
+
+  it('is filed under the content id the address names, held to the rating of the reader that checked it', () => {
+    const evidence = protocolNameEvidence(typed(checkedBy), page, NOW, false)
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
+    expect(evidence.nameProven).toBe(true)
+    expect(evidence.loadedFrom).toMatchObject({ checkedBy: { row: READER.id, name: READER.name }, protocol: { scheme: 'ipfs', address: `ipfs://${CID}` } })
+    expect(filedUnder(evidence)).toBe(`cid:${CID}`)
+  })
+
+  it('stays under its address when the walk marked nothing verified, named no reader, or the reader\'s word does not count', () => {
+    for (const served of [{ ...checkedBy, checks: 'unchecked' as const }, { source: CLAIM, record: 'ipfs' as const, checks: 'verified' as const }, undefined]) {
+      const evidence = protocolNameEvidence(typed(served), page, NOW, false)
+      expect(evidence.content).toMatchObject({ address: `ipfs://${CID}` })
+      expect(filedUnder(evidence)).toBe(`address:ipfs://${CID}`)
+    }
+    const held = protocolNameEvidence(typed(checkedBy), page, NOW, false, false)
+    expect(held.content).toMatchObject({ address: `ipfs://${CID}` })
+    expect(filedUnder(held)).toBe(`address:ipfs://${CID}`)
+  })
+
+  it('stays under its address when the address names no content id outright, or the reader reported another identity than the one it names', () => {
+    expect(filedUnder(protocolNameEvidence(typed(checkedBy, { identity: `cid:${CID}` }, []), page, NOW, false))).toBe(`address:ipfs://${CID}`)
+    const other = protocolNameEvidence(typed(checkedBy, { identity: `cid:${OTHER}` }), page, NOW, false)
+    expect(other.content).toMatchObject({ address: `ipfs://${CID}` })
+    expect(filedUnder(other)).toBe(`address:ipfs://${CID}`)
   })
 })

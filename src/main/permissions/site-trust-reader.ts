@@ -192,7 +192,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const unnamedReaders = resolver !== undefined && name?.readersUnnamed === true && trustSources.readsThroughNode?.(resolver.row) === true ? [{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }] : []
       // The row whose word is the check of the page's bytes limits it as the row that served it does, whatever answered the name.
       const checkedBy = loadedFrom?.checkedBy
-      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...unnamedReaders, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom]), ...(checkedBy === undefined ? [] : [checkedBy])]
+      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...(name?.readBy === undefined ? [] : [name.readBy]), ...unnamedReaders, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom]), ...(checkedBy === undefined ? [] : [checkedBy])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

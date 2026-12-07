@@ -123,6 +123,11 @@ export interface ServedFrom {
    * providers rate it under) and the name every screen gives it: what the row is rated at limits what the answer shows, a page's trust and a read's `checked`.
    */
   readonly checkedBy?: { readonly id: string, readonly name: string }
+  /**
+   * Set by the walk of a name's record that names a key, for the installed reader that hashes every block of the content and reported the CID the key leads to: that CID is the reader's word alone, since nothing
+   * here read the key's latest value, so the answer stays `unchecked` (it is no check of the bytes a page may rest on) and the row is named so that what it is rated at limits what a page or a pin of it shows.
+   */
+  readonly keyedBy?: { readonly id: string, readonly name: string }
 }
 
 /** A name's content, with every pointer to its root already followed and checked. */

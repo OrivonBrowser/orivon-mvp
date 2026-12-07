@@ -50,7 +50,7 @@ export async function readerWordNow (row: string): Promise<boolean> {
  * grant: the reader's word counting now, or, for a claimed scheme's page, the integration that served it being uncapped at the load or at the grant. A document that loaded `checked` stays recorded `checked` when the rating
  * falls. Site info is the one surface that says what the rating is now, and it can differ from the load's word until the tab loads again. */
 export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
-  const checker = provenance.servedFrom?.checkedBy
+  const checker = provenance.servedFrom?.checkedBy ?? provenance.servedFrom?.keyedBy
   return checker === undefined || await readerWordNow(checker.id)
 }
 

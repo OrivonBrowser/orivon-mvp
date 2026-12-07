@@ -14,6 +14,15 @@ describe('isHostReplyValue, for the reader whose word checked a site\'s bytes', 
     expect(isHostReplyValue('mount', { ...provenance, servedFrom: { source: reader, checks: 'verified', checkedBy } })).toBe(false)
   })
 
+  it('takes the reader of a key\'s CID as the reader of any identity, by its id and name within the caps, and cuts it to them as it cuts the reader that checked', () => {
+    expect(isHostReplyValue('mount', { ...provenance, servedFrom: { source: reader, checks: 'unchecked', keyedBy: { id: reader, name: 'IPFS Mynet reader' } } })).toBe(true)
+    expect(isHostReplyValue('mount', { ...provenance, servedFrom: { source: reader, checks: 'unchecked', keyedBy: { id: reader } } })).toBe(false)
+    const named = { source: reader, checks: 'unchecked' as const, keyedBy: { id: reader, name: `IPFS ${'x'.repeat(200)}\u202e` } }
+    expect(clampServedFrom(named).keyedBy?.name.length).toBeLessThanOrEqual(120)
+    expect(isHostReplyValue('mount', { ...provenance, servedFrom: named })).toBe(false)
+    expect(isHostReplyValue('mount', { ...provenance, servedFrom: clampServedFrom(named) })).toBe(true)
+  })
+
   it('accepts the reply of a reader whose name the host cut to the caps, and keeps the row whole when it fits', () => {
     const named = { source: reader, checks: 'verified' as const, checkedBy: { id: reader, name: `IPFS ${'x'.repeat(200)}\u202e` } }
     const clamped = clampServedFrom(named)

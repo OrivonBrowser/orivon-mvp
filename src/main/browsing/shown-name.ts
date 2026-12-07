@@ -8,6 +8,7 @@ import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { canonicalCid, canonicalKey } from '../../protocols/ipfs/names.js'
 import { parseReference, referenceCid } from '../../protocols/swarm/reference.js'
 import type { ShownAt } from '../../trust/name-binding.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { scoreIdOf, scoreIdOfReported } from '../../trust/score-provider.js'
 
 const UNNAMED: ShownAt = { kind: 'unnamed' }
@@ -23,6 +24,12 @@ function isJudgedContent (judgedId: string | undefined, cid: string | undefined)
   return judgedId !== undefined && cid !== undefined && judgedId === `cid:${cid}`
 }
 
+/** The identifier a provider files content under that an address of `recordType` names outright, when the record type fixes one (a content id: its own form, `cid:<id>` for IPFS), which no source may report (`scoreIdOfReported`). */
+function ownIdentifierOf (recordType: string, name: string): string | undefined {
+  const form = recordTypeDefinition(recordType)?.identifierForms.find((candidate) => candidate.fixedByRecord)
+  return form?.prefix === 'cid' ? scoreIdOf({ kind: 'cid', value: name }) : undefined
+}
+
 /**
  * A page an integration serves for the scheme it claims is its own address when the identifier judged is the one that address is filed under: `address:<scheme>://<name>`,
  * or, when the integration declares an identity, that record type's identifier for the name without its `0x` (`<identity>:<name>`), which is what its mounts report.
@@ -31,7 +38,7 @@ function claimedAddress (hostname: string, judgedId: string | undefined): ShownA
   const claimed = BUILTIN_ADDRESSES.integrationHost(hostname)
   if (claimed?.claim === undefined || claimed.name === undefined) return UNNAMED
   const { identity } = claimed.claim
-  const id = identity === undefined ? scoreIdOf({ kind: 'address', value: `${claimed.scheme}://${claimed.name}` }) : scoreIdOfReported(`${identity}:${claimed.name.replace(/^0x/, '')}`)
+  const id = identity === undefined ? scoreIdOf({ kind: 'address', value: `${claimed.scheme}://${claimed.name}` }) : scoreIdOfReported(`${identity}:${claimed.name.replace(/^0x/, '')}`) ?? ownIdentifierOf(identity, claimed.name)
   return id !== undefined && id === judgedId ? { kind: 'own-address' } : UNNAMED
 }
 

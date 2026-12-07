@@ -1,9 +1,11 @@
 // What the site info says of a page an integration served for a scheme it claims: the integration that served it and the address, never a level.
 // The bytes are the integration's word, so the level comes from the Web3 Score of the integration (`protocol-trust.ts`) and of the address. A typed address
-// the walk says a row checked against the address (`ServedFrom.checkedBy`) is shown as verified by that row's word, which the page's trust is limited by.
+// the walk says a row checked against the address (`ServedFrom.checkedBy`) is shown as verified by that row's word, which the page's trust is limited by, and when the address names a content id
+// outright, that page is known by the id (`checkedAddressContent`), as the page of a name leading to the same record is.
 import { CHECK_WORDS } from '../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import type { ServingIntegration } from './document-loads.js'
+import { checkedAddressContent } from './content-evidence.js'
 import type { LoadedFrom, NameEvidence } from './name-evidence.js'
 import { ago } from './status-view.js'
 
@@ -53,10 +55,12 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
     ...(named === undefined ? {} : { checkedBy: { row: named.id, name: named.name } })
   }
   const when = ago(now - provenance.mountedAt)
+  // A page a named reader checked against the content id its address spells is known by that id, as the page of a name leading to the same record is; any other is known by its address.
+  const filed = checkedBy === undefined ? undefined : checkedAddressContent(provenance)
   return {
-    content: { source: 'live', address, integration: page.integration, ...(identity === undefined ? {} : { identity }) },
+    content: filed?.content ?? { source: 'live', address, integration: page.integration, ...(identity === undefined ? {} : { identity }) },
     loadedFrom: loaded,
-    nameProven: false,
+    nameProven: filed?.pointersVerified ?? false,
     line: checkedBy === undefined
       ? `${page.integration} served ${address} and nothing checks what it sent, ${when}`
       : `${page.integration} served ${address}, and ${checkedBy.name} says it checked every byte against the address, ${when}`,
