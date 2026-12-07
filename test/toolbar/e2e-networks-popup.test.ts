@@ -112,7 +112,8 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
   try {
     const popup = await openPopup(app, chrome)
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
-    expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
+    // The packages are not added while a list cannot be used, so no row of the order reads through the node: its card stands Off, and held.
+    expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: false, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
     // The Swarm switch moves a row of the same registry, so it is held with the same words.
     expect(await cardOf(popup, 'swarm')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
     // The switches are held, and a press that reaches main anyway is refused: the file is as it was written.
@@ -122,7 +123,7 @@ it('holds the IPFS and Swarm switches and points to Integrations, Health while a
     // Another switch of the popup, one that writes a setting and no row, moves as ever.
     await popup.locator('.card[data-id="nym"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
-    expect((await cardOf(popup, 'ipfs'))?.on).toBe(true)
+    expect((await cardOf(popup, 'ipfs'))?.on).toBe(false)
     expect((await cardOf(popup, 'swarm'))?.on).toBe(true)
     await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {

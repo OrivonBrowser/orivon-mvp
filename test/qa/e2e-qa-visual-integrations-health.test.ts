@@ -18,7 +18,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { NODE_ID as IPFS_NODE_CARD, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -53,13 +53,19 @@ for (const scheme of SCHEMES) {
         await request(page, 'integrations', { type: 'arrangeLoading', rows: [{ id: IPFS_NODE, mode: 'off' }] })
         check('the installed integration and the IPFS node have a card', await waitFor(async () => {
           const ids = await cardIds(page)
-          return ids.includes(NEEDY_ID) && ids.includes('builtin:ipfs-node')
+          return ids.includes(NEEDY_ID) && ids.includes(IPFS_NODE_CARD)
         }))
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-${scheme}`, {
-          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, and in the content the page heading "Integrations" with its grey line and the button "Add from a site..." at the right, under them a small link "Integrations" with a chevron pointing left before it, then the title "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a round letter tile at the left, then the name in bold ("Orivon\'s IPFS node", "Price desk"), a small grey "Web?" mark (a grey dot before the word, as no provider has judged these rows) and a small grey line beside them ("Network node · Built in", "Network node · site.example"), under it a status line with an amber dot: "Needs setup: Turned off in Integrations, under Loading" for the node and "Needs setup: no provider of XMR_0_1" for the Price desk, and under that small buttons. The IPFS node has one button, "Details". The Price desk has three, "Details", "Use the built-in instead" and "Find one". Other built-in integrations of this computer may have cards of their own. No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, and in the content the page heading "Integrations" with its grey line and the button "Add from a site..." at the right, under them a small link "Integrations" with a chevron pointing left before it, then the title "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a tile at the left (a letter or the mark of the integration), then the name in bold, a small grey "Web?" mark (a grey dot before the word, as no provider has judged these rows) and a small grey line beside them, under it a status line with an amber dot, and under that small buttons. The first card is the Price desk ("Network node · site.example"): "Needs setup: no provider of XMR_0_1", and three buttons, "Details", "Use the built-in instead" and "Find one". Cards of other integrations of this computer that need setup follow it, each with its own words and buttons (the IPFS node\'s card is further down: the next state brings it into view). No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
           action: 'Described three built-ins for one code, started with an installed integration that calls a code nobody answers, moved it to the top of its list, switched the IPFS node row Off in the load order and opened orivon://settings/integrations/health.'
+        })
+        await page.locator(`.health-card[data-id="${IPFS_NODE_CARD}"]`).evaluate((card) => { card.scrollIntoView({ block: 'start' }) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-ipfs-node-${scheme}`, {
+          expected: 'orivon://settings/integrations/health is open and scrolled to the card of the IPFS node, which stands at the top of the content: a framed card with a small teal cube at the left, the name "Orivon\'s IPFS node" in bold, a small grey "Web?" mark and the small grey line "Network node · ipfs.orivon.eth", under it a status line with an amber dot, "Needs setup: Turned off in Integrations, under Loading", and under that one small button, "Details". No card has a switch. The card shares its left and right edges with the cards around it, the words are whole and nothing overlaps or is cut.',
+          action: 'Scrolled the Health view to the card of the IPFS node, whose row was switched Off in the load order.'
         })
       })
     } finally {
