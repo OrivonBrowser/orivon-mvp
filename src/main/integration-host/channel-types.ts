@@ -52,11 +52,6 @@ export interface ChannelDeps extends ChannelAgentDeps {
    * from sending a name from this computer.
    */
   readonly answersOnCallRoute?: true
-  /**
-   * The host is the host of an integration the build itself carries (the build's own list pairs its origin with a package, `isListedOrigin`), read at each call: only such a name resolver may ask a node to follow an offchain
-   * lookup while it answers a call (`channel-ccip.ts`). Absent, or false, never: an installed resolver with the same codes is handed false.
-   */
-  readonly carried?: () => boolean
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
   /** The broker's router: it holds `hasProvider` and `call` and cannot make an internal call. */
