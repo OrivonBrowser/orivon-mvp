@@ -140,9 +140,7 @@ export class Sites {
    * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
    * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
-   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others.
-   * `unspaced` is a read the shell makes for itself and no page started: it joins a mount of the site that is kept (or served stale), and with none it is mounted as a load with no partition is, once and keeping nothing,
-   * since the site's space is a page's and main stamps one only for a page it has a load in flight for. A read that names a page is never `unspaced`.
+   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it joins a kept (or stale) mount of the site, and with none it is mounted as a load with no partition is, once and keeping nothing, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()

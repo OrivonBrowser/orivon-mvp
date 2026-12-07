@@ -317,8 +317,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
   const partition = partitionOf(req, host)
-  // A read the shell makes for itself (it carries the run's secret) with no page named is no page's: when the site has no mount to join, it is mounted in no site's space, since main stamps a space only for a page it has a load in flight for.
-  const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true
+  const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true // a read the shell makes for itself, no page named: `Sites.get` mounts it in no space when there is none to join
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
   try {
