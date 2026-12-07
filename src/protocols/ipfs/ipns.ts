@@ -7,7 +7,7 @@ import { multihashToIPNSRoutingKey, unmarshalIPNSRecord } from 'ipns'
 import { ipnsValidator } from 'ipns/validator'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError, SourceNotRunning } from '../resolution/records.js'
 import type { Refusal } from '../resolution/providers.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure, TooLarge, askGateway, readCapped } from '../gateways/gateways.js'
@@ -123,11 +123,14 @@ export async function resolveIpnsKey (
   const floor = sequences.highest(key)
   const nameServices = new Set(sources.nameServices)
 
+  /** A source of the pool refused the connection, which its pool takes as its answer that it is not running. */
+  let notRunning = false
   const attempt = async (source: string, attemptSignal: AbortSignal): Promise<AttemptOutcome<VerifiedIpnsRecord>> => {
     let bytes: Uint8Array
     try {
       bytes = await readSource(source, nameServices.has(source) ? 'name-service' : 'gateway', sources, key, fetch, recordTimeoutMs, attemptSignal)
     } catch (error) {
+      if (error instanceof GatewayFailure && error.refused) notRunning = true
       return { kind: 'failed', retryable: false, reason: (error as Error).message }
     }
     try {
@@ -165,6 +168,8 @@ export async function resolveIpnsKey (
     return result.value
   }
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))
+  // Nothing gave a record and a source that is not running was among those asked: no wait brings the record, which only a running source holds.
+  if (notRunning && !result.lied && !rolledBack) throw new SourceNotRunning(`IPNS name ${key}: ${result.reasons.join('; ')}`)
   throw new ResolutionError(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack)
 }
 
