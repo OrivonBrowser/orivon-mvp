@@ -38,24 +38,28 @@ export function nodeFiles (edit: NodeEdit = {}): Files {
   return edit.script === true ? { ...files, 'node.js': `${files['node.js'] ?? ''}\n// edited\n` } : files
 }
 
-/** What the resolver of `resolverFolderFiles` is called on the Integrations page. */
+/** What the resolver of `calcFolderFiles` is called on the Integrations page. */
 export const CALC_RESOLVER = 'Calc names'
 
-/** The code a folder at `host` defines for the calculator node, which the resolver of `resolverFolderFiles` uses. */
+/** The code a folder at `host` defines for the calculator node, which the resolver of `calcFolderFiles` uses. */
 export const calcCodeAt = (host: string): string => `CALC_0_1@${host}`
 
+/** What `calcFolderFiles` declares: the standard that defines the folder's code, then the resolver that uses it, then the node that answers it. */
+export type CalcStage = 'standard' | 'resolver' | 'node'
+
 /**
- * The files of a name resolver that uses a code its own folder defines. With `withCalculator` the folder also holds the standard that defines the code and the node that answers
- * it (a page node, calculatorPageFilesAt of test/apps/integrations/component-node/), so the resolver has a provider; without it the resolver alone is what the folder declares, and it reads as needing one.
+ * The files of a folder at `host` that defines a code for its own name and uses it in a name resolver, as it grows through `stage`. A resolver is refused a code that a standard of the
+ * same step defines (the registry must hold the standard first), so the standard is declared alone first; the resolver reads as needing a provider until the node that answers the code
+ * (a page node, calculatorPageFilesAt of test/apps/integrations/component-node/) is declared. Every file stays in the folder at every stage: the manifest says what is declared.
  */
-export function resolverFolderFiles (host: string, withCalculator: boolean): Files {
+export function calcFolderFiles (host: string, stage: CalcStage): Files {
   const code = calcCodeAt(host)
   const resolver = fixturensResolverFiles({ title: CALC_RESOLVER, uses: [{ code, why: 'To work out a price for a name.' }] })
-  if (!withCalculator) return resolver
   const calculator = calculatorPageFilesAt(host)
   const own = JSON.parse(resolver['.well-known/orivon.json'] ?? '{}') as { assets: string[], integrations: unknown[] }
-  const beside = JSON.parse(calculator['.well-known/orivon.json'] as string) as { assets: string[], standards: string[], integrations: unknown[] }
-  const manifest = { ...own, assets: [...new Set([...own.assets, ...beside.assets])], standards: beside.standards, integrations: [...own.integrations, ...beside.integrations] }
+  const beside = JSON.parse(calculator['.well-known/orivon.json'] as string) as { assets: string[], standards: string[], integrations: Array<{ type: string }> }
+  const calculators = stage === 'node' ? beside.integrations : beside.integrations.filter((each) => each.type === 'standard')
+  const manifest = { ...own, assets: [...new Set([...own.assets, ...beside.assets])], standards: beside.standards, integrations: [...(stage === 'standard' ? [] : own.integrations), ...calculators] }
   return { ...calculator, ...resolver, '.well-known/orivon.json': JSON.stringify(manifest) }
 }
 
