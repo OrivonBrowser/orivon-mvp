@@ -42,8 +42,12 @@ const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MA
 const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
-/** A read named a mount the row answered `invalid` for: the row no longer holds it (it ended the mounts of a space the browser retired), so the read is not a lie about content, and the mount can be made again. */
-class MountEnded extends ResolutionError {}
+/** The browser refused a read for a mount it does not hold: it let go of the mounts made in a space it retired (a Delete of the site, a Clear), and the mount can be made again. `refusal` is what the read is refused with when it cannot. */
+class MountEnded extends Error {
+  constructor (readonly refusal: Error) {
+    super(refusal.message)
+  }
+}
 
 /**
  * Runs `call`, one the host makes to a row that main carries to the integration, as the load that is running asking the tunnel the load leaves by (`TunnelLatch.carrying`),
@@ -130,8 +134,11 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
     } catch (error) {
       if (error instanceof ProtocolCallFailed) {
         switch (error.code) {
-          case 'denied': throw claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
-          case 'invalid': throw call.fn === 'read' ? new MountEnded('unverifiable', clipMessage(`${nameOf(claim)} answered a call in a way the browser refuses`), true) : fault(`${nameOf(claim)} answered a call in a way the browser refuses`)
+          case 'denied': {
+            const refusal = claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+            throw call.fn === 'read' ? new MountEnded(refusal) : refusal
+          }
+          case 'invalid': throw fault(`${nameOf(claim)} answered a call in a way the browser refuses`)
           case 'timeout': throw unavailable(`${nameOf(claim)} did not answer in time`)
           default: throw unavailable(`${nameOf(claim)} could not answer (${error.code})`)
         }
@@ -196,7 +203,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
         const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         // The mount a read names is the row's, and the row ends the mounts of a space the browser retires (a Delete of the site, a Clear), while this site stays cached here for a later load of the same address.
-        // A read the row answers `invalid` for is a mount the row let go of: it is made again once, under the space main hands the load now, and the read is asked again, if the row says the same content (`identity`).
+        // A read main refuses for a mount it no longer holds is one of a space the browser retired: the mount is made again once, under the space main hands the load now, and the read is asked again, if the row says the same content (`identity`).
         let held = answer.mountId
         let remaking: Promise<void> | undefined
         const remake = async (gone: string): Promise<void> => {
@@ -224,7 +231,11 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
             } catch (error) {
               if (!(error instanceof MountEnded)) throw error
               await remake(used)
-              return await carried()
+              try {
+                return await carried()
+              } catch (again) {
+                throw again instanceof MountEnded ? again.refusal : again
+              }
             }
           }
         })

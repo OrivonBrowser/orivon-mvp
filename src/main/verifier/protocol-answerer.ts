@@ -55,12 +55,16 @@ export interface ProtocolAnswerer {
   answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<ProtocolAnswer>
   /** The host no longer waits for the call `id`. */
   cancel: (id: number) => void
+  /** The browser retired these spaces (a Delete of a site, a Clear): the mounts made in them are no longer held, so a read of one is refused as one of a mount nobody holds, and the host mounts again. */
+  retired: (spaces: readonly string[]) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
   forget: () => void
 }
 
 interface Bound {
   readonly generation: number
+  /** The space the row was handed for the mount, which the browser retires as a whole. */
+  readonly space: string
   readonly partition: string
   readonly scheme: string
   /** The scope the mount was made for: a read of it is answered for that scope alone, so a mount a scope made is never read once its token is another's. */
@@ -129,6 +133,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       const { call: asked, scheme } = message
       let args: readonly unknown[]
       let hostAsked: InternalCallOptions['hostAsked']
+      /** The space a mount is made in, for the table of what the browser still holds. */
+      let mountedIn = message.partition
       if (asked.fn === 'canonical') {
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
@@ -137,6 +143,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
+        mountedIn = space
         if (stamp.keeps) hostAsked = handRecorder(handed, provider, space, site)
         args = [scheme, asked.name, space]
       } else {
@@ -164,7 +171,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {
@@ -178,6 +185,10 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     },
     cancel (id) {
       open.get(id)?.abort()
+    },
+    retired (spaces) {
+      const gone = new Set(spaces)
+      for (const table of bound.values()) for (const [id, held] of table) if (gone.has(held.space)) table.delete(id)
     },
     forget () {
       for (const controller of open.values()) controller.abort()

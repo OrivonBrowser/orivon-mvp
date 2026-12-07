@@ -38,6 +38,8 @@ type Listener = (spaces: readonly string[]) => boolean | void
 /** Whoever listens gets what is told. */
 export interface RetiredSpaces {
   readonly tell: (spaces: readonly string[]) => void
+  /** Hears every space told, as it is told and whether or not a listener is set: whoever holds something under a space in this process lets it go. Returns the unsubscribe. */
+  readonly watch: (watcher: (spaces: readonly string[]) => void) => () => void
   /**
    * Names the file a tell made before anyone listens is written down in as it is told (none: it is kept in memory only, as in a private session, which keeps nothing). What an earlier run told and no
    * listener was given is read from it now and is given to the first listener ahead of what this run tells. A file that cannot be read or written leaves the tells in memory, as they are without one.
@@ -80,6 +82,7 @@ export function createRetiredSpaces (): RetiredSpaces {
   let handed: ((principal: string, space: string, to: HandedTo) => void) | undefined
   let ahead: string | undefined
   const early: string[] = []
+  const watchers = new Set<(spaces: readonly string[]) => void>()
   const waiting: Waiting[] = []
   let told = false
   /** Appends the stamps told, or writes the file whole as `spaces` (none: it is deleted) when `whole`; a file that cannot be written leaves them in memory, which is where they are told from. */
@@ -103,10 +106,17 @@ export function createRetiredSpaces (): RetiredSpaces {
   return {
     tell: (spaces) => {
       if (spaces.length === 0) return
+      for (const watcher of watchers) {
+        try { watcher(spaces) } catch (error) { console.error('[verifier] a watcher of the retired spaces failed:', error) }
+      }
       if (listener !== undefined) { listener(spaces); return }
       const kept = spaces.slice(0, Math.max(0, MAX_BUFFERED - early.length))
       for (const space of kept) early.push(space)
       writeDown(kept.filter(writable))
+    },
+    watch: (watcher) => {
+      watchers.add(watcher)
+      return () => { watchers.delete(watcher) }
     },
     writeAhead: (file) => {
       ahead = file

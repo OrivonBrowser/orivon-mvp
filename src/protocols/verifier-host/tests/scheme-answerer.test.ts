@@ -157,15 +157,15 @@ describe('mount', () => {
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
   })
 
-  describe('a mount the row let go of', () => {
+  describe('a mount the browser no longer holds', () => {
     const FILE = { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }
-    /** A row that holds the mounts it minted, and ends them all when `retire` is called, as a row does for a space the browser retired. */
+    /** A row that holds the mounts it minted, and ends them all when `retire` is called, as the browser does for a space it retired: a read of one is `denied`. */
     function forgetful (identityOf: (made: number) => string = () => 'fixproto:hello') {
       const held = new Set<string>()
       let made = 0
       const script = canonicalThen((ask) => {
         if (ask.call.fn === 'mount') { made += 1; held.add(`m${String(made)}`); return { mountId: `m${String(made)}`, identity: identityOf(made), problem: null, detail: null } }
-        return held.has((ask.call as { mountId: string }).mountId) ? FILE : new ProtocolCallFailed('invalid', 'not a mount of this protocol')
+        return held.has((ask.call as { mountId: string }).mountId) ? FILE : new ProtocolCallFailed('denied', 'not a mount held')
       })
       return { script, retire: () => { held.clear() } }
     }
@@ -203,20 +203,23 @@ describe('mount', () => {
       await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unavailable' })
     })
 
-    it('is asked no more than once for a read: a row that still refuses the new mount\'s read is the fault of the source', async () => {
-      const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed('invalid', 'invalid')))
+    it('is asked no more than once for a read: a read refused again is refused as a denied read always is', async () => {
+      const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed('denied', 'not held')))
       const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
-      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toBeInstanceOf(NoIntegrationNow)
       expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(2)
       expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(2)
     })
 
-    it('is not made again for a failure that is not the row letting go: an unavailable row is asked once', async () => {
-      const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed('unavailable', 'down')))
-      const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
-      await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: 'unavailable' })
-      expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(1)
+    it('is not made again for a failure that is not a mount let go of: an unavailable row, or an invalid answer, is asked once', async () => {
+      for (const code of ['unavailable', 'invalid'] as const) {
+        const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new ProtocolCallFailed(code, code)))
+        const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined)
+        await expect(site.open('/a', undefined, undefined, undefined, '')).rejects.toMatchObject({ failure: code === 'invalid' ? 'unverifiable' : 'unavailable' })
+        expect(asked.filter((ask) => ask.call.fn === 'mount')).toHaveLength(1)
+      }
     })
+
   })
 
   it('hands the calls that serve a site\'s content to the carrier, the mount and each read, and the spelling of a name to none', async () => {
