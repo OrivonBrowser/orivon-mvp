@@ -107,10 +107,7 @@ export interface RouteHubOptions {
   readonly isolationSecret?: Uint8Array
   /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
-  /**
-   * The DNS-over-HTTPS endpoints a route with no name resolution of its own looks a name up through, over the route itself (`resolvingByRoute`): a SOCKS5 proxy has none. Left out, such a route
-   * resolves nothing and a lookup of its app is denied.
-   */
+  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own (a SOCKS5 proxy) looks a name up through, over the route (`resolvingByRoute`); left out, such a route resolves nothing. */
   readonly lookupEndpoints?: readonly string[]
   /**
    * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined: only the third-party

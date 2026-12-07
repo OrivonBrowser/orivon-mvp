@@ -76,8 +76,7 @@ import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import type { TunnelKind } from './route-state.js'
-import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
-import { DEFAULT_ENDPOINTS } from '../verifier/endpoints.js'
+import { forgetKeptFilesInProfile, idleHost, tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
 import { nodeRouteDecidedBySystem } from '../verifier/node-route.js'
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
@@ -163,7 +162,7 @@ export const routeSubsystem: Subsystem = {
       integrationOpen: integrationFronts.tunnel,
       store,
       isolationSecret,
-      lookupEndpoints: DEFAULT_ENDPOINTS.dnsOverHttps,
+      onTunnelMoved: idleHost,
       savedProxy: readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.proxy'),
       // A settings file that cannot be used counts as the whole browser being on the tunnel (Settings says why).
       savedEverywhere: heldToNym || everywhereBeforeReady(join(userData, 'settings.json')),
