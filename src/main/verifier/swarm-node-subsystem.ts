@@ -45,6 +45,9 @@ export function configureSwarmNode (options: { enabled: () => boolean, entries?:
   swarmNode.refresh()
 }
 
+/** Whether the person's choice differs from what it was when last read here, without reading it: the flip itself is `swarmChoiceFlipped`'s. */
+export const swarmChoiceMoved = (): boolean => allowedByPerson() !== lastAllowed
+
 /** Whether the person's choice flipped since it was last read here; the node's controller reads its `disabled` hook again when it did, so a node that must not run is stopped and says why. */
 export function swarmChoiceFlipped (): boolean {
   const now = allowedByPerson()

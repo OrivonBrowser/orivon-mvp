@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstallRunner } from '../../integrations/install-runner.js'
-import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin, sleep } from '../launch.js'
+import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, heldPass, settledWithin, sleep } from '../launch.js'
 import { MAX_CUT_SHORT, createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
@@ -21,6 +21,32 @@ afterEach(() => {
 })
 
 describe('what the launch waits for of the pre-install', () => {
+  it('holds the first pass until it is begun, and counts the wait from then', async () => {
+    const ran = vi.fn(async () => await new Promise<string>((resolve) => { setTimeout(() => { resolve('done') }, 1_000) }))
+    const held = heldPass(ran)
+    await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS * 2)
+    expect(ran).not.toHaveBeenCalled()
+    const begun = held.begin()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await begun).toBe(true)
+    expect(ran).toHaveBeenCalledTimes(1)
+    expect(await held.pass).toBe('done')
+  })
+
+  it('stops waiting at the bound for a pass that goes on, which the pass itself is not cut short by', async () => {
+    let finish: () => void = () => {}
+    const held = heldPass(async () => await new Promise<string>((resolve) => { finish = () => { resolve('late') } }), 5_000)
+    const begun = held.begin()
+    await vi.advanceTimersByTimeAsync(4_999)
+    let settled: boolean | undefined
+    void begun.then((value) => { settled = value })
+    expect(settled).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toBe(false)
+    finish()
+    expect(await held.pass).toBe('late')
+  })
+
   it('waits for a pass that finishes in time, and leaves no timer running', async () => {
     let finish: (value: string) => void = () => {}
     const pass = new Promise<string>((resolve) => { finish = resolve })

@@ -258,17 +258,6 @@ export function boot (runtime: Runtime): void {
 
     if (stopOnCritical([...beforeReadyFailures, ...afterReadyFailures], runtime.isPrivate)) return
 
-    // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, where it always
-    // did, and is not awaited: the services, the stores and the window below are made while it runs, and the start ends
-    // when it has (startup/window-first.ts). Nothing from here to the first `await` below yields, so what the tail finds
-    // of the services is the same whenever it resumes (DESIGN.md in startup/ says why each interleaving is safe).
-    const tail = startTail({
-      afterWindow: async () => await runAfterWindow(subsystems, ctx, noteStartupHook),
-      report,
-      stopOnCritical: (failures) => stopOnCritical(failures, runtime.isPrivate),
-      openWebContent: async () => { openWebContent(); await webContentReady(); markStartup('webContentReady') },
-      mark: markStartup
-    })
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
     // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
@@ -326,25 +315,8 @@ export function boot (runtime: Runtime): void {
     ctx.routes?.followSettings(shell.settings)
     // The domains found for a proxy go with its address.
     foundDomains()?.followProxy(shell.settings)
-    // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
-    if (ctx.integrations !== undefined) {
-      // Read once the build's packages are added (the install subsystem awaits them), so the rows of a listed provider are in the registry.
-      const listedNames = ctx.integrationInstall?.packageNames
-      const listed = { holds: (origin: string) => isListedOrigin(listedNames, origin), declarations: ctx.integrationInstall?.listedDeclarations ?? [] }
-      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, listed, isDevEthName }).override)
-      // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over, then the settings file's order, if it still holds one, then the settings an earlier build kept (a service turned off, a source chosen): none undoes the one before it, unless the setting yields to the order.
-      const carries = ctx.integrationInstall?.rowCarries ?? []
-      const order = carryAndMigrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
-      if (order !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries, orderBrought: order === 'migrated' })
-    }
-    // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
-    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
-    // The extensions installed before this start have their rows in the registry from here.
-    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
-    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host and the start has set the route's sessions.
-    webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
-    // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
-    installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
+    // The verifier is configured, and then the packages this build carries are added: the standards are installed and the verifier answers, so each packet is checked as a runtime install is
+    // (a packet whose check reads through another packet's provider finds it once that one is added). The first window waits for the pass, at most `PACKETS_LAUNCH_WAIT_MS`.
     // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
@@ -374,6 +346,36 @@ export function boot (runtime: Runtime): void {
       ethServers: () => ethServers(),
       gnosisServers: () => gnosisServers()
     })
+    await ctx.integrationInstall?.addPackets?.()
+    // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, after the packages the build carries are added (a packet may
+    // carry an extension, which the tail then loads with the rest, before web pages may load), and is not awaited: the window below is made while it runs, and the start
+    // ends when it has (startup/window-first.ts; DESIGN.md in startup/ says why each interleaving is safe).
+    const tail = startTail({
+      afterWindow: async () => await runAfterWindow(subsystems, ctx, noteStartupHook),
+      report,
+      stopOnCritical: (failures) => stopOnCritical(failures, runtime.isPrivate),
+      openWebContent: async () => { openWebContent(); await webContentReady(); markStartup('webContentReady') },
+      mark: markStartup
+    })
+    // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
+    if (ctx.integrations !== undefined) {
+      // Read once the build's packages are added (the install subsystem awaits them), so the rows of a listed provider are in the registry.
+      const listedNames = ctx.integrationInstall?.packageNames
+      const listed = { holds: (origin: string) => isListedOrigin(listedNames, origin), declarations: ctx.integrationInstall?.listedDeclarations ?? [] }
+      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, listed, isDevEthName }).override)
+      // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over, then the settings file's order, if it still holds one, then the settings an earlier build kept (a service turned off, a source chosen): none undoes the one before it, unless the setting yields to the order.
+      const carries = ctx.integrationInstall?.rowCarries ?? []
+      const order = carryAndMigrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
+      if (order !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries, orderBrought: order === 'migrated' })
+    }
+    // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
+    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // The extensions installed before this start have their rows in the registry from here.
+    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host and the start has set the route's sessions.
+    webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
+    // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
+    installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
     // The IPFS node is started at launch, without a page asking, when it held something published the last time: the settings it starts by are read now.
     publishing?.resume().catch(() => {})
     // The lasting addresses a Delete could not reach the node to remove are removed the next time the node runs, which is started for them once when it must.
