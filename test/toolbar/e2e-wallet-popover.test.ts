@@ -19,7 +19,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
 import { waitForPageAt } from '../integrations/panel-support.js'
-import { COIN_CODES, WALLET_ACCOUNT_NAME, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { COIN_CODES, WALLET_ACCOUNT_NAME, accountsOf as walletAccountsOf, answeredCoins, closeSetup, launchWallet, pressSetup, startWalletSetup, walletAccountNamed } from '../integrations/wallet-package-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
@@ -306,7 +306,7 @@ it('leads a profile with no account to the Accounts list, where the wallet packa
         // The popover now shows the account the setup made, with its addresses.
         const again = await openPopover(run.app, run.chrome)
         await again.locator('.row[data-chain="nostr"]').waitFor()
-        expect(await again.locator('h1').textContent()).toBe('Imported')
+        expect(await again.locator('h1').textContent()).toBe(walletAccountNamed('Imported'))
         expect(await again.locator('[data-key="set-up"]').count()).toBe(0)
       } finally {
         await closeElectron(run.app)

@@ -24,7 +24,7 @@ import { BITCOIN_PAYEE, seedEarlierPayment } from './earlier-payment-support.js'
 import { answer, hostOf, paymentsEnv } from './payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, settledSheet, textOf } from './pay-sheet-support.js'
 import type { AppServer } from './use-support.js'
-import { WALLET_ACCOUNT_NAME } from './wallet-package-support.js'
+import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
 
 let rpc: RunningEthRpcFixture
 const servers: AppServer[] = []
@@ -81,7 +81,7 @@ it('[app:pay-shows-ranked-routes] lists the routes ranked with the rule over the
     const first = rows.find((row) => row.broken === '')
     expect(first?.selected).toBe(true)
     expect(rows.filter((row) => row.selected)).toHaveLength(1)
-    expect(first?.text).toContain(WALLET_ACCOUNT_NAME)
+    expect(first?.text).toContain(`${WALLET_ACCOUNT_LABEL} ETH`)
     expect(first?.text).toContain('ETH (Ethereum) -> ')
     expect(first?.text).toMatch(/0x5290\.\.9EE7/)
     expect(first?.text).toMatch(/fee .+ about 1 min|fee .+ under 1 min/)

@@ -9,6 +9,7 @@ import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bun
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Manifest } from '../../src/contracts/index.js'
 import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
+import { FALLBACK_LABEL } from '../../src/wallet/account-label.js'
 import { grantApp } from '../app-behaviours/app-behaviour-support.js'
 import { confirmGone, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
@@ -38,8 +39,12 @@ export const WALLET_PACKAGE = 'orivon.wallet'
 export const WALLET_NAME = 'Orivon Wallet'
 /** The label the Account answers for its one account: the package's own word, read raw from the Account (`asked`, `accountsOf`). */
 export const MAIN_ACCOUNT = 'Main account'
-/** How a question, a row or a sheet of the browser names that account: `Main account` is a name the browser keeps for itself, so the label reads `Account`, and the line says where the Account comes from, as it does for every Account added. */
-export const WALLET_ACCOUNT_NAME = `Account from ${WALLET_PACKET.address}`
+/** The label the browser shows for the one account: `Main account` is a name the browser keeps for itself, so an Account's account that says it is shown as `Account`, as it is for every Account added. */
+export const WALLET_ACCOUNT_LABEL = FALLBACK_LABEL
+/** How a line of the browser's own (a question's line, a popover's header, a list's cell, a form's `From`) names an account of the wallet package: its label, and where the Account comes from, as it does for every Account added (`accountName`). */
+export const walletAccountNamed = (label: string): string => `${label} from ${WALLET_PACKET.address}`
+/** `walletAccountNamed` for the account its first run makes. */
+export const WALLET_ACCOUNT_NAME = walletAccountNamed(WALLET_ACCOUNT_LABEL)
 /** The test phrase whose keys are published (the Hardhat default). */
 export const PHRASE = 'test test test test test test test test test test test junk'
 
