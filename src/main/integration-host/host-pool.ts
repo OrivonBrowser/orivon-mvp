@@ -65,7 +65,8 @@ export interface HostSpec {
 export type HostEvent =
   | { readonly kind: 'up' }
   | { readonly kind: 'down', readonly reason: string, readonly restarting: boolean }
-  | { readonly kind: 'exit' }
+  /** `planned`: the pool put the host to sleep or ended it, so no document of it is left to say anything and none is started in its place. A host that crashed carries no mark. */
+  | { readonly kind: 'exit', readonly planned?: true }
 
 export type Refusal = 'unknown' | 'private-window' | 'ending' | 'restarting' | 'closed'
 
@@ -193,6 +194,8 @@ interface Entry {
   adapter: HostProcessAdapter | undefined
   lastUsed: number
   stopping: boolean
+  /** The pool told the host to leave (sleep) and it has not exited yet. */
+  leaving: boolean
   /** The code the last host of this entry exited with, read by the supervisor's own exit line, which comes after it. */
   exitCode: number | undefined
   /** Why the last host of this entry did not open, when it did not: its exit is the open's failing, and the line that says the start failed is the only one it gets. */
@@ -273,6 +276,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       adapter: undefined,
       lastUsed: now(),
       stopping: false,
+      leaving: false,
       exitCode: undefined,
       openFailure: undefined,
       exitWaiters: [],
@@ -287,6 +291,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           }
           entry.spec = fresh
           entry.openFailure = undefined
+          entry.leaving = false
           const adapter = deps.fork(fresh)
           entry.adapter = adapter
           // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
@@ -295,7 +300,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
             entry.openFailure = adapter.openFailure
             if (entry.adapter === adapter) entry.adapter = undefined
             for (const wake of entry.exitWaiters.splice(0)) wake()
-            deps.onEvent?.(entry.spec.principal, { kind: 'exit' }, entry.spec.route)
+            deps.onEvent?.(entry.spec.principal, entry.leaving || entry.stopping ? { kind: 'exit', planned: true } : { kind: 'exit' }, entry.spec.route)
           })
           // A start that fails is told here, for the acquire that awaited it and for the restart nobody awaited: the supervisor's backoff would otherwise write a line for each.
           adapter.opened.then((opened) => {
@@ -333,6 +338,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     if (victim === undefined) return undefined
     lastSlept = { kind: hostKindOf(victim.spec), freeMb: memory.freeMb, lineMb: memory.lineMb }
     deps.log?.(`[integration-host] ${nameOf(victim)} is put to sleep: ${String(memory.freeMb)} MB of memory is free, under the ${String(memory.lineMb)} MB line`)
+    victim.leaving = true
     victim.supervisor.idle()
     try {
       await exited(victim)
@@ -398,13 +404,17 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   const sleepNow = async (principal: Principal, route?: TunnelKind): Promise<void> => {
     const entry = entries.get(hostIdOf(principal, route))
     if (entry === undefined || entry.stopping || endings.has(principal)) return
+    entry.leaving = true
     entry.supervisor.idle()
     await exited(entry)
   }
 
   const sleepRoutesNow = async (principal?: Principal): Promise<void> => {
     const instances = [...entries.values()].filter((entry) => entry.spec.route !== undefined && (principal === undefined || entry.spec.principal === principal) && !entry.stopping && !endings.has(entry.spec.principal))
-    for (const entry of instances) entry.supervisor.idle()
+    for (const entry of instances) {
+      entry.leaving = true
+      entry.supervisor.idle()
+    }
     await Promise.all(instances.map(async (entry) => { await exited(entry) }))
   }
 

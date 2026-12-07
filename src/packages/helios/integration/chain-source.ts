@@ -34,6 +34,8 @@ export interface ChainSourceDeps {
    * It rejects with `ServersWaiting` when nothing may be asked yet, and the call is then answered `unavailable` with its words.
    */
   readonly servers?: () => Promise<ServersInUse>
+  /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
+  readonly onState?: (state: LightClientState) => void
 }
 
 /** The source of one network, and the way to give its client back at once (the person changed the servers). */
@@ -53,9 +55,14 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   let state: LightClientState = { state: 'starting' }
   let idle: ReturnType<typeof setTimeout> | undefined
 
+  const setState = (next: LightClientState): void => {
+    state = next
+    deps.onState?.(next)
+  }
+
   const report = (message: FromHost): void => {
     if (message.type === 'status') {
-      state = message.status
+      setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
     } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
   }
@@ -93,7 +100,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     clearTimeout(idle)
     const ended = running
     running = undefined
-    state = { state: 'off' }
+    setState({ state: 'off' })
     void ended?.then(async (client) => { await client.stop?.() }, () => {})
   }
 

@@ -27,7 +27,7 @@ function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unk
     called,
     lines,
     conditions,
-    condition: (id, words) => { conditions.push([id, words]) },
+    condition: (id, words, standing) => { conditions.push(standing === undefined ? [id, words] : [id, words, standing]) },
     progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
     provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
@@ -268,7 +268,7 @@ describe('a call dispatched to a provided function', () => {
 })
 
 describe('condition in the main world', () => {
-  interface Says { readonly condition: (id?: unknown, words?: unknown) => unknown }
+  interface Says { readonly condition: (id?: unknown, words?: unknown, options?: unknown) => unknown }
   const stood = (bridge = fakeBridge()): { bridge: ReturnType<typeof fakeBridge>, says: Says } => ({ bridge, says: stand(bridge).api as unknown as Says })
 
   it('hands the bridge the id and the words, or the id alone to clear it, and returns nothing', () => {
@@ -276,6 +276,17 @@ describe('condition in the main world', () => {
     expect(says.condition('vaults', 'the operators disagree')).toBeUndefined()
     expect(says.condition('vaults')).toBeUndefined()
     expect(bridge.conditions).toEqual([['vaults', 'the operators disagree'], ['vaults', undefined]])
+  })
+
+  it('hands the bridge the mark of a standing report only for `{ standing: true }`, whatever else the third argument is', () => {
+    const { bridge, says } = stood()
+    says.condition('client', 'down', { standing: true })
+    says.condition('client', 'down', { standing: false })
+    says.condition('client', 'down', { standing: 'yes' })
+    says.condition('client', 'down', 'standing')
+    says.condition('client', 'down', null)
+    says.condition('client', 'down', { get standing (): boolean { throw new Error('a getter that throws') } })
+    expect(bridge.conditions).toEqual([['client', 'down', true], ['client', 'down'], ['client', 'down'], ['client', 'down'], ['client', 'down'], ['client', 'down']])
   })
 
   it('sends an id that is no text, and words that are given and are no text, as the empty text, which the browser drops and logs', () => {

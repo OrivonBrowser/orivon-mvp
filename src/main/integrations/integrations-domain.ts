@@ -67,6 +67,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
+  /** Whether the browser's own build carries the packet an origin was added from (`carriedOriginsOf`); without it no row is told apart as one. */
+  readonly carriedOrigin?: (origin: string | undefined) => boolean
   /** What a row reports about itself; without it a row is working unless it is off. */
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
@@ -439,7 +441,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (rows.length === 0) return reply('unknown-entry')
           // Only what the page lists as failing or not started, by the health it reads; a row Orivon turned off lists neither.
           const failing = rows.filter((row) => !turnedOff(row))
-            .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row) }))
+            .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row), ...(deps.carriedOrigin?.(row.origin) === true ? { shipped: true as const } : {}) }))
             .find((row) => integrationProblem(row) !== undefined)
           if (failing === undefined) return reply('wrong-state')
           deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)

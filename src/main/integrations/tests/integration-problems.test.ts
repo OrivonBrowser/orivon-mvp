@@ -29,6 +29,11 @@ describe('the problem an integration that failed is noted as', () => {
     expect(problem.summary).not.toContain('https:')
   })
 
+  it('names a row of a package the build carries by its Orivon name, since no site chose what it is called', () => {
+    expect(integrationProblem(installed(FAILING, { shipped: true }))).toMatchObject({ summary: 'Relay Example Node: Failing.', code: 'failing' })
+    expect(integrationProblem(installed(NOT_STARTED, { shipped: true }))?.summary).toBe('Relay Example Node: Could not start.')
+  })
+
   it('keeps the same summary whatever the reason is, so a reason that changes with every retry is one note', () => {
     const a = integrationProblem(installed(FAILING))
     const b = integrationProblem(installed({ status: 'failing', reason: 'a different reason, with 5 numbers', since: 5, strikes: 5 }))

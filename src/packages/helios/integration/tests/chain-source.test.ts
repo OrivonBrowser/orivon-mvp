@@ -57,6 +57,17 @@ describe('the source of one network in the page', () => {
     expect(started[0]?.requests).toEqual(['eth_blockNumber', 'eth_chainId'])
   })
 
+  it('tells what the client reports of itself, and that it is off once it is given back', async () => {
+    const { start, started } = standIn()
+    const states: string[] = []
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, onState: (state) => { states.push(state.state) } })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    started[0]?.report({ type: 'status', status: { state: 'failed', reason: 'no server answered', retryAt: undefined } })
+    started[0]?.report({ type: 'status', status: { state: 'synced', block: 1, at: 0 } })
+    source.release()
+    expect(states).toEqual(['failed', 'synced', 'off'])
+  })
+
   it('keeps the newest checkpoint the client reports, and starts the next client from it', async () => {
     const { start, started } = standIn()
     const store = storedCheckpoints(memory())

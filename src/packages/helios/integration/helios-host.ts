@@ -6,6 +6,7 @@ import { DEFAULT_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import { carryGate, importOffered } from './carry.js'
 import { createChainImplementation } from './chain-implementation.js'
 import { createChainSource } from './chain-source.js'
+import { CLIENT_CONDITION, createClientCondition } from './client-condition.js'
 import { storedCheckpoints } from './checkpoints.js'
 import { ETHEREUM_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
 import { SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
@@ -27,10 +28,17 @@ const carry = carryGate(importOffered({
   condition: (id, words) => { surface.condition(id, words) }
 }))
 
+// A client that fails to start is said so to the browser at once, as what is wrong now, in the client's own reason; the row reads well again when the client has synced or been given back.
+const clientOf = createClientCondition((words) => {
+  if (words === undefined) surface.condition(CLIENT_CONDITION)
+  else surface.condition(CLIENT_CONDITION, words, { standing: true })
+})
+
 const ethereum = createChainSource({
   network: 'mainnet',
   fetch,
   store,
+  onState: clientOf('mainnet'),
   servers: async () => {
     if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your earlier servers did not finish: restart Orivon to try again')
     return effectiveServers(readSettings(storage), DEFAULT_ENDPOINTS)
@@ -40,5 +48,5 @@ const ethereum = createChainSource({
 window.addEventListener('storage', (event) => { if (event.key === SETTINGS_KEY || event.key === null) ethereum.release() })
 
 surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum }))
-surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', fetch, store }) }))
-surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', fetch, store }) }))
+surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', fetch, store, onState: clientOf('sepolia') }) }))
+surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', fetch, store, onState: clientOf('hoodi') }) }))

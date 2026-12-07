@@ -1,7 +1,9 @@
 // What each integration says of how it stands (`orivonIntegration.condition`), kept apart from the strikes the browser counts against a host:
 // a report under an id is a strike of kind `reported` under `<principal>#<id>`, three inside ten minutes make the integration read as failing
-// in its own words, and a report with no words clears the id. The reports change what the person reads and nothing else: the router never asks
-// them (`skipped` reads the host's own strikes only). A report that breaks a rule is dropped and a line says so in the debugging log. No Electron.
+// in its own words, and a report with no words clears the id. A standing report (`{ standing: true }`) is no strike: it states what is wrong now,
+// reads as failing at once and lasts until it is cleared, replaced, or dropped with the document that said it (`dropStanding`). An id holds one kind
+// at a time. The reports change what the person reads and nothing else: the router never asks them (`skipped` reads the host's own strikes only).
+// A report that breaks a rule is dropped and a line says so in the debugging log. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_CONDITION_IDS, MAX_CONDITION_WORDS, conditionWordsOf, isConditionId } from '../../integrations/condition-report.js'
 import { createStrikes, failingWords } from '../../integrations/strikes.js'
@@ -16,8 +18,10 @@ export interface ReportedCondition {
 }
 
 export interface ConditionReports {
-  /** One report under `id` with `words`, or with no words the clearing of `id`. Never throws: a report that breaks a rule is dropped and logged. */
-  report: (principal: Principal, id: string, words: string | undefined) => void
+  /** One report under `id` with `words`, or with no words the clearing of `id`; `standing` makes it a statement of what is wrong now. Never throws: a report that breaks a rule is dropped and logged. */
+  report: (principal: Principal, id: string, words: string | undefined, standing?: boolean) => void
+  /** The document that made the standing reports of `principal` is gone or replaced: they are forgotten, and the listeners told when that changes what it reads as. Counted reports stay. */
+  dropStanding: (principal: Principal) => void
   /** Why `principal` reads as failing now: the matter that has been failing longest. Undefined while none is. */
   failingOf: (principal: Principal) => ReportedCondition | undefined
   /** The integration is gone: nothing it said is kept. */
@@ -46,6 +50,8 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
   const held = new Map<Principal, Set<string>>()
   const owners = new Map<string, Principal>()
   const timers = new Map<string, () => void>()
+  /** What each integration said is wrong now, by key: the words, and when the matter began. */
+  const standing = new Map<string, { readonly words: string, readonly since: number }>()
   const listeners = new Set<(principal: Principal) => void>()
   /** One allowance of lines for each integration, as its failed calls have, so a page that reports badly in a loop costs twenty lines a minute. */
   const says = new Map<Principal, (message: string) => void>()
@@ -60,10 +66,13 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
     return say
   }
 
+  const announce = (principal: Principal): void => {
+    for (const listener of [...listeners]) listener(principal)
+  }
+
   strikes.onChange((key) => {
     const principal = owners.get(key)
-    if (principal === undefined) return
-    for (const listener of [...listeners]) listener(principal)
+    if (principal !== undefined) announce(principal)
   })
 
   /** Reads the key when its failing state can lapse: strikes lapse only when read, and a card must not wait for a reader. */
@@ -82,7 +91,7 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
   function idsOf (principal: Principal): Set<string> {
     const ids = held.get(principal) ?? new Set<string>()
     for (const id of [...ids]) {
-      if (strikes.count(keyOf(principal, id)) === 0) release(principal, id)
+      if (strikes.count(keyOf(principal, id)) === 0 && !standing.has(keyOf(principal, id))) release(principal, id)
     }
     return ids
   }
@@ -96,7 +105,7 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
   }
 
   return {
-    report (principal, id, words) {
+    report (principal, id, words, asStanding = false) {
       const say = sayFor(principal)
       if (!isConditionId(id)) {
         say(`[integration-host] ${principal}: a condition was dropped: its id is a lower-case letter, then lower-case letters, digits and hyphens, at most 32 characters`)
@@ -105,8 +114,10 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
       const key = keyOf(principal, id)
       if (words === undefined) {
         // The reports under the id are forgotten at once; the strikes tell the listeners when that ends a failure.
+        const wasStanding = standing.delete(key)
         strikes.clean(key)
         release(principal, id)
+        if (wasStanding) announce(principal)
         return
       }
       const said = conditionWordsOf(words)
@@ -122,20 +133,46 @@ export function createConditionReports (deps: ConditionReportsDeps): ConditionRe
       ids.add(id)
       held.set(principal, ids)
       owners.set(key, principal)
+      if (asStanding) {
+        // What the id held as counted reports gives way to the statement; the strikes tell the listeners if that ends a failure.
+        strikes.clean(key)
+        timers.get(key)?.()
+        timers.delete(key)
+        const before = standing.get(key)
+        standing.set(key, { words: said, since: before?.since ?? now() })
+        if (before?.words !== said) announce(principal)
+        return
+      }
+      // A statement gives way to the first counted report, which begins its count from nothing.
+      const wasStanding = standing.delete(key)
       strikes.report(key, said)
       if (strikes.failing(key) !== undefined) watchLapse(key)
+      if (wasStanding) announce(principal)
     },
     failingOf (principal) {
       let first: { readonly since: number, readonly strikes: number, readonly words: string } | undefined
       for (const id of idsOf(principal)) {
-        const failing = strikes.failing(keyOf(principal, id))
-        if (failing !== undefined && (first === undefined || failing.since < first.since)) first = { since: failing.since, strikes: failing.strikes, words: failingWords(failing) }
+        const key = keyOf(principal, id)
+        const said = standing.get(key)
+        const counted = said === undefined ? strikes.failing(key) : undefined
+        const matter = said !== undefined ? { since: said.since, strikes: 1, words: `says ${said.words}` } : counted === undefined ? undefined : { since: counted.since, strikes: counted.strikes, words: failingWords(counted) }
+        if (matter !== undefined && (first === undefined || matter.since < first.since)) first = matter
       }
       return first === undefined ? undefined : { reason: `${deps.nameOf(principal) ?? 'This integration'} ${first.words}`, since: first.since, strikes: first.strikes }
+    },
+    dropStanding (principal) {
+      let dropped = false
+      for (const id of [...held.get(principal) ?? []]) {
+        if (!standing.delete(keyOf(principal, id))) continue
+        release(principal, id)
+        dropped = true
+      }
+      if (dropped) announce(principal)
     },
     forget (principal) {
       for (const id of [...held.get(principal) ?? []]) {
         strikes.forget(keyOf(principal, id))
+        standing.delete(keyOf(principal, id))
         release(principal, id)
       }
       held.delete(principal)

@@ -788,3 +788,119 @@ describe('what an integration says of how it stands', () => {
     expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
   })
 })
+
+describe('what an integration says is wrong now', () => {
+  const say = (manager: LifetimeManager, id: string, matter: string, words?: string): void => { manager.report(principalOf(id), matter, words, true) }
+  const crash = (send: Rig['send'], id: string): void => { send(id, { kind: 'exit' }); send(id, { kind: 'down', reason: 'the renderer died', restarting: true }) }
+
+  it('makes the integration read as failing at once, with its words and no count, and the moment it began', async () => {
+    const { manager, time, changes } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    changes.length = 0
+    say(manager, 'a', 'client', 'it could not start: no server answered')
+    expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'failing', reason: 'Feed node says it could not start: no server answered', since: time.at, strikes: 1 })
+    expect(changes).toContain(principalOf('a'))
+  })
+
+  it('keeps the moment the failing began when the same matter is said again in other words, and tells the listeners of the change only', async () => {
+    const { manager, time, changes } = rig({ installed: ['a'] })
+    say(manager, 'a', 'client', 'first')
+    const began = time.at
+    time.at += 5_000
+    changes.length = 0
+    say(manager, 'a', 'client', 'first')
+    expect(changes).toEqual([])
+    say(manager, 'a', 'client', 'second')
+    expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'failing', reason: 'Feed node says second', since: began, strikes: 1 })
+    expect(changes).toEqual([principalOf('a')])
+  })
+
+  it('stays failing past the ten minutes the counted reports last, and ends at once when the matter is cleared', async () => {
+    const { manager, time, changes } = rig({ installed: ['a'] })
+    say(manager, 'a', 'client', 'down')
+    time.at += STRIKE_WINDOW_MS * 3
+    expect(manager.conditionOf(principalOf('a'))?.status).toBe('failing')
+    changes.length = 0
+    manager.report(principalOf('a'), 'client', undefined)
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(changes).toEqual([principalOf('a')])
+  })
+
+  it('lets a report of either kind replace what its id held, so counted reports begin again after a standing one and the other way round', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    say(manager, 'a', 'client', 'down')
+    manager.report(principalOf('a'), 'client', 'counted')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    manager.report(principalOf('a'), 'client', 'counted')
+    say(manager, 'a', 'client', 'down')
+    manager.report(principalOf('a'), 'client', 'counted')
+    manager.report(principalOf('a'), 'client', 'counted')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    manager.report(principalOf('a'), 'client', 'counted')
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'failing', strikes: 3 })
+  })
+
+  it('counts among the four ids an integration may report under, and shows the matter that has been failing longest', async () => {
+    const { manager, logs, time } = rig({ installed: ['a'] })
+    say(manager, 'a', 'm1', 'one')
+    time.at += 1_000
+    for (const matter of ['m2', 'm3', 'm4']) say(manager, 'a', matter, 'down')
+    say(manager, 'a', 'm5', 'down')
+    expect(logs.filter((line) => line.includes('4 ids hold reports already'))).toHaveLength(1)
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ reason: 'Feed node says one' })
+  })
+
+  it('keeps the integration where the router has it, as every report does', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    say(manager, 'a', 'client', 'down')
+    expect(manager.skipped(principalOf('a'))).toBe(false)
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+    expect(manager.outcomes.asked(principalOf('a'))).toBe(true)
+  })
+
+  it('is kept while the browser starts a host again after a crash, and forgotten once the new document is up', async () => {
+    const { manager, send, changes } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    send('a', { kind: 'up' })
+    say(manager, 'a', 'client', 'it could not start')
+    crash(send, 'a')
+    expect(manager.stateOf(principalOf('a'))).toBe('starting')
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'failing', reason: 'Feed node says it could not start' })
+    changes.length = 0
+    send('a', { kind: 'up' })
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(changes).toContain(principalOf('a'))
+  })
+
+  it('is forgotten when the host is put to sleep, or ended for good, since the document that said it is gone', async () => {
+    const { manager, send } = rig({ installed: ['a', 'b'] })
+    for (const id of ['a', 'b']) {
+      await manager.start(principalOf(id))
+      send(id, { kind: 'up' })
+      say(manager, id, 'client', 'down')
+    }
+    // `a` is put to sleep: the pool says that the host exited as it had been told to, and the supervisor says no more.
+    send('a', { kind: 'exit', planned: true })
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    // `b` is stopped: the supervisor says it went down and will not start it again.
+    send('b', { kind: 'exit' })
+    send('b', { kind: 'down', reason: 'stopped', restarting: false })
+    expect(manager.conditionOf(principalOf('b'))).toBeUndefined()
+  })
+
+  it('is forgotten when the integration is removed', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    say(manager, 'a', 'client', 'down')
+    manager.forget(principalOf('a'))
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+  })
+
+  it('leaves a host that says nothing to the strikes of its own: one crash reads as starting, not failing', async () => {
+    const { manager, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    crash(send, 'a')
+    expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'starting' })
+  })
+})

@@ -14,6 +14,8 @@ export interface ProblemRow {
   /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
   readonly typeWords: string
   readonly health: IntegrationHealth
+  /** The row is one the browser's own build carries (a package), so what it is called is Orivon's and not a site's. */
+  readonly shipped?: true
 }
 
 const BUILT_IN_PREFIX = 'builtin:'
@@ -23,13 +25,13 @@ const NAME_CHARS = 80
 
 /**
  * The problem to note for a row that is failing, or that Orivon could not start, and undefined for any other. The summary is
- * fixed words, because it reaches a report's `diagnostics` block: a built-in is named, an integration someone else wrote is
- * only a thing the person installed, of its kind. The reason, the name and the id reach the log only.
+ * fixed words, because it reaches a report's `diagnostics` block: a built-in, or a row of a package the build carries, is named; an
+ * integration someone else wrote is only a thing the person installed, of its kind. The reason, the name and the id reach the log only.
  */
 export function integrationProblem (row: ProblemRow): NewProblem | undefined {
   const { health } = row
   if (health.status !== 'failing' && !(health.status === 'needs-setup' && health.startFailed === true)) return undefined
-  const subject = row.id.startsWith(BUILT_IN_PREFIX) ? row.name : `An integration you installed (${row.typeWords})`
+  const subject = row.id.startsWith(BUILT_IN_PREFIX) || row.shipped === true ? row.name : `An integration you installed (${row.typeWords})`
   const lines = [`row ${row.id.slice(0, ID_CHARS)}`, `name ${row.name.slice(0, NAME_CHARS)}`, health.reason]
   if (health.status === 'failing') lines.push(`${String(health.strikes)} strikes, since ${isoOf(health.since)}`)
   return {
