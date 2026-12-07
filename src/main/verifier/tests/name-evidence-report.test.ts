@@ -45,6 +45,19 @@ describe('a source that reported the identity its record names', () => {
     expect(providerIdFor(trust)).toBe(`arw:${ARWEAVE_ID}`)
   })
 
+  it('gives a CID a reader reported as cid:<cid> to a score provider as the CID only when the walk marked it verified and named the reader', () => {
+    const reported = (served: SiteProvenance['servedFrom']) => provenance({ root: { identity: `cid:${CID}` }, servedFrom: served })
+    const verified = { source: IPFS_NODE, record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: IPFS_NODE, name: 'IPFS' } }
+    const evidence = liveNameEvidence(reported(verified), NOW, {}, false, IPFS_INSTALLED_ROWS)
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
+    const trust = buildSiteTrust('https://site.eth', null, false, undefined, undefined, NOW, evidence)
+    expect(trust.level).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID } })
+    expect(providerIdFor(trust)).toBe(`cid:${CID}`)
+    for (const served of [{ ...verified, checks: 'unchecked' as const }, { source: IPFS_NODE, record: 'ipfs' as const, checks: 'verified' as const }]) {
+      expect(providerIdFor(buildSiteTrust('https://site.eth', null, false, undefined, undefined, NOW, liveNameEvidence(reported(served), NOW, {}, false, IPFS_INSTALLED_ROWS)))).toBeUndefined()
+    }
+  })
+
   it('carries a node that cannot prove its answers on to the evidence, like a CID', () => {
     const unprovenFirst = arweave(`arw:${ARWEAVE_ID}`, { pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'arweave', id: ARWEAVE_ID }, provenance: chain(unproven), record: 'arw' }] })
     expect(liveNameEvidence(unprovenFirst, NOW).content).toMatchObject({ identity: `arw:${ARWEAVE_ID}`, pointersVerified: false, unprovenBy: 'dRPC' })

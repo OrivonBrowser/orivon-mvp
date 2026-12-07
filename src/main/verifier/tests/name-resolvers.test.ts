@@ -333,3 +333,29 @@ describe('whether the row a handle stands for is of a package the build carries'
     for (const row of resolverRows(resolvers.entries())) expect(resolvers.carried(row.handle)).toBe(false)
   })
 })
+
+describe('the row a pin records as the resolver that said a name', () => {
+  it('is found by the registry id, with whether the build carries its package, for a resolver the build carries and for an installed one alike', () => {
+    const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example'))
+    const { resolvers } = service({ entries }, { carried: (entry) => entry.id === ENS_PACKET_ROW_ID })
+    expect(resolvers.heldRow(ENS_PACKET_ROW_ID)).toEqual({ row: ENS_PACKET_ROW_ID, name: ENS_SOURCE, carried: true })
+    const installedRow = rowNamed(entries, 'A')
+    expect(resolvers.heldRow(installedRow.id)).toEqual({ row: installedRow.id, name: 'A', carried: false })
+  })
+
+  it('is none for a row the registry no longer holds, and answers before the host was handed any list and as the registry is now', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.eth', 'https://one.example')) }
+    const { resolvers } = service(state)
+    const id = rowNamed(state.entries, 'A').id
+    expect(resolvers.heldRow(id)).toMatchObject({ row: id })
+    expect(resolvers.heldRow('https://gone.example#names')).toBeUndefined()
+    state.entries = []
+    expect(resolvers.heldRow(id)).toBeUndefined()
+  })
+
+  it('is held while the person has turned the row off, as the row of a record it chose is', () => {
+    const entries = seeded(resolver('a', '.eth', 'https://one.example'))
+    const off = entries.map((entry) => entry.name === 'A' ? { ...entry, state: 'off' as const } : entry)
+    expect(service({ entries: off }).resolvers.heldRow(rowNamed(entries, 'A').id)?.name).toBe('A')
+  })
+})

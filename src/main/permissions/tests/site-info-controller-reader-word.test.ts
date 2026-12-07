@@ -103,15 +103,15 @@ describe('the CID a reader reported, which a provider is asked about only as far
     for (const [rating, held] of [[{ [READER]: 4 }, 4], [{ [READER]: 3 }, 3], [{ [READER]: 2 }, 2], [{ [READER]: 1 }, 1], [{}, 2]] as const) {
       const { asked, trust } = await asking(rated(rating))
       expect(asked, JSON.stringify(rating)).toEqual([`cid:${CID}`])
-      expect(trust.sourceCap, JSON.stringify(rating)).toMatchObject({ level: held, source: 'IPFS Mynet reader' })
-      expect(trust.displayedLevel, JSON.stringify(rating)).toBeLessThanOrEqual(held)
+      expect(trust?.sourceCap, JSON.stringify(rating)).toMatchObject({ level: held, source: 'IPFS Mynet reader' })
+      expect(trust?.displayedLevel ?? 0, JSON.stringify(rating)).toBeLessThanOrEqual(held)
     }
   })
 
   it('is no id at all for an answer nothing marked verified: a reader that does not say it hashes every block is only a source\'s claim', async () => {
     const { asked, trust } = await asking(rated({ [READER]: 4 }), evidenceOfLoad({ type: 'ipfs', name: 'Mynet reader' }))
     expect(asked).toEqual([undefined])
-    expect(trust.displayedLevel).toBe(2)
+    expect(trust?.displayedLevel).toBe(2)
   })
 
   it('is no id at all once the reader\'s word does not count, since the providers rate it Level 1', async () => {

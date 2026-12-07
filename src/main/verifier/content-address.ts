@@ -40,10 +40,11 @@ export function namesKey (provenance: Pick<SiteProvenance, 'pointers'>): boolean
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
  * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root,
  * and for one loaded over plain HTTP that no hash tree anchors: anyone on the path can swap such a bundle, and nothing would detect it.
- * A name an installed name resolver said is refused too, unless `carried` says the row that gave the records (the handle main gave it) is of a package the build itself carries: such a resolver's
- * answer is recorded as its own, with its word on its proof, as a node's is. The row is main's word (a mount that names a row main gave no reply for never reaches here, `creditsUnaskedRow`).
+ * The answer of any name resolver is kept, with the registry id of the row that said it (`rowOf` gives it for the handle main gave the host, `SiteProvenance.nameRow`), its word on its proof and the nodes its reads
+ * went through: what the pin records is who answered, and what holds the page afterwards is that row's rating (`pinnedNameEvidence`). A name no row of main's list can be tied to is refused, since there would be
+ * nothing to hold the page to: a mount that names a row main gave no reply for never reaches here (`creditsUnaskedRow`), and one that names none is refused whole.
  */
-export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow: string) => boolean): ContentAddress | undefined {
+export function contentAddressOf (provenance: SiteProvenance, rowOf: (nameRow: string) => { readonly row: string } | undefined = () => undefined): ContentAddress | undefined {
   const first = provenance.pointers[0]
   if (first?.step === 'contenthash' && first.pointer.kind === 'url') {
     const root = provenance.root
@@ -54,9 +55,9 @@ export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow
   const root = provenance.root
   const kept = first?.step !== 'contenthash' || root === undefined ? undefined : pinnedCid(provenance, root, first.pointer)
   if (first?.step !== 'contenthash' || kept === undefined) throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
-  // A pin records who answered, and an installed resolver's word is not kept, whatever it said of its proof: only the answer of one the build carries is.
   const said = first.provenance.via === 'integration' ? first.provenance : undefined
-  if (said !== undefined && (provenance.nameRow === undefined || carried?.(provenance.nameRow) !== true)) throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
+  const row = said === undefined || provenance.nameRow === undefined ? undefined : rowOf(provenance.nameRow)?.row
+  if (said !== undefined && row === undefined) throw new Error(`${provenance.host} was named by a name resolver this browser holds no row for, so its answer is not kept`)
   const via = first.pointer.kind
   if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.
@@ -71,7 +72,7 @@ export function contentAddressOf (provenance: SiteProvenance, carried?: (nameRow
     ...(record === undefined ? {} : { record }),
     ...(block === undefined ? {} : { block }),
     ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),
-    ...(said === undefined ? {} : { resolver: { provider: said.provider, proven: said.proven, ...(said.provedBy === undefined || said.provedBy.length === 0 ? {} : { provedBy: said.provedBy }) } }),
+    ...(said === undefined || row === undefined ? {} : { resolver: { row, provider: said.provider, proven: said.proven, ...(said.provedBy === undefined || said.provedBy.length === 0 ? {} : { provedBy: said.provedBy }) } }),
     pointersVerified: !kept.keyedByReader && pointerChainVerdict(provenance.pointers).verified
   }
 }

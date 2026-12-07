@@ -211,36 +211,37 @@ describe('contentAddressOf', () => {
   })
 })
 
-describe('contentAddressOf, for a name an installed resolver said', () => {
+describe('contentAddressOf, for a name a name resolver said', () => {
   const said = (proof: { readonly proven: boolean, readonly block?: number, readonly provedBy?: readonly string[] }, nameRow: string | null = 'rcarried'): SiteProvenance => ({
     ...provenance([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }]),
     ...(nameRow === null ? {} : { nameRow })
   })
-  const carriedRows = (row: string): boolean => row === 'rcarried'
+  // The rows of main's list: a package the build carries and a resolver a person installed. The pin cannot tell them apart, and does not need to: it records the registry id.
+  const rows = (handle: string): { readonly row: string } | undefined => handle === 'rcarried' ? { row: 'https://ens.example#ens' } : handle === 'rinstalled' ? { row: 'https://installed.example#names' } : undefined
 
-  it('refuses to keep it, whatever the resolver said of its proof, unless the build carries the package of the row that said it', () => {
+  it('records the answer of any resolver as its own, with the registry id of its row, its word on its proof, the block it named and the nodes it read through', () => {
+    expect(contentAddressOf(said({ proven: true, block: 18_000_000, provedBy: ['nabc', 'ndef'] }), rows))
+      .toEqual({ cid: CID, via: 'ipfs', block: 18_000_000, pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true, provedBy: ['nabc', 'ndef'] } })
+    expect(contentAddressOf(said({ proven: false }), rows))
+      .toEqual({ cid: CID, via: 'ipfs', pointersVerified: false, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: false } })
+    expect(contentAddressOf(said({ proven: true, provedBy: [] }), rows)).toEqual({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'https://ens.example#ens', provider: 'Fixture names', proven: true } })
+  })
+
+  it('records an installed resolver\'s answer the same way, under its own row and never under another', () => {
     for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }] as const) {
-      expect(() => contentAddressOf(said(proof)), JSON.stringify(proof)).toThrow(/installed name resolver/)
-      expect(() => contentAddressOf(said(proof, 'rinstalled'), carriedRows), JSON.stringify(proof)).toThrow(/installed name resolver/)
-      expect(() => contentAddressOf(said(proof), () => false), JSON.stringify(proof)).toThrow(/installed name resolver/)
+      expect(contentAddressOf(said(proof, 'rinstalled'), rows), JSON.stringify(proof)).toMatchObject({ cid: CID, resolver: { row: 'https://installed.example#names', proven: proof.proven } })
     }
   })
 
-  it('refuses a mount that names no row, even when the build carries every row it could name', () => {
-    expect(() => contentAddressOf(said({ proven: true }, null), () => true)).toThrow(/installed name resolver/)
-  })
-
-  it('records the answer of a resolver the build carries as its own: its word on its proof, the block it named, and the nodes it read through', () => {
-    expect(contentAddressOf(said({ proven: true, block: 18_000_000, provedBy: ['nabc', 'ndef'] }), carriedRows))
-      .toEqual({ cid: CID, via: 'ipfs', block: 18_000_000, pointersVerified: true, resolver: { provider: 'Fixture names', proven: true, provedBy: ['nabc', 'ndef'] } })
-    expect(contentAddressOf(said({ proven: false }), carriedRows))
-      .toEqual({ cid: CID, via: 'ipfs', pointersVerified: false, resolver: { provider: 'Fixture names', proven: false } })
-    expect(contentAddressOf(said({ proven: true, provedBy: [] }), carriedRows)).toEqual({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { provider: 'Fixture names', proven: true } })
+  it('refuses a mount that names no row, and one whose handle no row of main\'s list stands for, since there would be nothing to hold the page to', () => {
+    expect(() => contentAddressOf(said({ proven: true }, null), rows)).toThrow(/holds no row/)
+    expect(() => contentAddressOf(said({ proven: true }, 'rgone'), rows)).toThrow(/holds no row/)
+    expect(() => contentAddressOf(said({ proven: true }))).toThrow(/holds no row/)
   })
 
   it('records a hop after a resolver\'s as unverified whatever the resolver said, so the pin reads as the name did', () => {
     const hops = { ...said({ proven: true }), pointers: [{ step: 'contenthash' as const, name: 'site.fixturens', pointer: { kind: 'dnslink' as const, domain: 'a.example' }, provenance: { via: 'integration' as const, provider: 'Fixture names', proven: true } }, { step: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }] }
-    expect(contentAddressOf(hops, carriedRows)).toMatchObject({ via: 'dnslink', pointersVerified: false, resolver: { proven: true } })
+    expect(contentAddressOf(hops, rows)).toMatchObject({ via: 'dnslink', pointersVerified: false, resolver: { proven: true } })
   })
 
   it('leaves a record that names a web server hosted, as for any name', () => {

@@ -111,7 +111,7 @@ export interface CidEvidence {
   readonly keyedBy?: string
 }
 
-/** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`). */
+/** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`); a reader's `cid:` that nothing marked verified stays here, unfiled. */
 export interface IdentityEvidence {
   readonly source: 'live'
   readonly identity: string
@@ -250,7 +250,7 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
 
 const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih', 'ethfs'])
 
-/** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. */
+/** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. A `cid:` is never taken from a report: the CID of a reader that hashed every block is `CidEvidence`, which the walk's mark and the reader's name make (`name-evidence.ts`). */
 function assessableOf (identity: string): Assessable | undefined {
   const colon = identity.indexOf(':')
   const kind = identity.slice(0, colon)
