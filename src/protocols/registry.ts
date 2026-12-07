@@ -14,6 +14,7 @@ import { GatewaysOffered, IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, Res
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { openStep } from './resolution/progress.js'
+import { readPointerOf } from './resolution/record-address.js'
 import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
@@ -199,7 +200,8 @@ function checkedReport (mounted: MountedSite, type: RecordType, record: NameReco
   if (root !== undefined && 'identity' in root && !IDENTITY_TEXT.test(root.identity)) {
     throw new ResolutionError('unverifiable', 'it reported an identity that is not text a score provider files content under', true)
   }
-  const report = checkReport(type, record, root, mounted.pointers)
+  const read = readPointerOf(type, record.pointer, mounted.pointers)
+  const report = checkReport(type, { pointer: read.pointer }, root, read.followed)
   if (!report.ok) throw new ResolutionError('unverifiable', `its report of what it loaded was refused: ${report.reason}`, true)
   return report
 }

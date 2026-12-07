@@ -5,8 +5,12 @@
 
 import { checkReport, recordIdentity } from '../../standards/record-identity.js'
 import { isContractIdentity, isContractSpelling } from './contract-identity.js'
-import type { ContentPointer, NameRecord } from './records.js'
+import { TEXT_RECORD_TYPES } from './record-keys.js'
+import type { ContentPointer, NameRecord, PointerStep, RecordType } from './records.js'
+import { parseTextRecord } from './text-records.js'
 import { recordTypeOf } from './walk.js'
+
+type DnslinkStep = Extract<PointerStep, { step: 'dnslink' }>
 
 export interface RecordAddress {
   /** The address as the scheme writes it, which the integration is asked to spell. */
@@ -35,20 +39,43 @@ export function dnsNameOf (record: Pick<NameRecord, 'pointer'>): string | undefi
 }
 
 /**
+ * What the value a DNS name published (`target`, read by the browser) names, in the pointer a record of `type` would hold for it: a content id in its canonical form, whatever form the
+ * value wrote it in. Undefined for a pointer that holds no value, and for a value that names nothing a record of `type` can.
+ */
+export function publishedPointerOf (type: RecordType, pointer: ContentPointer): ContentPointer | undefined {
+  if (pointer.kind !== 'dnslink' || pointer.target === undefined) return undefined
+  const textType = TEXT_RECORD_TYPES.find((known) => known === type)
+  return textType === undefined ? undefined : parseTextRecord(textType, pointer.target)
+}
+
+/**
+ * A record's pointer as a report of what a source loaded for it is judged: a DNS name whose value the browser read itself (the `dnslink` hop of the load, which no source
+ * followed) names the content that value names outright, as a record of that content does, and the hop is then no choice of the source's. `followed` comes back without that
+ * hop, so the one rule judges both (`standards/record-identity.ts`). Any other pointer, and any hop a source reported it followed, is judged as it was.
+ */
+export function readPointerOf (type: RecordType, pointer: ContentPointer, followed: readonly PointerStep[]): { readonly pointer: ContentPointer, readonly followed: readonly PointerStep[] } {
+  if (pointer.kind !== 'dnslink') return { pointer, followed }
+  const read = followed.find((step): step is DnslinkStep => step.step === 'dnslink' && step.viaSource === undefined && step.domain === pointer.domain)
+  const named = read === undefined ? undefined : publishedPointerOf(type, { kind: 'dnslink', domain: read.domain, target: read.target })
+  return named === undefined ? { pointer, followed } : { pointer: named, followed: followed.filter((step) => step !== read) }
+}
+
+/**
  * A pointer that names content by an id of its own, by a key whose latest value an integration reads, or by a DNS name's published value. The integration is asked for
  * the id as the record writes it. What a mount reports is judged as every source's report of that record type is (`checkReport`): a record that fixes the identity
  * (a content id) is read only as that identity, and one that names a key or a DNS name fixes none, so the report need only be one the type allows.
  */
 function idAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: ContentPointer, id: string, exact: boolean): RecordAddress {
   const type = recordTypeOf(record) ?? record.type
-  const fixed = recordIdentity(pointer) !== undefined
+  const judged = publishedPointerOf(type, pointer) ?? pointer
+  const fixed = recordIdentity(judged) !== undefined
   return {
     written: id,
     noun: 'content',
     // A value a DNS name publishes may be written in a form the integration spells another way: only the integration's mount is checked, against the type's own forms.
     spelledAs: (spelling) => exact ? spelling === id : spelling !== '',
     identifies: (identity) => {
-      const check = checkReport(type, record, { identity })
+      const check = checkReport(type, { pointer: judged }, { identity })
       return check.ok && (!fixed || check.fixed)
     }
   }

@@ -11,7 +11,7 @@ import { dnsNameOf, recordAddressOf } from '../resolution/record-address.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordAddress } from '../resolution/record-address.js'
 import { ResolutionError } from '../resolution/records.js'
-import type { NameRecord, RecordType } from '../resolution/records.js'
+import type { NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import type { LoadSource } from '../protocol.js'
@@ -64,8 +64,11 @@ function saidBy (error: unknown, label: string): unknown {
   return error instanceof ResolutionError && error.failure === 'invalid-name' ? new ResolutionError('unsupported', `${label} says: ${error.said ?? error.message}`) : error
 }
 
-/** The record and address a row asks about: a record that names a DNS name is read by the browser, which gives the integration the value the name publishes and nothing of the name. */
-async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortSignal | undefined, report: ((line: string) => void) | undefined): Promise<{ readonly record: NameRecord, readonly address: RecordAddress }> {
+/**
+ * The record and address a row asks about: a record that names a DNS name is read by the browser, which gives the integration the value the name publishes and nothing of the name.
+ * `hop` is that read as a step of the chain, so the name's evidence and the chain's verdict name the DNS the value came through.
+ */
+async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortSignal | undefined, report: ((line: string) => void) | undefined): Promise<{ readonly record: NameRecord, readonly address: RecordAddress, readonly hop?: PointerStep }> {
   if (named.address !== undefined) return { record: named.record, address: named.address }
   const domain = named.dns as string
   report?.(`Reading what ${domain} publishes`)
@@ -73,7 +76,7 @@ async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortS
   const record: NameRecord = { ...named.record, pointer: { kind: 'dnslink', domain, target: value } }
   const address = recordAddressOf(record)
   if (address === undefined) throw new ResolutionError('unsupported', `${domain} publishes no value an integration can read`)
-  return { record, address }
+  return { record, address, hop: { step: 'dnslink', domain, target: value } }
 }
 
 /** Whom a call made for `source`'s row asks: the integration that reads it, by the handle main maps back to the row, so the call is told the row it serves. */
@@ -91,7 +94,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       // Before the name's DNS value is looked up: a load this integration may not serve reads nothing.
       const asked = reads()
       asked.admit?.(via)
-      const { record, address } = await addressOfNamed(named, dns, signal, hints?.report)
+      const { record, address, hop } = await addressOfNamed(named, dns, signal, hints?.report)
       const label = integrationLabel(via.by)
       hints?.report?.(`Asking ${label} to read the ${address.noun}`)
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
@@ -101,7 +104,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)
-      return { ...site, pointers: [firstStep(name, record)], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
+      return { ...site, pointers: [firstStep(name, record), ...(hop === undefined ? [] : [hop])], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
     }
   }
 }

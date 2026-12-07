@@ -1,7 +1,7 @@
 // What a record that names content by an id, a key or a DNS name's published value asks of the row that serves its scheme, and what that row's answer must say to be believed.
 
 import { describe, expect, it } from 'vitest'
-import { dnsNameOf, recordAddressOf } from '../record-address.js'
+import { dnsNameOf, publishedPointerOf, readPointerOf, recordAddressOf } from '../record-address.js'
 import type { NameRecord } from '../records.js'
 import { parseReference, referenceCid } from '../../swarm/reference.js'
 
@@ -33,6 +33,39 @@ describe('the address a record names', () => {
     expect(recordAddressOf({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org' } })).toBeUndefined()
     expect(dnsNameOf({ pointer: { kind: 'dnslink', domain: 'example.org' } })).toBe('example.org')
     expect(dnsNameOf({ pointer: { kind: 'ipfs', cid: CID } })).toBeUndefined()
+  })
+})
+
+describe('the identity the content a DNS name published is read as', () => {
+  const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+  const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
+  const named = (value: string) => recordAddressOf({ type: 'contenthash', pointer: { kind: 'dnslink', domain: 'example.org', target: value } })
+
+  it('is the one its value names in the canonical form, so a report of another content is refused, and a value written in an older form is still the same content', () => {
+    expect(named(`/ipfs/${CID}`)?.identifies(`cid:${CID}`)).toBe(true)
+    expect(named(`/ipfs/${CID}`)?.identifies(`cid:${V1}`)).toBe(false)
+    expect(named(`/ipfs/${V0}`)?.identifies(`cid:${V1}`)).toBe(true)
+    expect(named(`/ipfs/${V0}`)?.identifies(`cid:${CID}`)).toBe(false)
+  })
+
+  it('is fixed by nothing when the value names a key, which the row follows itself, so the report need only be one the type allows', () => {
+    expect(named(`/ipns/${KEY}`)?.identifies(`cid:${CID}`)).toBe(true)
+  })
+
+  it('is read as the pointer the value names, only for a DNS name whose value was read', () => {
+    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${V0}` })).toEqual({ kind: 'ipfs', cid: V1 })
+    expect(publishedPointerOf('ipfs', { kind: 'dnslink', domain: 'example.org' })).toBeUndefined()
+    expect(publishedPointerOf('ipfs', { kind: 'ipfs', cid: CID })).toBeUndefined()
+    expect(publishedPointerOf('contenthash', { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` })).toBeUndefined()
+  })
+
+  it('is judged with the hop the browser read taken out of the chain, and with a hop a source followed left in it', () => {
+    const pointer = { kind: 'dnslink' as const, domain: 'example.org' }
+    const read = { step: 'dnslink' as const, domain: 'example.org', target: `/ipfs/${CID}` }
+    expect(readPointerOf('ipfs', pointer, [read])).toEqual({ pointer: { kind: 'ipfs', cid: CID }, followed: [] })
+    expect(readPointerOf('ipfs', pointer, [{ ...read, viaSource: 'p0123456789cd' }])).toEqual({ pointer, followed: [{ ...read, viaSource: 'p0123456789cd' }] })
+    expect(readPointerOf('ipfs', pointer, [{ ...read, domain: 'other.example' }])).toMatchObject({ pointer })
+    expect(readPointerOf('ipfs', { kind: 'ipfs', cid: CID }, [read])).toEqual({ pointer: { kind: 'ipfs', cid: CID }, followed: [read] })
   })
 })
 

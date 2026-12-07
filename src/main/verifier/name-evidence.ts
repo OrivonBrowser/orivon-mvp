@@ -11,7 +11,7 @@ import { HELIOS, carriedResolverName, rootId } from '../../protocols/resolution/
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
-import { recordAddressOf } from '../../protocols/resolution/record-address.js'
+import { readPointerOf, recordAddressOf } from '../../protocols/resolution/record-address.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
@@ -226,7 +226,9 @@ function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
   const first = provenance.pointers[0]
   if (first?.step !== 'contenthash') return undefined
   const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
-  return type === undefined ? undefined : checkReport(type, first, provenance.root, provenance.pointers)
+  if (type === undefined) return undefined
+  const read = readPointerOf(type, first.pointer, provenance.pointers)
+  return checkReport(type, { pointer: read.pointer }, provenance.root, read.followed)
 }
 
 function refusedReport (provenance: SiteProvenance): string | undefined {

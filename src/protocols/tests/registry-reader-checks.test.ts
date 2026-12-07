@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadRow } from '../resolution/load-order.js'
-import type { ContentPointer, NameRecord, RecordType } from '../resolution/records.js'
+import type { ContentPointer, NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import type { DataGatherer, MountedSite, ServedFrom } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
@@ -16,11 +16,11 @@ const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'heli
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
 const ipfsRecord = typed('ipfs', { kind: 'ipfs', cid: CID })
 
-function reports (root: MountedSite['root'], servedFrom?: ServedFrom): DataGatherer {
+function reports (root: MountedSite['root'], servedFrom?: ServedFrom, pointers: readonly PointerStep[] = []): DataGatherer {
   return {
     id: 'test',
     supports: () => true,
-    mount: async () => ({ gatherer: 'test', root, pointers: [], ...(servedFrom === undefined ? {} : { servedFrom }), open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
+    mount: async () => ({ gatherer: 'test', root, pointers, ...(servedFrom === undefined ? {} : { servedFrom }), open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) })
   }
 }
 
@@ -58,6 +58,40 @@ describe('an installed reader that says it hashes the content of IPFS records it
   it('names nobody for an identity that is not the record\'s: the row fails and nothing is served', async () => {
     const error = await walk(registryOf({ [READER]: reports({ identity: 'cid:bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354' }) }, installed), ipfsRecord, READER).catch((e: unknown) => e)
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+})
+
+describe('a record that names a DNS name, whose published value the browser read', () => {
+  const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true } }
+  const named = typed('ipfs', { kind: 'dnslink', domain: 'example.org' })
+  const hop = (target: string, viaSource?: string): PointerStep => ({ step: 'dnslink', domain: 'example.org', target, ...(viaSource === undefined ? {} : { viaSource }) })
+  const first: PointerStep = { step: 'contenthash', name: 'a.eth', pointer: { kind: 'dnslink', domain: 'example.org', target: `/ipfs/${CID}` }, provenance: chain, record: 'ipfs' }
+  const served = async (identity: string, hops: readonly PointerStep[]) => await walk(registryOf({ [READER]: reports({ identity }, undefined, [first, ...hops]) }, installed), named, READER)
+
+  it('names the content that value names, so the reader is believed for the identity it reports, as for a record that names it', async () => {
+    const walked = await served(`cid:${CID}`, [hop(`/ipfs/${CID}`)])
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, checks: 'verified', checkedBy: { id: READER } })
+  })
+
+  it('names it in the canonical form, whatever form the value wrote it in', async () => {
+    const v0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+    const walked = await served('cid:bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34', [hop(`/ipfs/${v0}`)])
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'verified' })
+  })
+
+  it('refuses an identity that is not the one the value names: the row fails and nothing is served', async () => {
+    const error = await served('cid:bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354', [hop(`/ipfs/${CID}`)]).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('leaves the content unchecked when the hop is one a source said it followed, since the value is then the source\'s choice', async () => {
+    const walked = await served(`cid:${CID}`, [hop(`/ipfs/${CID}`, READER)])
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
+  })
+
+  it('leaves the content unchecked when no hop says what the browser read', async () => {
+    const walked = await served(`cid:${CID}`, [])
+    expect(walked.site.servedFrom).toMatchObject({ checks: 'unchecked' })
   })
 })
 

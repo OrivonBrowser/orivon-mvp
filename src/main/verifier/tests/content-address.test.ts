@@ -111,6 +111,25 @@ describe('contentAddressOf', () => {
     })
   })
 
+  describe('a DNS name\'s value the browser read, which an installed reader loaded', () => {
+    const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
+    const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    const first = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }, provenance: { via: 'fixture' as const } }
+    const hop = { step: 'dnslink' as const, domain: 'a.example', target: `/ipfs/${CID}` }
+    const read = (identity: string, hops: SiteProvenance['pointers'], served: SiteProvenance['servedFrom'] = verified): SiteProvenance => ({ ...provenance(hops), root: { identity }, servedFrom: served })
+
+    it('records the CID the value names, as a DNSLink that is not verified', () => {
+      expect(contentAddressOf(read(`cid:${CID}`, [first, hop]))).toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
+    })
+
+    it('records nothing for an identity the value does not name, for a hop no read of the browser\'s stands behind, or for an answer the walk did not mark verified', () => {
+      expect(() => contentAddressOf(read(`cid:${OTHER}`, [first, hop]))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${CID}`, [first]))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${CID}`, [first, { ...hop, viaSource: 'p0123456789cd' }]))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${CID}`, [first, hop], { ...verified, checks: 'unchecked' }))).toThrow(/IPFS or Swarm/)
+    })
+  })
+
   describe('a typed content id an installed reader read, whose first hop is the address itself', () => {
     const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     const hop = (pointer: ContentPointer): SiteProvenance['pointers'] => [{ step: 'contenthash', name: CID, pointer, provenance: { via: 'address' } }]
