@@ -231,6 +231,8 @@ export interface PageList {
   readonly copiesMore?: number
   /** Whether integrations may be loaded from a folder, and how many folders are loaded; absent when this build has no switch. Set by the domain, not by `pageList`. */
   readonly unpacked?: { readonly on: boolean, readonly count: number }
+  /** The ids of the load order's rows that the browser recommends an order for (its built-in rows and those of the packages the build carries), in the order a fresh profile holds them: what Restore puts back. Set by the domain, not by `pageList`. */
+  readonly recommendedLoad?: readonly string[]
 }
 
 export interface KeptSiteFacts {

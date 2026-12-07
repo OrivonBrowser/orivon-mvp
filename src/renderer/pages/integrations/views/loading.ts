@@ -94,6 +94,7 @@ export function registryTable (ctx: PageContext, settings: Pick<LoadingSettings,
   return {
     rows: () => loadOrderRowsOf(loadSources(ctx.snapshot), healthOf),
     value: (key) => settings.value(key),
+    recommended: () => ctx.snapshot.recommendedLoad ?? [],
     setMode: async (id: string, mode: LoadMode) => {
       const source = sourceOf(id)
       return source === undefined ? NOT_THERE : await ask(ctx, 'setState', { id: source.id, key: source.key, state: mode })

@@ -1,10 +1,12 @@
 // What the domain adds to the list `pageList` built, once it knows more than the registry holds: a Web3 Score provider's block list, a Crypto's
-// verified mark, and the folder an unpacked integration was loaded from.
+// verified mark, the folder an unpacked integration was loaded from, and the order a fresh profile holds the browser's own rows in.
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import type { PageList, PageRow } from './page-rows.js'
+import { recommendedLoadOrder } from './recommended-load.js'
+import type { CarriedList } from './recommended-load.js'
 
 /** What the domain knows of the block lists of the Web3 Score providers. */
 export interface BlockListFacts {
@@ -53,4 +55,9 @@ export function withUnpacked (list: PageList, folderName: (origin: string) => st
       return origin !== undefined && isUnpackedOrigin(origin) ? { ...row, site: unpackedSite(folderName(origin)) } : row
     })
   }
+}
+
+/** `list` with `recommendedLoad`: the load order's rows the browser itself recommends an order for, in the order a fresh profile holds them (`recommendedLoadOrder`). */
+export function withRecommendedLoad (list: PageList, entries: readonly IntegrationEntry[], packages: CarriedList | undefined): PageList {
+  return { ...list, recommendedLoad: recommendedLoadOrder(entries, packages ?? {}) }
 }

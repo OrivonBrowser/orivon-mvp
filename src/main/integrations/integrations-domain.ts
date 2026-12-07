@@ -45,7 +45,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, leftOutRows, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withKeptKeys, withVerified } from './row-decorators.js'
+import { withBlockLists, withKeptKeys, withRecommendedLoad, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -220,7 +220,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withKeptKeys(held, entries)
-          const marked = deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks)
+          const marked = withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)

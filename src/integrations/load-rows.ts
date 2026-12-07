@@ -94,6 +94,16 @@ export function loadFactsOf (entry: Pick<IntegrationEntry, 'id' | 'key' | 'type'
 export const placeOf = (entry: Pick<IntegrationEntry, 'id' | 'key' | 'type' | 'builtIn' | 'origin' | 'declaration' | 'place'>): LoadPlace | undefined =>
   entry.builtIn ? entry.place : loadFactsOf(entry)?.place
 
+/** Where the row an entry is stands among the rows its declaration lists: the order a fresh profile adds them in. A row the declaration does not list (a plain row of a data-gathering one) comes after those it does. */
+export function declaredPosition (entry: Pick<IntegrationEntry, 'id' | 'key' | 'type' | 'builtIn' | 'origin' | 'declaration'>): number {
+  const { declaration } = entry
+  const facts = loadFactsOf(entry)
+  if (declaration === undefined || facts === undefined) return Number.MAX_SAFE_INTEGER
+  const listed = rowsOf(declaration)
+  const at = listed.findIndex((row) => row.record === facts.record && row.id === facts.rowId)
+  return at < 0 ? listed.length : at
+}
+
 /** The record types a web server loads: a row of one is the site's own server, which every other source is tried before. */
 const SERVER_KEYS: readonly string[] = ['https', 'http']
 

@@ -14,7 +14,7 @@ import { backLink, openIntegrations } from '../support/integrations-page-support
 import { dragBefore, ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, loadRowMode, loadRowModes, savedLoadOrder, setLoadRowMode, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { BUILTIN_ROW_IDS, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW } from '../support/load-order-support.js'
 
@@ -108,13 +108,9 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(true)
 
     await page.locator(`${TABLE} .lo-restore`).click()
-    // The sequence of the built-in rows comes back and the mode the person gave a row stays; a row an integration declares keeps the place it held in the list, so it does
-    // not go back to where it was first put, and the rows that were moved across it need not either.
-    const builtIn = async (): Promise<string[]> => (await idsOf(page)).filter((id) => (BUILTIN_ROW_IDS as readonly string[]).includes(id))
-    expect(await waitFor(async () => (await builtIn()).join() === BUILTIN_ROW_IDS.join())).toBe(true)
+    // The order a fresh profile has comes back for the built-in rows and the rows of the packages the build carries alike, and the mode the person gave a row stays.
+    await expectOrder(page, FRESH_ROW_IDS)
     const restored = await idsOf(page)
-    expect(restored.length).toBe(FRESH_ROW_IDS.length)
-    expect([ETHFS_ROW, WEB3_ROW].every((id) => restored.includes(id))).toBe(true)
     expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(restored.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
     expect(await modesOf(page)).toEqual(restored.map((id) => { const row = moved.find((each) => each.id === id) as typeof moved[number]; return `${row.id}:${row.mode}` }))
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
@@ -137,12 +133,15 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
     const afterUp = ['owner', IPFS_NODE, SWARM_ROW, IPFS_GATEWAYS, ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ${IPFS_NODE}:on ${SWARM_ROW}:on ${IPFS_GATEWAYS}:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
+    // Two rows of the packages the build carries changed places, and no built-in row did: that leaves the recommended order all the same.
+    expect(await waitFor(async () => await page.locator(`${TABLE} .lo-restore`).isVisible())).toBe(true)
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
     // The arrow that was pressed keeps the keyboard, though the row moved.
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways up')
     await down(IPFS_GATEWAYS).click()
     await expectOrder(page, FRESH_ROW_IDS)
+    expect(await waitFor(async () => !(await page.locator(`${TABLE} .lo-restore`).isVisible()))).toBe(true)
     // An arrow with nowhere to go is switched off: a step that reaches the top hands the keyboard to the arrow beside it.
     await up(IPFS_NODE).click()
     await expectOrder(page, [IPFS_NODE, 'owner', ...FRESH_ROW_IDS.slice(2)])

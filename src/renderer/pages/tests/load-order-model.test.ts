@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeOf, installedNote, ipfsNodeInUse, isLoader, leadOf, loadOrderRowsOf, loaderCount, noteOf, originOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
+import { badgeOf, installedNote, ipfsNodeInUse, isLoader, leadOf, leavesRecommendedOrder, loadOrderRowsOf, loaderCount, noteOf, originOf, recommendedRowsOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import type { SummaryRow } from '../shared/load-order-model.js'
 import type { LoadOrderRow } from '../shared/load-order-model.js'
@@ -183,5 +183,44 @@ describe('which steps are loaders, which answers first, and the count', () => {
   it('counts the loaders in use, of all of them', () => {
     expect(loaderCount(rows)).toBe('2 of 3 on, in order')
     expect(loaderCount([])).toBe('0 of 0 on, in order')
+  })
+})
+
+describe('the order the browser recommends', () => {
+  const NODE = 'https://reader.example#ipfs@ipfs.node'
+  const BZZ = 'https://swarm.example#swarm@bzz'
+  const GATEWAYS = 'https://reader.example#ipfs@ipfs.gateways'
+  const MINE = 'https://mine.example#feed@arw'
+  /** What main says: the build's own rows, in the order a fresh profile holds them. */
+  const RECOMMENDED = ['owner', NODE, BZZ, GATEWAYS, 'https', 'http']
+  const at = (...ids: string[]): Array<Pick<LoadOrderRow, 'id' | 'gap'>> => ids.map((id) => ({ id }))
+
+  it('is kept when the rows stand as a fresh profile has them, whatever else stands among them', () => {
+    expect(leavesRecommendedOrder(at(...RECOMMENDED), RECOMMENDED)).toBe(false)
+    expect(leavesRecommendedOrder(at('owner', NODE, MINE, BZZ, GATEWAYS, 'https', 'http'), RECOMMENDED)).toBe(false)
+  })
+
+  it('is left when a row of a package the build carries moves among the rows, not only a built-in row', () => {
+    expect(leavesRecommendedOrder(at('owner', NODE, 'https', BZZ, GATEWAYS, 'http'), RECOMMENDED)).toBe(true)
+    expect(leavesRecommendedOrder(at('owner', BZZ, NODE, GATEWAYS, 'https', 'http'), RECOMMENDED)).toBe(true)
+  })
+
+  it('is left when a built-in row moves', () => {
+    expect(leavesRecommendedOrder(at('owner', NODE, BZZ, GATEWAYS, 'http', 'https'), RECOMMENDED)).toBe(true)
+  })
+
+  it('counts the rows the table has: a package that was removed leaves the others in their order, and a place held for a record type is none', () => {
+    expect(leavesRecommendedOrder(at('owner', NODE, GATEWAYS, 'https', 'http'), RECOMMENDED)).toBe(false)
+    expect(leavesRecommendedOrder([...at('owner', NODE, BZZ), { id: 'builtin:no-source-arw', gap: 'arw' }, ...at(GATEWAYS, 'https', 'http')], RECOMMENDED)).toBe(false)
+    expect(recommendedRowsOf([...at('owner'), { id: BZZ, gap: 'bzz' }, ...at('https')], RECOMMENDED)).toEqual(['owner', 'https'])
+  })
+
+  it('names no row to restore while main says none', () => {
+    expect(leavesRecommendedOrder(at('owner', 'http', 'https'), [])).toBe(false)
+    expect(recommendedRowsOf(at(...RECOMMENDED), [])).toEqual([])
+  })
+
+  it('gives the rows to restore in the recommended order, only those the table draws', () => {
+    expect(recommendedRowsOf(at('https', MINE, GATEWAYS, 'owner', 'http'), RECOMMENDED)).toEqual(['owner', GATEWAYS, 'https', 'http'])
   })
 })

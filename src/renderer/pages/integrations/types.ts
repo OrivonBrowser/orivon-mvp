@@ -211,6 +211,8 @@ export interface Snapshot {
   readonly setAside?: readonly SetAsideInfo[]
   /** Whether integrations may be loaded from a folder, and how many are; absent when this build has no switch. */
   readonly unpacked?: { readonly on: boolean, readonly count: number }
+  /** The ids of the load order's rows the browser recommends an order for, in the order a fresh profile holds them; absent while main does not say. */
+  readonly recommendedLoad?: readonly string[]
 }
 
 /** A file that "Start with a new list" set aside, and the copy beside it. */
