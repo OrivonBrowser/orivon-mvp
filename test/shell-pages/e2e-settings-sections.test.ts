@@ -120,7 +120,7 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
   try {
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')
-    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then IPFS Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
+    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
     expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
     expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
