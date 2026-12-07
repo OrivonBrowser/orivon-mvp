@@ -6,6 +6,8 @@ import { moveInList, setState } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
+import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swarm/integration/declaration.js'
+import { SWARM_PACKET } from '../../../packages/swarm/listing.js'
 import { ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { rowSourcesOf } from '../../verifier/scheme-claims.js'
@@ -188,6 +190,24 @@ describe('the IPFS source the Networks view sets, over the rows of the packet th
     expect(modes(service)).toEqual(['off', 'on'])
     expect(loadOrderOf(service.entries()).filter((row) => !row.id.startsWith(ORIGIN))).toEqual(before)
     expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe('gateways')
+  })
+
+  it('leaves the row of another packet that took over from an earlier row as it was, however the choice is set', () => {
+    const service = open2()
+    const swarmOrigin = originOf(SWARM_PACKET)
+    const swarm = `${swarmOrigin}#swarm@bzz`
+    for (const input of [installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, swarmOrigin), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, swarmOrigin, { row: { record: SWARM_RECORD } })]) expect(service.install(input).ok).toBe(true)
+    const both = rowCarriesOf([IPFS_PACKET, SWARM_PACKET])
+    expect(both.map((carry) => carry.to), 'the packets took over rows of two record types').toContain(swarm)
+    for (const mode of ['on', 'off', 'ask'] as const) {
+      expect(service.change((rows) => setState(rows, { id: swarm, key: SWARM_RECORD }, mode)).ok).toBe(true)
+      for (const choice of ['gateways', 'node'] as const) {
+        expect(service.change(useIpfsSource(choice, both)).ok).toBe(true)
+        expect(modeOf(service, swarm), `the ${choice} choice leaves a row of another record type as it was`).toBe(mode)
+      }
+    }
+    expect(service.change(useIpfsSource('gateways', both)).ok).toBe(true)
+    expect(modes(service)).toEqual(['off', 'on'])
   })
 
   it('keeps the person\'s position of the rows', () => {
