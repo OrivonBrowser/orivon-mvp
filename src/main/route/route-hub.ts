@@ -292,7 +292,6 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
       const provider = answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
-      // Only a network node looks a name up over the route: an app, a website or any other integration is refused it, so none tells a DNS-over-HTTPS server the person did not choose which names it asks for.
       return options.nodeHost?.(principal) === true ? resolvingByRoute(provider, lookupEndpoints) : provider
     }
   })
