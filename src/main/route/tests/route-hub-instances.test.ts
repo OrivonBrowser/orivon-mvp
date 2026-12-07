@@ -84,32 +84,40 @@ describe('an instance on a tunnel\'s route', () => {
   })
 })
 
-describe('a name looked up by an integration on a route whose provider has none of its own', () => {
+describe('a name looked up on a route whose provider has none of its own', () => {
   const ENDPOINTS = ['https://doh.test/dns-query']
   const APP = 'https://app.example'
+  const asNode = { nodeHost: (principal: string) => principal === NODE, nodesFollow: () => true }
 
-  it('is resolved over DNS-over-HTTPS through that same route when the hub is given endpoints: the tunnel\'s provider answers for its integration\'s own host, its instance and an app', () => {
-    const { hub, store } = setup({ lookupEndpoints: ENDPOINTS, everywhere: () => true })
-    store.setEntry(APP, 'socks5')
-    expect(hub.routeFor(NODE)?.provider.resolve, 'the host of an integration on the tunnel the whole browser is on').toBeDefined()
+  it('is resolved over DNS-over-HTTPS through that same route for a network node when the hub is given endpoints: its own host and its instance on a tunnel', () => {
+    const { hub } = setup({ lookupEndpoints: ENDPOINTS, everywhere: () => true, ...asNode })
+    expect(hub.routeFor(NODE)?.provider.resolve, 'the host of a network node on the tunnel the whole browser is on').toBeDefined()
     expect(hub.routeVia('nym')(NODE)?.provider.resolve, 'its instance on a tunnel').toBeDefined()
     expect(hub.routeVia('socks5')(NODE)?.provider.resolve).toBeDefined()
-    expect(hub.routeFor(APP)?.provider.resolve, 'an app on a tunnel').toBeDefined()
+  })
+
+  it('is refused, as it was, to an app, a website and an integration that is not a network node: nothing is asked for them', () => {
+    const { hub, store } = setup({ lookupEndpoints: ENDPOINTS, everywhere: () => true, isApp: (origin) => origin === APP, ...asNode })
+    store.setEntry(APP, 'socks5')
+    expect(hub.routeFor(APP)?.provider.resolve, 'an app on a tunnel').toBeUndefined()
+    expect(hub.routeFor('https://website.example')?.provider.resolve, 'a website on a tunnel').toBeUndefined()
+    expect(hub.routeFor(SIBLING)?.provider.resolve, 'the host of an integration that is not a node').toBeUndefined()
+    expect(hub.routeVia('socks5')(SIBLING)?.provider.resolve, 'its instance on a tunnel').toBeUndefined()
   })
 
   it('is refused, as before, when the hub has no endpoints to ask: a route with no resolution of its own resolves nothing', () => {
-    const { hub } = setup({ everywhere: () => true })
+    const { hub } = setup({ everywhere: () => true, ...asNode })
     expect(hub.routeVia('socks5')(NODE)?.provider.resolve).toBeUndefined()
     expect(hub.routeFor(NODE)?.provider.resolve).toBeUndefined()
   })
 
   it('leaves a provider that resolves for itself as it built it, and asks the route\'s own provider for the connections of the lookup', async () => {
     const own: RouteProvider = { connect: async () => { throw new Error('own') }, resolve: async () => [{ address: '93.184.216.34', family: 'IPv4' }] }
-    const { hub } = setup({ lookupEndpoints: ENDPOINTS, providerFor: () => own })
+    const { hub } = setup({ lookupEndpoints: ENDPOINTS, providerFor: () => own, ...asNode })
     expect(await hub.routeVia('socks5')(NODE)?.provider.resolve?.('peer.test', new AbortController().signal)).toEqual([{ address: '93.184.216.34', family: 'IPv4' }])
 
     const connected: string[] = []
-    const { hub: plain } = setup({ lookupEndpoints: ENDPOINTS, providerFor: (key) => ({ connect: async (host, port) => { connected.push(`${key} ${host}:${String(port)}`); throw new Error('fake') } }) })
+    const { hub: plain } = setup({ lookupEndpoints: ENDPOINTS, providerFor: (key) => ({ connect: async (host, port) => { connected.push(`${key} ${host}:${String(port)}`); throw new Error('fake') } }), ...asNode })
     await expect(plain.routeVia('socks5')(NODE)?.provider.resolve?.('peer.test', new AbortController().signal)).rejects.toBeDefined()
     expect(new Set(connected), 'the lookup dialled by the route, signed in as the integration, the endpoint by its name').toEqual(new Set([`${identityOf(NODE)} doh.test:443`]))
   })

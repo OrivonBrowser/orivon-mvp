@@ -113,7 +113,7 @@ export interface RouteServiceOptions {
   readonly followRelay?: (settings: ProxySettings) => void
   /** How the fronts of the shared identity and of the tunnel profiles carry a host on the integration path; none carries one when left out. */
   readonly integrationOpen?: TunnelIntegration
-  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own looks a name up through, over the route (`RouteHubOptions.lookupEndpoints`); the verifier's own when left out. */
+  /** The DNS-over-HTTPS endpoints the route of a network node with no name resolution of its own looks a name up through, over the route (`RouteHubOptions.lookupEndpoints`); the verifier's own when left out. */
   readonly lookupEndpoints?: readonly string[]
   /** Called when the proxy address or the kind of tunnel the person saved moved: whether a tunnel has an address to leave by is read once when the verifier host's config is built, so the host starts again. */
   readonly onTunnelMoved?: () => void

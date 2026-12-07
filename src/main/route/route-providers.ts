@@ -65,7 +65,7 @@ export const nodeRouteNoter = (note: ((line: string) => void) | undefined): ((pr
  * `provider`, with a name lookup when it has none of its own: DNS-over-HTTPS over the route's own connections (`routedFetch`), each endpoint reached by its name unresolved at the far end of
  * the route and its certificate checked for that name. The route is the only way out of a lookup: a route that cannot connect fails it, and no answer is ever asked of this computer's resolver or
  * of a direct connection. A provider that resolves for itself is left as it is, and so is one with no endpoint to ask. The answers are filtered, and named in the grant, by the broker (`net.lookup`).
- * An IP literal is its own answer. `tls` adds trust for a test's certificate. The lookup is made at the first use and keeps its answers for the provider's life, which is one app's or one integration's, so no answer is shared between two.
+ * An IP literal is its own answer. `tls` adds trust for a test's certificate. The lookup is made at the first use and keeps its answers for the provider's life, which is one integration's (the hub gives it to a network node's alone), so no answer is shared between two.
  */
 export const resolvingByRoute = (provider: RouteProvider, endpoints: readonly string[], tls?: ConnectionOptions): RouteProvider => {
   if (provider.resolve !== undefined || endpoints.length === 0) return provider

@@ -121,7 +121,7 @@ describe('a route with no name resolution of its own', () => {
     expect(proxy.requests.some((request) => request.destination === 'peer.test'), 'the name looked up never went to the proxy').toBe(false)
   })
 
-  it.skipIf(!HAS_OPENSSL)('is what a routed app\'s net.lookup is answered with: the broker is denied without it, and never asks this computer\'s resolver with it', async () => {
+  it.skipIf(!HAS_OPENSSL)('is what a net.lookup on the route is answered with: the broker is denied without it, and never asks this computer\'s resolver with it', async () => {
     const { pem, proxy, provider } = await dohBehindProxy()
     const deps = { resolveLookup: vi.fn(async () => { throw new Error('this computer\'s resolver was asked') }), proxyConfigured: vi.fn(async () => false) }
     const grants = [['tcp.connect', ['*:*']]] as const

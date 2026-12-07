@@ -107,7 +107,7 @@ export interface RouteHubOptions {
   readonly isolationSecret?: Uint8Array
   /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
-  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own (a SOCKS5 proxy) looks a name up through, over the route (`resolvingByRoute`); left out, such a route resolves nothing. */
+  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own (a SOCKS5 proxy) looks a name up through, over the route (`resolvingByRoute`), for the host of a network node (`nodeHost`) alone; left out, such a route resolves nothing. */
   readonly lookupEndpoints?: readonly string[]
   /**
    * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined: only the third-party
@@ -278,7 +278,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   }
   const table = createRouteFor({
     targetFor,
-    providerFor: (key, target) => resolvingByRoute(tracked(health, key, build(key, target)), lookupEndpoints)
+    providerFor: (key, target) => tracked(health, key, build(key, target))
   })
   /**
    * An integration goes where its offering origin goes (whether it is routed, and through which tunnel), but signs in as itself,
@@ -291,7 +291,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
-      return resolvingByRoute(answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) }), lookupEndpoints)
+      const provider = answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
+      // Only a network node looks a name up over the route: an app, a website or any other integration is refused it, so none tells a DNS-over-HTTPS server the person did not choose which names it asks for.
+      return options.nodeHost?.(principal) === true ? resolvingByRoute(provider, lookupEndpoints) : provider
     }
   })
   // An integration's host dials through the route's provider with no front between, so the first byte of what it is answered is seen at the provider, for the routes `answeredBy` says.
