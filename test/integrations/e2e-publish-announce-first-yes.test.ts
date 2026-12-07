@@ -70,7 +70,11 @@ const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay'
 
 const setSetting = async (key: string, value: unknown): Promise<void> => {
   const setting = NODE_SETTING[key]
-  if (setting === undefined) throw new Error(`no node setting ${key}`)
+  if (setting === undefined) {
+    // Whether the router opens a port for published sites is still the browser's own setting.
+    await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
+    return
+  }
   await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
 }
 
