@@ -4,7 +4,7 @@ import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
-import { SWARM_API_PORT, SWARM_ICON, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, swarmManifest } from '../declaration.js'
+import { SWARM_API_PORT, SWARM_ICON, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
 
@@ -30,6 +30,8 @@ describe('the Swarm package\'s declaration', () => {
 
   it('is drawn with the Swarm icon, the file core carries as its mark, so the node\'s row shows a mark and not the letter tile', () => {
     expect(SWARM_NODE_DECLARATION.icon).toBe(SWARM_ICON)
+    // The reader's row stands in the load order, which draws each row with its integration's picture: the reader names the same file.
+    expect(SWARM_PROTOCOL_DECLARATION.icon).toBe(SWARM_ICON)
     expect(readFileSync(`src/packages/swarm/${SWARM_ICON}`).equals(readFileSync('src/renderer/assets/integrations/swarm.png'))).toBe(true)
   })
 

@@ -24,6 +24,8 @@ const SECRET = process.env['ORIVON_EARLIER_NODE_SECRET'] ?? 'cd'.repeat(24)
 const EARLIER_DIR = process.env['ORIVON_EARLIER_NODE_DIR']
 const BLOCK = process.env['ORIVON_EARLIER_NODE_BLOCK']
 const MOVED_BY_MS = 60_000
+// The launch, the wait for the move (MOVED_BY_MS) and the reads of the node page: more than vitest's 5 s default for a test.
+const TEST_TIMEOUT_MS = 180_000
 
 const SYNTHETIC: Readonly<Record<string, string>> = { 'blocks.db': 'blocks of the earlier node', 'keys.db': 'its sealed keys', 'blocks.db-wal': 'journal' }
 
@@ -80,11 +82,11 @@ describe('an earlier profile\'s IPFS node', () => {
     const sealed = await app.evaluate(async ({ webContents }) => await webContents.getAllWebContents().find((contents) => contents.getURL().endsWith('/node.html'))?.executeJavaScript('window.localStorage.getItem("key-secret")') as string | null)
     expect(sealed).not.toBeNull()
     expect(sealed).not.toContain(SECRET)
-  })
+  }, TEST_TIMEOUT_MS)
 
   it.skipIf(EARLIER_DIR === undefined || BLOCK === undefined)('serves a block the earlier repository pinned, from its API port, as the earlier node did', async () => {
     const answer = await fetch(`http://127.0.0.1:${String(NODE_API_PORT)}/ipfs/${BLOCK ?? ''}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw' }, signal: AbortSignal.timeout(MOVED_BY_MS) })
     expect(answer.status).toBe(200)
     expect((await answer.arrayBuffer()).byteLength).toBe(Number(process.env['ORIVON_EARLIER_NODE_BLOCK_BYTES']))
-  })
+  }, TEST_TIMEOUT_MS)
 })

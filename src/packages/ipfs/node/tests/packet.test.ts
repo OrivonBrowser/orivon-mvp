@@ -67,6 +67,8 @@ describe('the IPFS package as a packet', () => {
 
   it('is drawn with the IPFS cube, the file core carries as its mark, so the node\'s row shows a mark and not the letter tile', () => {
     expect(IPFS_NODE_DECLARATION.icon).toBe(IPFS_ICON)
+    // The reader's rows (Orivon's IPFS node, the gateways) stand in the load order, which draws each row with its integration's picture: the reader names the same file.
+    expect(IPFS_DECLARATION.icon).toBe(IPFS_ICON)
     expect(readFileSync(`src/packages/ipfs/${IPFS_ICON}`).equals(readFileSync('src/renderer/assets/integrations/ipfs.svg'))).toBe(true)
   })
 

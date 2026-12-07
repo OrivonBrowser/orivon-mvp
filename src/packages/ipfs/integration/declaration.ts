@@ -2,7 +2,7 @@
 // itself. It serves `ipfs://` and `ipns://`, brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
 // patterns. Imported by the build (which writes the manifest) and by the reader's page.
 import type { ProtocolIntegration } from '../../../contracts/index.js'
-import { NODE_API_PORT, NODE_ENDPOINT } from '../node/declaration.js'
+import { IPFS_ICON, NODE_API_PORT, NODE_ENDPOINT } from '../node/declaration.js'
 
 export { NODE_ENDPOINT }
 
@@ -37,6 +37,8 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
   name: IPFS_READER_NAME,
   hosting: 'page',
   entry: READER_ENTRY,
+  // The picture of the package, the file the node names too: the reader's rows (the node's and the gateways') are drawn with the mark of the load order they stood under, not a letter tile.
+  icon: IPFS_ICON,
   schemes: [...IPFS_SCHEMES],
   // A name under a top-level domain the browser serves (`ipfs://site.eth`) opens that name's own site: the reader is never asked for it.
   followsNames: true,

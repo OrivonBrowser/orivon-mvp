@@ -76,6 +76,8 @@ export const SWARM_PROTOCOL_DECLARATION: ProtocolIntegration = {
   name: SWARM_READER_NAME,
   hosting: 'page',
   entry: SWARM_READER_ENTRY,
+  // The picture of the package, the file the node names too: the reader's row is drawn with the mark it stood under in the load order, not a letter tile.
+  icon: SWARM_ICON,
   schemes: [SWARM_SCHEME],
   // A name under a top-level domain the browser serves (`bzz://site.eth`) opens that name's own site: the reader is never asked for it.
   followsNames: true,
