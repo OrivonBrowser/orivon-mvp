@@ -192,6 +192,32 @@ describe('the list a spec hands a test build', () => {
     vi.doUnmock('../../../packages/preinstalled.js')
   })
 
+  it('keeps only the build\'s packets of the folders an `only` key names, in the build\'s order, each adding the ids listed for it, and a swap still takes the place of one of them', async () => {
+    const compiled = (name: string): PacketListing => ({ name, address: `${name}.orivon.eth`, ids: ['trade', 'node'], publisher: PUBLISHER })
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'swapped'))
+    writeFileSync(join(folder, 'swapped', 'index.html'), 'swapped')
+    const entry = (name: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['other'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'swapped') })
+    const file = join(folder, 'list.json')
+    vi.resetModules()
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    const listed = (): ReadonlyArray<{ folder: string, ids: readonly string[] }> => seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets.map((each) => ({ folder: each.site.folder, ids: each.site.ids }))
+    // The build's order, not the order of the names, and a name the build does not list adds no package. An empty list of ids adds every id of the packet, and a list adds just those.
+    writeFileSync(file, JSON.stringify({ only: { last: [], first: ['trade'], unlisted: [] } }))
+    expect(listed()).toEqual([{ folder: 'first', ids: ['trade'] }, { folder: 'last', ids: ['trade', 'node'] }])
+    writeFileSync(file, JSON.stringify({ only: {} }))
+    expect(listed()).toEqual([])
+    writeFileSync(file, JSON.stringify({ only: { middle: [], last: ['node'] }, swap: [entry('middle')] }))
+    expect(listed()).toEqual([{ folder: 'middle', ids: ['other'] }, { folder: 'last', ids: ['node'] }])
+    // A `packets` key still stands in for every packet of the build, `only` or not.
+    writeFileSync(file, JSON.stringify({ packets: [entry('fixture')], only: { first: [] } }))
+    expect(listed()).toEqual([{ folder: 'fixture', ids: ['other'] }])
+    vi.doUnmock('../../../packages/preinstalled.js')
+  })
+
   it('adds the packets an `alsoPackets` key names after the build\'s own, which a `packets` key stands in for', async () => {
     const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))

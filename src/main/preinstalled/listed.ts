@@ -1,9 +1,9 @@
 // Which packets and sites this run adds at a profile's first start, and where each one's files are read from. An ordinary build adds the packages and the sites its
 // lists name, reading each from its folder of the packet store. A test build adds the packets its list names, as an ordinary build does, so every profile a spec starts
 // from holds what a person's holds; the vendored sites it adds only when a spec asks (`ORIVON_TEST_PREINSTALLED_SITES`: `list` for the sites the build lists too, or the path of a JSON
-// file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }], alsoPackets?: [{ site, directory }], swap?: [{ site, directory }] }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
-// being its package name; a `packets` key stands in for the build's own packets, `[]` adding none, an `alsoPackets` key adds its packets after the build's own, and each entry of `swap` stands in for the build's packet of the same folder while the rest stay, so a spec
-// can put a fixture in place of one package and keep the others). The variable is read only where the compiled-in flag the developer
+// file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }], alsoPackets?: [{ site, directory }], swap?: [{ site, directory }], only?: { [folder]: [id] } }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
+// being its package name; a `packets` key stands in for the build's own packets, `[]` adding none, an `alsoPackets` key adds its packets after the build's own, each entry of `swap` stands in for the build's packet of the same folder while the rest stay, so a spec
+// can put a fixture in place of one package and keep the others, and `only` keeps just the build's packets of the folders it names, in the build's order, each adding the ids listed for it (all its ids when the list is empty), so a spec that needs one integration of one package to answer (the reader of the address its site is served from) leaves out the rest). The variable is read only where the compiled-in flag the developer
 // grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -245,9 +245,13 @@ export function listedSites (env: NodeJS.ProcessEnv = process.env): Listed {
   if (asked === undefined || asked === '') return { packets: compiled().packets, sites: [] }
   if (asked === 'list') return compiled()
   type Folders = ReadonlyArray<{ readonly site: PreinstalledSite, readonly directory: string }>
-  const { packets, alsoPackets, sites, swap } = JSON.parse(readFileSync(asked, 'utf8')) as { readonly packets?: Folders, readonly alsoPackets?: Folders, readonly sites?: Folders, readonly swap?: Folders }
+  const { packets, alsoPackets, sites, swap, only } = JSON.parse(readFileSync(asked, 'utf8')) as { readonly packets?: Folders, readonly alsoPackets?: Folders, readonly sites?: Folders, readonly swap?: Folders, readonly only?: Readonly<Record<string, readonly string[]>> }
   const read = (listed: Folders | undefined): readonly ListedSite[] => (listed ?? []).map(({ site, directory }) => ({ site, read: async () => await readPacketFolder(directory) }))
-  return { packets: packets === undefined ? [...swapped(compiled().packets, read(swap)), ...read(alsoPackets)] : read(packets), sites: read(sites) }
+  const own = only === undefined ? compiled().packets : compiled().packets.flatMap((packet) => {
+    const ids = only[packet.site.folder]
+    return ids === undefined ? [] : [ids.length === 0 ? packet : { ...packet, site: { ...packet.site, ids } }]
+  })
+  return { packets: packets === undefined ? [...swapped(own, read(swap)), ...read(alsoPackets)] : read(packets), sites: read(sites) }
 }
 
 /** `packets` with each of `swap` in the place of the packet of its own folder; a swap whose folder no packet has is left out, so a fixture never adds a package. */
