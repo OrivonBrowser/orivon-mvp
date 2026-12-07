@@ -7,7 +7,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order.test.ts
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, mainOutput, REAL_IPFS_NODE } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'

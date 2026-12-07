@@ -27,8 +27,6 @@ import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
-/** The env a spec that claims something about the real IPFS node gives its launch (launch-env.mjs). */
-export { REAL_IPFS_NODE } from './launch-env.mjs'
 
 export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
@@ -262,14 +260,8 @@ export async function launchElectron ({
   // The same for the Ethereum light client: off unless a caller turns it on,
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
   // name then fails closed; fixture names still load in a test build. Helios is a package, so its row starts off
-  // (`ORIVON_TEST_ROWS_OFF`); Gnosis Chain's client, still the browser's own, follows the variable.
-  // The same for the IPFS node, a package's row too: off unless a spec sets ORIVON_TEST_REAL_IPFS_NODE=on, so no run starts a real node
-  // that a fixture address is asked of first. The package's reader stays on and its gateways row answers (launch-env.mjs `defaultRowsOff`).
-  if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
-  if (env['ORIVON_TEST_ROWS_OFF'] === undefined) {
-    const rowsOff = defaultRowsOff(env)
-    if (rowsOff !== undefined) env['ORIVON_TEST_ROWS_OFF'] = rowsOff
-  }
+  // (`ORIVON_TEST_ROWS_OFF`, with the IPFS node's rows so no real node is asked first: launch-env.mjs `defaultRowsOff`); Gnosis Chain's client, still the browser's own, follows the variable.
+  if (env['ORIVON_TEST_ROWS_OFF'] === undefined) env['ORIVON_TEST_ROWS_OFF'] = defaultRowsOff(env)
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)

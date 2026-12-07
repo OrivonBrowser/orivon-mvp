@@ -25,6 +25,6 @@ describe('the packages whose rows a launch starts off', () => {
     expect(defaultRowsOff({ ORIVON_TEST_REAL_IPFS_NODE: 'on' })).toBe('orivon.helios')
     expect(defaultRowsOff({ ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })).toBe('orivon.helios')
     expect(defaultRowsOff({ ORIVON_TEST_IPFS_NODE: ' ' })).toBe('orivon.helios,orivon.ipfs/network-node,orivon.ipfs/data-gathering:node')
-    expect(defaultRowsOff({ ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_REAL_IPFS_NODE: 'on' })).toBeUndefined()
+    expect(defaultRowsOff({ ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_REAL_IPFS_NODE: 'on' })).toBe('')
   })
 })

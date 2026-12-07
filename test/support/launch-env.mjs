@@ -86,16 +86,16 @@ export function withWalletTestValue (current, phrase) {
  * they answer with. The Ethereum light client (Helios) goes off whole, as `ORIVON_ETH_LIGHT_CLIENT=on` is what turns it on. The IPFS package goes off in two rows only: its node (type
  * `network-node`) and the row of "Load sites from" that reads through it (the load row `node`, of type `data-gathering`), so no real node starts, no read is asked of one and a fixture address is
  * answered by the rest of the order at once, while the package's reader and its gateways row stay on. A spec about the node turns it on with `ORIVON_TEST_REAL_IPFS_NODE=on`; a spec that
- * stands a node in for the verifier host (`ORIVON_TEST_IPFS_NODE`, a URL) has asked for the node row to be read, so it leaves the node on too. Undefined when nothing starts off.
+ * stands a node in for the verifier host (`ORIVON_TEST_IPFS_NODE`, a URL) has asked for the node row to be read, so it leaves the node on too. Empty when nothing starts off.
  * @param {Record<string, string | undefined>} env
- * @returns {string | undefined}
+ * @returns {string}
  */
 export function defaultRowsOff (env) {
   const names = []
   if (env['ORIVON_ETH_LIGHT_CLIENT'] !== 'on') names.push('orivon.helios')
   const standIn = (env['ORIVON_TEST_IPFS_NODE'] ?? '').trim() !== ''
   if (env['ORIVON_TEST_REAL_IPFS_NODE'] !== 'on' && !standIn) names.push('orivon.ipfs/network-node', 'orivon.ipfs/data-gathering:node')
-  return names.length === 0 ? undefined : names.join(',')
+  return names.join(',')
 }
 
 /**
