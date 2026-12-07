@@ -210,6 +210,11 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
       const wanted = range === undefined ? MAX_READ_BYTES : Math.max(1, Math.min(MAX_READ_BYTES, range.end - range.start + 1))
       const first = await chunkAt({ path, query, offset: start, length: wanted }, signal, report)
       const { head } = first
+      // A 404 with no byte and no type says only that the content holds nothing at the path: the browser's own not-found page answers it, as for a path any content lacks.
+      // A row's own 404 page, which has bytes or a type, is served whole below.
+      if ((head.status === 404 || head.status === 410) && first.answer.end && first.answer.bytes.length === 0 && head.contentType === undefined) {
+        throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
+      }
       if (head.size === null) {
         // The row did not say how long the answer is: it is read to its end from the start, and the range, if any, is cut from what was read.
         const { head: whole, bytes, release } = await heldWhole(path, query, signal, report)

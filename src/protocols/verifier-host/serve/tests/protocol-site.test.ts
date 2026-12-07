@@ -158,6 +158,12 @@ describe('a row\'s mount served as a site', () => {
     expect(await drain(none)).toHaveLength(0)
   })
 
+  it('says a path is not found when the row answers a 404 with no byte and no type, so the browser words it', async () => {
+    const { site } = harness({ '/typed': { status: 404, body: new Uint8Array(0), headers: [{ name: 'content-type', value: 'text/html' }] } })
+    await expect(site.open('/nothing')).rejects.toMatchObject({ failure: 'not-found' })
+    expect((await site.open('/typed')).status).toBe(404)
+  })
+
   it('refuses an answer that breaks a rule as a fault of the source, and does so for a later read of the same answer too', async () => {
     const status = harness({ '/s': { status: 206, body: bytesOf(5) } })
     await expect(status.site.open('/s')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
