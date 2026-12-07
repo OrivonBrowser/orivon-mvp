@@ -1,5 +1,5 @@
 // Visual QA of the wallet popover under the toolbar's Wallet button: with the Account's three addresses and what the Ethereum
-// and Bitcoin fixtures say they hold, when the OS keyring is missing, and in a private window. Light and dark, audited,
+// and Bitcoin fixtures say they hold, when the profile has no account because nothing could seal one, and in a private window. Light and dark, audited,
 // compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report
 // lists them).
 //
@@ -78,16 +78,16 @@ for (const scheme of SCHEMES) {
     })
   }, QA_TEST_TIMEOUT_MS)
 
-  it.skipIf(process.platform !== 'linux')(`the wallet popover says the wallet needs an OS keyring and offers the recovery phrase import (${scheme})`, async () => {
+  it.skipIf(process.platform !== 'linux')(`the wallet popover says the profile has no account yet and offers to set one up (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_WALLET_MNEMONIC: '' } })
     try {
-      await runPhase('visual state of the wallet popover with no OS keyring', async (check) => {
+      await runPhase('visual state of the wallet popover with no account', async (check) => {
         const popover = await openWallet(app, chrome)
-        await popover.locator('[data-key="import"]').waitFor()
+        await popover.locator('[data-key="set-up"]').waitFor()
         expect(await popupSized(app, PART)).toBe(true)
         await state(check, app, `wallet-popover-needs-setup-${scheme}`, {
-          expected: 'The wallet popover is open under the Wallet button, inside the window. It holds one sentence, "Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.", and under it one button, "Import a recovery phrase". No address, no balance and no activity list; the popover is short, and nothing is cut off or overlaps.',
-          action: 'Launched with no OS keyring and no test phrase, so the first start made no account, and opened the wallet popover.'
+          expected: 'The wallet popover is open under the Wallet button, inside the window. It holds one sentence, "You do not have an account yet.", and under it one button, "Set up an account". No address, no balance and no activity list; the popover is short, and nothing is cut off or overlaps.',
+          action: 'Launched with no OS keyring and no test phrase, so the wallet package made no account at its first start, and opened the wallet popover.'
         })
       })
     } finally {
