@@ -24,7 +24,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { writeListing } from './preinstalled-support.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
-import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
+import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, healthVerdicts, loadVerdicts, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
 import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -115,7 +115,7 @@ it('draws the provider\'s own look on the mark and the chip it added, on a row a
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('draws on each row of the Loading table the mark its provider gave the source, and the red "!" of a warning, and keeps it clear of the mode', async () => {
-  const provider = await startProvider([], LOAD_VERDICTS)
+  const provider = await startProvider([], await loadVerdicts())
   const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedProviderProfile(provider.address) })
   try {
     const page = await openIntegrations(app, chrome, '/loading')
@@ -192,7 +192,7 @@ it('draws on the card of each extension the mark of its row', async () => {
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('draws on the card of each integration in the Health view the mark its provider gave it, after the name, and the red "!" of a warning', async () => {
-  const provider = await startProvider([], HEALTH_VERDICTS)
+  const provider = await startProvider([], await healthVerdicts())
   const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedNeedyProfile(provider.address) })
   try {
     await describeBuiltIns(app, BUILT_INS)
@@ -202,14 +202,14 @@ it('draws on the card of each integration in the Health view the mark its provid
     expect(arranged).toMatchObject({ ok: true })
     await redraw(page)
     await card(NEEDY_ID).waitFor()
-    await card('builtin:ipfs-node').waitFor()
+    await card(IPFS_NODE).waitFor()
 
     // Both cards wear the grade the provider gave, and the installed node its warning.
-    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card('builtin:ipfs-node'))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
+    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(IPFS_NODE))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
     const [needy] = await marksIn(card(NEEDY_ID))
     expect(needy).toMatchObject({ text: 'Web2.5', warned: true })
     expect(needy?.name).toBe(`Integration level 2 (Web2.5), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
-    expect((await marksIn(card('builtin:ipfs-node')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect((await marksIn(card(IPFS_NODE)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
 
     // The mark stands between the name and the type, on the name's line.
     expect(await card(NEEDY_ID).locator('.card-title > *').evaluateAll((parts) => parts.map((part) => part.className))).toEqual(['card-name', 'row-marks', 'muted card-type'])

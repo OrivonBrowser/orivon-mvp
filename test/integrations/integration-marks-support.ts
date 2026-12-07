@@ -13,6 +13,9 @@ import { expect } from 'vitest'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { packetIntegrationId } from '../support/preinstalled-packets.js'
 import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
@@ -47,12 +50,15 @@ export const VERDICTS: Readonly<Record<string, Verdict>> = {
   [`integration:${DESK_BUNDLE}#desk`]: { level: 2, warnings: [{ kind: 'malware' }] }
 }
 
-/** The sources of the Loading table the provider judges; the rest of the table (the owner's record, Swarm, EthFS, the gateways) is left unjudged. */
-export const LOAD_VERDICTS: Readonly<Record<string, Verdict>> = {
-  [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-node') }) ?? '']: { level: 4 },
+/** The id a provider files the IPFS package's reader under: its node row and its gateways row are rows of this one integration, which the packet holds. */
+const ipfsReaderId = async (): Promise<string> => await packetIntegrationId(IPFS_PACKET, IPFS_DECLARATION_ID)
+
+/** The sources of the Loading table the provider judges; the rest of the table (the owner's record, Swarm, EthFS) is left unjudged. */
+export const loadVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => ({
+  [await ipfsReaderId()]: { level: 4 },
   [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('https') }) ?? '']: { level: 3 },
   [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('http') }) ?? '']: { level: 1, warnings: [{ kind: 'malware' }] }
-}
+})
 
 /** An installed node that calls a code nothing answers, so the Health view has a card for it; its site's bundle was pinned, and the provider judges it with a warning. */
 export const NEEDY: Integration = { type: 'network-node', id: 'needy', name: 'Needy desk', codes: [CODE], uses: [{ code: 'XMR_0_1', why: 'Pays in Monero' }] }
@@ -60,10 +66,10 @@ export const NEEDY_ID = `${SITE}#needy`
 const NEEDY_BUNDLE = 'cd'.repeat(32)
 
 /** What the provider says of the cards the Health view draws: the installed node that cannot answer, and the IPFS node once it is switched off. */
-export const HEALTH_VERDICTS: Readonly<Record<string, Verdict>> = {
+export const healthVerdicts = async (): Promise<Readonly<Record<string, Verdict>>> => ({
   [`integration:${NEEDY_BUNDLE}#needy`]: { level: 2, warnings: [{ kind: 'malware' }] },
-  [integrationIdOf({ kind: 'builtin', rowId: 'builtin:ipfs-node' }) ?? '']: { level: 4 }
-}
+  [await ipfsReaderId()]: { level: 4 }
+})
 
 /** A provider that names itself `name`, is served over TLS with `tls` (an installed provider's address must be https) and, with `hold`, answers no request for the file of the bucket `hold.bucket` until `hold.until` settles. */
 export interface ProviderOptions {

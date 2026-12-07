@@ -42,21 +42,31 @@ describe('the answer a test launch gives the provider a built packet names', () 
     expect(stop).toBeTypeOf('function')
     try {
       expect(JSON.parse(env['ORIVON_TEST_ETH_FIXTURES'] ?? 'null')).toEqual({ 'scores.example.eth': expect.stringMatching(/^ipfs:\/\/\w+$/) })
-      expect(env['ORIVON_TEST_IPFS_GATEWAYS']).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+      // The launch reads no gateway list of its own: the IPFS reader's declared names are what a gateway answers under, and a build with no such packet maps none.
+      expect(env['ORIVON_TEST_INTEGRATION_SERVERS']).toBeUndefined()
     } finally {
       await stop?.()
     }
   })
 
-  it('adds its gateway after one the launch already names', async () => {
-    const env: Record<string, string | undefined> = { ORIVON_TEST_IPFS_GATEWAYS: 'http://127.0.0.1:1' }
-    const stop = await answerPacketProviders(env, appWith(provider('https://scores.example.eth/score')))
+  it('answers the first name the IPFS reader declares over HTTPS, trusted by the launch, and refuses the others', async () => {
+    const app = appWith(provider('https://scores.example.eth/score'))
+    const folder = join(app, 'out', 'main', 'packets', 'ipfs', '.well-known')
+    mkdirSync(folder, { recursive: true })
+    const connect = ['first.example:443', 'second.example:443', 'names.example:443']
+    writeFileSync(join(folder, 'orivon.json'), JSON.stringify({ integrations: [{ type: 'protocol', id: 'ipfs', schemes: ['ipfs', 'ipns'], capabilities: { net: { https: { connect } } } }] }))
+    const env: Record<string, string | undefined> = {}
+    const stop = await answerPacketProviders(env, app)
     try {
-      expect(env['ORIVON_TEST_IPFS_GATEWAYS']).toMatch(/^http:\/\/127\.0\.0\.1:1,http:\/\/127\.0\.0\.1:\d+$/)
+      const servers = JSON.parse(env['ORIVON_TEST_INTEGRATION_SERVERS'] ?? 'null') as Record<string, number>
+      expect(Object.keys(servers)).toEqual(connect)
+      expect(servers['first.example:443']).toBeGreaterThan(1)
+      expect([servers['second.example:443'], servers['names.example:443']]).toEqual([1, 1])
+      expect(env['NODE_EXTRA_CA_CERTS']).toMatch(/cert\.pem$/)
     } finally {
       await stop?.()
     }
-  })
+  }, 60_000)
 
   it('leaves a launch that names fixtures of its own, and a build with no provider, as they are', async () => {
     const own: Record<string, string | undefined> = { ORIVON_TEST_ETH_FIXTURES: '{}' }

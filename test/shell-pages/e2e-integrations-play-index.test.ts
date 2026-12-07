@@ -69,7 +69,8 @@ it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and 
     expect(await play.textContent()).toBe('Open GUI')
     const info = ipfs.getByRole('link', { name: 'Info about IPFS' })
     expect(await info.getAttribute('href')).toBe('/integrations/package/orivon.ipfs')
-    expect(await ipfs.locator('.pwo-orig').textContent()).toBe('Built in')
+    // IPFS is the card of the packet the build carries, so it says where it is offered from, as every installed package does; the built-in cards of the table say "Built in".
+    expect(await ipfs.locator('.pwo-orig').textContent()).toBe('From ipfs.orivon.eth')
     expect(await ipfs.locator('.pwo-pair').count()).toBeGreaterThan(0)
 
     // A built-in with no page of its own offers Info and nothing to open.

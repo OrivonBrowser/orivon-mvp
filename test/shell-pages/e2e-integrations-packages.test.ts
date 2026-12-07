@@ -76,7 +76,8 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
-    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.wallet', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])
+    // The cards of the table's own lines come first (`all-packages-model.ts`); IPFS and Swarm are the cards of the packets the build carries, at the first places among the installed ones.
+    expect(shipped).toEqual(['orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
     expect(await card(page, 'orivon.extensions').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
@@ -117,7 +118,7 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
 
     expect(await page.locator('.pwo-htitle').textContent()).toBe('IPFS')
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
-    expect(await page.locator('.pwo-origin').textContent()).toBe('Built in')
+    expect(await page.locator('.pwo-origin').textContent()).toBe('From ipfs.orivon.eth')
     expect(await page.locator('.pwo-level').count()).toBe(0)
     // Each integration of the package wears its own Web3 mark beside its name; a protocol the browser always serves wears none. The hero wears one only when every integration is at Level 4.
     const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))

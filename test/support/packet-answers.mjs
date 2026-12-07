@@ -4,7 +4,10 @@
 // is answered with no change here. The answer is the fixture seam's own: the name is mapped to a site served from a loopback gateway this launch started, and the site
 // holds the provider's description and an empty bucket file for every integration bucket, so a lookup of an integration the provider judged nothing about is answered
 // "no evaluation" at once, as a provider that holds nothing about it answers, instead of staying asked for ever. A launch that gives its own fixture names is left alone.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 /** The packet store beside the main build, and the manifest a packet's files list at the same canonical path as any site's. */
@@ -67,8 +70,24 @@ async function listsNoPackets (listing) {
 }
 
 /**
- * Gives a launch that names no fixture names of its own an answer for the providers its built packets declare: serves each from a gateway on this computer and sets
- * `ORIVON_TEST_ETH_FIXTURES` and `ORIVON_TEST_IPFS_GATEWAYS` in `env`. Does nothing when the launch already names fixtures, the build holds no such packet, or the launch's own list of
+ * The `host:port` of every `https.connect` pattern the built IPFS reader declares, in the order it lists them: the gateways it asks in that order, then the name services.
+ * @param {string} appPath Directory of the app a launch runs.
+ * @returns {Promise<string[]>} Empty when the build holds no such packet.
+ */
+export async function readerServers (appPath) {
+  try {
+    const manifest = JSON.parse(await readFile(join(resolve(appPath), PACKETS, 'ipfs', MANIFEST), 'utf8'))
+    const reader = (Array.isArray(manifest?.integrations) ? manifest.integrations : []).find((/** @type {{ type?: string, schemes?: string[] }} */ each) => each?.type === 'protocol' && each.schemes?.includes('ipfs'))
+    const patterns = reader?.capabilities?.net?.https?.connect
+    return Array.isArray(patterns) ? patterns.filter((/** @type {unknown} */ each) => typeof each === 'string') : []
+  } catch { return [] }
+}
+
+/**
+ * Gives a launch that names no fixture names of its own an answer for the providers its built packets declare: serves each from a gateway on this computer and sets `ORIVON_TEST_ETH_FIXTURES`
+ * in `env`. The IPFS reader (a packet) reads the site of a name through the gateways its declaration lists, so the gateway also answers over HTTPS under the first declared name, with a
+ * certificate the launch trusts, and the launch maps that name to it (`ORIVON_TEST_INTEGRATION_SERVERS`); the other declared names are refused connections, as `ipfsGatewayEnv` does for a spec.
+ * Does nothing when the launch already names fixtures, the build holds no such packet, or the launch's own list of
  * pre-installed packets (`ORIVON_TEST_PREINSTALLED_SITES`) holds none: no packet is added then, and naming fixtures would make the launch a test build, whose Swarm and IPFS nodes are the stand-ins it names.
  * A spec of the real nodes (the port the Swarm node holds) asks for no answers with `ORIVON_TEST_PROVIDER_ANSWERS=off` in its env, which is taken out of `env` here and never reaches the app:
  * the launch is then an ordinary build, and the packet that declares a provider is refused at its start as an ordinary build's is while nothing answers.
@@ -88,9 +107,19 @@ export async function answerPacketProviders (env, appPath) {
   for (const { host, folder, name } of providers) {
     sites[host] = { ...sites[host], ...emptyProviderFiles(folder, name) }
   }
+  const servers = await readerServers(appPath)
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-packet-answers-'))
+  const names = servers.map((server) => server.replace(/:\d+$/, ''))
+  const certFile = join(dir, 'cert.pem')
+  const keyFile = join(dir, 'key.pem')
+  if (names.length > 0) execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${names[0]}`, '-addext', `subjectAltName=${names.map((name) => `DNS:${name}`).join(',')}`, '-days', '2', '-keyout', keyFile, '-out', certFile], { stdio: 'pipe' })
   const { startFixtureGateway } = await import('../apps/ipfs-gateway/gateway.mjs')
-  const gateway = await startFixtureGateway(sites, {})
+  const { readFileSync } = await import('node:fs')
+  const gateway = await startFixtureGateway(sites, names.length === 0 ? {} : { named: { cert: readFileSync(certFile, 'utf8'), key: readFileSync(keyFile, 'utf8') } })
   env['ORIVON_TEST_ETH_FIXTURES'] = JSON.stringify(Object.fromEntries(Object.keys(sites).map((host) => [host, `ipfs://${gateway.roots[host]}`])))
-  env['ORIVON_TEST_IPFS_GATEWAYS'] = env['ORIVON_TEST_IPFS_GATEWAYS'] === undefined ? gateway.url : `${env['ORIVON_TEST_IPFS_GATEWAYS']},${gateway.url}`
-  return gateway.close
+  if (gateway.tlsPort !== undefined && env['ORIVON_TEST_INTEGRATION_SERVERS'] === undefined) {
+    env['NODE_EXTRA_CA_CERTS'] = certFile
+    env['ORIVON_TEST_INTEGRATION_SERVERS'] = JSON.stringify(Object.fromEntries(servers.map((server, at) => [server, at === 0 ? gateway.tlsPort : 1])))
+  }
+  return async () => { await gateway.close(); rmSync(dir, { recursive: true, force: true }) }
 }
