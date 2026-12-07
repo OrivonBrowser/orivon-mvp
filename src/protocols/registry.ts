@@ -182,16 +182,19 @@ const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
  * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check, unless `readerChecks`:
  * the row is read by a protocol that declares that record type its identity, which hashes every block itself. That is the reader's word and counts as a check only up to the reader's own level:
  * `readersWord` says an answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
- * `keyed`: the record names a key whose latest value only a reader could read, so no record fixes the identity and the reader's word is the name's value as well as the bytes'; a reader that
- * hashes every block is believed for it as for any identity, and the pin and the page's pointers say the key's value was never checked here.
  */
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false, keyed = false): SourceChecks {
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && (report.fixed || (readerChecks && keyed)) && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 
 /** Whether a verified answer rests on the word of the installed row that gave it: the check is the identity the row reported, and no hash of the host's own covers its bytes. */
+/** Whether an answer for a record that names a key is the CID an installed reader that hashes every block reported for it: the key's latest value only a reader could read, so that CID is the reader's word and never a check (`ServedFrom.keyedBy`). */
+function keyedReader (root: ContentRoot | ContentIdentity | undefined, record: NameRecord, report: ReportCheck, row: string, installed: InstalledRows): boolean {
+  return root !== undefined && 'identity' in root && report.ok && record.pointer.kind === 'ipns-key' && Object.hasOwn(installed, row) && installed[row]?.checksIdentity === true
+}
+
 function readersWord (root: ContentRoot | ContentIdentity | undefined, checks: SourceChecks, row: string, installed: InstalledRows): boolean {
   return checks === 'verified' && root !== undefined && 'identity' in root && Object.hasOwn(installed, row)
 }
@@ -446,12 +449,12 @@ export class ProtocolRegistry {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
         const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
-        const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true, step.record.pointer.kind === 'ipns-key')
+        const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
-        const { checkedBy: _theirs, ...gathered } = mounted.servedFrom ?? {}
-        const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
+        const { checkedBy: _theirs, keyedBy: _theirKey, ...gathered } = mounted.servedFrom ?? {}
+        const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), ...(keyedReader(mounted.root, step.record, report, step.row, this.installed) && { keyedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
         listed?.done(CHECK_WORDS[checks].words)
         const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }

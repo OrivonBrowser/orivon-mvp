@@ -23,8 +23,10 @@ export function clampServedFrom (served: ServedFrom): ServedFrom {
   const checked = served.checkedBy === undefined ? undefined : fitted(served.checkedBy.id, served.checkedBy.name)
   const failuresFit = failed === undefined || (clamped?.length === failed.length && clamped.every((failure, index) => failure === failed[index]))
   const checkerFits = served.checkedBy === undefined || (checked?.id === served.checkedBy.id && checked.name === served.checkedBy.name)
-  if (failuresFit && checkerFits) return served
-  return { ...served, ...(clamped === undefined ? {} : { failed: clamped }), ...(checked === undefined ? {} : { checkedBy: checked }) }
+  const keyed = served.keyedBy === undefined ? undefined : fitted(served.keyedBy.id, served.keyedBy.name)
+  const keyerFits = served.keyedBy === undefined || (keyed?.id === served.keyedBy.id && keyed.name === served.keyedBy.name)
+  if (failuresFit && checkerFits && keyerFits) return served
+  return { ...served, ...(clamped === undefined ? {} : { failed: clamped }), ...(checked === undefined ? {} : { checkedBy: checked }), ...(keyed === undefined ? {} : { keyedBy: keyed }) }
 }
 
 type Rows = NonNullable<SiteProvenance['rows']>

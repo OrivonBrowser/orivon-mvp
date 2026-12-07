@@ -78,6 +78,11 @@ export interface ContentAddress {
    * A reader holds the page to the row's rating now: a pin whose `row` is absent, or is a row the browser no longer holds, reads as a name resolver nobody could check. Absent: no resolver said it.
    */
   readonly resolver?: { readonly row?: string, readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
+  /**
+   * The installed reader whose word is the CID of a name that leads to a key (`via: 'ipns-key'`, `pointersVerified` false): the registry id of its row. Nothing here read the key's latest value, so the page
+   * rests on the reader as much as on the CID, and a reader holds the page to the row's rating now: a pin whose row the browser no longer holds, or no longer reads as a reader that hashes every block, is held as a page nobody checked.
+   */
+  readonly reader?: { readonly row: string }
 }
 
 /** The longest node id or name a pin records. */
@@ -108,7 +113,9 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (resolver === null || (resolver !== undefined && (answeredBy !== undefined || (!resolver.proven && pointersVerified)))) return null
   const record = ownProperty(raw, 'record', isString)
   if (Object.hasOwn(raw, 'record') && (record === undefined || !CONTENT_RECORDS.has(record))) return null
-  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
+  const reader = parseReader(raw)
+  if (reader === null || (reader !== undefined && (via !== 'ipns-key' || pointersVerified))) return null
+  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(resolver === undefined ? {} : { resolver }), ...(reader === undefined ? {} : { reader }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
 }
 
 /**
@@ -133,6 +140,15 @@ function parseResolver (raw: object): ContentAddress['resolver'] | null | undefi
   if (!Object.hasOwn(held, 'provedBy')) return named
   const handles = (held as { provedBy?: unknown }).provedBy
   return isNodeHandles(handles) ? { ...named, provedBy: [...handles] } : null
+}
+
+/** The reader a pin records as having said a key's CID: undefined when it records none, null when what it records is not a row id. */
+function parseReader (raw: object): ContentAddress['reader'] | null | undefined {
+  if (!Object.hasOwn(raw, 'reader')) return undefined
+  const held = (raw as { reader?: unknown }).reader
+  if (typeof held !== 'object' || held === null) return null
+  const row = ownProperty(held, 'row', isString)
+  return row === undefined || row.length === 0 || row.length > MAX_RESOLVER_ROW || UNSHOWABLE.test(row) ? null : { row }
 }
 
 /** The node a pin records as having answered: undefined when it records none, null when what it records is not a node. */

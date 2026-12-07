@@ -410,6 +410,16 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('resolver')
   })
 
+  it('keeps the row of the reader whose word is the CID of a key, only for a name that led to a key whose chain was not verified', () => {
+    const keyed = { ...content, via: 'ipns-key', pointersVerified: false, reader: { row: 'https://reader.example#reader' } }
+    expect(parsePinRecord({ ...validRaw(), content: keyed })?.content).toMatchObject({ reader: { row: 'https://reader.example#reader' } })
+    const { reader: _none, ...unread } = keyed
+    expect(parsePinRecord({ ...validRaw(), content: unread })?.content).not.toHaveProperty('reader')
+    for (const bad of [{ ...keyed, via: 'ipfs' }, { ...keyed, pointersVerified: true }, { ...keyed, reader: { row: '' } }, { ...keyed, reader: { row: 'x'.repeat(513) } }, { ...keyed, reader: 'a row' }, { ...keyed, reader: {} }]) {
+      expect(parsePinRecord({ ...validRaw(), content: bad })).toBeNull()
+    }
+  })
+
   it('reads a pin whose resolver records no row, which no reader can tie to a row of the browser', () => {
     const rowless = { ...content, resolver: { provider: 'Names', proven: true } }
     expect(parsePinRecord({ ...validRaw(), content: rowless })?.content).toEqual(rowless)

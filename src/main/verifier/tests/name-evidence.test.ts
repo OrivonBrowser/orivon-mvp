@@ -6,7 +6,7 @@ import type { DdocVerdict } from '../../../trust/ddoc.js'
 import { websiteLevel } from '../../../trust/website-level.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { protocolNameEvidence } from '../protocol-evidence.js'
-import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence } from '../name-evidence.js'
+import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -666,10 +666,22 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
   })
 
   it('names the CID a reader reported for a key as the reader\'s word, with the name\'s pointers not verified', () => {
-    const content = liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`), NOW).content
+    const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
+    const content = liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed), NOW).content
+    expect(liveNameEvidence(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed), NOW).readBy).toEqual({ row: 'ipfs', name: 'IPFS' })
     expect(content).toMatchObject({ source: 'live', cid: CID, pointersVerified: false, keyedBy: 'IPFS' })
     expect(websiteLevel(content, { status: 'not-published' } as DdocVerdict, undefined, false)).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID }, because: expect.stringContaining('said the key this name points to names') })
-    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, { ...verified, checks: 'unchecked' }))).toBeUndefined()
+    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, { ...keyedServed, keyedBy: undefined }))).toBeUndefined()
+    expect(assessed(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, verified))).toBeUndefined()
+  })
+
+  it('keeps the reader named, and no longer as the one whose CID a provider is asked about, when the person\'s providers rate it Level 1', () => {
+    const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
+    const held = withoutReadersCheck(read({ kind: 'ipns-key', key: KEY }, `cid:${CID}`, keyedServed))
+    expect(assessed(held)).toBeUndefined()
+    expect(held.servedFrom).toMatchObject({ checks: 'unchecked', checkedBy: { id: 'ipfs', name: 'IPFS' } })
+    expect(held.servedFrom).not.toHaveProperty('keyedBy')
+    expect(liveNameEvidence(held, NOW).loadedFrom?.checkedBy).toEqual({ row: 'ipfs', name: 'IPFS' })
   })
 
   it('words a pin of such a key as the reader\'s word, never as a DNSLink', () => {

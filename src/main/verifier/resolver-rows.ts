@@ -2,6 +2,8 @@
 // the browser no longer holds, and the words of a resolver a pin or an offered update records. The evidence of a name (`name-evidence.ts`) is made from them.
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { HELIOS, carriedResolverName } from '../../protocols/resolution/records.js'
+import { rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 
 /** The row of the person's name resolvers that chose a page's record: its registry id and the name the person reads it under. */
@@ -9,6 +11,9 @@ export interface ResolverRow {
   readonly row: string
   readonly name: string
 }
+
+/** What the page's trust calls the reader a pin records when this browser no longer holds it as one that hashes every block. */
+export const FORGOTTEN_READER = 'a reader this browser no longer holds'
 
 /** What the page's trust calls a row the verifier named and main no longer holds. */
 export const FORGOTTEN_RESOLVER = 'a name resolver this browser no longer holds'
@@ -66,4 +71,13 @@ export function recordedResolverName (said: RecordedResolver, heldRowOf: HeldRow
  */
 export function pinnedResolverRow (resolver: RecordedResolver, held: ReturnType<HeldRowOf>): ResolverRow {
   return held === undefined ? { row: UNREPLIED_ROW, name: resolver.row === undefined ? UNCHECKED_RESOLVER : FORGOTTEN_RESOLVER } : { row: held.row, name: held.name }
+}
+
+/**
+ * The row a pinned page whose name leads to a key is held to besides its name resolver (`ContentAddress.reader`): the reader whose word the key's CID is, as the registry holds it now, by the name it has now,
+ * so that what the Web3 Score providers rate it at limits the page. A reader the browser no longer holds, or no longer holds as one that hashes every block, said nothing the page may rest on: the page is held
+ * as one whose reply main could not tie to a row (`UNREPLIED_ROW`), never as one nobody rated.
+ */
+export function pinnedReaderRow (reader: { readonly row: string }, installed: InstalledRows): ResolverRow {
+  return Object.hasOwn(installed, reader.row) && installed[reader.row]?.checksIdentity === true ? { row: reader.row, name: rowNameOf(reader.row, installed) } : { row: UNREPLIED_ROW, name: FORGOTTEN_READER }
 }

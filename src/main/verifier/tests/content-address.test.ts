@@ -170,21 +170,21 @@ describe('contentAddressOf', () => {
     const OTHER = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
     const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
-    const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'verified' as const, checkedBy: { id: 'ipfs', name: 'IPFS' } }
+    const verified = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
     const read = (identity: string, served: SiteProvenance['servedFrom'] | null = verified): SiteProvenance => ({
       ...provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: helios, record: 'ipfs' }]),
       root: { identity },
       ...(served === null ? {} : { servedFrom: served })
     })
 
-    it('records the CID the reader reported for the key, via the key, with the chain not verified: the key\'s value is the reader\'s word', () => {
-      expect(contentAddressOf(read(`cid:${CID}`))).toEqual({ cid: CID, via: 'ipns-key', record: 'ipfs', block: 7, pointersVerified: false })
+    it('records the CID the reader reported for the key, via the key, with the chain not verified and the reader\'s row: the key\'s value is the reader\'s word', () => {
+      expect(contentAddressOf(read(`cid:${CID}`))).toEqual({ cid: CID, via: 'ipns-key', record: 'ipfs', block: 7, reader: { row: 'ipfs' }, pointersVerified: false })
     })
 
-    it('records nothing for an answer the walk did not mark verified, one that names no reader, or one that carries no walk', () => {
-      expect(() => contentAddressOf(read(`cid:${CID}`, { ...verified, checks: 'unchecked' }))).toThrow(/IPFS or Swarm/)
-      const { checkedBy: _named, ...unnamed } = verified
+    it('records nothing for an answer that names no reader of a key, whatever else it says, or one that carries no walk', () => {
+      const { keyedBy: _named, ...unnamed } = verified
       expect(() => contentAddressOf(read(`cid:${CID}`, unnamed))).toThrow(/IPFS or Swarm/)
+      expect(() => contentAddressOf(read(`cid:${CID}`, { ...unnamed, checks: 'verified', checkedBy: { id: 'ipfs', name: 'IPFS' } }))).toThrow(/IPFS or Swarm/)
       expect(() => contentAddressOf(read(`cid:${CID}`, null))).toThrow(/IPFS or Swarm/)
     })
 
