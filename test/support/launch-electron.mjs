@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
@@ -260,8 +260,13 @@ export async function launchElectron ({
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
   // name then fails closed; fixture names still load in a test build. Helios is a package, so its row starts off
   // (`ORIVON_TEST_ROWS_OFF`); Gnosis Chain's client, still the browser's own, follows the variable.
+  // The same for the IPFS node, a package's row too: off unless a spec sets ORIVON_TEST_REAL_IPFS_NODE=on, so no run starts a real node
+  // that a fixture address is asked of first. The package's reader stays on and its gateways row answers (launch-env.mjs `defaultRowsOff`).
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
-  if (env['ORIVON_TEST_ROWS_OFF'] === undefined && env['ORIVON_ETH_LIGHT_CLIENT'] !== 'on') env['ORIVON_TEST_ROWS_OFF'] = 'orivon.helios'
+  if (env['ORIVON_TEST_ROWS_OFF'] === undefined) {
+    const rowsOff = defaultRowsOff(env)
+    if (rowsOff !== undefined) env['ORIVON_TEST_ROWS_OFF'] = rowsOff
+  }
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
