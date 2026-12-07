@@ -70,8 +70,8 @@ export interface VerifierRequestInputs {
   readonly loads?: Pick<LoadsInFlight, 'begin' | 'end'>
   /** The profile's partition salt, with which the stamp an integration is told of a site's space is made; absent: one for this run, so no stamp outlives it. */
   readonly partitionSalt?: () => string
-  /** Whether the name resolver row behind the handle a mount names (`SiteProvenance.nameRow`) is of a package the build itself carries: the one answer a pin records of a resolver. Absent: none is, and no installed resolver's answer is ever pinned. */
-  readonly resolverCarried?: (nameRow: string) => boolean
+  /** The row of the name resolvers behind the handle a mount names (`SiteProvenance.nameRow`): what a pin records of the resolver that said the name. Absent: none is, and the answer of a resolver is not pinned. */
+  readonly resolverRowOf?: (nameRow: string) => { readonly row: string } | undefined
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
@@ -191,7 +191,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
     if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
     try {
-      return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs), inputs.resolverCarried)
+      return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs), inputs.resolverRowOf)
     } finally {
       if (noted !== undefined) inputs.loads?.end(noted)
     }

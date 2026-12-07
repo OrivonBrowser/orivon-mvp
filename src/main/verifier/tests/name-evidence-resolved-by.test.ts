@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
-import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
+import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, chooseNameEvidence, liveNameEvidence, pinnedNameEvidence, recordedResolverName } from '../name-evidence.js'
+import type { HeldRowOf } from '../name-evidence.js'
 
 // The row of the person's name resolvers that chose a page's record is named in the evidence, so the page can be held to what that resolver is rated at.
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const NOW = 1_790_000_000_000
 const ROW = { row: 'https://first.example#first', name: 'First names' }
 const rowOf = (handle: string): typeof ROW | undefined => handle === 'r1' ? ROW : undefined
+const CARRIED = { row: 'https://ens.example#ens', name: 'ENS' }
+const heldRowOf: HeldRowOf = (row) => row === ROW.row ? { ...ROW, carried: false } : row === CARRIED.row ? { ...CARRIED, carried: true } : undefined
 
 function provenance (overrides: Partial<SiteProvenance> = {}): SiteProvenance {
   return {
@@ -26,9 +29,10 @@ describe('the name resolver row the evidence of a mount names', () => {
     expect(liveNameEvidence(provenance({ nameRow: 'r1' }), NOW, {}, false, {}, rowOf).resolvedBy).toEqual(ROW)
   })
 
-  it('is none for a mount no row chose, and for a pin', () => {
+  it('is none for a mount no row chose, and for a pin that records no resolver (a node or the light client said its name)', () => {
     expect(liveNameEvidence(provenance(), NOW, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
     expect(pinnedNameEvidence({ cid: CID, pointersVerified: true } as never, false)).not.toHaveProperty('resolvedBy')
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)).not.toHaveProperty('resolvedBy')
   })
 
   it('is a row nobody can name when the handle is none of the rows main holds, so the page is not let through as if no resolver chose it', () => {
@@ -40,10 +44,42 @@ describe('the name resolver row the evidence of a mount names', () => {
     expect(liveNameEvidence(provenance({ nameRow: UNREPLIED_ROW }), NOW, {}, false, {}, () => ROW).resolvedBy).toEqual({ row: UNREPLIED_ROW, name: UNCHECKED_RESOLVER })
   })
 
-  it('is carried by the evidence chosen from a live mount, and by none of the pin\'s', () => {
-    const pinned = { cid: CID, pointersVerified: true, block: 5 } as never
+  it('is carried by the evidence chosen from a live mount, and by the pin\'s when the page is served from the pin and the pin records a resolver', () => {
+    const noResolver = { cid: CID, via: 'ipfs', pointersVerified: true, block: 5 } as never
+    const pinned = { cid: CID, via: 'ipfs', pointersVerified: true, block: 5, resolver: { row: ROW.row, provider: 'First names', proven: true } } as never
     expect(chooseNameEvidence(undefined, false, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf).resolvedBy).toEqual(ROW)
-    expect(chooseNameEvidence(pinned, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
+    expect(chooseNameEvidence(noResolver, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf)).not.toHaveProperty('resolvedBy')
+    expect(chooseNameEvidence(pinned, true, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf, () => undefined, () => false, heldRowOf).resolvedBy).toEqual(ROW)
+    expect(chooseNameEvidence(pinned, false, null, 'x', NOW, false, {}, false, {}, rowOf, () => undefined, () => false, heldRowOf).resolvedBy).toEqual(ROW)
+    expect(chooseNameEvidence(pinned, false, provenance({ nameRow: 'r1' }), 'x', NOW, false, {}, false, {}, rowOf, () => undefined, () => false, heldRowOf).content).toMatchObject({ source: 'live' })
+  })
+})
+
+// A pin records the row of the resolver that said its name by the registry id, and the page is held to that row's rating as the live mount of the name is.
+describe('the name resolver row a pin records', () => {
+  const pinOf = (resolver: { readonly row?: string, readonly provider?: string, readonly proven?: boolean, readonly provedBy?: readonly string[] }) =>
+    ({ cid: CID, via: 'ipfs' as const, block: 7, pointersVerified: true, resolver: { provider: 'First names', proven: true, ...resolver } })
+
+  it('is the row the registry holds under the recorded id, by the name the person reads it under now, for an installed resolver and for one the build carries', () => {
+    expect(pinnedNameEvidence(pinOf({ row: ROW.row }), false, () => undefined, heldRowOf).resolvedBy).toEqual(ROW)
+    expect(pinnedNameEvidence(pinOf({ row: CARRIED.row, provider: 'ENS' }), false, () => undefined, heldRowOf).resolvedBy).toEqual(CARRIED)
+  })
+
+  it('is the row nobody can check when the browser no longer holds the row the pin records, or the pin records none, never a row nobody rated', () => {
+    expect(pinnedNameEvidence(pinOf({ row: 'https://removed.example#names' }), false, () => undefined, heldRowOf).resolvedBy).toEqual({ row: UNREPLIED_ROW, name: FORGOTTEN_RESOLVER })
+    expect(pinnedNameEvidence(pinOf({}), false, () => undefined, heldRowOf).resolvedBy).toEqual({ row: UNREPLIED_ROW, name: UNCHECKED_RESOLVER })
+    expect(pinnedNameEvidence(pinOf({ row: ROW.row }), false).resolvedBy).toEqual({ row: UNREPLIED_ROW, name: FORGOTTEN_RESOLVER })
+  })
+
+  it('words an installed resolver by the name it was recorded under, never as one the build carries, whether its row is still held or not', () => {
+    const nodeRowOf = (handle: string): typeof ROW | undefined => handle === 'nabc' ? { row: 'node-row', name: 'Chain node' } : undefined
+    const said = { provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] }
+    for (const row of [ROW.row, 'https://removed.example#names', undefined]) {
+      const evidence = pinnedNameEvidence(pinOf({ ...said, ...(row === undefined ? {} : { row }) }), false, nodeRowOf, heldRowOf)
+      expect(evidence.content).toMatchObject({ unprovenBy: 'Names (installed resolver)' })
+      expect(evidence.rows[1]?.value).toBe('As Names (installed resolver) said at block 7, not proven when it was kept offline')
+    }
+    expect(recordedResolverName({ row: ROW.row, ...said }, heldRowOf, nodeRowOf)).toBe('Names (installed resolver)')
   })
 })
 
@@ -74,8 +110,8 @@ describe('a name resolver of a package the build carries', () => {
     expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Names (installed resolver) said, not proven')
   })
 
-  it('is worded as the nodes in a pin too, the pin keeping only the answer of a resolver the build carries', () => {
-    const pinned = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] } }, false, nodeRowOf)
+  it('is worded as the nodes in a pin too, when the pin records a row of a package the build carries', () => {
+    const pinned = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, resolver: { row: CARRIED.row, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] } }, false, nodeRowOf, heldRowOf)
     expect(pinned.rows[1]).toEqual({ term: 'Name', value: 'As Chain node said at block 7, not proven when it was kept offline' })
     expect(pinned.content).toMatchObject({ source: 'pinned', unprovenBy: 'Chain node' })
   })

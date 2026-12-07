@@ -402,12 +402,17 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, answeredBy } })?.content).toEqual({ ...content, pointersVerified: true, answeredBy })
   })
 
-  it('keeps the name resolver a pin records as having said the name, with its word on its proof and the nodes it read through', () => {
-    const unproven = { ...content, pointersVerified: false, resolver: { provider: 'Names', proven: false, provedBy: ['n0123456789ab'] } }
-    const proven = { ...content, resolver: { provider: 'Names', proven: true } }
+  it('keeps the name resolver a pin records as having said the name, with the registry id of its row, its word on its proof and the nodes it read through', () => {
+    const unproven = { ...content, pointersVerified: false, resolver: { row: 'https://names.example#names', provider: 'Names', proven: false, provedBy: ['n0123456789ab'] } }
+    const proven = { ...content, resolver: { row: 'https://names.example#names', provider: 'Names', proven: true } }
     expect(parsePinRecord({ ...validRaw(), content: unproven })?.content).toEqual(unproven)
     expect(parsePinRecord({ ...validRaw(), content: proven })?.content).toEqual(proven)
     expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('resolver')
+  })
+
+  it('reads a pin whose resolver records no row, which no reader can tie to a row of the browser', () => {
+    const rowless = { ...content, resolver: { provider: 'Names', proven: true } }
+    expect(parsePinRecord({ ...validRaw(), content: rowless })?.content).toEqual(rowless)
   })
 
   it('makes the whole record unreadable when a resolver that did not prove its answer sits under a verified name, or beside a node that answered, or is malformed', () => {
@@ -415,7 +420,7 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, resolver: { provider: 'Names', proven: false } } })).toBeNull()
     expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy: node, resolver: { provider: 'Names', proven: true } } })).toBeNull()
     const tooMany = Array.from({ length: 17 }, (_, at) => `n${String(at)}`)
-    for (const resolver of [null, 'Names', {}, { provider: 'Names' }, { proven: true }, { provider: '', proven: true }, { provider: 'n'.repeat(65), proven: true }, { provider: 'Na\u202Eme', proven: true }, { provider: 'Names', proven: true, provedBy: 'n1' }, { provider: 'Names', proven: true, provedBy: tooMany }, { provider: 'Names', proven: true, provedBy: ['N 1'] }, { provider: 'Names', proven: true, provedBy: [1] }]) {
+    for (const resolver of [null, 'Names', {}, { provider: 'Names' }, { proven: true }, { provider: '', proven: true }, { provider: 'n'.repeat(65), proven: true }, { provider: 'Na\u202Eme', proven: true }, { provider: 'Names', proven: true, provedBy: 'n1' }, { provider: 'Names', proven: true, provedBy: tooMany }, { provider: 'Names', proven: true, provedBy: ['N 1'] }, { provider: 'Names', proven: true, provedBy: [1] }, { row: '', provider: 'Names', proven: true }, { row: 7, provider: 'Names', proven: true }, { row: 'r'.repeat(513), provider: 'Names', proven: true }, { row: 'https://a.example#a\u202e', provider: 'Names', proven: true }]) {
       expect(parsePinRecord({ ...validRaw(), content: { ...content, resolver } }), JSON.stringify(resolver)).toBeNull()
     }
   })

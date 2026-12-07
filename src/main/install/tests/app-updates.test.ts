@@ -3,8 +3,8 @@ import { APP } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { LoadResult, LoadUpdateAvailable } from '../../../loader/index.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
-import { carriedWords } from '../../verifier/name-evidence.js'
-import type { NodeRowOf } from '../../verifier/name-evidence.js'
+import { recordedResolverName } from '../../verifier/name-evidence.js'
+import type { HeldRowOf, NodeRowOf } from '../../verifier/name-evidence.js'
 import { createAppUpdates } from '../app-updates.js'
 import type { AppUpdatesDeps, UpdateOffer, UpdatePrompts } from '../app-updates.js'
 import { fakeBroker, fakeLoader, grant, installedResult, manifestWith, manifestWithCapabilities } from './app-install.test-helpers.js'
@@ -51,6 +51,7 @@ function rig (options: {
   floor?: string | undefined
   applying?: Promise<void>
   nodeRowOf?: NodeRowOf
+  heldRowOf?: HeldRowOf
 } = {}): Rig {
   const events: string[] = []
   const manifest = { ...manifestWith('1.0.1'), domain: HOST }
@@ -85,7 +86,7 @@ function rig (options: {
       }
     },
     persistQuiet: options.persist ?? true,
-    ...(options.nodeRowOf === undefined ? {} : { carriedWordsOf: (resolver) => carriedWords(resolver, options.nodeRowOf as NodeRowOf).name })
+    ...(options.nodeRowOf === undefined ? {} : { resolverWordsOf: (resolver) => recordedResolverName(resolver, options.heldRowOf ?? (() => undefined), options.nodeRowOf as NodeRowOf) })
   }
   const updates = createAppUpdates(deps)
   updates.onChange(() => { changes.push(changes.length) })
@@ -223,32 +224,41 @@ describe('an update that is not verified', () => {
     expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'dRPC' }), undefined)
   })
 
-  // The offer names who said where the name points as a held question and a name line do (`carriedWords`): the nodes a name resolver of the build read through, else the resolver as the build names it.
-  describe('a name resolver of the build that said where the name points', () => {
+  // The offer names who said where the name points as a held question and a name line do (`recordedResolverName`): for a name resolver of the build, the nodes it read through, else the resolver as the build names it; for an installed one, its own name.
+  describe('a name resolver that said where the name points', () => {
     const nodes = new Map([['nabc', { row: 'https://node.example#node', name: 'Chain node' }], ['ndef', { row: 'https://other.example#node', name: 'Other node' }]])
+    const ENS = 'https://ens.example#ens'
+    const INSTALLED = 'https://installed.example#names'
+    const heldRowOf: HeldRowOf = (row) => row === ENS ? { row, name: "Orivon's ENS resolver", carried: true } : row === INSTALLED ? { row, name: 'Names (installed resolver)', carried: false } : undefined
     const said = (resolver: NonNullable<LoadUpdateAvailable['resolver']>): LoadUpdateAvailable => available({ pointersVerified: false, resolver })
 
-    it('names the nodes its reads went through, once each, and not the resolver', async () => {
-      const r = rig({ nodeRowOf: (handle) => nodes.get(handle) })
-      await r.updates.offered(said({ provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['nabc', 'ndef', 'nabc', 'ngone'] }))
+    it('names the nodes its reads went through, once each, and not the resolver, when the build carries it', async () => {
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['nabc', 'ndef', 'nabc', 'ngone'] }))
       expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'Chain node and Other node' }), undefined)
     })
 
     it('names the resolver as the build names it, with no mark of an installed one, when no node it read through is known', async () => {
-      const r = rig({ nodeRowOf: (handle) => nodes.get(handle) })
-      await r.updates.offered(said({ provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['ngone'] }))
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['ngone'] }))
       expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: "Orivon's ENS resolver" }), undefined)
+    })
+
+    it('names an installed resolver by its own name, with its mark, and never as the nodes it read through or as the build\'s', async () => {
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: INSTALLED, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] }))
+      expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: 'Names (installed resolver)' }), undefined)
     })
 
     it('names the resolver as it is when the offer holds no node and the browser knows none', async () => {
       const r = rig()
-      await r.updates.offered(said({ provider: "Orivon's ENS resolver", proven: false, provedBy: ['nabc'] }))
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver", proven: false, provedBy: ['nabc'] }))
       expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: "Orivon's ENS resolver" }), undefined)
     })
 
     it('names nobody for a word it proved', async () => {
-      const r = rig({ verdict: judged(3, [HOST]), nodeRowOf: (handle) => nodes.get(handle) })
-      await r.updates.offered(available({ resolver: { provider: "Orivon's ENS resolver", proven: true, provedBy: ['nabc'] } }))
+      const r = rig({ verdict: judged(3, [HOST]), nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(available({ resolver: { row: ENS, provider: "Orivon's ENS resolver", proven: true, provedBy: ['nabc'] } }))
       expect(r.updates.pending(APP)?.unprovenBy).toBeUndefined()
     })
   })

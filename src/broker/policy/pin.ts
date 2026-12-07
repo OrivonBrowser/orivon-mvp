@@ -73,14 +73,18 @@ export interface ContentAddress {
   /** The Ethereum node that said what the name points to: its id, the name the person sees, and whether it said it proved the answer. Absent: Helios, which proves every answer (unless `resolver` is there). */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
   /**
-   * The name resolver, from a package the build itself carries, that said what the name points to: the name its row gives it, its word on whether it proved the answer, and the handles of the
-   * nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name. Absent: no resolver said it.
+   * The name resolver that said what the name points to: the registry id of the row (`row`, the one the Web3 Score providers rate it under), the name its row gave it, its word on whether it proved the
+   * answer, and the handles of the nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name.
+   * A reader holds the page to the row's rating now: a pin whose `row` is absent, or is a row the browser no longer holds, reads as a name resolver nobody could check. Absent: no resolver said it.
    */
-  readonly resolver?: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
+  readonly resolver?: { readonly row?: string, readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
 }
 
 /** The longest node id or name a pin records. */
 const MAX_NODE_NAME = 64
+
+/** The longest registry id of a resolver row a pin records: an origin and a declaration id. */
+const MAX_RESOLVER_ROW = 512
 
 /** The most node handles a pin records for a resolver's reads, and the form of one: what main hands the verifier host. */
 const MAX_RESOLVER_NODES = 16
@@ -123,9 +127,12 @@ function parseResolver (raw: object): ContentAddress['resolver'] | null | undefi
   const provider = ownProperty(held, 'provider', isString)
   const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
   if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
-  if (!Object.hasOwn(held, 'provedBy')) return { provider, proven }
+  const row = ownProperty(held, 'row', isString)
+  if (Object.hasOwn(held, 'row') && (row === undefined || row.length === 0 || row.length > MAX_RESOLVER_ROW || UNSHOWABLE.test(row))) return null
+  const named = { ...(row === undefined ? {} : { row }), provider, proven }
+  if (!Object.hasOwn(held, 'provedBy')) return named
   const handles = (held as { provedBy?: unknown }).provedBy
-  return isNodeHandles(handles) ? { provider, proven, provedBy: [...handles] } : null
+  return isNodeHandles(handles) ? { ...named, provedBy: [...handles] } : null
 }
 
 /** The node a pin records as having answered: undefined when it records none, null when what it records is not a node. */

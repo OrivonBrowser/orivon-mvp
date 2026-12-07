@@ -53,6 +53,8 @@ export interface NameResolvers {
   readonly rowOf: (handle: string) => NameRow | undefined
   /** Whether the row behind a handle of the list last handed out is of a package the build itself carries: false for a handle that list does not hold, and for any installed resolver. */
   readonly carried: (handle: string) => boolean
+  /** The row of the registry, as the person's groups hold it now, whose id is `id` (what a pin records of the resolver that said a name), with whether it is of a package the build itself carries; undefined when none does: read from the registry at each call, so it answers before the host has been handed a list. */
+  readonly heldRow: (id: string) => (NameRow & { readonly carried: boolean }) | undefined
   /** The names the resolvers of the list last handed out are shown under: the only ones a record may be credited to. */
   readonly names: () => ReadonlySet<string>
   /** Whether a namespace has a group of its own in the list last handed out: a name of one is never the row of `*`'s to answer. */
@@ -131,6 +133,9 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     for (const [handle, route] of found.map) behind.set(handle, route)
   }
 
+  // Read at each call, never kept: the build's list of packages may be filled after the row was handed out.
+  const carried = (handle: string): boolean => { const entry = entriesOf.get(handle); return entry !== undefined && deps.carried?.(entry) === true }
+
   return {
     entries () {
       const found = read()
@@ -145,8 +150,16 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     },
     routeOf: (handle) => behind.get(handle),
     rowOf: (handle) => named.get(handle),
-    // Read at each call, never kept: the build's list of packages may be filled after the row was handed out.
-    carried: (handle) => { const entry = entriesOf.get(handle); return entry !== undefined && deps.carried?.(entry) === true },
+    carried,
+    heldRow: (id) => {
+      const now = read()
+      for (const [handle, row] of now.rows) {
+        if (row.row !== id) continue
+        const entry = now.entries.get(handle)
+        return { ...row, carried: entry !== undefined && deps.carried?.(entry) === true }
+      }
+      return undefined
+    },
     names: () => shown,
     hasGroup: (namespace) => (handed ?? []).some((entry) => entry.namespace === namespace),
     admits: (host, outcome) => outcomeFits(host, outcome, handed ?? [])
