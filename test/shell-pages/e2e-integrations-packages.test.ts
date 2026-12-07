@@ -107,7 +107,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('shows IPFS on its Info page: its integrations by type each linking to its own page, the one the browser always serves as "Always on", Open GUI, and a way back to where the person came from', async () => {
+it('shows IPFS on its Info page: its integrations by type each linking to its own page, Open GUI, and a way back to where the person came from', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome, '/packages')
@@ -120,7 +120,7 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
     expect(await page.locator('.pwo-origin').textContent()).toBe('From ipfs.orivon.eth')
     expect(await page.locator('.pwo-level').count()).toBe(0)
-    // Each integration of the package wears its own Web3 mark beside its name; a protocol the browser always serves wears none. The hero wears one only when every integration is at Level 4.
+    // Each integration of the package wears its own Web3 mark beside its name; the hero wears one only when every integration is at Level 4.
     const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))
     expect(chips.length).toBeGreaterThan(0)
     expect(chips.every((words) => words.startsWith('Integration level ') || words.startsWith('No Web3 Score provider has judged'))).toBe(true)
@@ -143,9 +143,8 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     const linked = page.locator('a.pwo-irow.linked')
     expect(await linked.count()).toBeGreaterThan(1)
     for (const href of await linked.evaluateAll((rows) => rows.map((row) => row.getAttribute('href') ?? ''))) expect(href).toMatch(/^\/integrations\/entry\/./)
-    const always = page.locator('div.pwo-irow', { hasText: 'Always on' })
-    expect(await always.count()).toBeGreaterThan(0)
-    expect(await always.first().locator('a').count()).toBe(0)
+    // The IPFS protocol is the package's own integration, a row like the rest: no member of it is the unlinked "Always on" line of a protocol that has no row (package-always-on.test.ts holds that case).
+    expect(await page.locator('div.pwo-irow').count()).toBe(0)
     expect(await page.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).toContain('Read-only here')
     expect(await page.locator('.pwo-card .switch').count()).toBe(0)
 

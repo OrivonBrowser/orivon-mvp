@@ -73,10 +73,14 @@ it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and 
     expect(await ipfs.locator('.pwo-orig').textContent()).toBe('From ipfs.orivon.eth')
     expect(await ipfs.locator('.pwo-pair').count()).toBeGreaterThan(0)
 
-    // A built-in with no page of its own offers Info and nothing to open.
+    // A package whose integration is a dashboard (the ENS resolver's record page) offers its page beside Info, as IPFS does; one with no page of its own offers Info and nothing to open.
     const ens = card(page, 'orivon.ens')
     expect(await ens.getByRole('link', { name: 'Info about ENS' }).getAttribute('href')).toBe('/integrations/package/orivon.ens')
-    expect(await ens.locator('.pwo-play').count()).toBe(0)
+    expect(await ens.getByRole('link', { name: 'Open GUI of ENS' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ens')
+    const nym = card(page, 'orivon.nym')
+    await nym.waitFor()
+    expect(await nym.getByRole('link', { name: /^Info about / }).count()).toBe(1)
+    expect(await nym.locator('.pwo-play').count()).toBe(0)
     expect(await page.locator('.pwo-cap .pwo-play').count()).toBeLessThan(await page.locator('.pwo-cap').count())
 
     const all = page.getByRole('link', { name: 'See all packages' })
