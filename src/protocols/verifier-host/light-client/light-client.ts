@@ -304,7 +304,8 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         }
       )
     }, delayMs)
-    timer.unref()
+    // The client runs in a page too (the Helios package), where a timer is a number with no unref: it is asked for only where the timer has one.
+    timer.unref?.()
     refreshTimer = timer
     // A checkpoint is asked for on the ordinary REFRESH_MS cadence only,
     // never on a fast retry: it is a bonus the shell persists for next
@@ -405,7 +406,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const theirs = plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
       retryTimer = setTimeout(() => { void run(attempt + 1) }, delay)
-      retryTimer.unref()
+      retryTimer.unref?.()
     }
   }
   let begun = false
@@ -415,7 +416,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()
-  else setTimeout(begin, pace.startAfterMs).unref()
+  else setTimeout(begin, pace.startAfterMs).unref?.()
 
   /** Gives the client back: no timer is left, the client is destroyed and its lane is taken from the dispatcher. Afterwards every request is `unavailable` and nothing is reported. */
   const stop = async (): Promise<void> => {
