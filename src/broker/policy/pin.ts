@@ -74,7 +74,7 @@ export interface ContentAddress {
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
   /**
    * The name resolver that said what the name points to: the registry id of the row (`row`, the one the Web3 Score providers rate it under), the name its row gave it, its word on whether it proved the
-   * answer, and the handles of the Ethereum nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name.
+   * answer, and the handles of the nodes its own reads went through (as main named them to the host), which hold the page to what they are rated at. Never beside `answeredBy`: one of the two said the name.
    * A reader holds the page to the row's rating now: a pin whose `row` is absent, or is a row the browser no longer holds, reads as a name resolver nobody could check. Absent: no resolver said it.
    */
   readonly resolver?: { readonly row?: string, readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] }
