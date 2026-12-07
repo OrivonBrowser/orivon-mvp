@@ -14,7 +14,7 @@ import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js
 import { readPointerOf, recordAddressOf } from '../../protocols/resolution/record-address.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
-import type { ContentEvidence } from '../../trust/website-level.js'
+import type { CidEvidence, ContentEvidence, IdentityEvidence } from '../../trust/website-level.js'
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { checkReport } from '../../standards/record-identity.js'
 import type { ReportCheck } from '../../standards/record-identity.js'
@@ -255,6 +255,19 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
     ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
     : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
+}
+
+/**
+ * What a typed address is known by when a reader checked it: the content its own text names (`cid:<cid>`, `arw:<id>`), as a name that leads to the same record is, and whether every hop to it was proven.
+ * Only for a page the walk marked `verified` and named the reader of, and whose report is the identity the address fixes (the hop of a page the walk checked is that record); the page is then held to the reader's
+ * rating (`LoadedFrom.checkedBy`). Undefined for any other page, which a provider is asked about under its address.
+ */
+export function checkedAddressContent (provenance: SiteProvenance): { readonly content: CidEvidence | IdentityEvidence, readonly pointersVerified: boolean } | undefined {
+  const served = provenance.servedFrom
+  if (served?.checks !== 'verified' || served.checkedBy === undefined || provenance.root === undefined || !('identity' in provenance.root)) return undefined
+  const pointersVerified = pointerChainVerdict(provenance.pointers).verified
+  const content = contentOf(provenance, pointersVerified)
+  return content !== undefined && ('cid' in content || 'identity' in content) ? { content, pointersVerified } : undefined
 }
 
 /**
