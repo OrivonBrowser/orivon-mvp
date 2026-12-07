@@ -51,6 +51,11 @@ export interface RowOptions {
   readonly node?: string
   readonly gateways?: readonly string[]
   readonly nameServices?: readonly string[]
+  /**
+   * Whether the person lets the node's row ask a name service for an IPNS record, read at each lookup: the lookup-service switch of the package's page. Left out, it is no, so a reader that
+   * was told nothing of the switch never sends a key to a name service. The gateways' row does not read it: the person's yes to the public servers for a load is what lets it ask them.
+   */
+  readonly lookupService?: () => boolean
   readonly newMountId?: () => string
   readonly maxMounts?: number
 }
@@ -119,11 +124,13 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
   const ipnsSequences = options.sequences ?? memorySequenceStore()
   const nameServices = options.nameServices ?? NAME_SERVICES
+  const lookupAllowed = options.lookupService ?? (() => false)
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
-  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: nameServices, ...(options.limits !== undefined && { limits: options.limits }) }
-  const node = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
-  const gateways = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
+  const common = { fetch, resolveTxt: noDns, ipnsSequences, ...(options.limits !== undefined && { limits: options.limits }) }
+  // With the switch off nothing but the node is asked for a record: the key of an `ipns://` address reaches no third party.
+  const node = createIpfsGatherer({ ...common, ipnsNameServices: () => lookupAllowed() ? nameServices : [], gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
+  const gateways = createIpfsGatherer({ ...common, ipnsNameServices: nameServices, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
 
   /**
