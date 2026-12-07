@@ -71,6 +71,29 @@ describe('ETH_NET_0_1.call in a chain that follows no off-chain lookup', () => {
   })
 })
 
+// A name resolver's host asks the node inside the call it is answering and, since any resolver may name `ccipRead: true` while it answers, the channel hands that through (`channel-ccip.ts`):
+// whether a node follows it is what the router says of whom the chain serves, so the call is made as the resolver makes it, with the chain's party in `onBehalfOf`.
+describe('ETH_NET_0_1.call a name resolver makes inside the call it answers', () => {
+  const RESOLVER = 'integration:resolver'
+  const named = [{ to: ADDRESS }, 'latest', { ccipRead: true }]
+
+  async function inside (followers: readonly string[], party: string): Promise<readonly unknown[] | undefined> {
+    const { router, seen } = world(followers)
+    await router.forBroker.call({ caller: RESOLVER, root: party, onBehalfOf: party, depth: 2, deadlineAt: 1_060_000, code: NODE, fn: 'call', args: named }, new AbortController().signal)
+    return seen[0]?.args
+  }
+
+  it('is handed ccipRead false in a chain an AI agent or a protocol integration roots, though it names true', async () => {
+    expect(await inside([ROOTED], ROOTED)).toEqual([{ to: ADDRESS }, 'latest', { ccipRead: false }])
+    expect(await inside(['integration:protocol', ROOTED], 'integration:protocol')).toEqual([{ to: ADDRESS }, 'latest', { ccipRead: false }])
+  })
+
+  it('is handed ccipRead true in the chain of a site or of the browser, as the resolver named it', async () => {
+    expect(await inside([ROOTED], SITE)).toEqual(named)
+    expect(await inside([ROOTED], 'internal:browser')).toEqual(named)
+  })
+})
+
 describe('handedArguments', () => {
   it('changes only the options of ETH_NET_0_1.call and only for a chain that follows no lookup', () => {
     expect(handedArguments(NODE, 'call', [{ to: ADDRESS }], true)).toEqual([{ to: ADDRESS }, 'latest', { ccipRead: false }])

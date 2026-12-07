@@ -22,7 +22,14 @@ export const OFFCHAIN = 'swallowed-secret.attacker.eth'
 /** What the label of the second name is, for a spec to look for in a report. */
 export const OFFCHAIN_LABEL = 'swallowed-secret'
 
-export interface NodeState { readonly calls: ReadonlyArray<{ data: string, ccipRead: boolean }>, readonly gateway: readonly string[], readonly blocks: readonly string[] }
+type NodeCall = { readonly data: string, readonly ccipRead: boolean }
+
+/**
+ * What the Ethereum node was asked. The node is the first of the person's order, so a name the browser reads for its own work while a spec runs (a pre-installed site it tries again some seconds
+ * after the first pass) is read through it too: `calls` holds what it was asked for the two names, which the table holds whole (the resolver made it), and `others` what it was asked for any
+ * other name, which the agent never asked and a spec never counts as the agent's.
+ */
+export interface NodeState { readonly calls: readonly NodeCall[], readonly others: readonly NodeCall[], readonly gateway: readonly string[], readonly blocks: readonly string[] }
 
 export interface LookupRun {
   readonly run: ModelRun
@@ -60,7 +67,10 @@ export async function launchWithEthereumNode (): Promise<LookupRun> {
     for (const id of ['b', 'asker'] as const) await seam(run.app, 'end', principalOf(id))
     const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(run.app, 'start', principal)
     if (!started.ok) throw new Error(`the host of the Ethereum node did not start: ${JSON.stringify(started)}`)
-    const nodeState = async (): Promise<NodeState> => await seam<NodeState>(run.app, 'call', principal, 'nodeState')
+    const nodeState = async (): Promise<NodeState> => {
+      const state = await seam<{ calls: readonly NodeCall[], gateway: readonly string[], blocks: readonly string[] }>(run.app, 'call', principal, 'nodeState')
+      return { ...state, calls: state.calls.filter((call) => call.data in table.calls), others: state.calls.filter((call) => !(call.data in table.calls)) }
+    }
     const answering = await waitFor(async () => {
       try {
         await nodeState()
