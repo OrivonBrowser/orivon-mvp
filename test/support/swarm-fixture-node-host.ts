@@ -9,7 +9,7 @@ const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHos
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
 
 const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage) })
-const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, unavailable: surface.unavailable })
+const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 surface.provide('SWARM_0_2', { get })
 surface.onForget(reader.forget)

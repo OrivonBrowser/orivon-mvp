@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { claimedRows, idleRows } from '../claimed-schemes.js'
-import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadFactsOf, loadRowEntryId, placeOf, plainFacts } from '../load-rows.js'
+import { declarationIdOf, declaredPosition, declaredRowAt, declaredRowsOf, landingIndex, loadFactsOf, loadRowEntryId, placeOf, plainFacts } from '../load-rows.js'
 import { add, moveInList, removeIntegration, setState, updateDeclaration } from '../registry-edit.js'
 import type { NewInstalled } from '../registry-edit.js'
 import { entriesOfType } from '../registry-model.js'
@@ -187,6 +187,23 @@ describe('a declaration installed, removed and updated', () => {
     const grown = accepted(updateDeclaration(entries, `${ORIGIN}#reader`, { origin: ORIGIN, declaration: wider, declarationHash: NEXT_HASH, installedAt: 9 }))
     expect(idsOf(grown).slice(5, 7)).toEqual([ROW_ID, `${ROW_ID}.second`])
     expect(grown.find((entry) => entry.id === `${ROW_ID}.second`)).toMatchObject({ state: 'ask', name: 'Second' })
+  })
+})
+
+describe('where a row stands among those its declaration lists', () => {
+  const rows = [{ record: 'arw', id: 'first', note: 'n' }, { record: 'arw', id: 'second', note: 'n' }, { record: 'ipfs', note: 'n' }]
+  const entries = withReader(reader(rows, 'many'))
+  const at = (id: string): number => declaredPosition(entries.find((entry) => entry.id === id) as IntegrationEntry)
+
+  it('is the place the declaration lists it in, whatever place the registry holds it in', () => {
+    expect([`${ORIGIN}#many@arw.first`, `${ORIGIN}#many@arw.second`, `${ORIGIN}#many@ipfs`].map(at)).toEqual([0, 1, 2])
+  })
+
+  it('is after every listed row for a row the declaration does not list, and for an entry that is no row of the load order', () => {
+    const declaration = { type: 'data-gathering', id: 'mirror', name: 'Mirror', records: ['ipfs'], loadRows: [{ record: 'arw', id: 'other', note: 'n' }] } as unknown as Integration
+    const plain = accepted(add(fresh(), installed(declaration, 'ipfs')))
+    expect(declaredPosition(plain.find((entry) => entry.id === `${ORIGIN}#mirror`) as IntegrationEntry)).toBe(1)
+    expect(declaredPosition(entries.find((entry) => entry.id === 'builtin:owner') as IntegrationEntry)).toBe(Number.MAX_SAFE_INTEGER)
   })
 })
 

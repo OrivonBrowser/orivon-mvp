@@ -53,6 +53,8 @@ export interface PageHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it, which no action of the person's would change. */
   readonly startFailed?: true
+  /** Set on a row that stands Off for another row's sake, which the person did not choose: the reason says where to turn that row on. */
+  readonly heldOff?: true
 }
 
 /** One code a row uses, and whether anything answers it for the row: through the browser-wide order, or the one integration named for it. */
@@ -229,6 +231,8 @@ export interface PageList {
   readonly copiesMore?: number
   /** Whether integrations may be loaded from a folder, and how many folders are loaded; absent when this build has no switch. Set by the domain, not by `pageList`. */
   readonly unpacked?: { readonly on: boolean, readonly count: number }
+  /** The ids of the load order's rows that the browser recommends an order for (its built-in rows and those of the packages the build carries), in the order a fresh profile holds them: what Restore puts back. Set by the domain, not by `pageList`. */
+  readonly recommendedLoad?: readonly string[]
 }
 
 export interface KeptSiteFacts {
@@ -256,6 +260,7 @@ function pageHealth (health: IntegrationHealth): PageHealth {
     ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
     ...(health.status === 'needs-setup' && health.code !== undefined ? { code: health.code } : {}),
     ...(health.status === 'needs-setup' && health.startFailed === true ? { startFailed: true as const } : {}),
+    ...(health.status === 'needs-setup' && health.heldOff === true ? { heldOff: true as const } : {}),
     ...(health.status === 'failing' ? { since: health.since } : {})
   }
 }

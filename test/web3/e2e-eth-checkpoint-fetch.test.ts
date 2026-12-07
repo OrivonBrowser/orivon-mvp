@@ -1,16 +1,21 @@
 // A release whose own checkpoint has aged out renews it at run time: opening a .eth name asks two beacon servers for
 // the finalized block, uses the first block of its epoch if they agree on it and the first server serves its bootstrap,
-// and Settings says where the checkpoint came from. When they disagree it is not used, Settings says why, and the
-// servers are not asked again for a while. The beacon servers are two loopback fixtures named by the test build; the
-// release's checkpoint is taken to be 30 days old.
+// and the Helios package's page says where the checkpoint came from. When they disagree it is not used, the page says why,
+// and the servers are not asked again for a while. The beacon servers are two loopback fixtures the test build lends the
+// page (`orivonIntegration.testValue`), with the age the release's checkpoint is taken to be (30 days); the spec reads
+// what the page says of its checkpoint through the host seam's call of the page's `orivonHeliosCheckpoint`.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import type { ElectronApplication, Page } from 'playwright'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { CheckpointReading } from '../../src/packages/helios/integration/checkpoints.js'
+import { READING_GLOBAL, TEST_VALUE_NAME } from '../../src/packages/helios/integration/test-seam.js'
+import { seamRaw } from '../integrations/channel-support.js'
+import type { ElectronApplication } from 'playwright'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -48,31 +53,29 @@ async function startBeacon (root: string): Promise<Beacon> {
   return { server, origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, seen }
 }
 
+const HELIOS_PRINCIPAL = integrationPrincipal('https://helios.orivon.eth', 'helios') as string
+
 async function launch (beacons: readonly Beacon[]): Promise<ElectronApplication> {
+  const lent = JSON.stringify({ beaconApis: beacons.map((b) => b.origin), shippedCheckpointAgeDays: 30 })
   return await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
-    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS: '30', ORIVON_TEST_BEACON_APIS: beacons.map((b) => b.origin).join(',') }
+    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: lent }) }
   })
 }
 
-async function typeEthAddress (app: ElectronApplication, name: string): Promise<void> {
-  const chrome = findChrome(app)
-  await chrome.click('#address')
-  await chrome.fill('#address', name)
+/** Opens a .eth name in the tab: its load is what makes the package's first call, so its page starts. */
+async function openEthAddress (app: ElectronApplication, name: string): Promise<void> {
+  await clickAddressBarRetrying(findChrome(app), name)
 }
 
-async function openWeb3Settings (app: ElectronApplication): Promise<Page> {
-  const chrome = findChrome(app)
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
-  let settings: Page | undefined
-  await waitFor(() => { settings = app.windows().find((w) => w.url().startsWith('orivon://settings')); return settings !== undefined })
-  if (settings === undefined) throw new Error('Settings did not open')
-  return settings
-}
-
-async function checkpointRow (settings: Page): Promise<string> {
-  return (await settings.locator('#row-web3-checkpoint .value').textContent().catch(() => '')) ?? ''
+/** What the package's page says of the checkpoint it would start from, or undefined while the page is not up. */
+async function readingOf (app: ElectronApplication): Promise<CheckpointReading | undefined> {
+  try {
+    return await seamRaw<CheckpointReading>(app, 'call', HELIOS_PRINCIPAL, READING_GLOBAL)
+  } catch {
+    return undefined
+  }
 }
 
 it('fetches a checkpoint from two beacon servers that agree, uses it, and says where it came from', async () => {
@@ -85,15 +88,13 @@ it('fetches a checkpoint from two beacon servers that agree, uses it, and says w
       await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       check('no beacon server is asked before a .eth name is needed', a.seen.length === 0 && b.seen.length === 0)
-      await typeEthAddress(app, 'checkpoint-fetch.eth')
+      await openEthAddress(app, 'checkpoint-fetch.eth')
       const asked = await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
       check(`both servers are asked for the finalized header and for the block at the epoch's first slot, and only the first for its bootstrap (${a.seen.join(',')} ${b.seen.join(',')})`, asked && a.seen[0] === HEADER_PATH && b.seen[0] === HEADER_PATH && /^\/eth\/v1\/beacon\/blocks\/\d+\/root$/.test(a.seen[1] ?? '') && a.seen[1] === b.seen[1] && a.seen[2] === `/eth/v1/beacon/light_client/bootstrap/${ROOT_A}`)
-      const settings = await openWeb3Settings(app)
-      let row = ''
-      const said = await waitFor(async () => { row = await checkpointRow(settings); return /fetched while a \.eth or \.og name was opened/.test(row) }, 20_000)
-      check(`Settings says the checkpoint was fetched, with its date and the servers that agreed (${row})`, said && /dated \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/.test(row) && row.includes('127.0.0.1 and 127.0.0.1 gave the same answer'))
-      const servers = (await settings.locator('#row-web3-servers .value').textContent()) ?? ''
-      check('Settings lists the servers asked for a fresh checkpoint', servers.includes(`Beacon servers for a fresh checkpoint, asked only when none is recent enough: ${a.origin}, ${b.origin}`))
+      let reading: CheckpointReading | undefined
+      const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, 20_000)
+      check(`the page says the checkpoint was fetched, the hour old head's epoch, from the two servers that agreed (${JSON.stringify(reading)})`, said && reading?.ok === true && (reading.fetchedFrom?.length ?? 0) === 2 && reading.ageSeconds > 3_000 && reading.ageSeconds < 10_000)
+      check('and lists the servers it asks for a fresh checkpoint', JSON.stringify(reading?.asked) === JSON.stringify([a.origin, b.origin]))
       expect([asked, said]).toEqual([true, true])
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
@@ -112,13 +113,13 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
       app = await launch([a, b])
       await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
-      await typeEthAddress(app, 'checkpoint-fetch.eth')
+      await openEthAddress(app, 'checkpoint-fetch.eth')
       await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
-      const settings = await openWeb3Settings(app)
-      let row = ''
-      const said = await waitFor(async () => { row = await checkpointRow(settings); return /did not give the same answer/.test(row) }, 20_000)
-      check(`Settings says no checkpoint is usable and why (${row})`, said && /^No usable checkpoint: the newest checkpoint \(shipped with this release\) is 30 days old/.test(row) && /A fresh one could not be fetched from the beacon servers: the beacon servers did not give the same answer/.test(row))
-      await typeEthAddress(app, 'another-name.eth')
+      let reading: CheckpointReading | undefined
+      const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === false && reading.fetchProblem === 'disagree' }, 20_000)
+      const days = reading?.ok === false ? Math.round((reading.ageSeconds ?? 0) / 86_400) : undefined
+      check(`the page says no checkpoint is usable, that the newest is the release's, 30 days old, and that the servers did not give the same answer (${JSON.stringify(reading)})`, said && reading?.ok === false && reading.problem === 'too-old' && days === 30)
+      await openEthAddress(app, 'another-name.eth')
       await delay(ABSENCE_SETTLE_MS)
       check(`a second name opened within the wait asks nobody again (${String(a.seen.length)}, ${String(b.seen.length)})`, a.seen.length === 3 && b.seen.length === 2)
       expect(said).toBe(true)

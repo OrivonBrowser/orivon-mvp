@@ -27,7 +27,8 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchNode, seam } from './channel-support.js'
 import { launchSites, reaches } from './lifetime-support.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
-import { NODE_ROW_ID } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { PRICES_DECLARATION } from '../../src/packages/nodes/integration/declaration.js'
+import { NODE_ID, NODE_ROW_ID } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -37,7 +38,8 @@ const NEEDY_ID = `${SITE}#mine`
 /** The same node asking for a code a module of this browser describes, so the sheet that finds a provider has a title to read. */
 const DESCRIBED_CODE = 'BTC_NET_0_1_READONLY'
 const NEEDS_DESCRIBED: Integration = { ...NEEDY, uses: [{ code: DESCRIBED_CODE, why: 'Reads balances' }] }
-const IPFS_NODE = 'builtin:ipfs-node'
+/** The IPFS node, which the package brings: its card is named by the node's own row, and it stands Off while the node row of the load order is. */
+const IPFS_NODE = NODE_ID
 
 type Launch = Parameters<typeof launchShell>[0]
 
@@ -65,6 +67,20 @@ async function moveToTop (page: Page, id: string): Promise<void> {
   expect(await request(page, { type: 'move', id, key: CODE, toIndex: 0 })).toEqual({ ok: true })
 }
 
+/**
+ * Puts every installed row of CODE's group below the group's built-ins, which is how the group stands in a profile whose built-ins were described before any packet was added: the price node of the
+ * browser's own packet is a row of this group, and these specs describe their built-ins once the browser is up, so the packet's row would otherwise stand among them.
+ */
+async function installedBelowBuiltIns (page: Page): Promise<void> {
+  const rowsOf = async (): Promise<Array<{ id: string, builtIn: boolean }>> => await page.evaluate(async (code) => {
+    const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string, builtIn: boolean, order: number }> }
+    return list.rows.filter((row) => row.key === code).sort((a, b) => a.order - b.order).map(({ id, builtIn }) => ({ id, builtIn }))
+  }, CODE)
+  const group = await rowsOf()
+  for (const row of group.filter((each) => !each.builtIn)) expect(await request(page, { type: 'move', id: row.id, key: CODE, toIndex: group.length - 1 })).toEqual({ ok: true })
+  expect((await rowsOf()).map((row) => row.builtIn)).toEqual([...group.map((row) => row.builtIn)].sort((a, b) => Number(b) - Number(a)))
+}
+
 it('makes a card for the IPFS node when its row is Off in Loading, with Details, and takes it away when the row is On again', async () => {
   const { app, chrome } = await launch()
   try {
@@ -77,7 +93,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await sidebarDots(page)).toBe(1)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
-    expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · Built in')
+    expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · ipfs.orivon.eth')
     expect(await ipfs.locator('.card-words').textContent()).toBe('Needs setup: Turned off in Integrations, under Loading')
     expect(await buttons(page, IPFS_NODE)).toEqual(['Details'])
 
@@ -100,6 +116,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
   try {
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await cardIds(page)).includes(NEEDY_ID))).toBe(true)
+    await installedBelowBuiltIns(page)
     expect(await card(page, NEEDY_ID).locator('.card-name').textContent()).toBe('My feed')
     expect(await card(page, NEEDY_ID).locator('.card-type').textContent()).toBe('Network node · site.example')
     expect(await card(page, NEEDY_ID).locator('.card-words').textContent()).toBe('Needs setup: no provider of XMR_0_1')
@@ -116,7 +133,8 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await openPlace(page, 'Nodes')
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
-    expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
+    // The price node of the browser's own packet is a row of the group too, which these built-ins stand above.
+    expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed', PRICES_DECLARATION.name])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -201,15 +219,18 @@ it('says everything is working once nothing is wrong, and a row the person switc
   try {
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await cardIds(page)).includes(NEEDY_ID))).toBe(true)
-    // Switching off every row that has a card leaves nothing that is not working.
-    for (const id of await cardIds(page)) {
-      const keys = await page.evaluate(async (wanted) => {
-        const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
-        return list.rows.filter((row) => row.id === wanted).map((row) => row.key)
-      }, id)
-      for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
+    // Switching off every row that has a card leaves nothing that is not working. A node that was still starting when the first card was drawn turns to needing setup a moment later, so
+    // each look switches off the cards there are, until the list says everything is working.
+    const switchOffEveryCard = async (): Promise<void> => {
+      for (const id of await cardIds(page)) {
+        const keys = await page.evaluate(async (wanted) => {
+          const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
+          return list.rows.filter((row) => row.id === wanted).map((row) => row.key)
+        }, id)
+        for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
+      }
     }
-    expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
+    expect(await waitFor(async () => { await switchOffEveryCard(); return (await page.locator('.health-ok').count()) === 1 }, 30_000)).toBe(true)
     expect(await page.locator('.health-ok').textContent()).toBe('Everything is working.')
     expect(await page.locator('.health-card').count()).toBe(0)
     expect(await sidebarDots(page)).toBe(0)

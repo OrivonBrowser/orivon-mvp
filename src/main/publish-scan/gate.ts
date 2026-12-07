@@ -6,7 +6,6 @@
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { AnsweredByMode } from '../../standards/agent-modes.js'
-import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { MAX_SCAN_MS } from './limits.js'
 import { AnswerBook } from './answers.js'
 import type { GateAnswer } from './answers.js'
@@ -45,7 +44,9 @@ export interface PublishGate {
 }
 
 export interface PublishGateDeps {
-  readonly verifier: ScanVerifier & Pick<VerifierRequests, 'verifierIpfsPins'>
+  readonly verifier: ScanVerifier
+  /** Whether `caller` keeps the root `cid`, asked of the store the folder was kept in; a store that cannot say rejects, which is the verdict `unscanned`, never "not kept". */
+  readonly keeps: (ask: { readonly caller: string, readonly origin?: string | undefined, readonly sender?: number | undefined, readonly ms: number, readonly signal?: AbortSignal | undefined }, cid: string) => Promise<boolean>
   /** Puts the sheet to the person in the tab `sender` names (the tab in front when absent). An abort answers as a way out. */
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
   readonly log?: (line: string) => void
@@ -80,8 +81,7 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
   /** Whether `cid` is among the roots `caller` keeps. */
   async function kept (caller: string, cid: string, context: GateContext, signal: AbortSignal): Promise<boolean | 'unavailable'> {
     try {
-      const reply = await deps.verifier.verifierIpfsPins(caller, MAX_SCAN_MS, context.origin, signal, context.sender)
-      return reply.ok ? reply.pins.some((pin) => pin.cid === cid) : 'unavailable'
+      return await deps.keeps({ caller, origin: context.origin, sender: context.sender, ms: MAX_SCAN_MS, signal }, cid)
     } catch {
       return 'unavailable'
     }

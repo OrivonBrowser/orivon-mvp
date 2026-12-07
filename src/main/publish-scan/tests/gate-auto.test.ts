@@ -21,7 +21,6 @@ function rig (mode: Parameters<typeof modeFake>[0], files: Parameters<typeof mem
   const signal = new AbortController().signal
   const gate = createPublishGate({
     verifier: {
-      verifierIpfsPins: async () => ({ ok: true, pins: [{ cid: CID }] }) as HostReplies['ipfs-pins'],
       verifierIpfsFolder: async (_p, _c, path) => {
         const reply = await source.folder(path ?? '', signal)
         return (reply.ok ? { ok: true, kind: reply.kind, entries: reply.entries, more: reply.more } : { ok: false, failure: 'not-found', reason: 'x' }) as HostReplies['ipfs-folder']
@@ -31,6 +30,7 @@ function rig (mode: Parameters<typeof modeFake>[0], files: Parameters<typeof mem
         return (reply.ok ? { ok: true, bytes: reply.bytes } : { ok: false, failure: 'not-found', reason: 'x' }) as HostReplies['ipfs-get']
       }
     },
+    keeps: async (_ask, cid) => cid === CID,
     ask: async (_sender, spec) => { asked.push(spec); return { response: EXCLUDE_FILES, checkboxChecked: false, clicked: true } },
     log: () => {},
     answeredByMode: fake.answeredBy

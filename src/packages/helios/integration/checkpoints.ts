@@ -8,7 +8,7 @@ import { DEFAULT_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../main/verifier/end
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
-import type { FetchOutcome } from '../../../main/verifier/checkpoint-fetch.js'
+import type { FetchOutcome, FetchProblem } from '../../../main/verifier/checkpoint-fetch.js'
 import hoodiShipped from '../../../main/verifier/hoodi-checkpoint.json'
 import mainnetShipped from '../../../main/verifier/mainnet-checkpoint.json'
 import sepoliaShipped from '../../../main/verifier/sepolia-checkpoint.json'
@@ -94,7 +94,14 @@ export interface CheckpointDeps {
   readonly now: () => number
   /** The servers that vouch for a fetched checkpoint, read at each fetch; Orivon's for the network when absent. A consensus server of the person's is the only voice: `sole`. */
   readonly servers?: () => NetworkServers & { readonly sole?: boolean }
+  /** A test build's stand-ins, for Ethereum's own network only (`test-seam.ts`): the beacon servers asked in place of Orivon's, the first of them taking the consensus server's part, and how old the release's checkpoint is taken to be. */
+  readonly test?: { readonly beaconApis?: readonly string[], readonly shippedAgeDays?: number }
 }
+
+/** Where the checkpoint a client would start from comes from, and what is wrong when none can be had: what a test reads of the page (`orivonHeliosCheckpoint`), and nothing a person is shown. */
+export type CheckpointReading =
+  | { readonly ok: true, readonly source: 'release' | 'this-install' | 'fetched', readonly ageSeconds: number, readonly fetchedFrom?: readonly string[], readonly asked: readonly string[] }
+  | { readonly ok: false, readonly problem: string, readonly ageSeconds?: number, readonly fetchProblem?: string, readonly asked: readonly string[] }
 
 export interface Checkpoints {
   /** The root a client starts from: the newest the release and the page's storage hold that is not past its age, else one fetched from the beacon servers. Rejects when none can be had. */
@@ -110,10 +117,21 @@ export interface Checkpoints {
   readonly bootstrapMissing: () => void
   /** Keeps what a running client reported, when it is newer than what is kept. */
   readonly note: (root: string, timestamp: number) => void
+  /** The checkpoint at hand now and where it is from, or why none is usable, with the servers asked for a fresh one. */
+  readonly reading: () => CheckpointReading
 }
 
-export function checkpointsOf ({ network, fetch, store, now, servers: serversOf }: CheckpointDeps): Checkpoints {
+export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, test }: CheckpointDeps): Checkpoints {
   const chain = CHAIN_PARAMS[network]
+  const standIn = network === 'mainnet' ? test : undefined
+  const serversOf = serverChoice === undefined && standIn?.beaconApis === undefined
+    ? undefined
+    : (): NetworkServers & { readonly sole?: boolean } => {
+        const own = serverChoice?.() ?? SERVERS[network]
+        const beacon = standIn?.beaconApis
+        return beacon === undefined || beacon.length === 0 ? own : { ...own, checkpointBeaconApis: beacon, consensusRpc: beacon[0] as string }
+      }
+  const shipped = (): Checkpoint => standIn?.shippedAgeDays === undefined ? SHIPPED[network] : { root: SHIPPED[network].root, timestamp: Math.floor(now() / 1000) - Math.round(standIn.shippedAgeDays * 86_400) }
   const get = beaconJson(fetch)
   const nowSeconds = (): number => Math.floor(now() / 1000)
   /** Roots the consensus server has no bootstrap for: none is chosen again in this run. */
@@ -122,22 +140,28 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   const slots = new Map<string, number>()
   /** The root the running client was started from, so that a failed bootstrap is held against the checkpoint that caused it. */
   let startedFrom: string | undefined
-  const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(SHIPPED[network], store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
-  const fetched = async (): Promise<StoredCheckpoint | undefined> => {
+  const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(shipped(), store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
+  /** One ask of the beacon servers: the checkpoint they agreed on, kept; or what they said was wrong. */
+  const asked = async (): Promise<{ readonly checkpoint: StoredCheckpoint } | { readonly problem: FetchProblem }> => {
     const servers = serversOf?.() ?? SERVERS[network]
     const sole = 'sole' in servers && servers.sole === true
     const found = await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, nowSeconds(), { chain, unserved, ...(sole ? { minServers: 1 as const } : {}) })
-    if (!found.ok) return undefined
+    if (!found.ok) return { problem: found.problem }
     const checkpoint: StoredCheckpoint = { root: found.checkpoint.root, timestamp: found.checkpoint.timestamp, fetchedFrom: found.checkpoint.servers }
     // A fetched checkpoint replaces the one kept, newer or not: the kept one may be the very root the consensus server will not bootstrap.
     slots.set(checkpoint.root, found.checkpoint.slot)
     store.write(network, checkpoint)
-    return checkpoint
+    return { checkpoint }
+  }
+  const fetched = async (): Promise<StoredCheckpoint | undefined> => {
+    const answer = await asked()
+    return 'checkpoint' in answer ? answer.checkpoint : undefined
   }
   /** One attempt for the fetcher: a root already given up is a failed attempt, and waits as one. */
   const attempt = async (): Promise<FetchOutcome> => {
-    const found = await fetched()
-    if (found === undefined) return { ok: false, problem: 'unreachable' }
+    const answer = await asked()
+    if (!('checkpoint' in answer)) return { ok: false, problem: answer.problem }
+    const found = answer.checkpoint
     return choose().ok ? { ok: true, checkpoint: { root: found.root, slot: slots.get(found.root) ?? 0, timestamp: found.timestamp, servers: found.fetchedFrom ?? [] } } : { ok: false, problem: 'no-bootstrap' }
   }
   const fetcher = new CheckpointFetcher({ run: attempt, now })
@@ -156,6 +180,13 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   }
   return {
     note,
+    reading: () => {
+      const servers = [...(serversOf?.() ?? SERVERS[network]).checkpointBeaconApis]
+      const choice = choose()
+      if (choice.ok) return { ok: true, source: choice.source, ageSeconds: choice.ageSeconds, ...(choice.fetchedFrom === undefined ? {} : { fetchedFrom: choice.fetchedFrom }), asked: servers }
+      const fetchProblem = fetcher.lastProblem()
+      return { ok: false, problem: choice.problem, ...('ageSeconds' in choice ? { ageSeconds: choice.ageSeconds } : {}), ...(fetchProblem === undefined ? {} : { fetchProblem }), asked: servers }
+    },
     renew: async () => (await fetched())?.root,
     bootstrapMissing: () => {
       if (startedFrom !== undefined) unserved.add(startedFrom)

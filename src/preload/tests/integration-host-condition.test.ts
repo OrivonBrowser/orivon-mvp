@@ -43,6 +43,21 @@ describe('what the document says of how the integration stands', () => {
     ])
   })
 
+  it('sends a report with standing: true as a standing one, and no other option as one', () => {
+    const { runtime, port } = connected()
+    runtime.bridge.condition('client', 'it could not start', true)
+    runtime.bridge.condition('client', 'plain', undefined)
+    runtime.bridge.condition('client', 'plain', false)
+    runtime.bridge.condition('client', undefined, true)
+    expect(posted(port, 'condition')).toEqual([
+      { type: 'condition', id: 'client', words: 'it could not start', standing: true },
+      { type: 'condition', id: 'client', words: 'plain' },
+      { type: 'condition', id: 'client', words: 'plain' },
+      { type: 'condition', id: 'client' }
+    ])
+    for (const message of posted(port, 'condition')) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: true })
+  })
+
   it('sends words that are no text, or are empty once cleaned, as the empty text, and an id that cannot be one not at all', () => {
     const { runtime, port } = connected()
     runtime.bridge.condition('vaults', 7)

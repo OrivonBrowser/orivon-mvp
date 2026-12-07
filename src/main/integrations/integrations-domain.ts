@@ -28,8 +28,7 @@ import type { FoundRecord } from './found-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
-import { typeWords } from './install-refusals.js'
-import { integrationNotes, integrationProblem } from './integration-problems.js'
+import { firstProblemRow, integrationNotes } from './integration-problems.js'
 import { keptCommands } from './kept-commands.js'
 import { packageCommands } from './package-commands.js'
 import type { PackageCommandDeps } from './package-commands.js'
@@ -45,7 +44,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, leftOutRows, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withKeptKeys, withVerified } from './row-decorators.js'
+import { withBlockLists, withKeptKeys, withRecommendedLoad, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -67,6 +66,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
+  /** Whether the browser's own build carries the packet an origin was added from (`carriedOriginsOf`); without it no row is told apart as one. */
+  readonly carriedOrigin?: (origin: string | undefined) => boolean
   /** What a row reports about itself; without it a row is working unless it is off. */
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
@@ -220,7 +221,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withKeptKeys(held, entries)
-          const marked = deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks)
+          const marked = withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
@@ -438,9 +439,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const rows = service.entries().filter((row) => row.id === id)
           if (rows.length === 0) return reply('unknown-entry')
           // Only what the page lists as failing or not started, by the health it reads; a row Orivon turned off lists neither.
-          const failing = rows.filter((row) => !turnedOff(row))
-            .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row) }))
-            .find((row) => integrationProblem(row) !== undefined)
+          const failing = firstProblemRow(rows.filter((row) => !turnedOff(row)), deps.healthOf ?? defaultHealth, deps.carriedOrigin)
           if (failing === undefined) return reply('wrong-state')
           deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
           return { ok: true }

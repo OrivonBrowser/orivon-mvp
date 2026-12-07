@@ -41,7 +41,7 @@ export interface Rig {
   /** The code and the functions each `lacks` message the document sent named. */
   readonly lacks: Array<{ readonly code: string, readonly missing: readonly string[] }>
   /** What the document said of how the integration stands, as the channel passed it on. */
-  readonly conditions: Array<{ readonly id: string, readonly words: string | undefined }>
+  readonly conditions: Array<{ readonly id: string, readonly words: string | undefined, readonly standing?: true }>
   readonly seen: Seen[]
   readonly use: ReturnType<typeof createUseCapability>
   readonly ledger: CodeGrantLedger
@@ -140,7 +140,7 @@ export function rig (options: RigOptions = {}): Rig {
     ...(options.installCheck === true ? { installCheck: true as const } : {}),
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
-    condition: (id, words) => { conditions.push({ id, words }) },
+    condition: (id, words, standing) => { conditions.push(standing === true ? { id, words, standing } : { id, words }) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
     ...(options.connected === undefined ? {} : { connected: options.connected }),
     ...(options.account === undefined ? {} : { account: options.account }),

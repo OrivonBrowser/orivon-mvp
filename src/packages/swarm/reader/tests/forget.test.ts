@@ -25,7 +25,7 @@ const context = (partition: string | undefined): IntegrationCallContext => ({ de
 
 function getter (over: ReturnType<typeof world>) {
   const reader = createReader({ fetch: over.swarm.fetch, feedIndexes: over.feeds, endpoint: A })
-  const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: (reason) => new Error(reason), unavailable: (words) => new Error(words) })
+  const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: (reason) => new Error(reason), limit: (reason) => new Error(reason), unavailable: (words) => new Error(words) })
   return { reader, read: async (partition: string | undefined) => text(await get(context(partition), over.root, '/index.html')) }
 }
 

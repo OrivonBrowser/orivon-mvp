@@ -14,6 +14,8 @@
 | `carry.ts` | The page's half of the carry of the earlier settings: the door's three answers, keeping the offer, and the gate a client waits at |
 | `chain-source.ts` | One network's source: the client of the verifier (`light-client/light-client.ts`) started over the page's `fetch`, with the servers it is given (Orivon's unless Ethereum's choice says otherwise), stopped when idle or at once when released |
 | `checkpoints.ts` | The checkpoint a client starts from: the release's, the newest the client reported (kept in the page's storage) or one the beacon servers agree on |
+| `client-condition.ts` | What a client's state says to the row's health: a failed client is reported at once as a standing condition (`orivonIntegration.condition(id, words, { standing: true })`) with its reason, cleared when the client is running again or released |
+| `test-seam.ts` | What a test build lends the page through `orivonIntegration.testValue('orivon.helios')`: the beacon servers to ask in place of Orivon's and how old the release's checkpoint is taken to be; and the page's `orivonHeliosCheckpoint` global, which a spec reads through the host seam. Nothing is lent in a packaged build |
 | `ccip.ts` | The offchain lookup a call follows: https on 443, a redirect only within the origin, a size and a time cap |
 | `chain-implementation.ts` | The functions of one code: the request each asks the client, how its reply becomes the module's value, what is said proven |
 

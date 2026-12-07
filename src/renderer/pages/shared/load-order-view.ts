@@ -5,11 +5,11 @@
 import { armEnded } from './armed.js'
 import { h } from './dom.js'
 import { installListDrag } from './drag-list.js'
-import { leadOf, loaderCount, noteOf } from './load-order-model.js'
+import { leadOf, leavesRecommendedOrder, loaderCount, noteOf, recommendedRowsOf } from './load-order-model.js'
 import type { LoadOrderRow } from './load-order-model.js'
 import { MODE_LABELS, buildGap, buildLoader, paintGap, paintLoader } from './load-order-rows.js'
 import type { Gap, Loader, StepActions, StepPlace } from './load-order-rows.js'
-import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, moveRow, nudgeRow } from '../../../protocols/resolution/load-order.js'
+import { moveRow, nudgeRow } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../protocols/resolution/load-order.js'
 
 /** What the table reads and writes; the page that draws it gives these. A refusal is returned as the words for it, `null` when main took the change. */
@@ -21,6 +21,8 @@ export interface LoadOrderState {
   setMode: (id: string, mode: LoadMode) => Promise<string | null>
   /** Places row `id` at `toIndex` of the rows as drawn, counted as the list stands once the row is out of it. */
   move: (id: string, toIndex: number) => Promise<string | null>
+  /** The ids of the rows the browser recommends an order for, in that order (the built-in rows and those of the packages the build carries); none while main does not say. */
+  recommended: () => readonly string[]
   /** Puts the rows in this order, each in its mode. */
   arrange: (rows: readonly LoadRow[]) => Promise<string | null>
   /** Looks for a source of a record type nobody gathers. Absent, such a row has no button. */
@@ -162,14 +164,15 @@ function createView (): LoadOrderView {
     const heir = focused === null ? null : keyboardHeir(focused)
     if (heir !== null && document.activeElement !== heir) heir.focus({ preventScroll: true })
     warning.hidden = !rows.some((row) => row.id === 'http' && row.mode !== 'off')
-    restore.hidden = rows.filter((row) => row.builtIn).map((row) => row.id).join(' ') === BUILTIN_ROW_IDS.join(' ')
+    restore.hidden = !leavesRecommendedOrder(rows, state?.recommended() ?? [])
   }
 
   restore.addEventListener('click', () => {
     if (state === null) return
     disarm()
-    // Only the sequence of the built-in rows comes back; each row keeps the mode the person gave it, and a source an integration brought keeps its place.
-    const sequence = DEFAULT_LOAD_ORDER.map((each) => rowsNow().find((row) => row.id === each.id) ?? each)
+    // Only the rows the browser recommends an order for come back to it, each keeping the mode the person gave it, and a row the person added keeps its place.
+    const rows = rowsNow()
+    const sequence = recommendedRowsOf(rows, state.recommended()).flatMap((id) => rows.find((row) => row.id === id) ?? [])
     void state.arrange(sequence).then((refusal) => {
       if (refusal !== null) return
       announce('The recommended order is back')

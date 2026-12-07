@@ -1,14 +1,19 @@
-// The Helios package's Ethereum node row, live in the Available networks popup's integration card (its words are the Integrations page's own health words): it reads Off, with
-// the reason, when a run switches the package off; Failing, with the reason, when no beacon API can be reached, and then offers a report that opens the report page at that problem; and a
-// host process that dies is replaced, the card recovering. The package's host starts only once a .eth address is needed, so each run types one.
+// The Helios package's Ethereum node row, live in the Available networks popup: the popup draws an integration card only for a row that fails or waits, so a row switched off for the run has
+// no card and starts no host; a row whose client cannot reach a beacon API has a Failing card (its words are the Integrations page's own health words) with the reason, which offers a report
+// that opens the report page at that problem; and a host that dies is replaced. The package's host is a hidden page that starts with the first call its codes get, which the load of a .eth
+// name makes: typing the name only wakes the verifier host, which runs no Ethereum client, so each run opens one with Enter.
 // Hermetic: HERMETIC_RESOLVER makes every mainnet name unresolvable, which is what forces the failure without contacting anything.
 import { afterAll, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { seamRaw } from '../integrations/channel-support.js'
 import type { ElectronApplication, Page } from 'playwright'
+
+const HELIOS_ORIGIN = 'https://helios.orivon.eth'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -25,6 +30,25 @@ async function openNetworks (app: ElectronApplication): Promise<Page> {
   return panel
 }
 
+const popupOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed())
+
+/** The popup open now: opened again when the load of a name, which gives the page focus, closed it. */
+async function popupNow (app: ElectronApplication): Promise<Page> {
+  return popupOf(app) ?? await openNetworks(app)
+}
+
+/** The package's card in the popup open now, which a poll reopens when it was closed between two reads. */
+async function heliosCardNow (app: ElectronApplication): Promise<{ drawn: boolean, state: string, report: boolean }> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await heliosCard(await popupNow(app))
+    } catch (error) {
+      if (!/closed/i.test(String(error))) throw error
+    }
+  }
+  return { drawn: false, state: '', report: false }
+}
+
 /** The package's card as the popup draws it: the words of the row's health, and whether it offers a report. */
 async function heliosCard (panel: Page): Promise<{ drawn: boolean, state: string, report: boolean }> {
   return await evaluateRetrying(panel, () => {
@@ -35,19 +59,24 @@ async function heliosCard (panel: Page): Promise<{ drawn: boolean, state: string
   })
 }
 
-/** Types a .eth name into the address bar without pressing Enter, which is what starts the verifier host ahead of the request. */
-async function typeEthAddress (app: ElectronApplication): Promise<void> {
-  const chrome = findChrome(app)
-  await chrome.click('#address')
-  await chrome.fill('#address', 'status-check.eth')
+/** Opens a .eth name in the tab: its load is what makes the package's first call, so its host starts. */
+async function openEthAddress (app: ElectronApplication): Promise<void> {
+  await clickAddressBarRetrying(findChrome(app), 'status-check.eth')
 }
 
-/** The package's host process: the host of an integration is a utility process named after it. */
+/** The package's host process: the host of a package that runs as a page is the renderer of its hidden page, at the package's own address. Zero while the renderer is being made or has ended. */
 async function hostPid (app: ElectronApplication): Promise<number | undefined> {
-  return await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().find((m) => m.type === 'Utility' && /helios/i.test(m.name ?? ''))?.pid)
+  const hosts = await seamRaw<Array<{ readonly url: string, readonly pid: number }>>(app, 'hosts')
+  return hosts.find((host) => (host.url === HELIOS_ORIGIN || host.url.startsWith(`${HELIOS_ORIGIN}/`)) && host.pid > 0)?.pid
 }
 
-it('shows the Helios row off, with the reason, when the run switches the package off, while no host runs for it', async () => {
+/** The state the profile's file holds for each row the package adds. */
+async function heliosRowStates (app: ElectronApplication): Promise<string[]> {
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+  return readInstalledEntries(userData).filter((entry) => entry.origin === HELIOS_ORIGIN).map((entry) => entry.state)
+}
+
+it('has the Helios row off, with no card in the popup and no host, when the run switches the package off', async () => {
   await runPhase('light-client-off', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     try {
@@ -55,14 +84,17 @@ it('shows the Helios row off, with the reason, when the run switches the package
       await waitForAddressBarStable(findChrome(app))
       const idleBefore = await hostPid(app) === undefined
       check('no host of the package runs before a .eth address is opened', idleBefore)
-      await typeEthAddress(app)
+      const off = await waitFor(async () => { const states = await heliosRowStates(app); return states.length > 0 && states.every((state) => state === 'off') }, 15_000)
+      check(`switched off for the test run, every row the package added is off (${JSON.stringify(await heliosRowStates(app))})`, off)
+      await openEthAddress(app)
       const panel = await openNetworks(app)
-      const off = await waitFor(async () => /^Off\b/.test((await heliosCard(panel)).state), 15_000)
+      // A row that is off neither fails nor waits, which is what the popup draws a card for: it has none.
+      await delay(ABSENCE_SETTLE_MS)
       const shown = await heliosCard(panel)
-      check(`switched off for the test run, the card says Off (${JSON.stringify(shown)})`, off && shown.drawn && !shown.report)
+      check(`the popup draws no card for it (${JSON.stringify(shown)})`, !shown.drawn)
       const stayed = await hostPid(app) === undefined
-      check('and the package starts no host while it is off', stayed)
-      expect([off, idleBefore, stayed]).toEqual([true, true, true])
+      check('and the package starts no host while it is off, though a .eth name was opened', stayed)
+      expect([off, idleBefore, !shown.drawn, stayed]).toEqual([true, true, true, true])
     } finally {
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     }
@@ -85,15 +117,15 @@ it('says the row is not working when the package\'s host process dies, and recov
     try {
       await waitFor(async () => await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
-      await typeEthAddress(app)
-      const panel = await openNetworks(app)
-      const pidReady = await waitFor(async () => await hostPid(app) !== undefined, 15_000)
+      await openEthAddress(app)
+      const pidReady = await waitFor(async () => await hostPid(app) !== undefined, 30_000)
       const pid = await hostPid(app)
-      check(`the package's host is running as a utility process (pid ${String(pid)})`, pidReady && pid !== undefined)
+      check(`the package's host is running, as the renderer of its hidden page (pid ${String(pid)})`, pidReady && pid !== undefined)
       if (pid === undefined) throw new Error('no host process found for the package')
+      await popupNow(app)
       process.kill(pid, 'SIGKILL')
-      const down = await waitFor(async () => /^(Failing|Starting)\b/.test((await heliosCard(panel)).state), 10_000)
-      check(`killing it changes the card's words, pushed while the popup is open (${JSON.stringify(await heliosCard(panel))})`, down)
+      const down = await waitFor(async () => /^(Failing|Starting)\b/.test((await heliosCardNow(app)).state), 10_000)
+      check(`killing it changes the card's words, pushed while the popup is open (${JSON.stringify(await heliosCardNow(app))})`, down)
       const back = await waitFor(async () => await hostPid(app) !== undefined && (await hostPid(app)) !== pid, 30_000)
       check('the browser starts the host again', back)
       expect([down, back]).toEqual([true, true])
@@ -108,17 +140,19 @@ it('shows the Helios row failing, and why, when no beacon API can be reached', a
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
     try {
       const panel = await openNetworks(app)
-      const quiet = await waitFor(async () => (await heliosCard(panel)).drawn && !/^Failing\b/.test((await heliosCard(panel)).state), 15_000)
-      const quietShown = await heliosCard(panel)
-      check(`before any .eth address, the card does not say Failing (${JSON.stringify(quietShown)})`, quiet && !quietShown.report)
-      await typeEthAddress(app)
-      const opened = await openNetworks(app)
-      const failed = await waitFor(async () => /^Failing: .+/.test((await heliosCard(opened)).state), 45_000)
-      const shown = await heliosCard(opened)
+      // A row that works, starts or idles has no card: the popup draws one only for a row that fails or waits.
+      await delay(ABSENCE_SETTLE_MS)
+      const quietShown = await heliosCardNow(app)
+      const quiet = !quietShown.drawn
+      check(`before any .eth address, the popup draws no card for the package (${JSON.stringify(quietShown)})`, quiet)
+      await openEthAddress(app)
+      const failed = await waitFor(async () => /^Failing: .+/.test((await heliosCardNow(app)).state), 45_000)
+      const shown = await heliosCardNow(app)
       check(`the card says Failing with a reason (${JSON.stringify(shown)})`, failed && shown.report)
-      const red = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'red', 10_000)
-      check('and the dot on the toolbar button turns red: a node the person switched on failed', red)
-      expect([quiet, failed, red]).toEqual([true, true, true])
+      // The dot is red for a node card that failed; a package's row is an integration, whose card makes it amber while it shows.
+      const amber = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'amber', 10_000)
+      check('and the dot on the toolbar button turns amber while the failing card shows', amber)
+      expect([quiet, failed, amber]).toEqual([true, true, true])
     } finally {
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     }
@@ -130,11 +164,12 @@ it('offers a report of the failure on the card, and opens the report page at tha
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
     try {
       const panel = await openNetworks(app)
-      const quiet = await waitFor(async () => (await heliosCard(panel)).drawn, 15_000)
-      check('before it fails, no card offers a report', quiet && await panel.locator('.card-report:visible').count() === 0)
-      await typeEthAddress(app)
-      const opened = await openNetworks(app)
-      const failed = await waitFor(async () => /^Failing: .+/.test((await heliosCard(opened)).state), 45_000)
+      await delay(ABSENCE_SETTLE_MS)
+      const quiet = !(await heliosCardNow(app)).drawn
+      check('before it fails, the package has no card and no card offers a report', quiet && await panel.locator('.card-report:visible').count() === 0)
+      await openEthAddress(app)
+      const failed = await waitFor(async () => /^Failing: .+/.test((await heliosCardNow(app)).state), 45_000)
+      const opened = await popupNow(app)
       const link = opened.locator('.integration-card[data-id^="https://helios.orivon.eth#"] .card-report')
       check('the failing card offers "Report this problem", and no other card does', failed && await link.isVisible() && await link.textContent() === 'Report this problem' && await opened.locator('.card-report:visible').count() === 1)
       await link.click()

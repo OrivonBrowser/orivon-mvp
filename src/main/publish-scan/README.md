@@ -7,7 +7,7 @@ answer is kept for that caller and that content id. The scan is the browser's: a
 
 | File | What it is |
 |---|---|
-| `check-before-publish.ts` | The one file the rest of the browser imports: `checkBeforePublish(caller, cid, context?)`, and `installPublishGate`, which builds the process's gate over the verifier requests and the question panel |
+| `check-before-publish.ts` | The one file the rest of the browser imports: `checkBeforePublish(caller, cid, context?)`, and `installPublishGate`, which builds the process's gate over the verifier requests, the question of whether the caller keeps the content id (asked of the store group, as the caller would ask it) and the question panel |
 | `gate.ts` | `createPublishGate`: ties a scan, the sheet and the answers kept together, and returns a `PublishVerdict` |
 | `walk.ts` | The scan of one content id: folders listed, files read, each handed to the rules, inside the bounds; what it could not read or stopped short of is a finding |
 | `host-source.ts` | How a scan reads a content id: the verifier host's folder and file reads in the caller's partition, every block checked |

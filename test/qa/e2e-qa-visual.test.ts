@@ -218,9 +218,9 @@ for (const scheme of SCHEMES) {
           action: 'Opened orivon://history on a fresh profile.'
         })
         const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
-        await extensionsPage.waitForSelector('.ext-view .ext-list')
+        await extensionsPage.waitForSelector('.ext-view .empty-state')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with its one line "Integrations" marked and a small orange dot at its right end (this run keeps the light client off), the link "Integrations" over the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with a small grey "Web?" mark beside its name, the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with its one line "Integrations" marked and a small orange dot at its right end (this run keeps the light client off), the link "Integrations" over the title "Extensions" with the count "0" and a puzzle icon beside it, the button "Add from a site..." at the right and the line under the title, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and under them no card but the empty state: a grey puzzle piece, the bold line "No extensions installed" and under it "Install one from a file on this computer.", since no extension is installed on a fresh profile that has not been given the extension the Default Extensions package carries and Orivon holds no built-in row for any extension.',
           action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 

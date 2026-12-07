@@ -503,7 +503,7 @@ export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
-  condition(id: string, words?: string): void
+  condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
   refusal(reason: string): Error
   limit(reason: string): Error
   unavailable(words: string): Error

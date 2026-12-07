@@ -119,6 +119,16 @@ export function loaderCount (rows: readonly Pick<LoadOrderRow, 'id' | 'gap' | 'm
   return `${String(loaders.filter((row) => row.mode !== 'off').length)} of ${String(loaders.length)} on, in order`
 }
 
+/** The ids of the rows of `recommended` that `rows` draws, in the recommended order: the rows the browser itself recommends an order for, as far as this table holds them. A place held for a record type no source gathers is none. */
+export const recommendedRowsOf = (rows: readonly Pick<LoadOrderRow, 'id' | 'gap'>[], recommended: readonly string[]): readonly string[] =>
+  recommended.filter((id) => rows.some((row) => row.id === id && row.gap === undefined))
+
+/** Whether the person's order of the rows the browser recommends an order for differs from the recommended one. A row the person added, and a mode, are no part of the order. */
+export function leavesRecommendedOrder (rows: readonly Pick<LoadOrderRow, 'id' | 'gap'>[], recommended: readonly string[]): boolean {
+  const wanted = recommendedRowsOf(rows, recommended)
+  return rows.filter((row) => wanted.includes(row.id)).map((row) => row.id).join(' ') !== wanted.join(' ')
+}
+
 /** The rows a surface summarises: Settings reads these from main, the Loading view from the registry. */
 export interface SummaryRow extends LoadRow {
   readonly name: string

@@ -281,11 +281,17 @@ export interface OrivonIntegrationHost {
    * - Reports under one id that come close together (three inside ten minutes, *provisional*, the browser's rule for any integration's
    *   failures) make the integration read as failing in the pages that show how each integration stands, with these words; an older report
    *   is forgotten. Fewer reads as nothing.
+   * - With `{ standing: true }`, the report states what is wrong now and not that it went wrong once: the integration reads as failing at
+   *   once, with these words and no count, until `condition(id)` clears it. A standing report under an id that already holds one replaces
+   *   its words and keeps the moment the failing began; a report of either kind under an id replaces whatever the id held. A standing
+   *   report belongs to the document that made it: it is kept while the browser starts a host again after a crash, so the person reads
+   *   the last thing the page said, and it is forgotten once the new document is up, when the host is ended or sleeps, or when the
+   *   integration is removed. A page that is up says again what is still wrong. It counts as one of the 4 ids below.
    * - It changes what the person reads and nothing else: the integration stays in the person's order of providers, is asked as before, and
    *   what it answers is used as any answer is.
    * - At most 4 ids hold reports at once, for the whole integration; a report under a fifth is dropped until one is cleared or forgotten.
    */
-  condition(id: string, words?: string): void
+  condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
 
   /**
    * Makes the error for a function of a provided code to throw when it declines the call on purpose, as when the service it stands for will

@@ -51,7 +51,7 @@ export interface PublisherDeps {
   readonly chosen?: () => NodeKind
   /** The node the person named, once they have; none until then. */
   readonly own?: () => OwnNodeHandle | undefined
-  /** Whether `cid` is a root `call.caller` keeps in its own space. A host that cannot say rejects: that is `unavailable`, never "not kept". */
+  /** Whether `cid` is a root `call.caller` keeps in its own space, asked of the store group as the caller would ask it (`../../packages/ipfs/main/kept-root.ts`). A store that cannot say rejects: that is `unavailable`, never "not kept". */
   readonly keeps: (call: PublishCall, cid: string) => Promise<boolean>
   /** How the folder `cid` that `call.caller` keeps is listed and read. */
   readonly sourceOf: (call: PublishCall, cid: string) => ScanSource

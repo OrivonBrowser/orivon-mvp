@@ -146,7 +146,7 @@ describe('a reader told by the sender that every stamp is retired', () => {
     const name = earlier?.name ?? freshName()
     const kept = createKeptStore(name)
     const reader = createReader({ fetch: swarm.fetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(pageStorage(), { name: `${name}-floors` }), kept, endpoint: A })
-    const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: (reason) => new Error(reason), unavailable: (words) => new Error(words) })
+    const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: (reason) => new Error(reason), limit: (reason) => new Error(reason), unavailable: (words) => new Error(words) })
     return { name, files, root, swarm, kept, reader, read: async (partition: string) => text(await get(context(partition), root, '/index.html')) }
   }
 

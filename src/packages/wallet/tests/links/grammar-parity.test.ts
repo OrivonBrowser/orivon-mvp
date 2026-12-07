@@ -7,8 +7,9 @@
 
 import { createHash, type Hash } from 'node:crypto'
 import { createBase58check } from '@scure/base'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { askableScheme, attachesAFile, isHandableScheme, readableScheme } from '../../../../main/sessions/external-links.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../../protocols/tests/package-schemes.test-helpers.js'
 import { LINK_SCHEMES, linkSchemeFile } from '../../../../standards/link-schemes/index.js'
 import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../../links/bip321.js'
 import { readLink } from '../../../../protocols/links/grammar.js'
@@ -17,6 +18,10 @@ import {
   BITCOIN_ACCEPTED, BITCOIN_REFUSED, GATE_LINKS, NOSTR_ACCEPTED, NOSTR_REFUSED, P2PKH, PARSER_EDGES, TEXTS_HANDED, TEXTS_NOT_HANDED
 } from './link-corpus.js'
 import { RECORDED_VERDICTS } from './recorded-verdicts.js'
+
+// `ipfs://`, `ipns://` and `bzz://` are served while the packages' claims are in the address table, and no link of them goes to another program: the verdicts recorded for them hold with the claims.
+beforeAll(() => { claimIpfsAndSwarm() })
+afterAll(() => { releaseSchemes() })
 
 const bitcoin = linkSchemeFile('bitcoin')!
 const tally = { links: 0, comparisons: 0 }

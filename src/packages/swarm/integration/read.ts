@@ -41,8 +41,9 @@ export interface GetDeps {
   /** The idle time of the node starts again. */
   readonly touch: () => void
   readonly reader: Pick<SwarmReader, 'gatherer'>
-  /** `orivonIntegration.refusal` and `orivonIntegration.unavailable`: the errors a function throws to decline a call, or to say why it cannot answer. */
+  /** `orivonIntegration.refusal`, `orivonIntegration.limit` and `orivonIntegration.unavailable`: the errors a function throws to decline a call, to say a bound was reached, or to say why it cannot answer. */
   readonly refusal: (reason: string) => Error
+  readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
 }
 
@@ -72,9 +73,9 @@ export function createGet (deps: GetDeps): Get {
       const site = await deps.reader.gatherer.mount(cid, [record], context.signal, context.partition)
       const file = await site.open(targetOf(given), undefined, context.signal)
       if (file.listing === true) throw deps.refusal('that names a folder, not a file')
-      if (file.size > MAX_READ_BYTES) throw deps.unavailable(`the file is ${String(file.size)} bytes, over the limit of ${String(MAX_READ_BYTES)}`)
+      if (file.size > MAX_READ_BYTES) throw deps.limit(`the file is ${String(file.size)} bytes, over the limit of ${String(MAX_READ_BYTES)}`)
       const bytes = await collect(file.body, MAX_READ_BYTES + 1)
-      if (bytes.length > MAX_READ_BYTES) throw deps.unavailable(`the file is longer than the limit of ${String(MAX_READ_BYTES)} bytes`)
+      if (bytes.length > MAX_READ_BYTES) throw deps.limit(`the file is longer than the limit of ${String(MAX_READ_BYTES)} bytes`)
       return bytes
     } catch (error) {
       if (error instanceof ResolutionError) {

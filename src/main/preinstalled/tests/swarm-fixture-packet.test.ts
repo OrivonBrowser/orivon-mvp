@@ -31,7 +31,8 @@ describe('the fixture Swarm packet', () => {
     expect(fixture?.site).toMatchObject({ address: SWARM_PACKET.address, ids: SWARM_PACKET.ids, publisher: SWARM_PACKET.publisher })
     const files = await checkSnapshot(fixture!.site, await fixture!.read!())
     const text = (path: string): string => new TextDecoder().decode(files.get(path))
-    expect([...files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/node.html', '/node.js', '/reader.html', '/reader.js'])
+    // The picture is the package's too: the declaration names it, and an install refuses a packet that lacks a file its declaration names.
+    expect([...files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/icon.png', '/node.html', '/node.js', '/reader.html', '/reader.js'])
     // The declarations are the package's: the node's page declares the ports, the reader reads the node's.
     const declared = (JSON.parse(text('/.well-known/orivon.json')) as { integrations: Array<{ id: string }> }).integrations.map((each) => each.id)
     expect(declared).toEqual([SWARM_NODE_ID, SWARM_READER_ID])

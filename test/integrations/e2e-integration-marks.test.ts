@@ -25,7 +25,7 @@ import { writeListing } from './preinstalled-support.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
 import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, healthVerdicts, loadVerdicts, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
-import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { NODE_ID as IPFS_NODE_CARD, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -202,14 +202,14 @@ it('draws on the card of each integration in the Health view the mark its provid
     expect(arranged).toMatchObject({ ok: true })
     await redraw(page)
     await card(NEEDY_ID).waitFor()
-    await card(IPFS_NODE).waitFor()
+    await card(IPFS_NODE_CARD).waitFor()
 
     // Both cards wear the grade the provider gave, and the installed node its warning.
-    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(IPFS_NODE))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
+    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(IPFS_NODE_CARD))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
     const [needy] = await marksIn(card(NEEDY_ID))
     expect(needy).toMatchObject({ text: 'Web2.5', warned: true })
     expect(needy?.name).toBe(`Integration level 2 (Web2.5), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
-    expect((await marksIn(card(IPFS_NODE)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect((await marksIn(card(IPFS_NODE_CARD)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
 
     // The mark stands between the name and the type, on the name's line.
     expect(await card(NEEDY_ID).locator('.card-title > *').evaluateAll((parts) => parts.map((part) => part.className))).toEqual(['card-name', 'row-marks', 'muted card-type'])
