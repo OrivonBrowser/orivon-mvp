@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setOwnRequests } from '../../route/own-requests.js'
+import type { TunnelKind } from '../../route/route-state.js'
 import type { OwnRequests } from '../../route/own-requests.js'
 import { configureNodeRoute, integrationsMayServeTunnelSites, nodeServingChanged, nodesMayServeTunnelSites, nodesRunThroughTunnel, onNodeServingChanged, routesLine } from '../node-route.js'
 
@@ -99,36 +100,47 @@ describe('a proxy of the system\'s own, which the nodes have no other way out of
 })
 
 describe('where a source that runs as a page may serve', () => {
+  const addressed = (...kinds: TunnelKind[]) => (kind: TunnelKind): boolean => kinds.includes(kind)
+
   it.each([
-    { everywhere: true, follow: true, nym: true, socks5: false },
-    { everywhere: true, follow: false, nym: true, socks5: false },
-    { everywhere: false, follow: true, nym: false, socks5: false },
-    { everywhere: false, follow: false, nym: false, socks5: false }
-  ])('browser-wide tunnel $everywhere, nodes follow it $follow: a nym website reads it $nym, a socks5 website $socks5', ({ everywhere, follow, nym, socks5 }) => {
+    { everywhere: true, follow: true },
+    { everywhere: true, follow: false },
+    { everywhere: false, follow: true },
+    { everywhere: false, follow: false }
+  ])('serves a website on a tunnel that has an address, whatever the browser-wide tunnel ($everywhere) and the nodes setting ($follow) say', ({ everywhere, follow }) => {
     setOwnRequests(routes(everywhere))
-    configureNodeRoute({ followTunnel: () => follow, nodesTunnel: () => 'nym' })
-    expect(integrationsMayServeTunnelSites('nym')).toBe(nym)
-    expect(integrationsMayServeTunnelSites('socks5')).toBe(socks5)
-  })
-
-  it('serves a website on the tunnel integration only while the whole browser is on that tunnel', () => {
-    setOwnRequests(routes(true))
-    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
-    expect(integrationsMayServeTunnelSites('integration')).toBe(true)
-    expect(integrationsMayServeTunnelSites('nym')).toBe(false)
-    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'nym' })
-    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
-    setOwnRequests(routes(false))
-    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
-    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
-  })
-
-  it('follows the tunnel the whole browser is on, and not the setting that sends the nodes there', () => {
-    setOwnRequests(routes(true))
-    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'socks5' })
+    configureNodeRoute({ followTunnel: () => follow, nodesTunnel: () => 'nym', tunnelHasTarget: addressed('nym', 'socks5') })
+    expect(integrationsMayServeTunnelSites('nym')).toBe(true)
     expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
-    expect(integrationsMayServeTunnelSites('nym')).toBe(false)
-    expect(nodesMayServeTunnelSites('nym'), 'a node left direct serves no tunnelled website').toBe(false)
+  })
+
+  it('serves a website on another tunnel than the one the whole browser is on, each by the tunnel its call names', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'nym', tunnelHasTarget: addressed('nym', 'socks5') })
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
+    expect(nodesMayServeTunnelSites('socks5'), 'a node still waits on the nodes running through that tunnel').toBe(false)
+  })
+
+  it('serves no website on a tunnel with no address, though the whole browser is on it', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => true, nodesTunnel: () => 'socks5', tunnelHasTarget: addressed('nym') })
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(false)
+    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
+    expect(integrationsMayServeTunnelSites('nym')).toBe(true)
+  })
+
+  it('serves no website on any tunnel until the routes say which have an address', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => true, nodesTunnel: () => 'nym' })
+    for (const kind of ['nym', 'socks5', 'integration'] as const) expect(integrationsMayServeTunnelSites(kind), kind).toBe(false)
+  })
+
+  it('reads the address at each call, so a tunnel that gains or loses one is followed', () => {
+    let has = false
+    configureNodeRoute({ followTunnel: () => false, tunnelHasTarget: () => has })
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(false)
+    has = true
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
   })
 })
 

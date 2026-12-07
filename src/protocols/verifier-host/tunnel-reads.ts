@@ -1,5 +1,5 @@
 // The one rule for what a website in a tunnel's profile may be read through when the reader is an installed integration: a row a protocol brought, or the scheme a protocol claims
-// (`SchemeRowSource`, `SchemeClaim`). Their pages run outside the tunnel, so the integrations flag must hold for the tunnel (`HostConfig.tunnelSitesReadIntegrations`). One that reaches a
+// (`SchemeRowSource`, `SchemeClaim`). Their pages are answered by an instance on the tunnel, so the integrations flag must hold for the tunnel: it has an address to leave by (`HostConfig.tunnelSitesReadIntegrations`). One that reaches a
 // node, a program on this computer, reads through it, and the node keeps the route it was started with: it is read for the tunnel's website only while the nodes run through that same
 // tunnel (`HostConfig.tunnelSitesReadNodes`). What reaches a node is main's word, from the declaration alone (`reachesNode`); nothing here knows an integration, a scheme or a row.
 // Asked before anything is read or asked of the integration, so a refused read wakes no node.

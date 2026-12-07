@@ -16,13 +16,14 @@ const APP = 'https://one.example'
 
 const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 
-function service (savedProxy: string, savedKind: TunnelKind = 'socks5', nym: NymSubsystem = FAKE_NYM) {
+function service (savedProxy: string, savedKind: TunnelKind = 'socks5', nym: NymSubsystem = FAKE_NYM, extra: { readonly onTunnelMoved?: () => void } = {}) {
   const store = new RouteStore(null)
   return createRouteService({
     store,
     savedProxy,
     savedKind,
     nym,
+    ...extra,
     electron: {
       broker: () => undefined,
       sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }),
@@ -73,6 +74,23 @@ describe('the route service', () => {
 
     expect(routes.proxy()).toEqual({ host: '127.0.0.1', port: 9150 })
     expect(heard).toHaveBeenCalledWith(APP, true, 'proxy')
+  })
+
+  it('tells the verifier host to start again when the saved address or kind of tunnel moves, since whether a tunnel has an address is read when its config is built, and not when the settings say what it knew', () => {
+    const moved = vi.fn()
+    const routes = service('127.0.0.1:9050', 'socks5', FAKE_NYM, { onTunnelMoved: moved })
+    const settings = settingsWith('127.0.0.1:9050')
+    routes.followSettings(settings)
+    expect(moved).not.toHaveBeenCalled()
+
+    settings.set('')
+    expect(moved).toHaveBeenCalledTimes(1)
+    settings.set('127.0.0.1:9150')
+    expect(moved).toHaveBeenCalledTimes(2)
+    settings.setKind('nym')
+    expect(moved).toHaveBeenCalledTimes(3)
+    settings.setEverywhere(true)
+    expect(moved, 'a setting that moves no address and no kind of tunnel moves nothing here').toHaveBeenCalledTimes(3)
   })
 
   it('starts from the saved browser-wide setting and follows its changes, telling the shared identity and each app that follows the default', () => {

@@ -16,7 +16,7 @@ import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { answeredRoutes } from './answered-routes.js'
-import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, tracked } from './route-providers.js'
+import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, resolvingByRoute, tracked } from './route-providers.js'
 import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
@@ -107,6 +107,8 @@ export interface RouteHubOptions {
   readonly isolationSecret?: Uint8Array
   /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
+  /** The DNS-over-HTTPS endpoints a route with no name resolution of its own (a SOCKS5 proxy) looks a name up through, over the route (`resolvingByRoute`); left out, such a route resolves nothing. */
+  readonly lookupEndpoints?: readonly string[]
   /**
    * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined: only the third-party
    * tunnel has one, the active tunnel integration. An integration whose own route is that tunnel leaves directly: it is the tunnel,
@@ -227,6 +229,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const emit = (origin: string, routed: boolean, cause: RouteChangeCause): void => { for (const listener of [...listeners]) listener(origin, routed, cause) }
 
   const isApp = options.isApp ?? (() => true)
+  const lookupEndpoints = options.lookupEndpoints ?? []
   const build = (key: string, target: RouteTarget): RouteProvider => options.providerFor?.(key, target) ?? createSocks5Provider({ host: target.host, port: target.port, credentials: credentials(key) })
   /**
    * An unreadable list is not "nothing routed", and does not say which tunnel an origin picked: every origin goes through the default
@@ -275,7 +278,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   }
   const table = createRouteFor({
     targetFor,
-    providerFor: (key, target) => tracked(health, key, build(key, target))
+    providerFor: (key, target) => resolvingByRoute(tracked(health, key, build(key, target)), lookupEndpoints)
   })
   /**
    * An integration goes where its offering origin goes (whether it is routed, and through which tunnel), but signs in as itself,
@@ -288,7 +291,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
-      return answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
+      return resolvingByRoute(answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) }), lookupEndpoints)
     }
   })
   // An integration's host dials through the route's provider with no front between, so the first byte of what it is answered is seen at the provider, for the routes `answeredBy` says.

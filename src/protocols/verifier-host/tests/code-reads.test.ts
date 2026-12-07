@@ -291,11 +291,11 @@ describe('an IPFS read for a principal\'s code, with the person\'s node chosen',
     expectOnlyTheNode(gw)
   })
 
-  it('never reads one through a tunnel either, for a website in a tunnel\'s profile the node may not serve', async () => {
+  it('never reads one through a tunnel either, for a website in a tunnel\'s profile whose tunnel has no address', async () => {
     const asked: string[] = []
     const { host, gw } = await started({}, { routedFetch: () => async (url, init) => { asked.push(url); return await gw.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) } }, gatewaysOn)
     const reply = await host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024, route: 'nym' }) as Bytes
-    expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('outside the tunnel') })
+    expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('has no address to carry its requests') })
     expect(asked).toEqual([])
     expect(gw.requests).toEqual([])
   })

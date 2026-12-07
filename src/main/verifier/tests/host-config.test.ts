@@ -295,9 +295,16 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => sources, rowsForHost: () => [] } })).gather).toEqual({ sources, partitionSalt: 'salt' })
   })
 
-  it('says for each tunnel whether the sources that run as pages may serve its websites', async () => {
+  it('says for each tunnel whether the sources that run as pages may serve its websites: true for a tunnel that has an address, whether or not the whole browser is on it', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(Object.keys(config.tunnelSitesReadIntegrations ?? {}).sort()).toEqual(['integration', 'nym', 'socks5'])
+    expect(config.tunnelSitesReadIntegrations, 'no tunnel has an address until the routes say so').toEqual({ nym: false, socks5: false, integration: false })
+    try {
+      configureNodeRoute({ followTunnel: () => false, tunnelHasTarget: (kind) => kind === 'nym' || kind === 'socks5' })
+      expect((await buildHostConfig(inputs('node'))).tunnelSitesReadIntegrations).toEqual({ nym: true, socks5: true, integration: false })
+    } finally {
+      configureNodeRoute({ followTunnel: () => false })
+    }
   })
 
   it('gives no node when the person reads IPFS from gateways', async () => {
