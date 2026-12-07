@@ -247,8 +247,9 @@ reaches peers the argument chooses; `LLM_0_1.respond` too, since the conversatio
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
 unclassified and counts as sending data out (an AI agent's `NAMES_0_1` and `NAMES_0_2` lookups are the one narrowing: the browser asks the verifier host to follow no offchain lookup for them, so the name reaches only the Ethereum nodes and name resolvers the person ordered, and the verdict stays `sends` for the prompt), and a test over `src/standards/official/` fails on a function the table leaves out,
 so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
-integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
-until that channel exists). `CHANNEL_WORDS` is what the install prompt says of a group that can carry data out; `SITE_CHANNEL_GROUPS` lists the groups whose words a site's
+integration makes follow no off-chain lookup, which the channel that carries an integration's calls switches off. A name resolver answering a call is the one exception
+(`../integration-host/channel-ccip.ts`): a name's contract may choose a server its node contacts, so the verdict stays `free` and the resolver's own grant says it
+(`nameResolutionRow`: "can make a node contact a server a name's contract chooses"). `CHANNEL_WORDS` is what the install prompt says of a group that can carry data out; `SITE_CHANNEL_GROUPS` lists the groups whose words a site's
 grant question (`../consent/code-grant-words.ts`) states beside the group as well, which is the page reader's `read` alone, since widening it changes the question of every
 site that asks for a store of files, a name or the model.
 

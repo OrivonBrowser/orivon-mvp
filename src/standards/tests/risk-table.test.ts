@@ -260,16 +260,22 @@ describe('integrationGrantRow', () => {
   })
 })
 
+const FOLLOWS = "can make a node contact a server a name's contract chooses"
+
 describe('nameResolutionRow', () => {
-  it('is the row of the type for a resolver that answers names the way NAMES_0_1 does, and for one that lists no codes', () => {
-    expect(nameResolutionRow(undefined)).toEqual(integrationGrantRow('name-resolution'))
-    expect(nameResolutionRow(['NAMES_0_1'])).toEqual(integrationGrantRow('name-resolution'))
+  it('says in its words that a resolver that looks names up, or lists no codes, can make a node contact a server a name\'s contract chooses, at the risk of the type', () => {
+    for (const codes of [undefined, ['NAMES_0_1'], ['NAMES_0_2'], ['NAMES_0_1', 'NAMES_0_2']]) {
+      const row = nameResolutionRow(codes)
+      expect(row.words, String(codes)).toBe(`Looks up the records of names, and ${FOLLOWS}`)
+      expect(row.words).toMatch(/^[\x20-\x7e]+$/)
+      expect(row.risk, String(codes)).toBe(integrationGrantRisk('name-resolution'))
+    }
   })
 
   it('says in its words that a resolver that answers addresses can send a name to a server it chooses, at the risk of the type or above', () => {
     for (const codes of [['NAMES_0_3'], ['NAMES_0_1', 'NAMES_0_3']]) {
       const row = nameResolutionRow(codes)
-      expect(row.words, codes.join()).toBe('Looks up the records of names, and can send a name to a server it chooses')
+      expect(row.words, codes.join()).toBe(`Looks up the records of names, ${FOLLOWS}, and can send a name to a server it chooses`)
       expect(row.words).toMatch(/^[\x20-\x7e]+$/)
       expect(row.risk).toBeGreaterThanOrEqual(integrationGrantRisk('name-resolution'))
     }
@@ -278,37 +284,42 @@ describe('nameResolutionRow', () => {
 
 describe('nameResolutionRow of a resolver that says which account a name is paid to', () => {
   const lookup = integrationGrantRow('name-resolution').words
-  const addresses = `${lookup}, and can send a name to a server it chooses`
+  const addresses = `${lookup}, ${FOLLOWS}, and can send a name to a server it chooses`
 
   it('adds that it says which account a name is paid to to the words of the type, at the risk of the type', () => {
-    for (const codes of [['NAMES_0_1', 'NAMES_PAY_0_1'], ['NAMES_PAY_0_1', 'NAMES_0_2'], ['NAMES_PAY_0_1']]) {
+    for (const codes of [['NAMES_0_1', 'NAMES_PAY_0_1'], ['NAMES_PAY_0_1', 'NAMES_0_2']]) {
       const row = nameResolutionRow(codes)
-      expect(row.words, codes.join()).toBe('Looks up the records of names, and says which account a name is paid to')
+      expect(row.words, codes.join()).toBe(`Looks up the records of names, ${FOLLOWS}, and says which account a name is paid to`)
       expect(row.risk, codes.join()).toBe(integrationGrantRisk('name-resolution'))
     }
   })
 
-  it('says both when a resolver answers addresses and payments, in one sentence of three parts', () => {
+  it('says nothing of a followed lookup for a code that looks no name up', () => {
+    for (const codes of [['NAMES_PAY_0_1'], ['NAMES_OWNER_0_1'], ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']]) expect(nameResolutionRow(codes).words, codes.join()).not.toContain('contract chooses')
+    expect(nameResolutionRow(['NAMES_PAY_0_1']).words).toBe('Looks up the records of names, and says which account a name is paid to')
+  })
+
+  it('says both when a resolver answers addresses and payments, in one sentence of four parts', () => {
     for (const codes of [['NAMES_0_3', 'NAMES_PAY_0_1'], ['NAMES_PAY_0_1', 'NAMES_0_1', 'NAMES_0_3']]) {
       const row = nameResolutionRow(codes)
-      expect(row.words, codes.join()).toBe('Looks up the records of names, can send a name to a server it chooses, and says which account a name is paid to')
+      expect(row.words, codes.join()).toBe(`Looks up the records of names, ${FOLLOWS}, can send a name to a server it chooses, and says which account a name is paid to`)
       expect(row.risk, codes.join()).toBe(integrationGrantRisk('name-resolution'))
     }
   })
 
   it('adds that it says which account controls a name, after the payment words when it lists both, at the risk of the type', () => {
     const row = nameResolutionRow(['NAMES_0_1', 'NAMES_OWNER_0_1'])
-    expect(row.words).toBe('Looks up the records of names, and says which account controls a name')
+    expect(row.words).toBe(`Looks up the records of names, ${FOLLOWS}, and says which account controls a name`)
     expect(row.risk).toBe(integrationGrantRisk('name-resolution'))
-    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1']).words).toBe('Looks up the records of names, says which account a name is paid to, and says which account controls a name')
-    expect(nameResolutionRow(['NAMES_0_3', 'NAMES_OWNER_0_1', 'NAMES_PAY_0_1']).words).toBe('Looks up the records of names, can send a name to a server it chooses, says which account a name is paid to, and says which account controls a name')
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1']).words).toBe(`Looks up the records of names, ${FOLLOWS}, says which account a name is paid to, and says which account controls a name`)
+    expect(nameResolutionRow(['NAMES_0_3', 'NAMES_OWNER_0_1', 'NAMES_PAY_0_1']).words).toBe(`Looks up the records of names, ${FOLLOWS}, can send a name to a server it chooses, says which account a name is paid to, and says which account controls a name`)
     expect(nameResolutionRow(['NAMES_0_1', 'NAMES_OWNER_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
   })
 
-  it('leaves the words of a resolver that lists no payment code as they were', () => {
+  it('words a resolver that lists a lookup code and nothing else, or none, as the type does with the followed lookup added', () => {
     expect(nameResolutionRow(['NAMES_0_3']).words).toBe(addresses)
-    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_0_2']).words).toBe(lookup)
-    expect(nameResolutionRow(undefined).words).toBe(lookup)
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_0_2']).words).toBe(`${lookup}, and ${FOLLOWS}`)
+    expect(nameResolutionRow(undefined).words).toBe(`${lookup}, and ${FOLLOWS}`)
   })
 
   it('writes plain ASCII, as every row of the prompt does', () => {

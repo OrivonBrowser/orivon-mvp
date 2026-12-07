@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { providesOf } from '../../../integrations/dependency-graph.js'
+import { nameResolutionRow } from '../../../standards/risk-table.js'
 import type { InboundCall } from '../channel.js'
 import { resolvesNames, withoutCcipRead } from '../channel-ccip.js'
 import { ETH, NET, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
@@ -16,6 +19,14 @@ describe('what a name resolver is allowed to ask of a node', () => {
     expect(resolvesNames(['PROTOCOL_0_1', 'NAMES_0_3'])).toBe(true)
     expect(resolvesNames(['BTC_NET_0_1', 'PROTOCOL_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'])).toBe(false)
     expect(resolvesNames([])).toBe(false)
+  })
+
+  it('is said in the words of the resolver\'s grant for exactly the declarations it keeps the option for', () => {
+    const codeLists: Array<readonly string[] | undefined> = [undefined, ['NAMES_0_1'], ['NAMES_0_2'], ['NAMES_0_3'], ['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], ['NAMES_PAY_0_1'], ['NAMES_OWNER_0_1'], ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']]
+    for (const codes of codeLists) {
+      const declaration = { type: 'name-resolution', id: 'r', name: 'R', namespaces: ['.sol'], ...(codes === undefined ? {} : { codes }) } as Integration
+      expect(nameResolutionRow(codes).words.includes("a server a name's contract chooses"), String(codes)).toBe(resolvesNames(providesOf(declaration)))
+    }
   })
 
   it('keeps the option as it was asked only when the caller may follow lookups and named ccipRead true, and is false in every other case', () => {
