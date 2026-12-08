@@ -23,9 +23,9 @@ const MAX_PROVIDER_MOUNT_TABLES = 256
 /**
  * The most calls one profile space has open to one provider, counting a call the host cancelled or the router gave up waiting for until the router lets go of the
  * provider's work for it: the router counts the work of a provider that does not end, shared by every space, against `USE_LIMITS.inFlightPerCode`, so one space may not
- * hold all of them.
+ * hold all of them. The verifier host asks no more than this many at once for one space (`SPACE_CALLS_AT_ONCE`): a host that asked for more would be refused `limit` for what it queues.
  */
-export const MAX_PARTITION_PROTOCOL_CALLS = 4
+export const MAX_PARTITION_PROTOCOL_CALLS = 6
 
 type Message = Extract<FromHost, { type: 'protocol-call' }>
 export type ProtocolAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }

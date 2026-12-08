@@ -377,6 +377,22 @@ describe('many pages asking one row', () => {
     expect(queries().slice(SPACE_CALLS_AT_ONCE)).toEqual([...Array.from({ length: FRONT_TURNS }, (_, index) => `now${String(index)}`), 'later', `now${String(FRONT_TURNS)}`])
   })
 
+  it('asks the row once for a file that two requests of one page ask for at once, and once for each of two pages, whose profile spaces share no read', async () => {
+    const { answerer, asked } = harness(hangingReads)
+    const reads = (): ProtocolAsk[] => asked.filter((ask) => ask.call.fn === 'read')
+    const mine = await answerer.mount('fixproto', 'page', 'https://one.example', undefined, undefined)
+    mine.open('/f').catch(() => {})
+    mine.open('/f', undefined, undefined, undefined, '', true).catch(() => {})
+    await tick(20)
+    expect(reads()).toHaveLength(1)
+    const other = await answerer.mount('fixproto', 'page', 'https://two.example', undefined, undefined)
+    other.open('/f').catch(() => {})
+    other.open('/f').catch(() => {})
+    await tick(20)
+    expect(reads()).toHaveLength(2)
+    expect(new Set(reads().map((ask) => ask.partition)).size).toBe(2)
+  })
+
   it('counts the time a call waits for its turn in its deadline: a call that waits it out is never asked, and one that is asked is told what is left', async () => {
     vi.useFakeTimers()
     const finish: Array<() => void> = []

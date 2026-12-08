@@ -2,6 +2,7 @@
 // as the verifier on behalf of the load, and a mount id only to the provider, host generation, scheme and profile space it was minted for.
 import { describe, expect, it } from 'vitest'
 import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { SPACE_CALLS_AT_ONCE } from '../../../protocols/verifier-host/call-turns.js'
 import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS, MAX_PARTITION_PROTOCOL_CALLS } from '../protocol-answerer.js'
 
 type Message = Extract<FromHost, { type: 'protocol-call' }>
@@ -326,6 +327,10 @@ describe('the mounts and the calls of one row among the others\'', () => {
     : new Promise(() => {})
   const mountIn = (space: string): Message => mount({ id: 1, partition: space, call: { fn: 'mount', name: 'hello', partition: space } })
   const readIn = (space: string, id: number): Message => read({ id, partition: space }, `m-${space}`)
+
+  it('allows a profile space as many open calls as the verifier host asks for at once for one, so the host is never refused for what it queues itself', () => {
+    expect(MAX_PARTITION_PROTOCOL_CALLS).toBeGreaterThanOrEqual(SPACE_CALLS_AT_ONCE)
+  })
 
   it('answers limit to a profile space that has as many calls open to one row as it may, and asks for another space as before', async () => {
     const { answerer, seen } = harness(mintPerSpace)

@@ -238,3 +238,95 @@ describe('Slots with waiters behind', () => {
     await expect(slots.run(async () => 'ran', undefined, behind)).resolves.toBe('ran')
   })
 })
+
+describe('Slots with a cap on those behind while a task in front waits or runs', () => {
+  /** Tasks that run until `end(name)`, the names of those that have started in order, and the pool. */
+  function pool (limit: number, cap: number | undefined) {
+    const slots = new Slots(limit, cap)
+    const gates = new Map<string, ReturnType<typeof deferred<void>>>()
+    const started: string[] = []
+    const runs: Array<Promise<void>> = []
+    return {
+      started,
+      add: (names: string, claim?: { behind: boolean }): void => {
+        for (const name of names.split(' ')) {
+          const gate = deferred<void>()
+          gates.set(name, gate)
+          runs.push(slots.run(async () => { started.push(name); await gate.promise }, undefined, claim))
+        }
+      },
+      end: async (name: string): Promise<void> => { gates.get(name)?.resolve(); await settle() },
+      finish: async (): Promise<void> => { for (const gate of gates.values()) gate.resolve(); await Promise.all(runs) }
+    }
+  }
+  const behind = { behind: true }
+
+  it('lets no task behind in while a task in front waits and as many run behind as the cap says, whatever turn those behind are due', async () => {
+    const slots = pool(2, 1)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    for (const name of ['h2', 'f1', 'f2', 'f3']) await slots.end(name)
+    // Without the cap, b2 has the fourth turn and f4 waits for it.
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'f4'])
+    await slots.end('h1')
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'f4', 'b2'])
+    await slots.finish()
+  })
+
+  it('lets those behind in again, in the turn they are due, once the ones running behind are under the cap', async () => {
+    const slots = pool(2, 1)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    await slots.end('h1')
+    for (const name of ['h2', 'f1']) await slots.end(name)
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3'])
+    await slots.end('f2')
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'b2'])
+    await slots.finish()
+  })
+
+  it('lets as many run behind as the limit says while no task is in front', async () => {
+    const slots = pool(3, 1)
+    slots.add('b1 b2 b3 b4', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'b3'])
+    await slots.end('b1')
+    expect(slots.started).toEqual(['b1', 'b2', 'b3', 'b4'])
+    await slots.finish()
+  })
+
+  it('holds a task behind back, whether it waits or arrives with a slot free, while one in front is running and the tasks behind that run are all the cap allows', async () => {
+    const slots = pool(3, 1)
+    slots.add('b1 b2', behind)
+    slots.add('f1')
+    slots.add('b3', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    await slots.end('b1')
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    slots.add('b4', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    await slots.end('f1')
+    expect(slots.started).toEqual(['b1', 'b2', 'f1', 'b3', 'b4'])
+    await slots.finish()
+  })
+
+  it('is no cap at all when none is given', async () => {
+    const slots = pool(2, undefined)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    for (const name of ['h2', 'f1', 'f2', 'f3']) await slots.end(name)
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'b2'])
+    await slots.finish()
+  })
+})
