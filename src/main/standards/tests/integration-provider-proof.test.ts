@@ -133,7 +133,7 @@ describe('the words an installed integration gives for a call that writes', () =
     const s = setup()
     const asked = write(s)
     await reply(s, { ok: false, code: 'unavailable', words: `the \u202ebatch\n is  ${'full '.repeat(40)}` })
-    const error = await asked.catch((caught: unknown) => caught as { code: string, message: string })
+    const error = await asked.catch((caught: unknown) => caught) as { code: string, message: string }
     expect(error).toMatchObject({ code: 'timeout' })
     const words = error.message.slice('Fixture node: '.length)
     expect(words.length).toBeLessThanOrEqual(80)
@@ -182,7 +182,7 @@ describe('the words an installed integration gives for a call it declined or a l
     const long = setup()
     const first = asking(long, READ)
     await reply(long, { ok: false, code, [mark]: true, words: `no \u202ethanks\n ${'and so on '.repeat(30)}` })
-    const error = await first.catch((caught: unknown) => caught as { code: string, message: string })
+    const error = await first.catch((caught: unknown) => caught) as { code: string, message: string }
     expect(error.code).toBe(code)
     const words = error.message.slice('Fixture node: '.length)
     expect(words.length).toBeLessThanOrEqual(80)
