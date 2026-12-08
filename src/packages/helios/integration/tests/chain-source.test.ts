@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { startHeliosLightClient } from '../../../../protocols/verifier-host/light-client/light-client.js'
-import type { FromHost, LightClientConfig } from '../../../../protocols/verifier-host/protocol.js'
-import mainnetShipped from '../../../../main/verifier/mainnet-checkpoint.json'
-import sepoliaShipped from '../../../../main/verifier/sepolia-checkpoint.json'
-import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../../../../main/verifier/checkpoint.js'
-import { FIRST_BACKOFF_MS } from '../../../../main/verifier/checkpoint-fetch.js'
+import type { startHeliosLightClient } from '../light-client/light-client.js'
+import type { LightClientReport, LightClientConfig } from '../light-client/protocol.js'
+import mainnetShipped from '../mainnet-checkpoint.json'
+import sepoliaShipped from '../sepolia-checkpoint.json'
+import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { FIRST_BACKOFF_MS } from '../checkpoint-fetch.js'
 import { createChainSource } from '../chain-source.js'
 import { storedCheckpoints } from '../checkpoints.js'
 import { ServersWaiting, effectiveServers } from '../servers.js'
@@ -20,11 +20,11 @@ function memory (): Pick<Storage, 'getItem' | 'setItem'> & { readonly values: Ma
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
 }
 
-interface Started { config: LightClientConfig, report: (message: FromHost) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number }
+interface Started { config: LightClientConfig, report: (message: LightClientReport) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number }
 
 function standIn (): { start: typeof startHeliosLightClient, started: Started[] } {
   const started: Started[] = []
-  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: FromHost) => void, _route?: unknown, _pace?: unknown, renewal?: () => Promise<string | undefined>) => {
+  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: LightClientReport) => void, _route?: unknown, _pace?: unknown, renewal?: () => Promise<string | undefined>) => {
     const entry: Started = { config, report, renewal, requests: [], stopped: 0 }
     started.push(entry)
     return {
@@ -239,7 +239,7 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
   const STORED_ROOT = `0x${'d'.repeat(64)}`
   const BOOTSTRAP_404 = 'could not fetch bootstrap: rpc error on method: bootstrap, message: status: 404, message: NOT_FOUND: Sync committee branch for block root not found'
   const DAY = 24 * 60 * 60
-  const missing = (at: number): FromHost => ({ type: 'status', status: { state: 'failed', reason: BOOTSTRAP_404, retryAt: at + 5000, bootstrapMissing: true } })
+  const missing = (at: number): LightClientReport => ({ type: 'status', status: { state: 'failed', reason: BOOTSTRAP_404, retryAt: at + 5000, bootstrapMissing: true } })
 
   /** The first slot of the epoch a given time before `now`: the block the servers vouch for and bootstrap from. */
   function epochStart (now: number, ageSeconds: number): number {

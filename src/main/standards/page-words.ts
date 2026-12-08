@@ -3,7 +3,7 @@
 // failed or why; these are the few it passes on, because a page can act on them: by asking for fewer blocks, by trying again once the person has answered, or by sending the transaction again with
 // what the refusal says was wrong. The words of an `unavailable` are no part of this set: the provider that failed says them (`failure-words.ts`).
 
-import type { SendRefusalReason } from '../../protocols/verifier-host/light-client/send-refusal.js'
+import type { SendRefusalReason } from '../../packages/helios/integration/light-client/send-refusal.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
 
 /** A range of more blocks than a query may span. */

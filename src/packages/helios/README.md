@@ -6,11 +6,11 @@ Gnosis Chain's client is Orivon's own build of Helios (its glue and WebAssembly,
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
-| `integration/` | The declaration, the hidden page and the package's own page, the source that starts and gives back the client, the servers it asks, the checkpoint it starts from, the offchain-lookup fence, the functions of the codes and the page's half of the carry ([`README.md`](integration/README.md)) | No: plain TypeScript for a Chromium page |
+| `integration/` | The declaration, the hidden page and the package's own page, the source that starts and gives back the client, the light client itself (`light-client/`), the servers it asks, the checkpoint it starts from and the rules of what one is worth, the offchain-lookup fence, the functions of the codes and the page's half of the carry ([`README.md`](integration/README.md)) | No: plain TypeScript for a Chromium page |
 | `packet.ts` | The files of the site as `PacketContent`: the two pages, the two scripts bundled from their sources, Gnosis Chain's two files of Helios as they are, and the manifest | No: the build reads it |
 | `main/index.ts` | The door: `HELIOS_PACKET`, the listing the build reads, and `installHeliosPackage`, which carries the earlier settings ([`main/README.md`](main/README.md)) | No: the settings, the log and the report are given |
 
 **What it may import.** Core's generic machinery and, among its own folders, only what points the same way: `packet.ts` and `main/` take `integration/`, and `integration/` takes neither `main/` nor `electron`. The build bundles `integration/` into the pages' two scripts, together with the files of
-core's it imports (the light client, the answer forms of `ETH_NET_0_1`, the verifier's checkpoint rules and the rules of what a server's address may be), none of which may import `electron` or a Node module at load. **What it must never import.** Another package. **What core must never import** of it: anything but `main/index.ts`.
+core's it imports (the answer forms of `ETH_NET_0_1` and the rules of what a server's address may be), none of which may import `electron` or a Node module at load. **What it must never import.** Another package. **What core must never import** of it: anything but `main/index.ts`.
 
 **Not here.** The first-start install every packet shares and the host a page runs in are core's ([`../../main/preinstalled/`](../../main/preinstalled/), [`../../main/integration-host/`](../../main/integration-host/)).

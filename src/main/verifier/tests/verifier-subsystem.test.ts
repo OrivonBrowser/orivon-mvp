@@ -5,9 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { IDLE_STOP_MS } from '../host-lifecycle.js'
-import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
-import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
@@ -15,7 +13,8 @@ import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-wo
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
 const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
 
-const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
+/** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
+const SHIPPED_AT_MS = Date.UTC(2026, 10, 1)
 const DAY_MS = 24 * 60 * 60 * 1000
 const MIN = 60_000
 

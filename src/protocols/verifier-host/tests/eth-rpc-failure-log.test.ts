@@ -5,8 +5,9 @@ import { ResolutionError } from '../../resolution/records.js'
 import { EgressRefused } from '../egress.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import { createSingleSend } from '../light-client/single-send.js'
-import type { HostRequest, LightClientState } from '../protocol.js'
+import { createSingleSend } from '../../../packages/helios/integration/light-client/single-send.js'
+import type { HostRequest } from '../protocol.js'
+import type { LightClientState } from '../../../packages/helios/integration/light-client/protocol.js'
 import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>

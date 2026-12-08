@@ -56,7 +56,6 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
       const answer = answers[message.provider]
       queueMicrotask(() => { started?.codeReply(typeof answer === 'string' ? { type: 'code-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'code-reply', id: message.id, ok: true, value: answer }) })
     },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

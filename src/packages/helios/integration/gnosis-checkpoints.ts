@@ -3,9 +3,9 @@
 // consensus server of their own, that server alone, and then no other is asked. A root past its age is never started from. The page's `fetch` asks; nothing is kept between starts.
 import { CHAIN_PARAMS } from '../../../protocols/verifier-host/chain-params.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { chooseRunTimeCheckpoint } from '../../../main/verifier/checkpoint.js'
-import { CheckpointFetcher, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
-import type { FetchOutcome } from '../../../main/verifier/checkpoint-fetch.js'
+import { chooseRunTimeCheckpoint } from './checkpoint.js'
+import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import type { FetchOutcome } from './checkpoint-fetch.js'
 import { beaconJson } from './checkpoints.js'
 import type { Checkpoints, NetworkServers } from './checkpoints.js'
 

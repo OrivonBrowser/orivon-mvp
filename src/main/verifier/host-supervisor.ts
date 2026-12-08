@@ -2,7 +2,7 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FetchRoute, FromHost, HeldName, HostConfig, HostReplies, HostRequest, LightClientState, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost, HeldName, HostConfig, HostReplies, HostRequest, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
@@ -15,8 +15,6 @@ export type { HostProcess }
 
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
-  /** A newer checkpoint a light client of the host verified. Main keeps none: no light client the host runs starts from a stored one. */
-  checkpoint?: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
   /** How many IPNS names the host keeps findable for pages now (`names-kept`), said at every change and once when it starts. */
   namesKept?: (count: number) => void
@@ -189,9 +187,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // A host that cannot serve would otherwise live on, syncing a light client nothing can use.
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
-      // A light client's own report: the host runs none, so main takes none.
-      case 'status': break
-      case 'checkpoint': events.checkpoint?.(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
       case 'names-kept': events.namesKept?.(message.count); break

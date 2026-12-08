@@ -1,7 +1,7 @@
 // What the page says of its light clients to the browser (`orivonIntegration.condition`, standing): while a client has failed to start, the package's row reads failing at once, in
 // the client's own reason, and it reads well again when that client has synced or been given back. One matter covers every network, so the page holds one of the integration's
 // four ids for its clients. A client that tries again begins each try as `syncing` and may fail the same way: the row keeps failing between the tries, and says the reason once.
-import type { LightClientState } from '../../../protocols/verifier-host/protocol.js'
+import type { LightClientState } from './light-client/protocol.js'
 import type { HeliosNetwork } from './checkpoints.js'
 
 export const CLIENT_CONDITION = 'client'

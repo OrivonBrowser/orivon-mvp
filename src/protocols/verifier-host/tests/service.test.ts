@@ -38,7 +38,6 @@ function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost
     fetch: async (url, init) => await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }),
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test -- config().unproxiedGateways is empty') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

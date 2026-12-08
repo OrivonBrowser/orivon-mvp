@@ -81,7 +81,7 @@ stretch is, and whose word it rests on:
    and fails any older log, transaction or receipt with "outside the ring buffer range". So the logs of the
    old stretch, and the transactions behind its registry logs, are asked of the execution servers the light client
    uses, through the same route and the same failover, by `OgResolverOptions.servers`
-   ([`server-reads.ts`](../../../protocols/verifier-host/light-client/server-reads.ts) in the verifier host). That provider
+   ([`server-reads.ts`](../../helios/integration/light-client/server-reads.ts) in the Helios package). That provider
    carries `eth_getLogs` and `eth_getTransactionByHash` and nothing else: no state is ever read this way.
 3. **The newest 8,000 blocks**: the light client. A log it returns is checked against the receipts of its block, so it
    is proven. That a block holds no log is the server's word, in this stretch and in every other: no light client can

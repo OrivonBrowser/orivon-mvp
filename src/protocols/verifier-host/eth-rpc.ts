@@ -16,12 +16,13 @@ import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RE
 import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from '../servers/endpoint-mask.js'
-import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-ask.js'
-import { SERVER_READ_METHODS } from './light-client/server-reads.js'
+import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from '../../packages/helios/integration/light-client/server-ask.js'
+import { SERVER_READ_METHODS } from '../../packages/helios/integration/light-client/server-reads.js'
 import { SERVER_LOG_BLOCKS } from '../servers/log-window.js'
-import { serverTroublesOf } from './light-client/server-troubles.js'
-import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
-import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
+import { serverTroublesOf } from '../../packages/helios/integration/light-client/server-troubles.js'
+import { SEND_METHOD, SendFailure, createSingleSend } from '../../packages/helios/integration/light-client/single-send.js'
+import type { EthAnsweredBy, EthRpcReply, HostRequest } from './protocol.js'
+import type { LightClientState } from '../../packages/helios/integration/light-client/protocol.js'
 
 type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
 

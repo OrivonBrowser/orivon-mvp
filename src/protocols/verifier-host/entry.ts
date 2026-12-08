@@ -22,7 +22,7 @@ import { Worker } from 'node:worker_threads'
 import { ChunkCheckPool } from './chunk-check-pool.js'
 import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
-import { startHeliosLightClient } from './light-client/light-client.js'
+import { startHeliosLightClient } from '../../packages/helios/integration/light-client/light-client.js'
 import type { FromHost, ToHost } from './protocol.js'
 import { RequestsInFlight, errorText } from './requests-in-flight.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
@@ -79,7 +79,6 @@ function main (): void {
         readerCounts: readers.counts,
         readerCountsNow: readers.countsNow,
         post,
-        startLightClient: startHeliosLightClient,
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),

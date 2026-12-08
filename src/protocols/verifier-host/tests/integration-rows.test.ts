@@ -61,7 +61,6 @@ async function started (files: Record<string, string>, over: Partial<HostConfig>
       calls.push(message)
       queueMicrotask(() => { host?.gatherReply({ type: 'gather-reply', id: message.id, ok: true, value: answer(message) }) })
     },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

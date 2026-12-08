@@ -78,7 +78,6 @@ function deps (answer: 'value' | 'values' | 'none', looked: Looked) {
     routedFetch: () => serve('routed'),
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: () => {},
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

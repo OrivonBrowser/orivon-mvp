@@ -1,14 +1,14 @@
 /**
  * Reads the current finalized beacon checkpoint from at least two independent
  * beacon APIs, refuses unless they agree, and prints it as the checkpoint a
- * release ships (src/main/verifier/mainnet-checkpoint.json). The checkpoint is
+ * release ships (src/packages/helios/integration/mainnet-checkpoint.json). The checkpoint is
  * the block at the first slot of the newest finalized epoch that the light
  * client's consensus server (publicnode, or the one --consensus names) will
  * bootstrap from. With --write it also writes that file, for the owner to
  * review and commit. The release checklist runs it before tagging.
  *
  * `--network sepolia` or `--network hoodi` does the same for a test network's checkpoint
- * (src/main/verifier/sepolia-checkpoint.json, hoodi-checkpoint.json), which the release ships the same way; mainnet is the default.
+ * (src/packages/helios/integration/sepolia-checkpoint.json, hoodi-checkpoint.json), which the release ships the same way; mainnet is the default.
  *
  * Usage: node scripts/data/refresh-eth-checkpoint.mjs [--network <mainnet|sepolia|hoodi>] [--write] [--consensus <url>] [beacon-api-url ...]
  */
@@ -60,7 +60,7 @@ async function rootAt (fetchJson, api, slot) {
 }
 
 /**
- * The twin of `fetchAgreedCheckpoint` in src/main/verifier/checkpoint-fetch.ts, which the browser runs when a
+ * The twin of `fetchAgreedCheckpoint` in src/packages/helios/integration/checkpoint-fetch.ts, which the browser runs when a
  * checkpoint has aged out or cannot be bootstrapped from: a script cannot import that TypeScript, so the rule is written
  * twice and scripts/data/tests/refresh-eth-checkpoint.test.ts runs the same answers through both. Every API must answer with a
  * finalized header and all must name the same root and slot. The checkpoint is then the block at the first slot of the
@@ -158,7 +158,7 @@ if (isInvokedDirectly(import.meta.url)) {
     process.stdout.write(json)
     console.error(`Agreed by ${checkpoint.agreedBy.join(', ')}; slot time ${new Date(checkpoint.timestamp * 1000).toISOString()}.`)
     if (write) {
-      const output = fileURLToPath(new URL(`../../src/main/verifier/${settings.file}`, import.meta.url))
+      const output = fileURLToPath(new URL(`../../src/packages/helios/integration/${settings.file}`, import.meta.url))
       writeFileSync(output, json)
       console.error(`Wrote ${output}. Review and commit it.`)
     }

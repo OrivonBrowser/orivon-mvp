@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import type { EthSource } from '../../../../protocols/verifier-host/eth-rpc.js'
-import { ASK_FEE_HISTORY_METHOD } from '../../../../protocols/verifier-host/light-client/server-ask.js'
+import { ASK_FEE_HISTORY_METHOD } from '../light-client/server-ask.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { GNOSIS_FUNCTIONS, createChainImplementation } from '../chain-implementation.js'
 

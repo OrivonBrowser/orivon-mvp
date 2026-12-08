@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { changelogSection } from './release-notes.mjs'
 
-const CHECKPOINT = 'src/main/verifier/mainnet-checkpoint.json'
+const CHECKPOINT = 'src/packages/helios/integration/mainnet-checkpoint.json'
 const SEMVER_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/
 
 /** Why the tag cannot name a release, or null. Every package, winget and the Store take their version from it. */

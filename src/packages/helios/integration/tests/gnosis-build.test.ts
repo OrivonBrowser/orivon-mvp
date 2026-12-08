@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GNOSIS_FRAME } from '../../../../protocols/verifier-host/light-client/clock.js'
+import { GNOSIS_FRAME } from '../light-client/clock.js'
 import { GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH } from '../declaration.js'
 import { pageGnosisFactory } from '../gnosis-build.js'
 

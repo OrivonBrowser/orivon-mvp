@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
-import { ASK_FEE_HISTORY_METHOD } from '../light-client/server-ask.js'
+import { ASK_FEE_HISTORY_METHOD } from '../../../packages/helios/integration/light-client/server-ask.js'
 import type { EthSource } from '../eth-rpc.js'
-import type { EthRpcReply, HostRequest, LightClientState } from '../protocol.js'
+import type { EthRpcReply, HostRequest } from '../protocol.js'
+import type { LightClientState } from '../../../packages/helios/integration/light-client/protocol.js'
 import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
