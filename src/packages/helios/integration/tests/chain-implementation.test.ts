@@ -4,7 +4,7 @@ import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import type { EthSource } from '../../../../protocols/verifier-host/eth-rpc.js'
 import { ASK_FEE_HISTORY_METHOD } from '../../../../protocols/verifier-host/light-client/server-ask.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
-import { createChainImplementation } from '../chain-implementation.js'
+import { GNOSIS_FUNCTIONS, createChainImplementation } from '../chain-implementation.js'
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
 const HASH = `0x${'cd'.repeat(32)}`
@@ -153,5 +153,32 @@ describe('the functions of ETH_NET_0_1 in the page', () => {
     expect(sent.asked.map((request) => request.method)).toEqual(['eth_sendRawTransaction'])
     const failed = rig(() => { throw new Error('the server did not answer') })
     expect((await call(createChainImplementation({ host, source: failed.source }), 'sendRawTransaction', [new Uint8Array([1, 2, 3])])).error).toBeDefined()
+  })
+})
+
+describe('the functions of GNOSIS_NET_0_1 in the page', () => {
+  it('provides the functions the module declares and no other, and is told a function it does not declare is not answered', async () => {
+    const asked = rig(() => '0x1')
+    const implementation = createChainImplementation({ host, network: 'gnosis', source: asked.source })
+    expect(Object.keys(implementation).sort()).toEqual([...GNOSIS_FUNCTIONS].sort())
+    expect(implementation['getStorageAt']).toBeUndefined()
+    expect(asked.asked).toEqual([])
+  })
+
+  it('tells a call not to follow an offchain lookup, and answers its revert data in the module\'s shape (data and revert only)', async () => {
+    const lookup = new Uint8Array([0x55, 0x6f, 0x18, 0xb0, 1, 2])
+    const revert = Object.assign(new Error('reverted'), { data: `0x${Buffer.from(lookup).toString('hex')}` })
+    const told = rig(() => { throw revert })
+    const answer = await call(createChainImplementation({ host, network: 'gnosis', source: told.source }), 'call', [{ to: ADDRESS, data: new Uint8Array([1]) }])
+    expect(told.lookups).toEqual([])
+    expect(answer.error).toBeUndefined()
+    expect(Object.keys(answer.value as object).sort()).toEqual(['data', 'revert'])
+  })
+
+  it('asks the client for Gnosis Chain\'s own network, and says proven the answer the client checked', async () => {
+    const asked = rig(() => '0x64')
+    const answer = await call(createChainImplementation({ host, network: 'gnosis', source: asked.source }), 'blockNumber', [], 'with')
+    expect(answer.error).toBeUndefined()
+    expect(asked.asked.map((request) => request.method)).toEqual(['eth_blockNumber'])
   })
 })

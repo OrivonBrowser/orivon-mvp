@@ -1,4 +1,7 @@
 // test:changed reads src/main/integrations/ src/main/preinstalled/ src/standards/ scripts/build/
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { builtPackets } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
@@ -10,9 +13,11 @@ import type { ConformanceDeps } from '../../../main/integrations/conformance-at-
 import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
+import { GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
 import { OFFER_INDEX } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
+import { GNOSIS_FRAME } from '../../../protocols/verifier-host/light-client/clock.js'
+import pins from '../../../../resources/gnosis-light-client/gnosis-light-client.json'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const decoder = new TextDecoder()
@@ -122,4 +127,28 @@ describe('the install\'s tests of the node, run in a host that has no network an
     // The one request the page makes is to the host's own door, which answers nothing in an install's check; the network is asked for nothing.
     expect(network.mock.calls.map(([input]) => String(input)).filter((input) => input !== OFFER_INDEX)).toEqual([])
   }, 120_000)
+})
+
+describe('Gnosis Chain\'s light client in the packet', () => {
+  it('serves its glue from the folder the clock lend tells its reads of the time by', () => {
+    expect(GNOSIS_FOLDER).toBe(`/${GNOSIS_FRAME}`)
+    expect([GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH]).toEqual([`${GNOSIS_FOLDER}/index.js`, `${GNOSIS_FOLDER}/index_bg.wasm`])
+  })
+
+  it('carries the two files as the build fetched them, listed in the manifest, and they are the ones the build pins', () => {
+    const manifest = JSON.parse(textOf(built.files.get(MANIFEST_PATH))) as { assets: string[] }
+    for (const [path, name] of [[GNOSIS_GLUE_PATH, 'index.js'], [GNOSIS_WASM_PATH, 'index_bg.wasm']] as const) {
+      const held = built.files.get(path)
+      expect(held, path).toBeDefined()
+      expect(manifest.assets).toContain(path.slice(1))
+      const pinned = pins.files.find((file) => file.name === name)
+      expect(held?.byteLength).toBe(pinned?.bytes)
+      expect(createHash('sha256').update(held as Uint8Array).digest('hex')).toBe(pinned?.sha256)
+      expect(new Uint8Array(readFileSync(join(ROOT, 'resources/gnosis-light-client', name)))).toEqual(held)
+    }
+  })
+
+  it('answers the code from the one declaration that answers Ethereum\'s', () => {
+    expect(HELIOS_DECLARATION.codes).toEqual(expect.arrayContaining(['ETH_NET_0_1', 'GNOSIS_NET_0_1']))
+  })
 })
