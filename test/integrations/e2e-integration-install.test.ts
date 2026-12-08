@@ -210,7 +210,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
   })
 }, TEST_TIMEOUT_MS)
 
-/** The address of the unreadable-list phase's site: the one its content identifier gives, which no package the build carries serves, since an unreadable list refuses every packet, the ENS package too. */
+/** The address of the unreadable-list phase's site: the one its content identifier gives. No package the build carries can read it while the list is unreadable, since the list refuses every packet, the IPFS package that reads the address and the ENS package too; the install is refused for the list before the site is read. */
 const contentOrigin = (rig: Rig, key: string): string => `https://${rig.gateway.roots[key] ?? ''}.ipfs.orivon`
 
 /** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */

@@ -2,11 +2,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { blockedWords } from '../blocked-lists.js'
+import { buildInstallPlan } from '../install-plan.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { ORIGIN, createRig, scoreDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { profile } from './support.js'
+import { planDeps } from './plan-support.js'
+import { LOOPBACK, profile } from './support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -77,5 +79,31 @@ describe('a removal while grants.json cannot be used', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#score`])
     expect(textOf(userData, 'installed.json')).toBe(rows)
     expect(textOf(userData, 'grants.json')).toBe(NEWER_GRANTS)
+  })
+})
+
+describe('a plan while a file of the registry cannot be used', () => {
+  const unread = { kind: 'unread', reason: 'no resolver handles site.example' } as const
+  const blockedPlan = (read: Parameters<typeof planDeps>[0]) => {
+    const { deps, reads } = planDeps(read)
+    const noted: string[] = []
+    const blocked = { ...deps, integrations: { ...deps.integrations, blockedFiles: () => ['installed.json' as const], noteBlocked: () => { noted.push('noted') } } }
+    return { blocked, reads, noted }
+  }
+
+  it('is refused as list-unreadable before the site is read, so a site the held-back packages read is told the file is the cause', async () => {
+    const { blocked, reads, noted } = blockedPlan(unread)
+    const result = await buildInstallPlan(blocked, { hintedUrl: ORIGIN })
+    expect(result.ok ? undefined : [result.refusal.code, result.refusal.words]).toEqual(['list-unreadable', blockedWords(['installed.json'])])
+    expect(reads).toEqual([])
+    expect(noted).toEqual(['noted'])
+  })
+
+  it('still says a site that cannot be read cannot be read when its origin is never written, as a loopback page', async () => {
+    const { blocked, reads, noted } = blockedPlan(unread)
+    const result = await buildInstallPlan(blocked, { hintedUrl: LOOPBACK })
+    expect(result.ok ? undefined : result.refusal.code).toBe('unreadable')
+    expect(reads).toEqual([LOOPBACK])
+    expect(noted).toEqual([])
   })
 })
