@@ -73,7 +73,7 @@ address answer would otherwise stand in front of the served row.
 - The verifier's 404 for a path the found content lacks carries the same word as the files of that content (`x-orivon-loaded-under`, to a read made for a page alone), so it is `checked` only for a root a counted reader or Orivon's own hashing
   vouched for: the 404 of a Level-1 reader's root, or of a mount nothing checked, is not. A lookup the host makes through main (the addresses of a name, a reader's word) is settled only by an answer that names what it asked about, and not by one
   meant for the host before it.
-- *Provisional* (open question Q-FETCH-CHECKED, option A built): the threshold is "every reader except one rated Level 1". The shipped IPFS reader is unrated for a person with no Web3 Score provider (a built-in's level comes only
+- *Provisional* (an open question to the owner, option A built): the threshold is "every reader except one rated Level 1". The shipped IPFS reader is unrated for a person with no Web3 Score provider (a built-in's level comes only
   from the providers' verdict on its identity, and an unrated source lends Level 2), so a stricter rule, B "a rated reader only", would turn `checked` off for every IPFS fetch by that person, which public main answers checked
   today. B is one comparison in `readerWordCounts` and a changed unit. C, a `checkedLevel` on the answer for the app to judge, is a change to `src/contracts/`, released as its own public PR first, and would leave the gate to the app.
 

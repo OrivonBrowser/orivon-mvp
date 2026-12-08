@@ -243,7 +243,7 @@ describe('the seal of an integration host', () => {
 // The whole browser is on the tunnel, so the tunnel's log must hold nothing at all while the sealed host is open. The browser's own first-start check of the pre-installed score provider is
 // made with no page to ask the person on, so it never reads through the public gateways, which a fresh profile has on Ask. A test build with no node stand-in serves IPFS from the gateways it
 // declares whatever the person's order says (`effectiveLoadOrder`), which would make that check read through the tunnel; this launch stands a node in for the host (`ORIVON_TEST_IPFS_NODE`,
-// one that holds nothing), so the order is the person's, the gateways stay on Ask, and nothing is read through them (EXT-fix-b7h27). The log is also read by name, as the browser's own errands
+// one that holds nothing), so the order is the person's, the gateways stay on Ask, and nothing is read through them. The log is also read by name, as the browser's own errands
 // are signed in under the identity that makes each: none is signed in as the host (`hostTunnelName`: the browser's own derivation under the profile's secret), and none is unsigned.
 describe('the seal with the whole browser on a tunnel, and the integration\'s origin set to another', () => {
   let socks: Socks5Fixture
