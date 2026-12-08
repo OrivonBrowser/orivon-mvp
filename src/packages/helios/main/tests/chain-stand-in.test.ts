@@ -283,7 +283,7 @@ describe('a call nobody waits for any more', () => {
 describe('the route a read leaves by', () => {
   it('is the route of the site the chain serves and the tunnel of the call, never the route of the integration that asked on its behalf', async () => {
     const SHOP = 'https://shop.example'
-    const asked = vi.fn(async () => ok('0x1'))
+    const asked = vi.fn(async (..._args: readonly unknown[]) => ok('0x1'))
     const served: BuiltinEnvironment = { ...env, partiesOf: (context) => context === ctx ? { caller: 'integration:https://resolver.example#res', onBehalfOf: SHOP, tunnel: 'nym' } : undefined }
     await createChainStandIn(asked as unknown as NodeAsk, served).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx)
     expect(asked.mock.calls[0]?.[0]).toBe(SHOP)

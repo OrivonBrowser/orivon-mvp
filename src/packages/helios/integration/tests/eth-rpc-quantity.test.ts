@@ -4,9 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import { QUANTITY } from '../../../../standards/type-spec.js'
 import { answerEthRpc } from '../eth-rpc.js'
-import type { EthSource } from '../eth-rpc.js'
+import type { EthRpcRequest, EthSource } from '../eth-rpc.js'
 import { ethRpcRefusal, HEX_BLOCK_NUMBER, HEX_QUANTITY } from '../eth-rpc-params.js'
-import type { HostRequest } from '../../../../protocols/verifier-host/protocol.js'
 import { ANSWER, CONTRACT, PLAIN_CALL } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 const ADDRESS = '0x00000000000000000000000000000000000000a1'
@@ -73,7 +72,7 @@ describe('the form of a quantity', () => {
 })
 
 describe('a simulated call that carries a value past 64 bits', () => {
-  const read = (value: string): Extract<HostRequest, { kind: 'eth-rpc' }> => ({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: PLAIN_CALL, value }, 'latest'] })
+  const read = (value: string): EthRpcRequest => ({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: PLAIN_CALL, value }, 'latest'] })
 
   it.each(['0x1158e460913d00000', hexOf(64)])('reaches the light client with the value %s, whole', async (value) => {
     const asked: unknown[] = []

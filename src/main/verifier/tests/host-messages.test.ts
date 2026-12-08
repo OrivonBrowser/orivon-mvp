@@ -386,64 +386,6 @@ describe('isNameRecord', () => {
   })
 })
 
-describe('isHostReplyValue, for an Ethereum read', () => {
-  const answered = { ok: true, result: '0xde0b6b3a7640000', answeredBy: { provider: 'helios', proven: true, block: 256 } }
-  const reply = (fields: Record<string, unknown>): boolean => isHostReplyValue('eth-rpc', { ...answered, ...fields })
-
-  it('accepts an answer, with or without the block, and a lookup that was not followed', () => {
-    expect(isHostReplyValue('eth-rpc', answered)).toBe(true)
-    expect(reply({ answeredBy: { provider: 'fixture', proven: false } })).toBe(true)
-    expect(reply({ answeredBy: { provider: 'helios', proven: true, block: 9, network: 'sepolia' } })).toBe(true)
-    expect(reply({ answeredBy: { provider: 'fixture', proven: false, network: 'hoodi' } })).toBe(true)
-    expect(reply({ result: null, offchainLookup: '0x556f1830' })).toBe(true)
-    expect(reply({ result: { number: '0x1', transactions: [{ hash: '0x2' }], gasUsedRatio: [0.5] } })).toBe(true)
-  })
-
-  it('accepts a failure of each kind, with the data of a revert', () => {
-    for (const failure of ['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined']) expect(isHostReplyValue('eth-rpc', { ok: false, failure, reason: 'why' })).toBe(true)
-    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'reverted', reason: 'why', data: '0x08c379a0' })).toBe(true)
-  })
-
-  it.each([
-    ['a flag that is not one', { ok: 'yes' }],
-    ['an unknown provider', { answeredBy: { provider: 'infura', proven: true } }],
-    ['a proven flag that is not one', { answeredBy: { provider: 'helios', proven: 'yes' } }],
-    ['a negative block', { answeredBy: { provider: 'helios', proven: true, block: -1 } }],
-    ['a network that is not a test network', { answeredBy: { provider: 'helios', proven: true, network: 'goerli' } }],
-    ['mainnet named, which an answer leaves out', { answeredBy: { provider: 'helios', proven: true, network: 'mainnet' } }],
-    ['no answeredBy', { answeredBy: undefined }],
-    ['a lookup that is not hex', { offchainLookup: 'not hex' }],
-    ['a lookup that is not text', { offchainLookup: 7 }],
-    ['no result', { result: undefined }],
-    ['a function as the result', { result: () => 1 }],
-    ['a bigint as the result', { result: 10n }],
-    ['NaN as the result', { result: Number.NaN }],
-    ['a Map as the result', { result: new Map() }]
-  ])('refuses %s', (_what, fields) => {
-    expect(reply(fields)).toBe(false)
-  })
-
-  it('refuses a failure with an unknown kind, a reason past the limit, or data that is not hex', () => {
-    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
-    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'failed', reason: 'x'.repeat(1025) })).toBe(false)
-    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'reverted', reason: 'why', data: 'nope' })).toBe(false)
-    expect(isHostReplyValue('eth-rpc', null)).toBe(false)
-  })
-
-  it('refuses an answer nested deeper than a reply may be, or holding more nodes', () => {
-    let deep: unknown = 'x'
-    for (let i = 0; i < 20; i++) deep = [deep]
-    expect(reply({ result: deep })).toBe(false)
-    expect(reply({ result: Array.from({ length: 100_001 }, () => 1) })).toBe(false)
-    expect(reply({ result: Array.from({ length: 1000 }, () => 1) })).toBe(true)
-  })
-
-  it('does not take an Ethereum answer for any other kind of reply', () => {
-    expect(isHostReplyValue('mount', answered)).toBe(false)
-    expect(isHostReplyValue('ipfs-get', answered)).toBe(false)
-  })
-})
-
 describe('isHostReplyValue, for a read or a keep for a principal\'s code', () => {
   const cid = `b${'a'.repeat(58)}`
   const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }

@@ -404,7 +404,7 @@ transaction that is a Transfer log of the output token. In a transaction the fac
 named (never a pinned token, and a quote that names Permit2, a router or quoter or batcher Orivon's decoders pin, or a pinned token other than the one paid in, is
 dropped), mined at a block no earlier than the person's, not the payout that ended another leg, and carrying the id of the person's own deposit transaction: whole
 in a topic or in the data of a log a contract the quote named wrote, or in the transaction's input. The input is read through the light client's proven read of
-`eth_getTransactionByHash` (`ports.eth.input`, the one read added for this, listed as proven in the Helios package's `integration/eth-rpc-params.ts`) and counts only when the client checked it.
+`eth_getTransactionByHash` (`ports.eth.input`, listed as proven in the Helios package's `eth-rpc-params.ts`) and counts only when the client checked it.
 Another payer's transfer to the same payee carries none of this, so it never ends the leg. A payout that does not carry the id leaves the leg `confirming`, and the
 runner raises its slow-payment card for a leg that does not end. The payouts that ended legs are read back from the file of payments at each launch, finished legs
 included, before any leg is carried on. A facilitator that pays by a contract of its own writes the deposit's id when it pays; one that pays from an account puts it

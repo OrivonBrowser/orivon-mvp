@@ -15,7 +15,7 @@ import type { LightClientConfig, LightClientState } from './light-client-protoco
 import type { CheckpointFound } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
-import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply } from './eth-node-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'

@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { answerEthRpc } from '../eth-rpc.js'
-import type { EthSource } from '../eth-rpc.js'
+import type { EthRpcReply, EthRpcRequest, EthSource } from '../eth-rpc.js'
 import { MAX_LOG_BLOCKS } from '../eth-rpc-params.js'
 import { SERVER_LOG_BLOCKS } from '../../../../protocols/servers/log-window.js'
-import type { EthRpcReply, HostRequest } from '../../../../protocols/verifier-host/protocol.js'
 
-type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
+type Read = EthRpcRequest
 const HASH = `0x${'ab'.repeat(32)}`
 const ADDRESS = '0x'.padEnd(42, '1')
 const hex = (block: number): string => `0x${block.toString(16)}`

@@ -21,7 +21,7 @@ import { SERVER_READ_METHODS } from '../../../protocols/verifier-host/light-clie
 import { SERVER_LOG_BLOCKS } from '../../../protocols/servers/log-window.js'
 import { serverTroublesOf } from '../../../protocols/verifier-host/light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from '../../../protocols/verifier-host/light-client/single-send.js'
-import type { LightClientState, TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
+import type { EthTestNetwork, LightClientState, TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 import type { LightClientNetwork } from './chain-params.js'
 
 /**

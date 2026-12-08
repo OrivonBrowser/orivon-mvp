@@ -10,8 +10,8 @@ beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
 /** A request and the one reply it accepts: the supervisor's matching of replies to requests does not depend on which kind is asked. */
-const ASK = { kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 1000 } as const
-const ANSWER = { ok: false, failure: 'unavailable', reason: 'off' } as const
+const ASK = { kind: 'name-forget', host: 'x.eth' } as const
+const ANSWER = { forgotten: 1 } as const
 
 const CONFIG: HostConfig = { port: 1, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {} }
 
@@ -177,9 +177,9 @@ describe('HostSupervisor', () => {
     supervisor.start()
     const reply = supervisor.request(ASK)
     const sent = hosts[0]?.sent[1] as { id: number }
-    // 'eth-rpc' promises an EthRpcReply, never a SiteProvenance -- this looks like one, but for the wrong request.
+    // 'name-forget' promises a count of what was forgotten, never a SiteProvenance -- this looks like one, but for the wrong request.
     hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
-    await expect(reply).rejects.toThrow(/eth-rpc.*not one/)
+    await expect(reply).rejects.toThrow(/name-forget.*not one/)
   })
 
   it('matches replies to requests', async () => {
@@ -196,7 +196,7 @@ describe('HostSupervisor', () => {
     supervisor.start()
     const reply = supervisor.request(ASK, 100)
     timers.find((t) => t.ms === 100)?.run()
-    await expect(reply).rejects.toThrow(/did not answer eth-rpc within 100 ms/)
+    await expect(reply).rejects.toThrow(/did not answer name-forget within 100 ms/)
   })
 
   describe('a request nobody waits for any more', () => {

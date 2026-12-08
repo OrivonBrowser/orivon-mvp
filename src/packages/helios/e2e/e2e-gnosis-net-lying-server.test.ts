@@ -23,7 +23,7 @@ import { TAMPER_VECTORS, readRequest, tamper } from '../../../../test/support/gn
 import type { ReadName } from '../../../../test/support/gnosis-tamper-vectors.js'
 import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
 import { FIRST_PIECE_BLOCKS } from '../integration/log-reads.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply } from '../integration/eth-rpc.js'
 import { LOG_RANGE_WORDS } from '../../../main/standards/page-words.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'

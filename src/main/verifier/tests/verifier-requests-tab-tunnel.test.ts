@@ -41,7 +41,6 @@ async function sentFor (origin: string, entries: Readonly<Record<string, Profile
   await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, origin)
   await requests.verifierIpfsGet(APP, READ_CID, undefined, 10, 1_000, origin)
   await requests.verifierIpfsPins(APP, 1_000, origin)
-  await requests.verifierEthRpc(origin, 'eth_chainId', [], 1_000)
   await requests.verifierNameRecords(origin, 'vitalik.eth', 1_000)
   return (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([sent]) => ({ kind: sent.kind, ...(sent.partition !== undefined && { partition: sent.partition }), ...(sent.route !== undefined && { route: sent.route }) }))
 }
@@ -53,7 +52,6 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
       { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-pins', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'eth-rpc', route: 'nym' },
       { kind: 'name-records', route: 'nym' }
     ])
   })
@@ -101,7 +99,6 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const { request, requests } = wired({}, { choice: (origin) => origin === local ? 'nym' : undefined })
     await expect(requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, local)).rejects.toThrow(/unavailable/)
     await expect(requests.verifierIpfsPins(APP, 1_000, local)).rejects.toThrow(/unavailable/)
-    await expect(requests.verifierEthRpc(local, 'eth_chainId', [], 1_000)).rejects.toThrow(/unavailable/)
     await expect(requests.verifierNameRecords(local, 'vitalik.eth', 1_000)).rejects.toThrow(/unavailable/)
     expect(request).not.toHaveBeenCalled()
   })
@@ -134,7 +131,7 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const tabs = { choice: () => 'socks5' as const, ofContents: (id: number) => id === 7 ? 'socks5' as const : undefined }
     const { request, requests } = wired({}, tabs)
     await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 8)
-    await requests.verifierEthRpc(SITE, 'eth_chainId', [], 1_000, undefined, undefined, undefined, 8)
+    await requests.verifierNameRecords(SITE, 'vitalik.eth', 1_000, undefined, 8)
     await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 7)
     await requests.verifierRecordFetch(APP, 'arw', 'A'.repeat(43), undefined, 10, 1_000, SITE, undefined, 7)
     const sent = (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([one]) => one)

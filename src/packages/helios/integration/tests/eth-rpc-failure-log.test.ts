@@ -4,12 +4,12 @@ import type { Hex } from 'viem'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { EgressRefused } from '../../../../protocols/verifier-host/egress.js'
 import { answerEthRpc } from '../eth-rpc.js'
-import type { EthSource } from '../eth-rpc.js'
+import type { EthRpcRequest, EthSource } from '../eth-rpc.js'
 import { createSingleSend } from '../../../../protocols/verifier-host/light-client/single-send.js'
-import type { HostRequest, LightClientState } from '../../../../protocols/verifier-host/protocol.js'
+import type { LightClientState } from '../../../../protocols/verifier-host/protocol.js'
 import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
 
-type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
+type Read = EthRpcRequest
 
 const SYNCED: LightClientState = { state: 'synced', block: 256, at: 1 }
 /** In the data of every call below: a word of the call must never reach the log. */
