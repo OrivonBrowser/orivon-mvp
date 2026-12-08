@@ -2,7 +2,7 @@
 // node, and what is said to the person before something is sent. Plain TypeScript for a Chromium page: the process's own installation builds these from the real ones.
 
 import type { FeedKeys } from './feed-keys.js'
-import type { ReadKeptFolder } from './kept-folder.js'
+import type { KeptSource } from './kept-folder.js'
 import type { Notify } from './batch-pick.js'
 import type { NodeApi } from './node-api.js'
 import type { SwarmPublishStats } from './stats.js'
@@ -79,8 +79,8 @@ export interface PublisherDeps {
   readonly own?: () => OwnNodeHandle | undefined
   /** Whether `cid` is a root `call.caller` keeps in its own space. A store that cannot say rejects: that is `unavailable`, never "not kept". */
   readonly keeps: (call: PublishCall, cid: string) => Promise<boolean>
-  /** The one seam to the folder a site keeps. */
-  readonly readKeptFolder: ReadKeptFolder
+  /** How the folder `cid` that `call.caller` keeps is listed and read. */
+  readonly sourceOf: (call: PublishCall, cid: string) => KeptSource
   /** What must say yes before an upload is sent. */
   readonly confirmUpload: ConfirmUpload
   /** What decides whether a feed may be pointed at a reference its caller did not upload here. */

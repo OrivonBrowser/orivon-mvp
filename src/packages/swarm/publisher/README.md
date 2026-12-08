@@ -4,7 +4,7 @@
 page will answer the group once the standard no longer marks it as one the core answers itself; until then the browser's own code builds this publisher and answers
 (`../main/publishing/README.md`). A folder a site kept on this computer is uploaded to the Swarm node under the storage the person bought, and a feed whose key only the
 browser holds gives it a lasting address. An upload cannot be taken back and spends storage, so the order of the checks is the design, and a step that says no ends the
-call with nothing sent. Everything the publisher needs of what runs it is handed in (`ports.ts`): the node, the folder a site keeps (one seam, `readKeptFolder`), what
+call with nothing sent. Everything the publisher needs of what runs it is handed in (`ports.ts`): the node, the folder a site keeps (`sourceOf`), what
 must say yes before an upload (`confirmUpload`) and before a feed is pointed at a reference not uploaded here (`confirmTarget`), the secrets' vault, and what makes the
 errors (`useErrorMakers`, since a page makes its errors with the host it runs on).
 
@@ -15,7 +15,7 @@ errors (`useErrorMakers`, since a page makes its errors with the host it runs on
 | `feed-flow.ts` | `feedCreate`, `feedUpdate` and `batches` |
 | `ports.ts` | What the publisher needs of what runs it, as plain functions, and the values it answers |
 | `node-api.ts` | The requests made of the Swarm node: batches, `/bzz`, `/feeds`, `/soc`, `/chunks` |
-| `kept-folder.ts` | The seam to the folder a site keeps (`readKeptFolder`, answering "not readable" in words until something that can is handed in), and a folder listed and read through it within the bounds the check before publishing used |
+| `kept-folder.ts` | A kept folder listed and read through the source `sourceOf` hands in, within the bounds the check before publishing used |
 | `uploads.ts` | The uploads running or just ended, held apart from the call that began them |
 | `feed-keys.ts` | The key of each feed, sealed through the vault, and how many feeds a caller may have |
 | `feed-limits.ts` | What a caller may stamp on a batch in a day, and the references it uploaded: two records per caller kept beside the keys |

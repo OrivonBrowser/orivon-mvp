@@ -97,7 +97,7 @@ export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirem
     chosen: () => ownNode.chosen(),
     own: () => ownNode.handle(),
     keeps,
-    readKeptFolder: async (address, call) => ({ ok: true, source: hostScanSource(verifier, call.caller, address, { origin: call.origin, sender: call.sender }) }),
+    sourceOf: (call, cid) => hostScanSource(verifier, call.caller, cid, { origin: call.origin, sender: call.sender }),
     ...confirm,
     notify: createNotifier({ ask: askInTab, now, stats }),
     feeds, jobs, stats,

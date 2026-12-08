@@ -13,7 +13,6 @@ import type { FileAnswer, FolderAnswer, ScanSource } from '../../../../../main/p
 import type { QuestionResult, QuestionSpec } from '../../../../../main/shell/question/question-spec.js'
 import { createFeedKeys } from '../../../publisher/feed-keys.js'
 import type { FeedKeys, FeedVault } from '../../../publisher/feed-keys.js'
-import type { ReadKeptFolder } from '../../../publisher/kept-folder.js'
 import type { NodeApi, Posted, PostedReference, UploadRequest } from '../../../publisher/node-api.js'
 import type { NodeKind, PublishCall, PublisherDeps } from '../../../publisher/ports.js'
 import { createSwarmPublisher } from '../../../publisher/publisher.js'
@@ -147,8 +146,6 @@ export interface Kit {
   onAsk: ((spec: QuestionSpec) => void) | undefined
   /** A sheet that cannot be shown: the question rejects. */
   askFails: boolean
-  /** What reads the kept folder in place of the tree, when a test hands one in. */
-  reader: ReadKeptFolder | undefined
 }
 
 export interface KitOptions {
@@ -183,8 +180,7 @@ export function kit (options: KitOptions = {}): Kit {
     askBefore: true,
     answeredBy: undefined,
     onAsk: undefined,
-    askFails: false,
-    reader: undefined
+    askFails: false
   }
   const ask = async (_sender: number | undefined, spec: QuestionSpec): Promise<QuestionResult> => {
     state.asked.push(spec)
@@ -210,7 +206,7 @@ export function kit (options: KitOptions = {}): Kit {
     chosen: () => state.chosen,
     own: () => state.ownNamed ? { node: ownNode, ready: async () => state.ownWords, shown: OWN_SHOWN } : undefined,
     keeps: async (_call, cid) => state.kept.has(cid),
-    readKeptFolder: async (address, call) => state.reader === undefined ? { ok: true, source: treeSource(state.tree) } : await state.reader(address, call),
+    sourceOf: () => treeSource(state.tree),
     ...confirm,
     notify: createNotifier({ ask, now, stats }),
     feeds, jobs, stats,

@@ -68,9 +68,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     if (running !== undefined) { tally.handedOver(); return await answer(call, key, running) }
     const why = await target.ready()
     if (why !== undefined) return unavailable(why)
-    const kept = await deps.readKeptFolder(cid, call)
-    if (!kept.ok) return unavailable(kept.words)
-    const listed = await listKept(kept.source, call.signal)
+    const listed = await listKept(deps.sourceOf(call, cid), call.signal)
     if (!listed.ok) return listed.why === 'cancelled' ? stopped() : unavailable(KEPT_WORDS[listed.why])
     const files = listed.files
     const content = files.reduce((sum, file) => sum + file.size, 0)
@@ -86,7 +84,7 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     }
     // The person may have taken a while: the batch they said yes to must still take it.
     await pickBatch(target, notify, call, needed, none, batch.batchId)
-    const read = await readKept(kept.source, files, call.signal)
+    const read = await readKept(deps.sourceOf(call, cid), files, call.signal)
     if (!read.ok) return read.why === 'cancelled' ? stopped() : unavailable(KEPT_WORDS[read.why])
     const paths = read.files.map((file) => file.path)
     const tar = tarOf(read.files)

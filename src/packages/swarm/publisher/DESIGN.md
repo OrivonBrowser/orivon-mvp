@@ -9,7 +9,7 @@
    `invalid`, so a site cannot probe another's space. A store that cannot say what a caller keeps is `unavailable`, never "not kept". This is asked
    before any job of the caller and the folder is looked at: a caller that dropped the folder is refused, in the same words, and learns nothing of an
    upload of it that ended, failed or is still under way (a failure that was not handed over stays for the caller that keeps the folder).
-3. The node is ready, the folder is read through the seam, `readKeptFolder` (a folder that seam cannot reach is `unavailable` in the words it gives, so
+3. The node is ready, the folder is read through the source `sourceOf` hands in (a folder it cannot read is `unavailable`, in words, so
    nothing is sent), as a list of paths and sizes (a file of more than 4 MiB, more than 2,000 files or 500 folders, a name an
    archive cannot hold, or an archive over what the node takes in one upload is `unavailable`, in words, with nothing sent).
 4. A batch of the person has room for the folder. With none (none bought, full, expired, not yet known to the network), the call is `unavailable`
