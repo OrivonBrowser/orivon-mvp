@@ -362,7 +362,7 @@ describe('installing the standards', () => {
     expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
-  it('answers the score provider, which has no row, whatever the registry holds, and no row of Gnosis Chain's client in core', async () => {
+  it('answers the score provider, which has no row, whatever the registry holds, and no row of the Gnosis Chain client in core', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(false)
     expect(standards.providers.providersFor('GNOSIS_NET_0_1')).toEqual([])
