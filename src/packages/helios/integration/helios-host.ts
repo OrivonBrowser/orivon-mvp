@@ -4,6 +4,7 @@
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { pinGnosisClock } from '../../../protocols/verifier-host/light-client/clock.js'
 import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { answerEthRpc } from '../../../protocols/verifier-host/eth-rpc.js'
 import { carryGate, importOffered } from './carry.js'
 import { GNOSIS_FUNCTIONS, createChainImplementation } from './chain-implementation.js'
 import { createChainSource } from './chain-source.js'
@@ -14,7 +15,7 @@ import { ETHEREUM_CODE, GNOSIS_CODE, HOODI_CODE, SEPOLIA_CODE } from './declarat
 import { pageGnosisFactory } from './gnosis-build.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
-import { heliosTestFrom, offerReading } from './test-seam.js'
+import { heliosTestFrom, offerRead, offerReading } from './test-seam.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
@@ -53,6 +54,7 @@ if (test?.gnosisClockMs !== undefined) pinGnosisClock(test.gnosisClockMs)
 const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS) })
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
 offerReading(window, test, ethereum.checkpointReading)
+offerRead(window, test, async ({ method, params }) => await answerEthRpc({ kind: 'eth-rpc', method, params, network: 'gnosis' }, gnosis))
 window.addEventListener('storage', (event) => {
   if (event.key === SETTINGS_KEY || event.key === null) ethereum.release()
   if (event.key === GNOSIS_SETTINGS_KEY || event.key === null) gnosis.release()

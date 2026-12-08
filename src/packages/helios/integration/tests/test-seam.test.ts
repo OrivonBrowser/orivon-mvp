@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { READING_GLOBAL, TEST_VALUE_NAME, heliosTestFrom, heliosTestOf, offerReading } from '../test-seam.js'
+import { READING_GLOBAL, READ_GLOBAL, TEST_VALUE_NAME, heliosTestFrom, heliosTestOf, offerRead, offerReading } from '../test-seam.js'
 
 describe('what a test run lends the Helios page', () => {
   it('reads loopback beacon servers and the age the release\'s checkpoint is taken to be', () => {
@@ -38,5 +38,16 @@ describe('what a test run lends the Helios page', () => {
     expect(typeof lent[READING_GLOBAL]).toBe('function')
     expect(Object.keys(lent)).toEqual([])
     expect(none[READING_GLOBAL]).toBeUndefined()
+  })
+
+  it('offers the raw read of Gnosis Chain to a page that was given a test value, and to no other', () => {
+    const lent: Record<string, unknown> = {}
+    const none: Record<string, unknown> = {}
+    const read = async (): Promise<unknown> => ({ ok: false, failure: 'unavailable', reason: 'why' })
+    offerRead(lent, { gnosisClockMs: 1 }, read)
+    offerRead(none, undefined, read)
+    expect(typeof lent[READ_GLOBAL]).toBe('function')
+    expect(Object.keys(lent)).toEqual([])
+    expect(none[READ_GLOBAL]).toBeUndefined()
   })
 })

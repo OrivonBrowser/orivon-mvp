@@ -10,6 +10,9 @@ export const TEST_VALUE_NAME = 'orivon.helios'
 /** What the page offers a test of the checkpoint it would start from: a global function of the page, called through the host seam. */
 export const READING_GLOBAL = 'orivonHeliosCheckpoint'
 
+/** What the page offers a test that must read why a Gnosis Chain read was refused, which a page is never told: a global function of the page, called through the host seam. */
+export const READ_GLOBAL = 'orivonHeliosRead'
+
 export interface HeliosTest {
   readonly beaconApis?: readonly string[]
   readonly shippedAgeDays?: number
@@ -46,4 +49,13 @@ export function heliosTestFrom (surface: OrivonIntegrationHost & { readonly test
 export function offerReading (target: object, test: HeliosTest | undefined, read: () => CheckpointReading): void {
   if (test === undefined) return
   Reflect.defineProperty(target, READING_GLOBAL, { value: read, configurable: true, enumerable: false })
+}
+
+/** One read of Gnosis Chain as the router would ask it of the page's client, answered as the page's source answers it: the value, or the failure and the client's own reason. */
+export type RawRead = (request: { readonly method: string, readonly params: readonly unknown[] }) => Promise<unknown>
+
+/** Puts the raw read where a test can call it, and nowhere else: a page that was given no test value has no such function. */
+export function offerRead (target: object, test: HeliosTest | undefined, read: RawRead): void {
+  if (test === undefined) return
+  Reflect.defineProperty(target, READ_GLOBAL, { value: read, configurable: true, enumerable: false })
 }
