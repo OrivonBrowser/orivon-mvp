@@ -1,4 +1,4 @@
-// A page of a name-resolution integration that signs the change of a record when a spec asks: `window.signRecord({ to, data, otherRecords })` asks
+// A page of an integration that signs the change of a record when a spec asks: `window.signRecord({ to, data, otherRecords })` asks
 // for `ETH_0_1` through the integration's own `use`, with the word `otherRecords` when one is given, and signs a transaction to `to` with the hex `data`.
 // It answers `{ ok: true }` once the person confirmed and the Account signed, and `{ ok: false, code }` with the code of the refusal otherwise.
 const bytesOf = (hex) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16))
