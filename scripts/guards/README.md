@@ -36,5 +36,8 @@ could be disabled by the change it exists to catch.
 | `contracts-surface.mjs` | `test/app-behaviours/contracts-surface.txt` is `src/contracts/` without its comments. `--update` rewrites it; `--base <ref>` fails a changed file section with no line naming `` `contracts/<file>` `` under *Changed for apps* |
 | `tests/pin-coverage-parity.test.ts` | Not a script: a type-level assertion that the loader's `PinCoverageSnapshot` and the trust ladder's `PinCoverageEvidence` stay one shape. It lives here because importing both from inside either folder would cross the boundary their READMEs forbid |
 
+`spec-source.mjs` is no guard: it reads a spec's source for `app-behaviours.mjs`, so a quote in a comment, a string, a template or a
+regular expression cannot hide a test.
+
 `app-behaviours.mjs` and `contracts-surface.mjs` are the guards behind
 [`test/app-behaviours/`](../../test/app-behaviours/README.md); CI runs their `--base` forms on pull requests only.
