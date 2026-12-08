@@ -32,6 +32,20 @@ export const MAX_ORIGINS = 8
 export const MAX_ORIGIN = 512
 /** An IPNS key's label as the node takes it. */
 export const KEY_LABEL = /^[A-Za-z0-9_.-]{1,64}$/u
+/** How long, in seconds, a record the node makes stays valid when the page names no lifetime: the node's own default. */
+export const NAME_LIFETIME_DEFAULT_SECONDS = 48 * 60 * 60
+/** The longest, in seconds, a page may ask a record to stay valid: a year. */
+export const MAX_NAME_LIFETIME_SECONDS = 365 * 24 * 60 * 60
+
+/** The most names one site has the browser put again and keep, and the most a list of what it keeps holds: what `IPFS_0_3.namePut` and `nameKept` declare. */
+export const MAX_SITE_KEPT = 32
+export const MAX_KEPT_LISTED = 64
+/** The fewest and the most seconds between two puts of a kept record. */
+export const MIN_KEEP_EVERY_SECONDS = 3600
+export const MAX_KEEP_EVERY_SECONDS = 86_400
+/** The most addresses `peerAddresses` lists, and the longest. */
+export const MAX_PEER_ADDRESSES = 16
+export const MAX_PEER_ADDRESS = 512
 
 /** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
 export const INTERNAL_PARTITION = 'code:orivon-internal'
@@ -47,7 +61,12 @@ export type IpfsPageOp =
   | { readonly op: 'provided' }
   | { readonly op: 'key-create', readonly label: string }
   | { readonly op: 'keys' }
-  | { readonly op: 'name-publish', readonly label: string, readonly cid: string }
+  | { readonly op: 'name-publish', readonly label: string, readonly cid: string, readonly lifetimeSeconds?: number }
+  /** A record its key signed, put once or, with `every` (seconds), put again that often and kept. The host checks it; no key is ever handed in. */
+  | { readonly op: 'name-put', readonly name: string, readonly record: Uint8Array, readonly every?: number }
+  | { readonly op: 'name-kept' }
+  | { readonly op: 'name-unkeep', readonly name: string }
+  | { readonly op: 'peer-addresses' }
 
 /**
  * What only the browser asks of the node, which no page reaches: how its keys are kept and what it holds, and the removal of a key. A page's call is
@@ -56,12 +75,14 @@ export type IpfsPageOp =
 export type IpfsMainOp =
   | { readonly op: 'publishing' }
   | { readonly op: 'key-delete', readonly label: string }
+  /** Lets go of every name the scope's site keeps, as a Delete of the site does. */
+  | { readonly op: 'name-forget' }
 
 /** What the host is asked: a page's operation (`IpfsPageOp`), or one of the browser's own (`IpfsMainOp`). */
 export type IpfsPublishOp = IpfsPageOp | IpfsMainOp
 
 /** What a Delete asks of the node for a principal it forgets: what the partition announces, withdrawing one root, and listing and removing the principal's keys. */
-export type IpfsForgetOp = Extract<IpfsPublishOp, { readonly op: 'provided' | 'unprovide' | 'keys' | 'key-delete' }>
+export type IpfsForgetOp = Extract<IpfsPublishOp, { readonly op: 'provided' | 'unprovide' | 'keys' | 'key-delete' | 'name-forget' }>
 
 /** How a node that publishes keeps its keys: sealed under a secret, in memory for the run, or in a file it cannot open with the secret it was given. */
 export const KEY_MODES = ['sealed', 'memory', 'locked'] as const
@@ -115,6 +136,17 @@ export interface IpfsKey {
   readonly published: number | null
 }
 
+/** A name a site keeps put again: the record's value, sequence and end (ms), the seconds between puts, and, once a peer took it, when (ms) and by how many. */
+export interface IpfsKept {
+  readonly name: string
+  readonly value: string
+  readonly sequence?: number
+  readonly validUntil: number
+  readonly every: number
+  readonly published?: number
+  readonly peers?: number
+}
+
 /** What the node answered, by the operation asked. */
 export type IpfsPublished =
   | { readonly op: 'provide', readonly cid: string, readonly blocks: number, readonly bytes: number }
@@ -122,6 +154,28 @@ export type IpfsPublished =
   | { readonly op: 'provided', readonly provided: readonly IpfsProvided[], readonly reachable: boolean, readonly punch?: PunchState }
   | { readonly op: 'key-create', readonly label: string, readonly name: string }
   | { readonly op: 'keys', readonly keys: readonly IpfsKey[] }
-  | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }
+  | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number, readonly put?: 'done' | 'pending' }
+  | { readonly op: 'name-put', readonly verdict: 'ok', readonly sequence?: number, readonly validUntil: number, readonly checked: 'network' | 'local', readonly put: 'done' | 'pending', readonly peers?: number }
+  | { readonly op: 'name-put', readonly verdict: 'stale', readonly highest?: number }
+  | { readonly op: 'name-kept', readonly kept: readonly IpfsKept[] }
+  | { readonly op: 'name-unkeep', readonly kept: boolean }
+  | { readonly op: 'peer-addresses', readonly peer: string, readonly addresses: readonly string[] }
+  | { readonly op: 'name-forget', readonly count: number }
   | { readonly op: 'key-delete', readonly label: string }
   | IpfsPublishing
+
+/** What the host keeps for a site, so that the profile holds it: one name, whose signed record (base64), and how often it is put again; `site` is the principal's key scope, which a clear of cached data does not change. */
+export interface HeldName {
+  readonly site: string
+  readonly name: string
+  readonly record: string
+  readonly every: number
+}
+
+/** The person switched putting the names sites keep on or off: from the next put, and a node that starts puts each again only while it is on. */
+export interface SiteNamesMessage { readonly type: 'ipfs-site-names', readonly on: boolean }
+/** Every name sites keep, sent whenever it changes: what main saves, so that a start finds them. */
+export interface NamesHeldMessage { readonly type: 'names-held', readonly held: readonly HeldName[] }
+
+/** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
+export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }

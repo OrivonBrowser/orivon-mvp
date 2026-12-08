@@ -3,6 +3,7 @@
 import { packageFacts } from '../integrations/detail-deps.js'
 import { packageGuiDomain } from '../integrations/package-gui-domain.js'
 import { packageCommands } from '../integrations/package-commands.js'
+import { packageGuiOpened } from '../integrations/package-use.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { liveOriginsOf, nameOfOrigin } from '../integrations/package-names.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
@@ -31,7 +32,8 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       dashboard: () => ctx.dashboard,
       start: hosts.start,
       tunnelOf: (target) => routes.controller.tunnelOf(target),
-      stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) }
+      stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) },
+      opened: packageGuiOpened
     })
     return host
   }

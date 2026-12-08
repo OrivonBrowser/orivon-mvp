@@ -76,6 +76,19 @@ describe('buildSiteInfo -- capability rows', () => {
     expect(info.capabilityRows[0]).toMatchObject({ capability: 'web.context', on: false, canTurnOn: true, patterns: ['https://example.com'] })
   })
 
+  it('the two reads of the browser each get a row of their own words, and only install.id carries the line that says what it needs', () => {
+    const manifest = manifestWith({ integrations: { list: true }, install: { id: true } })
+    const held: Grant[] = [grant({ capability: 'install.id', patterns: [] })]
+
+    const info = buildSiteInfo(APP, manifest, held, [], true)
+
+    expect(info.capabilityRows).toEqual([
+      { capability: 'integrations.list', on: false, canTurnOn: true, warning: false, message: 'See which integrations you have installed', patterns: [] },
+      { capability: 'install.id', on: true, canTurnOn: true, warning: false, message: 'Recognise this computer on this site', detail: 'Needs usage statistics to be on.', patterns: [] }
+    ])
+    expect(buildSiteInfo(APP, manifest, [], [], true).capabilityRows[1]).toMatchObject({ on: false, detail: 'Needs usage statistics to be on.' })
+  })
+
   it('a manifest declaring nothing renders no capability rows', () => {
     const info = buildSiteInfo(APP, manifestWith({}), [], [], true)
     expect(info.capabilityRows).toEqual([])

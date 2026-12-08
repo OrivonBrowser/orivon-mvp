@@ -1,4 +1,4 @@
-// The functions the node's page provides for `IPFS_0_1` and `IPFS_0_2`'s read and store groups, over the reads (`read.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
+// The functions the node's page provides for `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`'s read and store groups, over the reads (`read.ts`, `named-reads.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
 // installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), the list of pins is empty
 // (nothing is kept for no site, which is how the browser's own test of the node at install calls it), and every other keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
 // never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
@@ -9,6 +9,7 @@ import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.j
 import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
 import type { Keeps } from './keep.js'
+import type { NamedReads } from './named-reads.js'
 import { canonicalCid } from './read.js'
 import type { Reads } from './read.js'
 
@@ -16,11 +17,17 @@ export interface ProvidedDeps {
   readonly reads: Reads
   readonly keeps: Keeps
   readonly imports: ImportBook
+  /** What `IPFS_0_3` reads beside a content id: the names that change, the node's blocks and the signed records. */
+  readonly named: NamedReads
   /** `orivonIntegration.refusal`, `orivonIntegration.limit` and `orivonIntegration.unavailable`. */
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
 }
+
+/** What a lookup of providers is asked for when the page names neither: the time and the number of peers the standard's description says. */
+const DEFAULT_PROVIDERS_MS = 8_000
+const DEFAULT_PROVIDERS = 20
 
 type Reply = { readonly ok: boolean, readonly failure?: CodeFailure, readonly reason?: string }
 type Failed = { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
@@ -28,6 +35,7 @@ type Failed = { readonly ok: false, readonly failure: CodeFailure, readonly reas
 export interface Provided {
   readonly IPFS_0_1: IntegrationImplementation
   readonly IPFS_0_2: IntegrationImplementation
+  readonly IPFS_0_3: IntegrationImplementation
 }
 
 /** The time left of the call, for a pin that must end with it; none when the function has no deadline. */
@@ -124,7 +132,37 @@ export function createProvided (deps: ProvidedDeps): Provided {
     }
   }
 
-  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing } }
+  /** What the third version reads beside `get` and `stat`, each in the space of the site that asks: what a name points at now, a block, who provides a content id, and the signed record of a name. */
+  const named: IntegrationImplementation = {
+    nameGet: async (context: IntegrationCallContext, name: unknown, path?: unknown) => {
+      const reply = await deps.named.nameGet(space(context), text(name), optional(path), MAX_CODE_READ_BYTES, context.signal)
+      return reply.ok ? reply.bytes : failureOf(deps, reply, false)
+    },
+    resolve: async (context: IntegrationCallContext, name: unknown) => {
+      const reply = await deps.named.resolve(space(context), text(name), context.signal)
+      return reply.ok ? { cid: reply.cid, ...(reply.sequence !== undefined && { sequence: reply.sequence }) } : failureOf(deps, reply, false)
+    },
+    block: async (context: IntegrationCallContext, cid: unknown, options?: unknown) => {
+      const network = (options as { readonly network?: boolean } | undefined)?.network === true
+      const reply = await deps.named.block(space(context), text(cid), network, context.signal, msLeft(context))
+      return reply.ok ? reply.bytes : failureOf(deps, reply, false)
+    },
+    providers: async (context: IntegrationCallContext, cid: unknown, options?: unknown) => {
+      const asked = options as { readonly timeoutMs?: number, readonly max?: number } | undefined
+      const reply = await deps.named.providers(space(context), text(cid), asked?.timeoutMs ?? DEFAULT_PROVIDERS_MS, asked?.max ?? DEFAULT_PROVIDERS, context.signal, msLeft(context))
+      return reply.ok ? { count: reply.providers.count, complete: reply.providers.complete, peers: [...reply.providers.peers] } : failureOf(deps, reply, false)
+    },
+    nameRecord: async (context: IntegrationCallContext, name: unknown) => {
+      const reply = await deps.named.nameRecord(space(context), text(name), context.signal, msLeft(context))
+      if (!reply.ok) return failureOf(deps, reply, false)
+      const { answer } = reply
+      if (answer.state === 'none') return { state: 'none' }
+      if (answer.state === 'ended') return { state: 'ended', ...(answer.sequence !== undefined && { sequence: answer.sequence }), validUntil: answer.validUntil }
+      return { state: 'found', record: answer.record, value: answer.value, ...(answer.sequence !== undefined && { sequence: answer.sequence }), validUntil: answer.validUntil }
+    }
+  }
+
+  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing }, IPFS_0_3: { ...read, ...store, ...importing, ...named } }
 }
 
 export type { Reply }

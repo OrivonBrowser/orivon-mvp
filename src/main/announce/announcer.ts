@@ -20,6 +20,9 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import { lifetimeAsked } from './name-lifetime.js'
+import { createNameKeeping } from './name-keeping.js'
+import type { NameKeeping } from './name-keeping.js'
 import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
@@ -64,7 +67,7 @@ export type Announced =
 
 export type Named =
   | NotAnnounced
-  | { readonly verdict: 'ok', readonly name: string, readonly sequence: number, readonly peers: number }
+  | { readonly verdict: 'ok', readonly name: string, readonly sequence: number, readonly peers: number, readonly put?: 'done' | 'pending' }
 
 export interface PublishedSite {
   readonly cid: string
@@ -119,7 +122,7 @@ export interface AnnouncerDeps {
   readonly pinning?: PinningSide | undefined
 }
 
-export interface Announcer {
+export interface Announcer extends NameKeeping {
   provide: (call: AnnounceCall, cid: string) => Promise<Announced>
   unprovide: (call: AnnounceCall, cid: string) => Promise<boolean>
   published: (call: AnnounceCall) => Promise<PublishedList>
@@ -127,9 +130,10 @@ export interface Announcer {
    * The addresses this computer published for `call.caller`, to be told apart from one it did not: `ipns://` for each key it made and `ipfs://` for each folder it announced.
    * Not counted in the report: a name change that finds none shows its warning and goes on.
    */
-  addresses: (call: AnnounceCall) => Promise<readonly string[]>
+  publishedAddresses: (call: AnnounceCall) => Promise<readonly string[]>
   keyCreate: (call: AnnounceCall, label: string) => Promise<{ readonly label: string, readonly name: string }>
-  namePublish: (call: AnnounceCall, label: string, cid: string) => Promise<Named>
+  /** `lifetime` is the seconds the record stays valid, when the page named one: the node's default when it did not. */
+  namePublish: (call: AnnounceCall, label: string, cid: string, lifetime?: number) => Promise<Named>
   /** The yes answers kept, for a test and for a Delete of a site. */
   readonly yes: YesBook
 }
@@ -166,10 +170,15 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   /** Whether visitors have a way to reach this computer: a relay the person named, or the router's port. */
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens?.() === true
 
-  /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
+  /** Throws `unavailable`, in words that name the switch, once the request is known to be well formed and before anything else is asked of anyone. Every call of a site that makes or uses a key or a name stops here when announcing is off. */
+  function needSwitch (): void {
+    if (!announcing()) stopSaying('paused', PAUSED_WORDS)
+  }
+
+  /** Throws `unavailable`, in words that name the missing way or the switch. Only an announce needs a way: the keys a site makes (`keyCreate`) are not held to one, since a node answers them before it has been started to publish. */
   function needWay (): void {
     if (!hasWay()) stopSaying('no-way', NO_WAY_WORDS)
-    if (!announcing()) stopSaying('paused', PAUSED_WORDS)
+    needSwitch()
   }
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
@@ -188,19 +197,20 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     return answer.op === 'keys' ? answer.keys : failedWith('unavailable')
   }
 
-  async function providedBy (call: AnnounceCall): Promise<{ readonly provided: readonly IpfsProvided[] } & NodeReach> {
-    const answer = await ofNode(call, { op: 'provided' })
-    return answer.op === 'provided' ? answer : failedWith('unavailable')
-  }
-
   /**
    * What the node announces, or `idle` when it runs but was not started to publish: it is started that way by the person's first yes (`../verifier/publish-port.ts`), so
-   * until then it announces nothing and keeps no key a page could list, which is an answer and no failure. A node that does not answer is still `unavailable`.
+   * until then it announces nothing, which is an answer and no failure; its keys answer as on every start. A node that does not answer is still `unavailable`.
    */
   async function providedOrIdle (call: AnnounceCall): Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | 'idle'> {
     const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, call.ms, call.origin, call.signal, call.sender)
     if (reply.ok) return reply.published.op === 'provided' ? reply.published : failedWith('unavailable')
     return reply.failure === 'unavailable' && reply.reason === lacksWords('provide') ? 'idle' : failedWith(reply.failure, reply.reason)
+  }
+
+  /** The roots the caller announces now, none from a node that was not started to announce: it has no routes for it and so announces nothing, which is no failure of a call that asks only whether one root is announced. */
+  async function announcedRoots (call: AnnounceCall): Promise<readonly IpfsProvided[]> {
+    const found = await providedOrIdle(call)
+    return found === 'idle' ? [] : found.provided
   }
 
   /** The host of the pinning service set now, or undefined for none, and for one that cannot be read: the announce goes on without a copy. */
@@ -326,6 +336,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
+  const nameKeeping = createNameKeeping({ ofNode, providedOrIdle, announcing, changed, stats })
+
   const watchReach = createReachWatch({
     hasWay: () => deps.reach !== undefined && hasWay(),
     settled: () => deps.reach?.settled() ?? true,
@@ -341,6 +353,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
 
   return {
     yes,
+    ...nameKeeping,
 
     async provide (call, raw) {
       try {
@@ -400,7 +413,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const found = asked ? await providedOrIdle(call) : undefined
         const idle = found === 'idle'
         const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = found === undefined || idle ? { provided: [], reachable: false } : found
-        const keys = found === undefined || idle ? [] : await keysOf(call)
+        const keys = found === undefined ? [] : await keysOf(call)
         // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
         const announcedRoots = new Set(announced.provided.map((item) => item.cid))
         const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots.filter((cid) => announcedRoots.has(cid)), AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))
@@ -427,18 +440,18 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       }
     },
 
-    async addresses (call) {
+    async publishedAddresses (call) {
       const keys = await keysOf(call)
       const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
       const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
-      const announced = hasWay() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
+      const announced = hasWay() && roots.length > 0 ? (await announcedRoots(call)).filter((item) => roots.includes(item.cid)) : []
       return [...keys.map((key) => `ipns://${key.name}`), ...announced.map((item) => `ipfs://${item.cid}`)]
     },
 
     async keyCreate (call, label) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
-        needWay()
+        needSwitch()
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
@@ -450,16 +463,19 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       }
     },
 
-    async namePublish (call, label, raw) {
+    async namePublish (call, label, raw, lifetime) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
         const cid = canonicalCid(raw) ?? refused()
-        needWay()
+        const lifetimeSeconds = lifetimeAsked(lifetime)
+        if (lifetimeSeconds === 'invalid') return refused()
+        needSwitch()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
         if (!await keeps(call, cid)) return refused()
-        // A name for a folder not announced yet is the first word of it on the network: it goes through the same check and the same yes.
-        if (!(await providedBy(call)).provided.some((item) => item.cid === cid)) {
+        // A name for a folder not announced yet is the first word of it on the network: it goes through the same check and the same yes, and so needs a way to be reached.
+        if (!(await announcedRoots(call)).some((item) => item.cid === cid)) {
+          if (!hasWay()) stopSaying('no-way', NO_WAY_WORDS)
           const held = await permitted(call, cid)
           if (held !== undefined) {
             stats.named(held.verdict)
@@ -467,11 +483,11 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
           }
         }
         if (call.signal.aborted) return stopped()
-        const answer = await ofNode(call, { op: 'name-publish', label, cid })
+        const answer = await ofNode(call, { op: 'name-publish', label, cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) })
         if (answer.op !== 'name-publish') return failedWith('unavailable')
         stats.named('ok')
         changed()
-        return { verdict: 'ok', name: answer.name, sequence: answer.sequence, peers: answer.peers }
+        return { verdict: 'ok', name: answer.name, sequence: answer.sequence, peers: answer.peers, ...(answer.put !== undefined && { put: answer.put }) }
       } catch (error) {
         stats.named(outcomeOf(error))
         throw error

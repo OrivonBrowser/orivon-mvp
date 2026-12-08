@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { KEEP_PAGE_WORDS, NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, NO_WAY_WORDS, PAUSED_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
+import { CANNOT_KEEP_WORDS, KEEP_PAGE_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, NO_WAY_WORDS, PAUSED_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
 
 describe('the words a page may be told of the node that keeps its folders', () => {
-  it('are the six of the set, and the host tells four of them as its reason', () => {
-    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_DOWN_WORDS]) expect(keepWordsOf(words)).toBe(words)
-    expect(KEEP_PAGE_WORDS).toEqual([NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS])
+  it('are the nine of the set, and the host tells seven of them as its reason', () => {
+    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]) expect(keepWordsOf(words)).toBe(words)
+    expect(KEEP_PAGE_WORDS).toEqual([NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS])
+  })
+
+  it('tell a fault of this computer, a node busy with other content and content the node cannot check apart from one another and from content the network lacks', () => {
+    expect(new Set([NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS, NOT_ON_NETWORK_WORDS, NODE_DOWN_WORDS]).size).toBe(5)
+    expect(NODE_BUSY_WORDS).toContain('ask again when it is done')
+    expect(NODE_FAULT_WORDS).toContain('not of the network')
   })
 
   it('leave the two the announcer says of its own switches out of what a host reason may carry', () => {
@@ -27,5 +33,10 @@ describe('the words a page may be told of the node that keeps its folders', () =
     const lacks = (['add', 'pin', 'car', 'provide', 'ipns', 'sealed-keys'] as const).map(lacksWords)
     expect(new Set(lacks).size).toBe(6)
     expect(lacksWords('provide')).toContain('announce content')
+  })
+
+  it('name a node that cannot answer a name\'s publish before it has finished', () => {
+    expect(lacksWords('ipns-publish-background')).toContain('answer a publish before it has finished')
+    expect(lacksWords('ipns-publish-background')).not.toBe(lacksWords('ipns-put-background'))
   })
 })

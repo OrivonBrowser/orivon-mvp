@@ -529,15 +529,20 @@ describe('the IPFS node\'s manifest', () => {
     }
   })
 
-  it('declares what the host starts the node with: the read side, publishing with sealed keys, and hole punching', () => {
+  it('declares what the host starts the node with: the read side, publishing with sealed keys, and hole punching; the words the node answers a request with (`providers`, `ipns-put` and the others) are read from its health answer and are no manifest word', () => {
     expect(manifest.features).toEqual(['add', 'pin', 'car', 'publish', 'sealed-keys', 'punch'])
   })
 
-  it('pins the build that punches holes: its CID and the hash of the one file that differs from the build before it', () => {
-    expect(manifest.cid).toBe('bafybeibqi6nbtdbordk3mc5g5rell6x6sl7hkavsbj4vhryilsbvglnhce')
+  it('pins the build whose key, put, kept and providers routes answer on a start without --publish: its CID and the hash of the one file that differs from the build before it', () => {
+    expect(manifest.cid).toBe('bafybeibfyawka6fqp62tix55af72nv3c3tecpfcjbkmkdbytgkwdwqsf44')
     const core = manifest.files.find((file) => file.name === 'ipfs-node.core.wasm')
-    expect(core).toEqual({ name: 'ipfs-node.core.wasm', bytes: 18_083_423, sha256: '95bd848c6b99f2c0d6cc3dfcf2a8c81d25b0aa4f49bcbfca90707f49993756a6' })
+    expect(core).toEqual({ name: 'ipfs-node.core.wasm', bytes: 18_383_110, sha256: '63f3be4ec211dc2c8163708c04c5d3547bd44107d195b4429462c86e585ba314' })
     const glue = manifest.files.find((file) => file.name === 'ipfs-node.js')
     expect(glue?.sha256).toBe('65e491baed9cf5cc523159007bc5f095bcb3fe1220edf09bab8ac6bc5b4607de')
+    expect(manifest.files.filter((file) => file.name.startsWith('ipfs-node.core') && file.name !== 'ipfs-node.core.wasm').map((file) => file.sha256)).toEqual([
+      '0951f6f06ceb2f8eeaf08cb8795d9c0d736c7ddbd0f59de907a7445cb74f4b44',
+      '9f41ab2d3dd7205c7e11485e6dabf12283ea21a0e41e98c5c87491b8829c6043',
+      'b2af96affe99d9933542ab583edce875939e92459b5796c61e2c6d029ba84cec'
+    ])
   })
 })

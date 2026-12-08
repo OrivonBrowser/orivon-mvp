@@ -22,7 +22,7 @@ describe('the Swarm package\'s declaration', () => {
     if (!read.ok) throw new Error(read.reason)
     expect(read.manifest.id).toBe('orivon.swarm')
     expect(read.manifest.integrations?.map((each) => each.id)).toEqual(['swarm-node', 'swarm'])
-    expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2'] })
+    expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3'] })
     expect(SWARM_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['GNOSIS_NET_0_1'])
     expect(SWARM_NODE_DECLARATION.capabilities?.net?.tcp?.connect).toContain(`localhost:${String(SWARM_API_PORT)}`)
     expect(SWARM_NODE_DECLARATION.capabilities?.secrets).toEqual({})

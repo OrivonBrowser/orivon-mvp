@@ -40,6 +40,7 @@ import type {
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
 import type { OrivonFetch } from './fetch.js'
+import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { OrivonPay } from './pay.js'
 import type { SecureTcpServer } from './secure-listen.js'
@@ -64,6 +65,8 @@ export interface Orivon {
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  /** What is installed in this browser (`installed.ts`). */
+  readonly integrations: OrivonIntegrations
   /** Ask the browser for standard codes (`standards.ts`); the site never names who answers. */
   readonly use: OrivonUse
   /** Ask the browser for a payment (`pay.ts`); the site never names a wallet, a facilitator or a route. */

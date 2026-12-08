@@ -1,9 +1,10 @@
 // What the control channel reads, live, from the subsystem context. Split out of ./ipc-validation.ts, which
 // keeps the payload shapes and validators and re-exports these names.
 
-import type { CapabilityRequest, MarkResult, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, InstalledPackage, MarkResult, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
 import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { InstallHost } from './install-host.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
 
 /**
@@ -184,5 +185,18 @@ export interface CompatCtx {
   readonly compat?: CompatHost | undefined
 }
 
+/**
+ * What `orivon.integrations.installed`, `orivon.integrations.install` and `orivon.app.clientId` reach in the browser, live like the rest of the context: each is built
+ * with the shell's services, after the broker is wired. The grant of the two reads is the broker's check, made before either runs.
+ */
+export interface BrowserReadsCtx {
+  /** The packages installed in this browser, built-ins included. */
+  readonly installedIntegrations?: (() => Promise<readonly InstalledPackage[]>) | undefined
+  /** This computer's id for `origin`; rejects `unavailable` while usage statistics are off. */
+  readonly clientId?: ((origin: string) => Promise<string>) | undefined
+  /** What `orivon.integrations.install` reaches: the person's sheet and the install behind it. No grant is checked before it: the person's answer in the sheet is the consent. */
+  readonly installHost?: InstallHost | undefined
+}
+
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & FetchCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & FetchCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx & BrowserReadsCtx

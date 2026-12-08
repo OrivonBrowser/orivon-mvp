@@ -56,10 +56,10 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     expect(offending).toEqual([])
   })
 
-  it('has no field of an install request to carry it: a request names a site, the ids, the tab, a wait and a way to stop, and nothing else', () => {
+  it('has no field of an install request to carry it: a request names a site, the ids, the tab, a wait, a way to stop, the page that asked with what it checks and the manifest of the site that page named, read already, and nothing else', () => {
     const runner = readFileSync(join(ROOT, 'src/main/integrations/install-runner.ts'), 'utf8')
     const plan = readFileSync(join(ROOT, 'src/main/integrations/install-plan.ts'), 'utf8')
-    expect([...fieldsOf(plan, 'InstallPlanRequest'), ...fieldsOf(runner, 'InstallRunRequest')].sort()).toEqual(['boundMs', 'caller', 'hintedUrl', 'ids', 'signal'])
+    expect([...fieldsOf(plan, 'InstallPlanRequest'), ...fieldsOf(runner, 'InstallRunRequest')].sort()).toEqual(['askedBy', 'boundMs', 'caller', 'hintedUrl', 'ids', 'page', 'read', 'signal'])
   })
 
   it('reads its test sites only where the compiled-in developer flag is set', () => {

@@ -40,6 +40,23 @@ export interface OrivonApp {
   requestSchemeHandler(scheme: string): Promise<boolean>
   /** Whether the person has chosen this app as the default for `scheme`. False for a scheme the manifest does not declare. */
   isSchemeHandler(scheme: string): Promise<boolean>
+  /**
+   * This computer's id for this site: 64 lower-case hex characters, the same on
+   * every call, every restart, in every profile and every OS account of this
+   * computer, after a reinstall, and after the person clears the site's data,
+   * and different for every other site. It is made from the install id the
+   * usage statistics already send and this origin alone, so no site can
+   * recover the install id or match its id with another site's; the statistics
+   * server, which receives the install id, can compute any site's value, to
+   * confirm that an id belongs to an install that sends usage statistics.
+   * Needs the `install.id` grant.
+   *
+   * Rejects `'denied'` with no live `install.id` grant, and `'unavailable'`
+   * while the person has usage statistics off (they never turned them on, or
+   * turned them off later), and in a private window: the id exists only where
+   * usage statistics run.
+   */
+  clientId(): Promise<string>
 }
 
 export interface CapabilityRequest {

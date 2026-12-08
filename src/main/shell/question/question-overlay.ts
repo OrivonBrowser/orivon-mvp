@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../../overlays/overlay-types.js'
 import { createKeyQuiet } from '../../overlays/key-quiet.js'
+import { createPressGate } from '../../overlays/press-gate.js'
 import { slotClosed } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../window-registry.js'
 import { amountAllows, doublePressNote, liveDoublePress, onIds } from './question-rows.js'
@@ -184,9 +185,8 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
     // A key typed at the page when the question appears, or Tab, Tab, Enter at it, must not reach a guarded button: the keyboard has to be quiet for the guard's length too.
     const keys = createKeyQuiet(now)
     // A double-press button answers only once the pointer or the focus has arrived on it after the guard, and then on its second press within DOUBLE_PRESS_MS.
-    let armed: number | null = null
-    let firstPress: { button: number, at: number } | null = null
-    const disarm = (): void => { armed = null; firstPress = null }
+    const presses = createPressGate<number>(now, DOUBLE_PRESS_MS)
+    const disarm = (): void => { presses.disarm() }
     /** What the panel is sent for `entry`: the question as main holds it now, with the rows, the pick and the numbers the person has moved. */
     const viewShown = (entry: Held): QuestionView => {
       const view = viewOf(entry.id, entry.spec)
@@ -254,7 +254,7 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
           if (entry?.spec.choices === undefined) return undefined
           entry.switched = new Set(onIds(entry.spec.choices, moved.chosen))
           // Both presses of a double press must confirm the same rows: a switch moved in between starts the first press over.
-          firstPress = null
+          presses.forgetFirst()
           const live = liveDoublePress(entry.spec, entry.switched)
           send({ type: 'double', buttons: live, note: doublePressNote(entry.spec, live) })
           return true
@@ -278,13 +278,8 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (arrival !== undefined) {
           const held = arrival.id === shownId ? heldQuestion(arrival.id) : undefined
           if (held === undefined) return undefined
-          if (arrival.type === 'leave') {
-            if (armed === arrival.button) disarm()
-          } else if (liveDoublePress(held.spec, held.switched).includes(arrival.button) && shownAt !== null && now() - shownAt >= GUARD_MS) {
-            // Arriving again while armed is the same pointer moving inside the button: the first press stands.
-            if (armed !== arrival.button) firstPress = null
-            armed = arrival.button
-          }
+          if (arrival.type === 'leave') presses.leave(arrival.button)
+          else if (liveDoublePress(held.spec, held.switched).includes(arrival.button) && shownAt !== null && now() - shownAt >= GUARD_MS) presses.arrive(arrival.button)
           return true
         }
         const answer = asAnswer(command)
@@ -297,12 +292,12 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         const named = answer.chosen === undefined || spec.choices === undefined ? new Set<string>() : new Set(onIds(spec.choices, answer.chosen))
         const double = new Set([...liveDoublePress(spec, entry.switched), ...liveDoublePress(spec, named)])
         if (double.has(answer.button)) {
-          if (armed !== answer.button) {
+          const pressed = presses.press(answer.button)
+          if (pressed === 'unarmed') {
             send({ type: 'hint', button: answer.button })
             return undefined
           }
-          if (firstPress === null || firstPress.button !== answer.button || now() - firstPress.at > DOUBLE_PRESS_MS) {
-            firstPress = { button: answer.button, at: now() }
+          if (pressed === 'first') {
             send({ type: 'pressed', button: answer.button, ms: DOUBLE_PRESS_MS })
             return undefined
           }

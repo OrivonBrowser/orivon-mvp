@@ -3,7 +3,7 @@
 
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { MappingState, PunchFailure, PunchState } from '../../../protocols/ipfs-node/reach.js'
-import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKept, IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import { lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
@@ -17,6 +17,7 @@ import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
 export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 export const OTHER = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
 export const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+export const PEER = '12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 export const SITE = 'site:https://a.example'
 export const OTHER_SITE = 'site:https://b.example'
 
@@ -73,11 +74,19 @@ export interface Setup {
     /** What each caller has announced, with when a peer took the record. */
     provided: Record<string, IpfsProvided[]>
     keys: Record<string, IpfsKey[]>
+    /** The names each caller keeps put again, as the host lists them. */
+    kept: Record<string, IpfsKept[]>
+    /** What the host answers a put of a record: a put that is done, with two peers, unless a test says otherwise. */
+    putAnswer: Extract<IpfsPublished, { readonly op: 'name-put' }> | undefined
+    /** How far a node that answers a name's publish early says the put got: `pending` with no peers, or `done` with two; left out, a node that waits for the walk. */
+    publishPut: 'done' | 'pending' | undefined
+    /** The node's peer id and the addresses it can be dialled at, as the host answers them. */
+    peer: { peer: string, addresses: string[] }
     pinsFailure: CodeFailure | undefined
     nodeFailure: CodeFailure | undefined
     /** The reason the host gives for the failure of the pins or of the node, as it states it. */
     failureReason: string
-    /** The node runs but was not started to publish, as it is until the person's first yes: it answers the operations that announce and name with the words of a node that lacks them. */
+    /** The node runs but was not started to publish, as it is until the person's first yes: it answers the operations that announce with the words of a node that lacks them, and keeps keys and names as on every start. */
     idle: boolean
     askBefore: boolean
     /** What the person's mode answers in the person's place: nothing by default. */
@@ -119,6 +128,10 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     pins: { [SITE]: [CID], [OTHER_SITE]: [CID, OTHER] },
     provided: {},
     keys: { [SITE]: [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }] },
+    kept: {},
+    putAnswer: undefined,
+    publishPut: undefined,
+    peer: { peer: PEER, addresses: [`/ip4/93.184.216.34/tcp/4821/p2p/${PEER}`] },
     pinsFailure: undefined,
     nodeFailure: undefined,
     failureReason: 'x',
@@ -133,7 +146,9 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
   const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
     const failed = (failure: CodeFailure, reason = 'x'): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason }) as HostReplies['ipfs-publish']
     if (state.nodeFailure !== undefined) return failed(state.nodeFailure, state.failureReason)
-    if (state.idle) return failed('unavailable', lacksWords(op.op === 'provide' || op.op === 'unprovide' || op.op === 'provided' ? 'provide' : 'ipns'))
+    // A node started to keep and not to announce answers keys and names, and lacks the routes of an announce and where it can be dialled.
+    if (state.idle && (op.op === 'provide' || op.op === 'unprovide' || op.op === 'provided')) return failed('unavailable', lacksWords('provide'))
+    if (state.idle && op.op === 'peer-addresses') return failed('unavailable', lacksWords('addresses'))
     const published = (answer: IpfsPublished): HostReplies['ipfs-publish'] => ({ ok: true, published: answer })
     const own = state.provided[caller] ?? (state.provided[caller] = [])
     const keys = state.keys[caller] ?? (state.keys[caller] = [])
@@ -156,8 +171,24 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
       case 'name-publish': {
         const key = keys.find((item) => item.label === op.label)
         if (key === undefined) return failed('not-found')
-        return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: 2 })
+        return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: state.publishPut === 'pending' ? 0 : 2, ...(state.publishPut !== undefined && { put: state.publishPut }) })
       }
+      case 'name-put': {
+        const answer: Extract<IpfsPublished, { readonly op: 'name-put' }> = state.putAnswer ?? { op: 'name-put', verdict: 'ok', sequence: 4, validUntil: 1_900_000_000_000, checked: 'network', put: 'done', peers: 2 }
+        if (answer.verdict === 'ok' && op.every !== undefined) {
+          const rows = state.kept[caller] ?? (state.kept[caller] = [])
+          rows.splice(0, rows.length, ...rows.filter((row) => row.name !== op.name), { name: op.name, value: '/ipfs/' + CID, validUntil: answer.validUntil, every: op.every, ...(answer.sequence !== undefined && { sequence: answer.sequence }) })
+        }
+        return published(answer)
+      }
+      case 'name-kept': return published({ op: 'name-kept', kept: [...(state.kept[caller] ?? [])] })
+      case 'name-unkeep': {
+        const rows = state.kept[caller] ?? []
+        const had = rows.some((row) => row.name === op.name)
+        state.kept[caller] = rows.filter((row) => row.name !== op.name)
+        return published({ op: 'name-unkeep', kept: had })
+      }
+      case 'peer-addresses': return published({ op: 'peer-addresses', ...state.peer })
     }
   }
   const announcer = createAnnouncer({

@@ -12,7 +12,8 @@ informativa è [`notice.md`](notice.md), che è il testo di riferimento se le du
 > - La telemetria è **una tua scelta**: all'ingresso una finestra chiede con due pulsanti uguali, e le
 >   Impostazioni hanno un interruttore. Se è spenta, non si misura e non si invia nulla.
 > - Conta il **tempo**: per quanto usi il browser, e per quanto su siti Web3, Web2.5 e altri. Nomina
->   un sito solo se è un sito Web3 o Web2.5 con un nome pubblico.
+>   un sito solo se è un sito Web3 o Web2.5 con un nome pubblico. Per i pacchetti di integrazioni aggiunti
+>   tramite un sito Featured, conta anche quali sono installati e in quanti giorni ciascuno è stato usato.
 > - **Non invia indirizzi di pagine, testi cercati o cronologia, e il tuo indirizzo IP non viene
 >   mai scritto su disco.**
 > - Va al **nostro server** (`telemetry.orivonstack.com`), gestito da noi, senza società di analisi
@@ -33,24 +34,26 @@ privacy@orivonstack.com.
 
 Partono due messaggi: quando attivi la telemetria, quando apri e quando chiudi il browser, circa
 una volta al giorno nel frattempo, e una volta in più all'inizio del mese per chiudere i totali del mese
-precedente. Un altro messaggio parte quando chiedi di cancellare i tuoi dati. In Impostazioni > Privacy vedi il testo esatto di ciascuno, prima e dopo
+precedente. Un terzo, il rapporto sui pacchetti, parte insieme a loro solo se hai aggiunto un pacchetto di integrazioni
+tramite un sito che Orivon elenca tra i Featured. Un altro messaggio parte quando chiedi di cancellare i tuoi dati. In Impostazioni > Privacy vedi il testo esatto di ciascuno, prima e dopo
 l'invio.
 
 | Campo | Messaggio | Che cos'è |
 |---|---|---|
 | `schema` | tutti | La versione del formato del messaggio, un numero |
-| `installId` | rapporto d'uso, rapporto sui siti, richiesta di cancellazione | Un identificativo di questo computer, di 32 caratteri. Deriva dall'ID macchina del sistema operativo passato in una funzione di hash a senso unico, quindi non si può risalire all'ID macchina. È lo stesso per tutti i profili del browser su questo computer, e per una versione avviata dai sorgenti e una installata. Viene creato solo dopo che attivi la telemetria. Lo porta anche il rapporto sui siti, così i rapporti falsificati da un programma si distinguono dai tuoi |
-| `stream` | rapporto d'uso, rapporto sui siti | Un valore casuale creato una volta per ogni profilo del browser. Due profili aperti insieme vengono contati entrambi e sommati come un solo computer grazie all'ID di installazione, quindi non sono due persone |
+| `installId` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti, richiesta di cancellazione | Un identificativo di questo computer, di 32 caratteri. Deriva dall'ID macchina del sistema operativo passato in una funzione di hash a senso unico, quindi non si può risalire all'ID macchina. È lo stesso per tutti i profili del browser su questo computer, e per una versione avviata dai sorgenti e una installata. Viene creato solo dopo che attivi la telemetria. Lo porta anche il rapporto sui siti, così i rapporti falsificati da un programma si distinguono dai tuoi |
+| `stream` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | Un valore casuale creato una volta per ogni profilo del browser. Due profili aperti insieme vengono contati entrambi e sommati come un solo computer grazie all'ID di installazione, quindi non sono due persone |
 | `country` | rapporto d'uso | Il paese del fuso orario del tuo computer, come codice di due lettere quale `IT` o `US`, ricavato sul tuo computer dall'impostazione del fuso orario; `unknown` quando il fuso orario non indica un paese, come `UTC`. È il paese del fuso orario, non la prova di dove ti trovi, e non viene mai preso dal tuo indirizzo IP |
 | `flavour` | rapporto d'uso | Se hai installato Orivon da un installatore con il nome di un'app, quale app (per esempio `freetube`); altrimenti `null`. Non si invia nient'altro sull'installatore: né il nome del file, né da dove proviene |
-| `version` | rapporto d'uso, rapporto sui siti | La versione di Orivon Browser |
-| `period` | rapporto d'uso, rapporto sui siti | Il mese, per esempio `2026-10`. Il messaggio è un totale del mese finora, inviato di nuovo con un totale più grande nei giorni seguenti |
+| `version` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | La versione di Orivon Browser |
+| `period` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | Il mese, per esempio `2026-10`. Il messaggio è un totale del mese finora, inviato di nuovo con un totale più grande nei giorni seguenti |
 | `activeSec` | rapporto d'uso | Secondi del mese in cui usavi il browser: finestra in primo piano e tu attivo |
 | `backgroundSec` | rapporto d'uso | Secondi del mese in cui il browser era in esecuzione senza che lo usassi |
 | `classes.web3` | rapporto d'uso | Dei secondi attivi, quelli su siti Web3 (verificati per intero, senza un server che possa cambiare ciò che ricevi) |
 | `classes.web25` | rapporto d'uso | Dei secondi attivi, quelli su siti Web2.5 (verificati in parte) |
 | `classes.web2` | rapporto d'uso | Dei secondi attivi, quelli su normali siti Web2. Solo un totale: nessun sito viene nominato |
 | `sites` | rapporto sui siti | Per ogni sito Web3 o Web2.5 con un nome pubblico, i secondi attivi nel mese |
+| `packages` | rapporto sui pacchetti | Per ogni pacchetto di integrazioni aggiunto tramite un sito che Orivon elenca tra i Featured, se è ancora installato e in quanti giorni del mese è stato usato finora |
 
 Come è scritto `sites`. Ogni chiave è `web3:<nome>` o `web25:<nome>`, per esempio
 `web3:vitalik.eth` o `web25:app.example.org`, e il suo valore è un numero di secondi. `<nome>`
@@ -62,6 +65,13 @@ cercarlo: un sito Web2.5 con un nome interno sotto un dominio pubblico, come
 `intranet.example.com`, verrebbe nominato. I normali siti Web2 non vengono mai annotati, nemmeno sul
 tuo computer: esistono solo dentro il totale `classes.web2`.
 
+Come è scritto `packages`. Ogni chiave è il nome di un pacchetto, per esempio `org.example.tool`, e il suo valore dice `installed` (vero o falso) e
+`daysUsed` (un numero di giorni). Viene nominato solo un pacchetto che hai aggiunto quando la pagina di un'app della riga Featured di Orivon ha chiesto a Orivon di aggiungerlo e
+tu hai premuto Aggiungi nella finestra mostrata da Orivon: un pacchetto aggiunto in un altro modo (scrivendo il suo indirizzo, con Aggiungi da un sito, o uno che arriva con Orivon) non viene mai
+nominato, né conservato per questo. Un pacchetto è usato in un giorno (UTC) quando una delle sue integrazioni ha risposto a una chiamata che Orivon le ha fatto, o quando la
+pagina del pacchetto è stata aperta; un giorno conta una volta sola per quanto spesso accada, e un pacchetto senza alcuna integrazione a cui si fanno chiamate conta solo tramite la sua
+pagina. Un pacchetto che rimuovi resta nel rapporto di quel mese come non installato.
+
 Che cosa resta fuori, detto chiaramente. Nessun indirizzo di pagina, nessun percorso, nessun testo
 cercato, nessun titolo di pagina, nessun segnalibro, nessuna password, nessun nome di file,
 nessun elenco dell'ordine o degli orari delle tue visite, nessun identificativo pubblicitario. Il
@@ -69,6 +79,12 @@ rapporto sui siti nomina siti Web3 e Web2.5 pubblici e i secondi trascorsi su ci
 mese: è la cosa più vicina a un'informazione di navigazione che inviamo. Viene inviato con il tuo ID
 di installazione: i siti in cui passi il tempo sono quindi collegati a quell'ID per il mese e per
 il mese dopo, e poi restano solo come totali per sito senza ID, come dice la sezione seguente.
+
+Un sito che permetti può ottenere un id per questo computer. Finché la telemetria è attiva, un sito che lo chiede e che tu permetti (la
+riga "Riconosci questo computer su questo sito") può ottenere un id per questo computer su quel solo sito, ricavato dal tuo ID di
+installazione con una funzione di hash a senso unico con chiave. È diverso per ogni sito, uguale in ogni profilo di questo computer, e il
+sito non può risalire al tuo ID di installazione. Il nostro server, che riceve il tuo ID di installazione, può ricavare lo stesso id, per
+confermare che appartiene a un'installazione che invia statistiche d'uso. Con la telemetria spenta, nessun sito ne ottiene uno.
 
 Inviato quando attivi la telemetria, quando apri e quando chiudi il browser, circa una volta al
 giorno nel frattempo, e una volta in più all'inizio del mese per chiudere i totali del mese precedente. Non si invia nulla da una versione di sviluppo, da una
@@ -112,6 +128,9 @@ e per questo puoi chiederci di cancellarle.
   conservato per il mese; un mese dopo la chiusura del mese viene ridotto a totali per sito per
   tutti gli utenti insieme, e i singoli rapporti vengono cancellati. Fino ad allora ogni riga
   porta il tuo ID di installazione; dopo, nessun ID.
+- **Rapporti sui pacchetti**: un elenco di pacchetti con se ciascuno è installato e in quanti giorni del mese è stato usato, con il tuo ID di installazione, conservato per il mese;
+  un mese dopo la chiusura del mese viene ridotto a totali per pacchetto per tutti gli utenti insieme, e i singoli rapporti vengono cancellati. Fino ad allora ogni riga porta il tuo ID di
+  installazione; dopo, nessun ID. I conteggi di un pacchetto vengono mostrati solo quando dietro ci sono almeno cinque installazioni.
 - **Rapporti che sembrano falsificati**: i secondi sui siti che un rapporto d'uso non giustifica
   non vengono contati. Un ID di installazione che invia rapporti falsificati viene cancellato e
   rifiutato per 12 mesi, poi tolto dall'elenco. La base è il nostro legittimo interesse a
@@ -133,12 +152,12 @@ questa informativa è la descrizione di ciò che conserva e per quanto tempo.
 
 ## I tuoi diritti
 
-- **Vedere che cosa viene inviato.** Impostazioni > Privacy mostra entrambi i messaggi e un
+- **Vedere che cosa viene inviato.** Impostazioni > Privacy mostra ogni messaggio e un
   elenco di ciò che è stato inviato.
 - **Accesso** alle righe che conserviamo: scrivi a privacy@orivonstack.com indicando l'ID di installazione
   mostrato nelle Impostazioni.
 - **Cancellazione.** Premi **Cancella i miei dati** nelle Impostazioni: chiede al server di
-  cancellare ogni riga d'uso e ogni rapporto sui siti per il tuo ID di installazione, spegne la
+  cancellare ogni riga d'uso, ogni rapporto sui siti e ogni rapporto sui pacchetti per il tuo ID di installazione, spegne la
   telemetria e dice se è riuscito. Puoi anche scrivere a privacy@orivonstack.com indicando il tuo
   ID. I totali per sito già riuniti per tutti gli utenti non portano alcun ID, quindi il tuo non si
   può trovare tra quelli.
@@ -269,6 +288,8 @@ ad altri server, che non gestiamo e da cui non riceviamo nulla. Ciascuna è in
 | Leggere una pagina web per un sito web che hai aperto o per un'integrazione che hai installato | Il sito web all'indirizzo che il sito web che hai aperto o l'integrazione ha chiesto, e i siti web a cui portano i suoi reindirizzamenti (al massimo cinque), ciascuno dei quali ti è stato chiesto | Per dare al sito web che hai aperto, o all'integrazione, il testo di una pagina di cui ha bisogno, ad esempio un assistente a cui hai fatto una domanda che dipende da una pagina. Esecuzione di ciò che hai chiesto, art. 6(1)(b), e solo dopo che gli hai consentito di leggere pagine web e hai detto Consenti per quel sito web: la domanda mostra l'indirizzo per intero. Ciò che il sito web che hai aperto o l'integrazione legge, lo può inviare fuori negli indirizzi che chiede. Il sito web vede l'indirizzo chiesto (il sito, il percorso e la query), il tuo indirizzo di rete (l'uscita del tunnel mentre l'intero browser è su un tunnel) e l'ora; non vede alcun tuo cookie, nulla a cui hai effettuato l'accesso e nulla di chi legge. Chi legge vede la pagina come testo, fino a 2 MiB letti e 100.000 caratteri conservati. Un indirizzo che non è https, che indica questo computer, una rete domestica o d'ufficio o un indirizzo a cui Orivon rifiuta di collegare un'app, o a cui porta un nome, viene rifiutato prima che sia fatta una richiesta, e così un reindirizzamento verso uno di essi. Se il sito web che hai aperto non è un Web3site, la domanda lo dice con parole più forti, cioè che il suo codice è ciò che il suo server invia, e ti chiede di premere due volte. Un'estensione non se la vede mai offrire | Rispondere di no quando richiesto, togliere l'uso nelle informazioni del sito, spegnere l'integrazione o rimuoverla in Integrations, oppure cancellare i dati del sito web in Impostazioni, il che dimentica la tua risposta |
 | Annunciare una cartella che un sito ha conservato su questo computer e darle un nome | I peer della rete IPFS pubblica che il nodo IPFS di questo computer raggiunge, il tuo router (per aprire una porta) e il relay che imposti in Impostazioni > Web3 sotto Relay for publishing your sites, se ne imposti uno | Per rendere raggiungibile da chiunque ne abbia l'indirizzo una cartella che hai scelto di pubblicare. Esecuzione di ciò che hai chiesto, art. 6(1)(b), e solo dopo che la cartella ha superato il controllo di segreti, posizioni delle foto e source map e hai premuto Publish su una scheda che nomina il sito e la cartella e dice che non si può annullare; senza né la porta del router né un relay come modo per essere raggiunti non viene annunciato nulla. Prima che il nodo annunci, Orivon chiede al tuo router, sulla tua rete locale, di inoltrare una porta a questo computer (UPnP e NAT-PMP), e la rimuove quando non c'è nulla di pubblicato e quando Orivon si chiude; la scheda su cui premi Publish dice che i visitatori e la rete vedranno l'indirizzo internet pubblico di questo computer. Ciò che esce è l'identificativo di contenuto della cartella, che dice che questo computer la possiede e come raggiungerla (all'indirizzo di questo computer, o tramite il tuo relay), e, quando il sito dà un nome alla cartella, un record firmato che punta un nome ad essa. Entrambi vengono inviati di nuovo finché il nodo gira, il primo ogni 12 ore e il nome ogni 4. I peer, e il relay se ne imposti uno, vedono il tuo indirizzo di rete (l'uscita del tunnel mentre il nodo segue un tunnel); i visitatori raggiungono questo computer al suo indirizzo pubblico quando la porta del router è il modo. Ogni sito che pubblichi da questo browser è annunciato con una sola identità del nodo, quindi i siti possono essere collegati tra loro, e un relay che imposti vede il traffico di ogni visitatore che passa da lui. Per restare raggiungibile il nodo IPFS resta in esecuzione in background finché un sito è pubblicato, anche senza schede aperte, e parte all'avvio di Orivon se l'ultima volta conteneva qualcosa; costa circa 180 MiB ricevuti al giorno per un sito, per lo più per l'aggiornamento orario della sua tabella di instradamento. Una finestra privata non conserva nulla. Le copie che altri scaricano restano a loro | Premere Not now, disattivare Open a port for published sites in Impostazioni sotto Web3 e cancellare il relay, disattivare Keep published sites announced in Impostazioni sotto Web3 (ferma gli annunci, il nuovo invio e l'esecuzione in background, e non dimentica nulla), oppure smettere di annunciare la cartella dal sito che l'ha annunciata |
 | Chiedere al tuo servizio di pinning di conservare una cartella che un sito ha pubblicato | Il servizio di pinning che hai collegato nella pagina del pacchetto IPFS (Integrazioni): il suo indirizzo API e, se ne hai dato uno, l'indirizzo del suo gateway | Per conservare una copia di una cartella che hai pubblicato, raggiungibile mentre questo computer è spento. Esecuzione di ciò che hai chiesto, art. 6(1)(b), e solo dopo che la cartella è stata annunciata e hai premuto Publish su una scheda che nomina il servizio e dice che lo paghi tu. Ciò che esce è l'identificativo di contenuto della cartella, gli indirizzi da cui il servizio può scaricarla, un nome breve ricavato dall'identificativo e il token che hai dato, nell'intestazione della richiesta; poi una richiesta dello stato della copia e, quando smetti di annunciare la cartella o cancelli il sito, una richiesta di rimuovere la copia; se hai dato il gateway, una lettura del primo blocco della cartella da esso, senza token. Il servizio vede il tuo indirizzo di rete e può leggere la cartella | Dimenticare il servizio nella pagina del pacchetto IPFS, smettere di annunciare la cartella, cancellare il sito (che chiede al servizio di rimuovere la copia) oppure revocare il token presso il servizio |
+| Mantenere raggiungibile un nome che un sito ha letto | I peer della rete pubblica IPFS raggiunti dal nodo IPFS su questo computer, e il relay che hai impostato in Impostazioni > Web3, se ne hai impostato uno | Per evitare che un nome letto da un sito sparisca circa due giorni dopo lo spegnimento del computer che lo ha pubblicato. Interesse legittimo, art. 6(1)(f), a che i siti che usi restino raggiungibili. Ciò che esce è il record firmato del nome, esattamente come lo ha firmato la chiave del nome e come Orivon lo ha verificato, inviato di nuovo ogni 12 ore finché il nodo è in esecuzione e il record è valido, per al massimo otto nomi di un sito e ventiquattro in tutto; Orivon non firma nulla di proprio. I peer vedono il tuo indirizzo di rete e che questo computer conserva un record di quel nome. Lo fa solo un nodo che conserva record firmati da altri, e mai per una lettura passata da un tunnel i cui siti il nodo non può servire | Disattivare Keep the names pages read findable nella pagina del pacchetto IPFS (Integrazioni), che lascia andare ogni nome subito |
+| Leggere, per un sito che hai autorizzato, un blocco, chi detiene un contenuto o il record di un nome | Il nodo IPFS di questo computer e, tramite esso, i peer della rete IPFS pubblica | Per rispondere a un sito che hai autorizzato a leggere tramite IPFS e che ha chiesto un blocco di contenuto, i peer che detengono un contenuto o il record firmato di un nome. Eseguire ciò che hai chiesto, articolo 6(1)(b). I peer che il nodo interroga vedono quale identificativo di contenuto o quale nome è stato chiesto e il tuo indirizzo di rete; mai il sito che ha chiesto. Ogni blocco è verificato rispetto al suo hash e ogni record rispetto alla firma del suo nome. La ricerca di chi detiene un contenuto procede per un sito alla volta e dura al massimo 30 secondi | Non autorizzare il sito a leggere tramite IPFS, oppure scegliere i gateway pubblici in Impostazioni > Web3, che queste letture non usano mai |
 | Controllare quali integrazioni Orivon ha disattivato | I server che dimostrano e servono un nome `.eth` (quelli di Ethereum e IPFS sopra) | Per impedire che nel tuo browser giri un'integrazione risultata dannosa. Nostro legittimo interesse, art. 6(1)(f), a tenerti al sicuro; attivo di default. Chiede un solo file, uguale per tutti, una volta al giorno, e non invia nulla su di te né sui siti che visiti. Una finestra privata non chiede nulla | Spegnere il light client in Impostazioni > Web3 (resta allora in vigore la lista con cui è arrivato il browser) |
 | Cercare l'indirizzo di ogni sito che apri | Quad9 (`dns.quad9.net`) in modo predefinito, o il fornitore che scegli in Impostazioni > Privacy | Perché la rete in cui sei non veda né modifichi le ricerche. Legittimo interesse, art. 6(1)(f), a che la connessione sia privata e integra; attivo in modo predefinito. Quad9 apprende il nome di ogni sito che apri, mai la pagina, e ha una propria informativa. Se Quad9 non è raggiungibile, la ricerca va al DNS di questo computer. Un sito che invii attraverso un tunnel viene cercato all'altra estremità del tunnel | Scegliere Spento o un altro fornitore in Impostazioni > Privacy |
 | Scaricare un dizionario del correttore ortografico, una volta per lingua | L'host dei dizionari di Chromium | Per correggere la tua ortografia. Esecuzione di ciò che hai chiesto, art. 6(1)(b), e le Impostazioni lo dicono | Spegnere il correttore ortografico |

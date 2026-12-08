@@ -38,8 +38,8 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
   it('is a provider of the publish group of SWARM_0_2 and of nothing else, and the read provider leaves that group to it', () => {
     const provider = createSwarmPublishProvider(publisherOf() as never, env)
     expect(provider.id).toBe(SWARM_PUBLISH_PROVIDER_ID)
-    expect(provider.codes).toEqual(['SWARM_0_2'])
-    expect(provider.groups).toEqual({ SWARM_0_2: ['publish'] })
+    expect(provider.codes).toEqual(['SWARM_0_2', 'SWARM_0_3'])
+    expect(provider.groups).toEqual({ SWARM_0_2: ['publish'], SWARM_0_3: ['publish'] })
   })
 
   it('hands each call to the publisher for the caller that made it, with its page, its tab, the time it has left and its end of interest', async () => {

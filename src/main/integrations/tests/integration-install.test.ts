@@ -27,11 +27,30 @@ describe('turns', () => {
     const held = new Promise<void>((resolve) => { release = resolve })
     const first = turns(async () => { events.push('first begins'); await held; events.push('first ends') })
     const second = turns(async () => { events.push('second begins') })
-    await Promise.resolve()
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
     expect(events).toEqual(['first begins'])
     release()
     await Promise.all([first, second])
     expect(events).toEqual(['first begins', 'first ends', 'second begins'])
+  })
+
+  it('lets work that queued meanwhile run while another waits outside its turn, and takes its turn again behind what queued meanwhile', async () => {
+    const turns = createTurns()
+    const events: string[] = []
+    let answer: () => void = () => {}
+    const waiting = new Promise<void>((resolve) => { answer = resolve })
+    const first = turns(async (turn) => {
+      events.push('first begins')
+      await turn.outside(async () => { await waiting })
+      events.push('first resumes')
+    })
+    const second = turns(async () => { events.push('second runs') })
+    await second
+    expect(events).toEqual(['first begins', 'second runs'])
+    const third = turns(async () => { events.push('third runs') })
+    answer()
+    await Promise.all([first, third])
+    expect(events).toEqual(['first begins', 'second runs', 'third runs', 'first resumes'])
   })
 
   it('goes on after work that failed, and gives that failure to whoever asked for it', async () => {

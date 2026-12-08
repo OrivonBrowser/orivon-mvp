@@ -23,6 +23,7 @@ import { installMarks } from '../marks/install-marks.js'
 import { installMediaGrants } from '../display-capture/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installPageInstall } from '../page-install/install-page-install.js'
 import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
@@ -32,6 +33,7 @@ import { installPrivacyNet } from '../privacy/install-privacy-net.js'
 import { installReader } from '../reader/install-reader.js'
 import { installNavigationNotes } from './initiator-referrer.js'
 import { installReferrerPolicyWatch } from './page-referrer-policy.js'
+import { installSessionStorageHandoff } from './session-storage-handoff.js'
 import { installLoadErrors } from '../sad-tab/install-load-errors.js'
 import { installLoadingScreen } from '../loading-screen/install-loading-screen.js'
 import { installQuestions } from './question/install-questions.js'
@@ -79,6 +81,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installMediaGrants,
   installMemorySaver,
   installNavigationNotes,
+  installPageInstall,
   installPageTabs,
   installPrivacyNet,
   installQuestions,
@@ -86,6 +89,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installReferrerPolicyWatch,
   installScoreFilterGate,
   installScoreMarks,
+  installSessionStorageHandoff,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,

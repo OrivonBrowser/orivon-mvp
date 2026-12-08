@@ -63,7 +63,8 @@ Exempt: `CHANGELOG.md`, `docs/decisions/`, `docs/open-questions.md`, the readabi
 22. **New apps should use the advanced capabilities of window.orivon**
 23. **Attila Web3 Score evaluations should be always done independently by the web3-score-manager watcher**
 24. **When a permission to run something lacks, let owner run in one-line command**, and possibly, propose also a way to keep such permission permanent for you in the future, always in a one-line command
-
+25. **All integrations code should live outside of the core**, the core just keeps the logic to make the integrations work in a browser-wide level together, no integration-specific code should live on core
+26. **One review, one fix, then land.** we must avoid review-fix loops unless requested, instead after one pass store further findings in a TO-DO list (unless urgent to make that component work in the first place)
 ## Commands
 
 | Command | When |

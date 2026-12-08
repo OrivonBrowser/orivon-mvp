@@ -4,11 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { runConformance } from '../../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
-import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES } from '../../../../protocols/verifier-host/protocol.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from '../imports.js'
 import type { Keeps } from '../keep.js'
+import type { NamedReads } from '../named-reads.js'
 import { createProvided } from '../provided.js'
 import type { Reads } from '../read.js'
 
@@ -34,7 +35,7 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps> } = {})
   const imports = new ImportBook({ log: (line) => { lines.push(line) }, error: (code, reason) => coded(code === 'invalid' ? 'invalid' : 'limit')(reason) })
   const reads = parts.reads as Reads | undefined
   const keeps = parts.keeps as Keeps | undefined
-  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
+  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
 }
 
 /** The code and the words of the error a call ended with, or `answered`. */
@@ -141,8 +142,8 @@ describe('the keeps of the node page for the code of a site', () => {
     return pageOf({ keeps: { add: answer, pin: answer, pins: answer } as unknown as Keeps }).page
   }
 
-  it.each(CALLS)('%s passes on the words of why the node cannot keep: no node, a full space, a node that is down', async (fn, args) => {
-    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NODE_DOWN_WORDS]) {
+  it.each(CALLS)('%s passes on the words of why the node cannot keep: no node, a full space, a node that is down, a node that failed, a node busy, content it cannot check', async (fn, args) => {
+    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]) {
       expect(await told(async () => await answering(failed('unavailable', words)).IPFS_0_1[fn]!(context(), ...args))).toEqual({ code: 'unavailable', message: words })
     }
   })

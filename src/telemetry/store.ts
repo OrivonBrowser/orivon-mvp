@@ -14,16 +14,20 @@ import { INTERNAL_SITE, initialState, type AccountingState } from './accounting.
 import { initialHistoryState, type HistoryEntry, type HistoryState } from './history.js'
 import { initialKindSchedule, type KindSchedule } from './schedule.js'
 import { PAYLOAD_SCHEMA, type PayloadKind } from './disclosure.js'
+import { initialPackageUse, parsePackageUse, type PackageUse } from './packages.js'
 
 export interface SchedulesDisk {
   readonly usage: KindSchedule
   readonly sites: KindSchedule
+  readonly packages: KindSchedule
 }
 
 export interface TelemetryDisk {
   /** Random, made once per profile: two profiles open at once both count, and the server sums them under the one install ID. */
   readonly stream: string
   readonly accounting: AccountingState
+  /** Which packages added through a Featured site are installed and the days of each month they were used. Absent from a file older than this field, which reads as none. */
+  readonly packages: PackageUse
   readonly history: HistoryState
   readonly schedules: SchedulesDisk
 }
@@ -37,8 +41,9 @@ function freshDisk (generateId: () => string): TelemetryDisk {
   return {
     stream: generateId(),
     accounting: initialState,
+    packages: initialPackageUse,
     history: initialHistoryState,
-    schedules: { usage: initialKindSchedule, sites: initialKindSchedule }
+    schedules: { usage: initialKindSchedule, sites: initialKindSchedule, packages: initialKindSchedule }
   }
 }
 
@@ -105,8 +110,9 @@ export function parseTelemetryFile (raw: string, generateId: () => string): Tele
   return {
     stream,
     accounting: parseAccountingState(data['accounting']),
+    packages: parsePackageUse(data['packages']),
     history: parseHistoryState(data['history']),
-    schedules: { usage: parseKindSchedule(schedules['usage']), sites: parseKindSchedule(schedules['sites']) }
+    schedules: { usage: parseKindSchedule(schedules['usage']), sites: parseKindSchedule(schedules['sites']), packages: parseKindSchedule(schedules['packages']) }
   }
 }
 
@@ -142,12 +148,18 @@ export class TelemetryStore {
 
   getStream (): string { return this.disk.stream }
   getAccountingState (): AccountingState { return this.disk.accounting }
+  getPackageUse (): PackageUse { return this.disk.packages }
   getHistoryState (): HistoryState { return this.disk.history }
   getSchedule (kind: PayloadKind): KindSchedule { return this.disk.schedules[kind] }
 
   /** In-memory only. Call checkpoint() to persist. */
   setAccountingState (accounting: AccountingState): void {
     this.disk = { ...this.disk, accounting }
+  }
+
+  /** In-memory only. Call checkpoint() to persist. */
+  setPackageUse (packages: PackageUse): void {
+    this.disk = { ...this.disk, packages }
   }
 
   /** In-memory only. Call checkpoint() to persist. */

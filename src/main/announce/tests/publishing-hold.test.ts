@@ -16,7 +16,7 @@ interface Rig {
   readonly hold: PublishingHold
   readonly node: { readonly holds: boolean[], ensured: number, ready: boolean, readonly listeners: Set<() => void>, becomeReady: () => void }
   readonly record: { held: boolean, blocked: boolean, readonly writes: boolean[], refuse: boolean }
-  readonly state: { switchOn: boolean, relaySet: boolean, portOpens: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
+  readonly state: { switchOn: boolean, relaySet: boolean, portOpens: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean, kept: number }
   /** What was done, in order: the node started, what answers for it woken, the node asked. */
   readonly order: string[]
   readonly lines: string[]
@@ -31,7 +31,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     becomeReady () { this.ready = true; for (const listener of [...this.listeners]) listener() }
   }
   const record: Rig['record'] = { held: over.held ?? false, blocked: over.blocked ?? false, writes: [], refuse: false }
-  const state: Rig['state'] = { switchOn: true, relaySet: true, portOpens: false, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
+  const state: Rig['state'] = { switchOn: true, relaySet: true, portOpens: false, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false, kept: 0 }
   const order: string[] = []
   const lines: string[] = []
   const heldNode: HeldNode = {
@@ -62,6 +62,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     switchOn: () => state.switchOn,
     relaySet: () => state.relaySet,
     portOpens: () => state.portOpens,
+    keptNames: () => state.kept,
     keyStorage: () => state.keyStorage,
     log: (line) => { lines.push(line) },
     sleep: async () => { await state.delay }
@@ -312,6 +313,52 @@ describe('what the node says decides, and only what it says', () => {
     const alone = rig({ privateSession: true })
     await alone.hold.resume()
     expect(alone.node.listeners.size).toBe(0)
+  })
+})
+
+describe('the names sites keep put again', () => {
+  it('holds the node for them although it announces nothing, and records that it is held', async () => {
+    const { hold, node, record, state } = rig({ answer: answer({ roots: 0, names: 0 }) })
+    state.kept = 2
+    await hold.refresh()
+    expect(hold.held()).toBe(true)
+    expect(node.holds).toContain(true)
+    expect(record.writes).toEqual([true])
+  })
+
+  it('lets the node sleep once the last name is let go', async () => {
+    const { hold, node, record, state } = rig({ answer: answer({ roots: 0, names: 0 }) })
+    state.kept = 1
+    await hold.refresh()
+    state.kept = 0
+    await hold.refresh()
+    expect(hold.held()).toBe(false)
+    expect(node.holds.at(-1)).toBe(false)
+    expect(record.writes).toEqual([true, false])
+  })
+
+  it('starts the node at launch for them with no relay and no port, since a put reaches out and needs no way in', async () => {
+    const { hold, node, state } = rig({ held: true, answer: answer({ roots: 0, names: 0 }) })
+    state.relaySet = false
+    state.kept = 1
+    await hold.resume()
+    expect(node.ensured).toBe(1)
+    expect(hold.held()).toBe(true)
+  })
+
+  it('still starts nothing with no way to be reached and no name kept', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.relaySet = false
+    await hold.resume()
+    expect(node.ensured).toBe(0)
+  })
+
+  it('starts nothing while announcing is switched off, kept names or not', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.switchOn = false
+    state.kept = 3
+    await hold.resume()
+    expect(node.ensured).toBe(0)
   })
 })
 

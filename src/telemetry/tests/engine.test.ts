@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fold, type AccountingState, type TelemetryEvent } from '../accounting.js'
 import type { ConsentState, SentPayload } from '../disclosure.js'
 import { initialHistoryState } from '../history.js'
+import { initialPackageUse } from '../packages.js'
 import type { Sender } from '../transport.js'
 import { initialKindState, runSendCycle, withdrawn, type SendContext, type SendCycleState } from '../engine.js'
 import { PAYLOAD_SCHEMA } from '../disclosure.js'
@@ -24,12 +25,14 @@ function browsingSince (start: number, seconds: number): AccountingState {
 }
 
 function stateWith (accounting: AccountingState): SendCycleState {
-  return { accounting, history: initialHistoryState, usage: initialKindState, sites: initialKindState }
+  return { accounting, history: initialHistoryState, usage: initialKindState, sites: initialKindState, packages: initialKindState }
 }
 
 function context (consent: ConsentState, installId = vi.fn(async () => INSTALL)): SendContext & { installId: ReturnType<typeof vi.fn> } {
-  return { consent: async () => consent, version: '0.1.0', country: 'IT', flavour: null, stream: 'cd'.repeat(16), installId, random: () => 0 }
+  return { consent: async () => consent, version: '0.1.0', country: 'IT', flavour: null, stream: 'cd'.repeat(16), installId, packageUse: initialPackageUse, random: () => 0 }
 }
+
+const kindOf = (payload: SentPayload): string => 'packages' in payload ? 'packages' : 'sites' in payload ? 'sites' : 'usage'
 
 function recordingSender (ok = true): { sender: Sender, sent: SentPayload[] } {
   const sent: SentPayload[] = []
@@ -56,6 +59,36 @@ describe('runSendCycle', () => {
     const [usage, sites] = sent
     expect(sites).toMatchObject({ installId: (usage as { installId: string }).installId, stream: (usage as { stream: string }).stream })
     expect(Object.keys(sites ?? {})).toEqual(['schema', 'installId', 'stream', 'version', 'period', 'sites'])
+  })
+
+  it('sends the packages report after the sites report when a package is listed, under the same install ID and stream, and none when none is', async () => {
+    const none = recordingSender()
+    await runSendCycle(stateWith(browsingSince(september, 500)), context('accepted'), none.sender, now)
+    expect(none.sent.map(kindOf)).toEqual(['usage', 'sites'])
+    const { sender, sent } = recordingSender()
+    const used = { ...context('accepted'), packageUse: { '2026-09': { 'com.example.tool': { installed: true, days: [2, 5] } } } }
+    const result = await runSendCycle(stateWith(browsingSince(september, 500)), used, sender, now)
+    expect(sent.map(kindOf)).toEqual(['usage', 'sites', 'packages'])
+    expect(sent[2]).toEqual({ schema: PAYLOAD_SCHEMA, installId: INSTALL, stream: 'cd'.repeat(16), version: '0.1.0', period: '2026-09', packages: { 'com.example.tool': { installed: true, daysUsed: 2 } } })
+    expect(result.state.history.entries.map((entry) => entry.payload)).toEqual(sent)
+  })
+
+  it('sends the month that closed a packages report of its own, once', async () => {
+    const { sender, sent } = recordingSender()
+    const used = { ...context('accepted'), packageUse: { '2026-09': { 'com.example.tool': { installed: false, days: [2] } } } }
+    const inOctober = (): number => october + 600 * SEC
+    const first = await runSendCycle(stateWith(browsingSince(september, 500)), used, sender, inOctober)
+    expect(sent.filter((payload) => 'packages' in payload).map((payload) => payload.period)).toEqual(['2026-09'])
+    await runSendCycle(first.state, used, sender, () => inOctober() + 60 * SEC)
+    expect(sent.filter((payload) => 'packages' in payload)).toHaveLength(1)
+  })
+
+  it('stages no packages report when consent is not accepted', async () => {
+    const { sender, sent } = recordingSender()
+    const used = { ...context('declined'), packageUse: { '2026-09': { 'com.example.tool': { installed: true, days: [2] } } } }
+    const result = await runSendCycle(stateWith(browsingSince(september, 500)), used, sender, now)
+    expect(sent).toEqual([])
+    expect(result.state.packages.transport.queue).toEqual([])
   })
 
   it('immediate sends both kinds before the random offset has passed', async () => {

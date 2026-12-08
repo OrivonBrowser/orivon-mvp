@@ -18,7 +18,8 @@ import { NO_BUDGET } from '../../main/channels.js'
 import { mayCarryNoBudget } from './control-methods.js'
 
 export { type ControlMethod, isControlMethod } from './control-methods.js'
-export type { ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
+export type { BrowserReadsCtx, ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
+export type { InstallBegin, InstallHost } from './install-host.js'
 export type { PayBegin, PayCtx, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from './pay-host.js'
 
 export interface FsReadFileParams { readonly path: string }

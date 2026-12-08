@@ -50,8 +50,9 @@ import { payHostSlot, type PayContext } from './registry-pay.js'
 import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
 import { pageMarkSlot, websiteMarkSlot, websiteScoreSlot, type MarksContext } from './registry-marks.js'
 import { pageFetchSlot, type PageFetchContext } from './registry-page-fetch.js'
+import { clientIdSlot, installHostSlot, installedIntegrationsSlot, type BrowserReadsContext } from './registry-browser-reads.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext, PageFetchContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext, PageFetchContext, BrowserReadsContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -362,16 +363,16 @@ class SubsystemContextImpl implements SubsystemContext {
     return showNoticeSlot.get(this)
   }
 
-  get schemeHost (): SchemeHost | undefined {
-    return schemeHostSlot.get(this)
-  }
-
+  get schemeHost (): SchemeHost | undefined { return schemeHostSlot.get(this) }
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
   get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
   get websiteScore (): MarksContext['websiteScore'] { return websiteScoreSlot.get(this) }
   get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
   get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
   get pageFetch (): PageFetchContext['pageFetch'] { return pageFetchSlot.get(this) }
+  get installedIntegrations (): BrowserReadsContext['installedIntegrations'] { return installedIntegrationsSlot.get(this) }
+  get clientId (): BrowserReadsContext['clientId'] { return clientIdSlot.get(this) }
+  get installHost (): BrowserReadsContext['installHost'] { return installHostSlot.get(this) }
 
   get routes (): RouteService | undefined { return routesSlot.get(this) }
 }

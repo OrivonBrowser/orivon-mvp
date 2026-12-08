@@ -18,6 +18,15 @@ export function siteOf (url: string): string | null {
   return parsed.domain ?? parsed.hostname
 }
 
+/**
+ * The registrable domain of `url` and nothing else: null when it has none (an IP address, `localhost`, a single-label name) or no host at all. For a count
+ * that must not merge the pages of one machine that host different things (`siteOf` gives those their host).
+ */
+export function registrableDomainOf (url: string): string | null {
+  const parsed = parse(url, { allowPrivateDomains: false })
+  return parsed.isIp === true ? null : parsed.domain
+}
+
 /** Whether two addresses are the same site. False when either has no host. */
 export function sameSite (urlA: string, urlB: string): boolean {
   const a = siteOf(urlA)

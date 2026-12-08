@@ -98,6 +98,8 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'media.microphone':
     case 'clipboard.read':
     case 'fetch':
+    case 'integrations.list':
+    case 'install.id':
       return 5
     case 'media.screen':
       return 4

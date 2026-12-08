@@ -1,10 +1,13 @@
 // What a page gets from IPFS_0_2 through orivon.use, from a real page in the real shell, against a fixture that stands in for the IPFS
 // node Orivon runs: it hands a folder it built to the node as a CAR in several chunks, is answered the root the CAR names (the content id
 // a reference importer gives the same folder), reads the folder back through the handle, cannot finish an import another site began, and
-// is told `unavailable` by a node that does not advertise the import. The fixture advertises add, pin and car; a public gateway fixture
+// is told `unavailable` by a node that does not advertise the import. A folder past one CAR comes in parts, the later CAR leaving out the
+// blocks the site already keeps, and what a site keeps in all is bounded. The fixture advertises add, pin and car; a public gateway fixture
 // beside it must never be asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-use-ipfs-import.test.ts
+import * as dagPb from '@ipld/dag-pb'
+import { UnixFS } from 'ipfs-unixfs'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'
@@ -31,6 +34,8 @@ const FOLDER = {
   'notes/b.txt': 'a second file'
 }
 const CHUNK = 2500
+/** What the fixture node lets one site keep in all: a few folders of the sizes this spec imports. */
+const PIN_CAP = 30_000
 
 let app: ElectronApplication
 let chrome: Page
@@ -39,7 +44,7 @@ let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  node = await startNamedGateway({}, { features: 'add,pin,car' })
+  node = await startNamedGateway({}, { features: 'add,pin,car', pinCapBytes: PIN_CAP })
   publicGateway = await startNamedGateway({})
   const launched = await launchShell({
     env: {
@@ -116,9 +121,9 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
   expect(finished.steps.at(-1)).toEqual({ ok: true, value: { cid: root, bytes: keptBytes } })
   expect(importsAsked()).toBe(2)
 
-  // A CAR that does not hold the whole folder under its root is refused as a bad request, and one that stops short of its bytes is too.
-  const rootBlock = dag.blocks.get(root) as Uint8Array
-  const partial = carOf([dag.root], [[dag.root, rootBlock]])
+  // A CAR that does not hold the blocks of the folder under its root, and the site does not keep them either, is refused as a bad request, and one that stops short of its bytes is too.
+  const strange = await buildDag({ 'a.txt': 'a folder this site never imported', 'b.txt': 'nor this file of it' })
+  const partial = carOf([strange.root], [[strange.root, strange.blocks.get(strange.root.toString()) as Uint8Array]])
   const again = await shown({ site })
   const incomplete = await run(site, again, CODE, [
     { fn: 'importBegin', args: ['partial', partial.length] },
@@ -147,3 +152,38 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
+
+/** A folder that links the folder `inner` (its blocks left out of the CAR) and holds one file of its own, and the CAR of just the blocks it adds. */
+async function partOver (inner: CID, note: string): Promise<{ readonly root: string, readonly car: Uint8Array }> {
+  const bytes = new TextEncoder().encode(note)
+  const leaf = CID.createV1(raw.code, await sha256.digest(bytes))
+  const folder = dagPb.encode(dagPb.createNode(new UnixFS({ type: 'directory' }).marshal(), [dagPb.createLink('inner', 0, inner), dagPb.createLink('note.txt', bytes.length, leaf)]))
+  const root = CID.createV1(dagPb.code, await sha256.digest(folder))
+  return { root: root.toString(), car: carOf([root], [[root, folder], [leaf, bytes]]) }
+}
+
+it('[app:ipfs-code-site-keeps-512-mib] keeps a folder past one CAR whole when it comes in parts, the later CAR leaving out the blocks the site already keeps, and answers limit once the site keeps all it may', async () => {
+  const { site, view } = await newSite('ipfs-import-parts')
+  const inner = await buildDag({ 'inner.txt': 'x'.repeat(12_000) })
+  const innerCar = carOfDag(inner)
+  const second = await partOver(inner.root, 'y'.repeat(12_000))
+  const third = await partOver(inner.root, 'z'.repeat(12_000))
+  const importing = (id: string, car: Uint8Array): Array<{ fn: string, args: unknown[] }> => [
+    { fn: 'importBegin', args: [id, car.length] }, { fn: 'importChunk', args: [id, bytesOf(car)] }, { fn: 'importEnd', args: [id] }
+  ]
+
+  // The first part is a whole folder; the second CAR holds only what the first does not, and is kept whole under its own root.
+  const first = await run(site, view, CODE, importing('part-one', innerCar))
+  expect(first.steps.at(-1)).toMatchObject({ ok: true, value: { cid: inner.root.toString() } })
+  const parts = await run(site, view, CODE, [...importing('part-two', second.car), { fn: 'get', args: [second.root, 'inner/inner.txt'] }, { fn: 'get', args: [second.root, 'note.txt'] }])
+  expect(parts.steps[2]).toMatchObject({ ok: true, value: { cid: second.root } })
+  expect(parts.steps[3]?.ok && textOf((parts.steps[3] as { value: unknown }).value)).toBe('x'.repeat(12_000))
+  expect(parts.steps[4]?.ok && textOf((parts.steps[4] as { value: unknown }).value)).toBe('y'.repeat(12_000))
+
+  // A CAR that leaves out blocks the site does not keep is refused, as a folder that is not whole; one that would take the site past what it may keep is a limit.
+  const stranger = await buildDag({ 'stranger.txt': 'w'.repeat(500) })
+  const lacking = await partOver(stranger.root, 'v'.repeat(500))
+  expect((await run(site, view, CODE, importing('lacking', lacking.car))).steps.at(-1)).toEqual({ ok: false, code: 'invalid' })
+  expect((await run(site, view, CODE, importing('part-three', third.car))).steps.at(-1)).toEqual({ ok: false, code: 'limit' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)

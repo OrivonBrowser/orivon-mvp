@@ -10,6 +10,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import { ensureSiteSession, sitePartitionForTab } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import { storageMayCross } from './session-storage-snapshot.js'
 
 /** The `additionalArguments` flag marking a registered app's tab. Spelled
  * again in preload/routed/fetch.ts rather than imported, for the reason
@@ -105,6 +106,18 @@ export function partitionChanged (
   if (isolationKeyFromUrl(target) === null) return undefined
   const next = partitionForTab(target, choice)
   return next === currentPartition ? undefined : { to: next }
+}
+
+/**
+ * Whether the sessionStorage of the page a tab shows, of `target`'s origin, may go to the view that replaces it in `to`
+ * (`storageMayCross`): `from` is the session the page runs in, and the website and app sessions are the ones the tab's `choice` gives
+ * the origin now. A temporary routed session and a local file's never take part, in either direction.
+ */
+export function storageMayCrossSwap (target: string, from: string | undefined, to: string | undefined, choice: TabTunnelChoice | undefined): boolean {
+  const origin = originFromUrl(target)
+  if (origin === null) return false
+  if ([from, to].some((partition) => isTemporaryRoutePartition(partition) || isLocalPartition(partition))) return false
+  return storageMayCross({ from, to, site: sitePartitionForTab(origin, choice), app: appSessionPartition(origin) })
 }
 
 /** `partitionChanged` for a navigation the page started: a page in a temporary routed session stays in it on the open web, where any other tab's view would go back to the shared session. */

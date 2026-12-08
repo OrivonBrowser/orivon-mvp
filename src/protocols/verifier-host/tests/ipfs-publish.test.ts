@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { unmarshalIPNSRecord } from 'ipns'
-import { createFixtureNetwork, FIXTURE_ORIGIN, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork, FIXTURE_ORIGIN, PLAIN_START_FEATURES, PUBLISHING_START_FEATURES, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import type { CodeReply, HostConfig } from '../protocol.js'
 import { INTERNAL_PARTITION } from '../keep-protocol.js'
 import { lacksWords } from '../keep-words.js'
@@ -229,6 +229,143 @@ describe('making a key and naming a root with it', () => {
     expect(failure(await ask(reading.host, { op: 'provide', cid })).reason).toBe(lacksWords('provide'))
     expect(failure(await ask(reading.host, { op: 'unprovide', cid })).reason).toBe(lacksWords('provide'))
     expect(failure(await ask(reading.host, { op: 'keys' })).reason).toBe(lacksWords('ipns'))
+  })
+})
+
+describe('a node started without --publish, which advertises no announce route (a person who has not said yes to publishing)', () => {
+  it('makes a key, lists it, names a root with it and lists the name, all of which need the words of its keys and none of the announce routes', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    const made = succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }
+    expect(made).toMatchObject({ op: 'key-create', label: 'site', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) })
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'site', name: made.name, cid: null }] })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', name: made.name, cid, sequence: 1 })
+    expect(unmarshalIPNSRecord(network.records.get(made.name) ?? new Uint8Array()).value).toBe(`/ipfs/${cid}`)
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'site', name: made.name, cid, sequence: 1 }] })
+    expect(succeeded(await ask(host, { op: 'keys' }, OTHER))).toEqual({ op: 'keys', keys: [] })
+  })
+
+  it('makes a name last as long as a page asked, since the node says it can', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    await ask(host, { op: 'key-create', label: 'site' })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid, lifetimeSeconds: 30 * 24 * 60 * 60 }))).toMatchObject({ op: 'name-publish', sequence: 1 })
+  })
+
+  it('answers unavailable to every announce operation, without sending the node a request that would be answered 404', async () => {
+    const { host, node } = await started({ network: createFixtureNetwork(), features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    const before = node.requests.length
+    for (const publish of [{ op: 'provide', cid }, { op: 'unprovide', cid }, { op: 'provided' }] as const) {
+      expect(failure(await ask(host, publish)), publish.op).toMatchObject({ failure: 'unavailable' })
+    }
+    expect(node.requests.filter((request) => request.startsWith('/orivon/provide')).length).toBe(0)
+    expect(node.requests.slice(before).every((request) => request === '/health')).toBe(true)
+  })
+
+  it('announces once the same node is started with --publish, which advertises the announce routes too', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PUBLISHING_START_FEATURES })
+    const cid = await keeps(host)
+    expect(succeeded(await ask(host, { op: 'provide', cid }))).toMatchObject({ op: 'provide', cid })
+    expect(network.announced.has(cid)).toBe(true)
+  })
+})
+
+describe('naming a root without waiting for the whole walk', () => {
+  const BACKGROUND = `${PLAIN_START_FEATURES}`
+
+  async function named (features: string): Promise<{ reply: Reply, publishes: ReadonlyArray<{ name: string, background: boolean }>, name: string, network: Network, node: Gateway }> {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, features })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    const reply = await ask(host, { op: 'name-publish', label: 'site', cid })
+    return { reply, publishes: node.publishes, name, network, node }
+  }
+
+  it('asks to be answered early, and says the put is done when a first peer took the record', async () => {
+    const { reply, publishes, name, network } = await named(BACKGROUND)
+    expect(succeeded(reply)).toMatchObject({ op: 'name-publish', name, sequence: 1, peers: 1, put: 'done' })
+    expect(publishes).toEqual([{ name, background: true }])
+    expect(network.records.has(name)).toBe(true)
+  })
+
+  it('says pending, with no peers, while the put still runs, and a peer resolves the name once it ends', async () => {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, features: BACKGROUND })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    node.setPending(true)
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', sequence: 1, peers: 0, put: 'pending' })
+    expect(network.records.has(name)).toBe(false)
+    node.finishPuts()
+    expect(network.records.has(name)).toBe(true)
+  })
+
+  it('asks for nothing early of a node that does not say it can, and gives no put', async () => {
+    const { reply, publishes, name } = await named('add,pin,car,provide,ipns,sealed-keys')
+    const answered = succeeded(reply)
+    expect(answered).toMatchObject({ op: 'name-publish', name, sequence: 1, peers: 1 })
+    expect(answered).not.toHaveProperty('put')
+    expect(publishes).toEqual([{ name, background: false }])
+  })
+})
+
+describe('naming a root for longer than the node\'s default', () => {
+  const LONG = 90 * 24 * 60 * 60
+  const WITH_LIFETIME = 'add,pin,car,provide,ipns,sealed-keys,ipns-lifetime'
+
+  async function named (lifetimeSeconds: number | undefined, features?: string): Promise<{ reply: Reply, endsInMs: number | undefined, requests: number }> {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, ...(features !== undefined && { features }) })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    const before = node.requests.length
+    const reply = await ask(host, { op: 'name-publish', label: 'site', cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) })
+    const record = network.records.get(name)
+    return { reply, endsInMs: record === undefined ? undefined : Date.parse(unmarshalIPNSRecord(record).validity) - Date.now(), requests: node.requests.length - before }
+  }
+
+  it('asks the node for a record valid that long, and the record a peer resolves ends that far off', async () => {
+    const { reply, endsInMs } = await named(LONG, WITH_LIFETIME)
+    expect(succeeded(reply)).toMatchObject({ op: 'name-publish', sequence: 1 })
+    expect(endsInMs).toBeGreaterThan((LONG - 60) * 1000)
+    expect(endsInMs).toBeLessThanOrEqual(LONG * 1000)
+  })
+
+  it('sends no lifetime when none is asked, so the record is the node\'s own', async () => {
+    const { reply, endsInMs } = await named(undefined, WITH_LIFETIME)
+    succeeded(reply)
+    expect(endsInMs).toBeLessThanOrEqual(60 * 60 * 1000)
+  })
+
+  it('answers unavailable, and names nothing, for a node that does not say it makes a record valid for a lifetime', async () => {
+    const { reply, endsInMs } = await named(LONG)
+    expect(failure(reply)).toMatchObject({ failure: 'unavailable' })
+    expect(endsInMs).toBeUndefined()
+  })
+
+  it.each([0, -1, 1.5, 365 * 24 * 60 * 60 + 1, Number.NaN])('refuses a lifetime of %s before the node is asked', async (lifetime) => {
+    const { reply, requests } = await named(lifetime, WITH_LIFETIME)
+    expect(failure(reply)).toMatchObject({ failure: 'refused' })
+    expect(requests).toBe(0)
+  })
+
+  it('does not tell the page its name lasts longer than the node said: a record that ends sooner than asked is an unexpected answer', async () => {
+    let answer: object | undefined
+    const { host } = await started({
+      network: createFixtureNetwork(),
+      features: WITH_LIFETIME,
+      intercept: (url) => url.pathname === '/orivon/ipns/publish' && answer !== undefined ? new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } }) : undefined
+    })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    answer = { name, cid, sequence: 1, peers: 1, validUntil: Math.floor(Date.now() / 1000) + 3600 }
+    expect(failure(await ask(host, { op: 'name-publish', label: 'site', cid, lifetimeSeconds: LONG }))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('unexpected') })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', sequence: 1 })
   })
 })
 

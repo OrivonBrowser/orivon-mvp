@@ -14,6 +14,7 @@ import type { ReachSource } from './reach-source.js'
 import type { PinningSide } from './pin-after-announce.js'
 import { createPublishingHold } from './publishing-hold.js'
 import type { KeepingReading, PublishingHold, PublishingHoldDeps } from './publishing-hold.js'
+import { keptNames } from './kept-names-store.js'
 import { publishingRecordIn } from './publishing-record.js'
 import { AnnounceStats } from './stats.js'
 
@@ -71,15 +72,17 @@ export interface PublishingInputs extends Omit<PublishingHoldDeps, 'record' | 'r
 
 /** Builds what keeps the node running while something is published. It starts nothing until `resume`. */
 export function installPublishingHold ({ folder, privateSession = false, log = (line) => { console.log(line) }, ...inputs }: PublishingInputs): PublishingHold {
-  return createPublishingHold({ ...inputs, log, ...(privateSession || folder === undefined ? {} : { record: publishingRecordIn(folder) }) })
+  return createPublishingHold({ keptNames: keptNames.count, ...inputs, log, ...(privateSession || folder === undefined ? {} : { record: publishingRecordIn(folder) }) })
 }
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
 export function installAnnouncer ({ verifier, previews, relaySet, port, announcing, answeredByMode, retirementsOf, publishing, forgets, deletes, pinning, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
-  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none', fellBack: port.reach.fellBack?.() ?? 'none' }))
+  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none', fellBack: port.reach.fellBack?.() ?? 'none' }), keptNames.counts)
   const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(port !== undefined && { portOpens: port.opens, onYes: port.yes, reach: port.reach }), ...(announcing !== undefined && { announcing }), ...(answeredByMode !== undefined && { answeredByMode }), ...(retirementsOf !== undefined && { retirementsOf }), ...(pinning !== undefined && { pinning }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
   setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
+  // A site that keeps a name, or lets one go, changes what the node must stay up for.
+  keptNames.onChange(() => { publishing?.refresh().catch(() => {}) })
   // The files the person said yes to, and the answers they gave to the check, are gone from the node with its store: the next announce of a site is asked about again.
   forgets?.onCleared(() => { publishing?.forgotten(); announcer.yes.clear(); forgetScanAnswers() })
   exposeAnnouncerForTests(announcer, stats)

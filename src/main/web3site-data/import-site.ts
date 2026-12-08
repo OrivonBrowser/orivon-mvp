@@ -4,6 +4,8 @@ import { basename } from 'node:path'
 import type { CapabilityKind } from '../../contracts/manifest.js'
 import type { CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { FactsOf } from '../consent/code-grant-words.js'
+import { pairsOf } from '../consent/code-row-pairs.js'
+import type { RowPairs } from '../consent/code-row-pairs.js'
 import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
@@ -257,10 +259,10 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
   return { count: count + giveCodeGroups(deps, origin, codes.choices.flatMap((choice, index) => chosen.has(choice.id) ? [codes.rows[index]] : [])), notRegistered: false }
 }
 
-/** Gives the chosen groups, one grant per code, and counts the groups the broker took. */
-function giveCodeGroups<C> (deps: ImportDeps<C>, origin: string, chosen: ReadonlyArray<{ readonly code: string, readonly group: string | undefined } | undefined>): number {
+/** Gives the chosen groups, every group a row stands for included, one grant per code, and counts the groups the broker took. */
+function giveCodeGroups<C> (deps: ImportDeps<C>, origin: string, chosen: ReadonlyArray<RowPairs | undefined>): number {
   const byCode = new Map<string, string[]>()
-  for (const row of chosen) if (row?.group !== undefined) byCode.set(row.code, [...byCode.get(row.code) ?? [], row.group])
+  for (const row of chosen) for (const { code, group } of row === undefined ? [] : pairsOf(row)) if (group !== undefined) byCode.set(code, [...byCode.get(code) ?? [], group])
   let count = 0
   for (const [code, groups] of byCode) if (deps.giveCodeGrant(origin, code, groups)) count += groups.length
   return count

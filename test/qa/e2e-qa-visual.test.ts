@@ -138,7 +138,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await parkNewTabPointer(app)
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back and forward dimmed and reload enabled. No tile is lit as if the pointer were on it.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of six tiles (Explore, Orivon Store, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, the Orivon Store one a white shopping bag with a plus on a teal square, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back and forward dimmed and reload enabled. No tile is lit as if the pointer were on it.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -374,7 +374,7 @@ for (const scheme of SCHEMES) {
         await intro.click('.consent-details summary')
         await intro.waitForSelector('.consent-details[open]')
         await state(check, app, `welcome-telemetry-details-${scheme}`, {
-          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of four short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
+          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of five short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
           action: 'Opened "See exactly what is sent" on the telemetry popup.'
         })
       })

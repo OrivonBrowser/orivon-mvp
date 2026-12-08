@@ -11,7 +11,6 @@ import { rowKeysOf } from '../../integrations/registry-model.js'
 import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
-import { holdsName, packageNameOf } from '../../integrations/package-name.js'
 import { isReservedOrigin } from '../../integrations/reserved-origin.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { subjectOfDeclaration, subjectOfEntry } from '../../integrations/revocations.js'
@@ -34,12 +33,13 @@ import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { serverUnread } from './unread-server.js'
 import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable, namedAsBrowser } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, namedAsBrowser } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
-import { holderOfName, liveOriginsOf } from './package-names.js'
-import type { PackageNames, PackageRecord } from './package-names.js'
-import { siteOf } from './page-rows.js'
+import type { PackageNames } from './package-names.js'
+import { packageOf } from './package-plan.js'
+import type { PlanPackage } from './package-plan.js'
+import { withoutOrigin } from './package-replace.js'
 import { paymentRefusals } from './payment-checks.js'
 import { judgeUses } from './left-off-uses.js'
 import type { JudgedUses, LeftOffUse } from './left-off-uses.js'
@@ -53,6 +53,7 @@ import type { ReachView } from './reach-checks.js'
 export type { Refusal, RefusalCode } from './install-refusals.js'
 export type { LeftOffUse } from './left-off-uses.js'
 export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
+export type { PlanPackage } from './package-plan.js'
 export { ACCOUNT_DETAIL, CRYPTO_WORDS, grantsOf } from './planned-grants.js'
 export type { PlannedGrant } from './planned-grants.js'
 
@@ -245,12 +246,6 @@ export interface PlanItem {
   readonly asksNothing: boolean
 }
 
-/** The package the offering site makes: its name, and the record the install keeps for it once the integrations are added. */
-export interface PlanPackage {
-  readonly name: string
-  readonly record: PackageRecord
-}
-
 export interface InstallPlan {
   /** The canonical origin of the offering site. */
   readonly origin: string
@@ -292,6 +287,10 @@ export interface InstallPlanRequest {
   readonly ids?: readonly string[] | undefined
   /** Stops waiting for the manifest after this many milliseconds. */
   readonly boundMs?: number | undefined
+  /** The origin of the page that asked for this install: the package it adds replaces the version of the same name that page (or the origin holding it) asked for. */
+  readonly askedBy?: string | undefined
+  /** The manifest an earlier step of this install read (`readSite`), planned as it is instead of being read again: the files fetched for it are of the same root. */
+  readonly read?: FirstManifestApp | undefined
 }
 
 /** Integrations are added in a normal window only. The first line of every entry point that reads. */
@@ -399,33 +398,22 @@ function linkedLibrary (declaration: Integration, declared: readonly Integration
   return linking && !held
 }
 
-/** The most characters a manifest's own name for its package keeps. */
-const TITLE_LENGTH = 200
-
-/**
- * The package the site makes of its integrations, or why it may not: its address gives no name, the file of names cannot be used, or another site holds
- * the name. The same site always passes for the name it holds, which is how its package is added to and updated. A manifest `id` under the browser's reserved prefix
- * names the package only where the build's list pairs it with this origin; anywhere else the site is named by its address, as for any `id` it may not take.
- */
-function packageOf (deps: InstallPlanDeps, read: FirstManifestApp): { readonly ok: true, readonly package: PlanPackage } | { readonly ok: false, readonly refusal: Refusal } {
-  const origin = read.canonicalOrigin
-  const name = packageNameOf(read.manifest.id, origin, deps.packageNames.paired)
-  if (name === undefined) return { ok: false, refusal: noPackageName(origin) }
-  if (!deps.packageNames.usable()) return { ok: false, refusal: packageNamesUnreadable() }
-  const holder = holderOfName(deps.packageNames, liveOriginsOf(deps.integrations), name)
-  if (!holdsName(holder, origin)) return { ok: false, refusal: packageNameHeld(name, holder ?? origin, origin) }
-  const own = read.manifest.name
-  const title = typeof own === 'string' && own.length > 0 ? own.slice(0, TITLE_LENGTH) : siteOf(origin)
-  if (readsAsTheBrowser(title)) return { ok: false, refusal: namedAsBrowser(title) }
-  const info = read.manifest.package
-  return { ok: true, package: { name, record: { origin, name, title, ...(info === undefined ? {} : { info }) } } }
+/** The manifest the site's address leads to (the one `request.read` holds, when an earlier step read it), or why there is none to plan. Reads nothing of what is installed. */
+export async function readSite (deps: Pick<InstallPlanDeps, 'loader' | 'integrations'>, request: Pick<InstallPlanRequest, 'hintedUrl' | 'boundMs' | 'read'>): Promise<{ readonly ok: true, readonly read: FirstManifestApp } | { readonly ok: false, readonly refusal: Refusal }> {
+  const refusedHere = privateRefusal(deps.integrations)
+  if (refusedHere !== null) return { ok: false, refusal: refusedHere }
+  if (request.read !== undefined) return { ok: true, read: request.read }
+  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
+  const asked = originFromUrl(request.hintedUrl) ?? request.hintedUrl
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
+  return { ok: true, read }
 }
 
 export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
   const refusedHere = privateRefusal(deps.integrations)
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
   const askedOrigin = originFromUrl(request.hintedUrl)
-  const asked = askedOrigin ?? request.hintedUrl
   // Before the site is read, and so before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read. The loader's
   // canonical origin is always the origin of the address it was asked, so the read can change nothing of this check. It comes first because the packages that read an address are among the rows
   // the file holds back: a site they would read is otherwise reported as unreadable, and the person is not told the file is the cause.
@@ -434,19 +422,21 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
     deps.integrations.noteBlocked()
     return { ok: false, refusal: listUnreadable(blockedWords(blocked)) }
   }
-  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
-  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
-  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
+  const opened = await readSite(deps, request)
+  if (!opened.ok) return opened
+  const { read } = opened
   const origin = read.canonicalOrigin
   const declared = read.manifest.integrations ?? []
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
-  const made = packageOf(deps, read)
+  const made = packageOf(deps, read, request.askedBy)
   if (!made.ok && made.refusal.code !== 'no-package-name') return made
+  // A replacing install is planned against the registry as it will be once the version it replaces is gone.
+  const view = made.ok && made.package.replaces !== undefined ? { ...deps, integrations: withoutOrigin(deps.integrations, made.package.replaces) } : deps
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
-  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
+  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, view.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
-  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), { rows: deps.integrations.roomForRows(), records: deps.integrations.roomForRecords() }, new Set(deps.integrations.entries().map((entry) => entry.id)))
+  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, view, kept)), { rows: view.integrations.roomForRows(), records: view.integrations.roomForRecords() }, new Set(view.integrations.entries().map((entry) => entry.id)))
   // A site that can name a publisher and no package is refused whole; one that cannot has every item refused for it already.
   if (!made.ok && items.some((item) => item.principal !== null)) return made
   return {

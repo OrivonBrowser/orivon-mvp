@@ -11,7 +11,7 @@ import { partitionStoreKey } from './partition-key.js'
 import { MAX_PINS, clipMessage } from './protocol.js'
 import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsPin, TunnelRoute } from './protocol.js'
 import { allowlisted } from './egress.js'
-import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, lacksWords } from './keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, lacksWords } from './keep-words.js'
 import type { NodeFeature } from './keep-words.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
@@ -76,6 +76,8 @@ export interface Prepared {
   readonly signal: AbortSignal
   /** Sends a request to the node's endpoint that changes, or lists, what it holds. */
   readonly write: WebFetch
+  /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
+  readonly advertised: readonly string[]
 }
 
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
@@ -90,13 +92,14 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   if (refusal !== undefined) return fail('unavailable', refusal)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  let advertised: readonly string[]
   try {
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature: the shell reads the second as a node that announces nothing, never the first.
     if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
-    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
     if (missing !== undefined) return fail('unavailable', lacksWords(missing))
   } catch (error) {
@@ -104,7 +107,7 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
     return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
   }
-  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
+  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send), advertised }
 }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
@@ -128,8 +131,19 @@ export async function statusFailure (response: Response, what: string): Promise<
   return fail('unavailable', `the node answered ${String(status)} to ${what}`)
 }
 
-/** What a node's status says about a pin that did not succeed: a block it could not find (404) or a fetch, or the whole pin, that ran out of time (504) is content it could not fetch, which a site can say. */
+/** The node's answers to a pin that say what a site can act on, apart from the network lacking the content: its own fault (500), a pin already running (429), a block it cannot check or read (400). */
+const PIN_STATUS_WORDS: ReadonlyMap<number, string> = new Map([[500, NODE_FAULT_WORDS], [429, NODE_BUSY_WORDS], [400, CANNOT_KEEP_WORDS]])
+
+/**
+ * What a node's status says about a pin that did not succeed: no block that landed in its stall window, or no provider at all (404), or a pin that ended for want of blocks or ran out of time (504), is content it could
+ * not fetch, which a site can say. A 500 is the node's own store or an address it was given, a fault of this computer and not missing content, so it is told as that, and a 429 and a 400 each in words of their own.
+ */
 async function pinFailure (response: Response): Promise<CodeReply<never>> {
+  const words = PIN_STATUS_WORDS.get(response.status)
+  if (words !== undefined) {
+    await response.body?.cancel()
+    return fail('unavailable', words)
+  }
   const failed = await statusFailure(response, 'the content')
   if (failed.failure === 'not-found') return fail('not-found', NOT_ON_NETWORK_WORDS)
   return response.status === 504 ? fail('unavailable', NOT_ON_NETWORK_WORDS) : failed

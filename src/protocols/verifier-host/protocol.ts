@@ -22,7 +22,7 @@ import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessag
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
+import type { HeldName, IpfsPin, IpfsPublishOp, IpfsPublished, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -212,6 +212,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
     readonly keyScopeSalt?: string
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
+    /** The names sites keep put again (`namePut` with `every`): whether they are put at all (the person keeps published sites announced; `ipfs-site-names` changes it while the host runs), and those an earlier run saved, which are put again once the node is ready. */
+    readonly siteNames?: { readonly on: boolean, readonly held: readonly HeldName[] }
   }
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
@@ -373,6 +375,7 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
+  | SiteNamesMessage
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
@@ -406,6 +409,8 @@ export type FromHost =
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
+  | NamesKeptMessage
+  | NamesHeldMessage
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }

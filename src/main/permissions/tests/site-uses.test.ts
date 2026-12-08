@@ -4,12 +4,18 @@ import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import { MAX_DAILY_BUDGET, MIN_DAILY_BUDGET } from '../../../broker/grants/code-grant-storage.js'
 import type { BudgetRow } from '../../standards/budget-rows.js'
-import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, foldUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
 import type { CodeUseRow } from '../site-uses.js'
 
 const SITE = 'https://bisq.eth'
 const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
 const grant = (code: string, group: string, duration: CodeGrant['duration'] = 'remembered', grantedAt = 1): CodeGrant => ({ principal: SITE, code, group, grantedAt, duration, askedAtInstall: false })
+
+function servicesFor (codes: readonly string[]) {
+  const service = createStandardsService()
+  service.providers.add(provider('ipfs', codes, "Orivon's IPFS node"))
+  return service
+}
 
 function services () {
   const service = createStandardsService()
@@ -22,8 +28,8 @@ describe('codeUseRows', () => {
   it('has a row for each group a site holds: the module and group in words, the code, who answers it and how long it lasts', () => {
     const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store', 'this-time')], useFactsOf(services()))
     expect(rows).toEqual([
-      { code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', detail: 'Read the Ethereum blockchain: balances, transactions and contract data', risk: 'low', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true },
-      { code: 'IPFS_0_1', group: 'store', icon: 'code-storage', words: 'IPFS (store)', detail: 'Keep files on this computer through IPFS', risk: 'medium', tag: 'IPFS_0_1', provider: "Orivon's IPFS node (this computer)", duration: 'this-time', on: true }
+      { code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', detail: 'Read the Ethereum blockchain: balances, transactions and contract data', learns: 'the addresses, contracts and blocks the site asks about', risk: 'low', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true },
+      { code: 'IPFS_0_1', group: 'store', icon: 'code-storage', words: 'IPFS (store)', detail: 'Keep files on this computer through IPFS', learns: "the files the site adds and the content ids it keeps, held in that site's own space on this computer and never announced to peers", risk: 'medium', tag: 'IPFS_0_1', provider: "Orivon's IPFS node (this computer)", duration: 'this-time', on: true }
     ])
   })
 
@@ -108,6 +114,72 @@ describe('codeUseRows -- the day\'s use of a metered group', () => {
   })
 })
 
+describe('foldUseRows', () => {
+  const VERSIONS = ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']
+  const holding = (codes = VERSIONS) => servicesFor(codes)
+  const rowsOf = (grants: readonly CodeGrant[], service = holding(), standardOff?: (code: string) => boolean) => codeUseRows(grants, useFactsOf(service), () => undefined, () => undefined, standardOff)
+  const READ = [grant('IPFS_0_1', 'read'), grant('IPFS_0_2', 'read'), grant('IPFS_0_3', 'read')]
+  const BUDGET: BudgetRow = { code: 'IPFS_0_1', group: 'read', words: 'IPFS (read)', unit: 'requests', budget: 1000, used: 250, refused: 0, usage: '250 of 1,000 requests used today', after: 'requests a day', min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET }
+
+  it('joins the groups of several versions that say the same into one row that names every code it covers and tells each distinct line of what they learn', () => {
+    const [folded, ...rest] = foldUseRows(rowsOf(READ))
+    expect(rest).toEqual([])
+    expect(folded).toMatchObject({ code: 'IPFS_0_1', group: 'read', words: 'IPFS (read)', tag: 'IPFS_0_1 +2', provider: "Orivon's IPFS node (this computer)", on: true, duration: 'remembered', risk: 'low' })
+    expect(folded?.also).toEqual([{ code: 'IPFS_0_2', group: 'read' }, { code: 'IPFS_0_3', group: 'read' }])
+    expect(folded?.detail).toBe([
+      'Covers IPFS_0_1, IPFS_0_2, IPFS_0_3',
+      'Read files from IPFS',
+      'What it learns: the content ids and paths the site asks for; peers can see which content is fetched',
+      'What it learns: the content ids, IPNS names and paths the site asks for, the signed records of names and who provides a content id; peers can see which content is fetched and which names are looked up'
+    ].join('\n'))
+    expect(folded).not.toHaveProperty('learns')
+  })
+
+  it('leaves a row that no other repeats exactly as it was', () => {
+    const rows = rowsOf([grant('IPFS_0_1', 'read'), grant('IPFS_0_1', 'store'), grant('IPFS_0_2', 'read')])
+    const folded = foldUseRows(rows)
+    expect(folded.map((row) => [row.code, row.group, row.tag])).toEqual([['IPFS_0_1', 'read', 'IPFS_0_1 +1'], ['IPFS_0_1', 'store', 'IPFS_0_1']])
+    expect(folded[1]).toEqual(rows.find((row) => row.group === 'store'))
+  })
+
+  it('shows the folded row at the highest level of its parts', () => {
+    const [read] = rowsOf(READ)
+    const raised = (row: CodeUseRow): CodeUseRow => row.code === 'IPFS_0_2' ? { ...row, risk: 'high' } : row
+    expect(foldUseRows(rowsOf(READ).map(raised))[0]?.risk).toBe('high')
+    expect(read?.risk).toBe('low')
+  })
+
+  it('keeps the groups of one code apart, and the order of the codes in the row', () => {
+    const twins = rowsOf([grant('IPFS_0_1', 'read'), grant('IPFS_0_1', 'store')]).map((row): CodeUseRow => ({ ...row, words: 'IPFS', detail: 'Same', provider: 'Same', learns: 'x' }))
+    expect(foldUseRows(twins)).toHaveLength(2)
+    const reversed = foldUseRows(rowsOf([grant('IPFS_0_3', 'read'), grant('IPFS_0_1', 'read')]))
+    expect(reversed.map((row) => [row.code, row.tag])).toEqual([['IPFS_0_1', 'IPFS_0_1 +1']])
+  })
+
+  it('never folds a group given only this time with one kept, a standard switched off with one that is on, or a row with a limit of its own', () => {
+    const once = foldUseRows(rowsOf([grant('IPFS_0_1', 'read'), grant('IPFS_0_2', 'read', 'this-time'), grant('IPFS_0_3', 'read')]))
+    expect(once.map((row) => [row.code, row.tag])).toEqual([['IPFS_0_1', 'IPFS_0_1 +1'], ['IPFS_0_2', 'IPFS_0_2']])
+    expect(once[0]?.also).toEqual([{ code: 'IPFS_0_3', group: 'read' }])
+    const off = foldUseRows(rowsOf(READ, holding(), (code) => code === 'IPFS_0_2'))
+    expect(off.map((row) => [row.code, row.standardOff])).toEqual([['IPFS_0_1', undefined], ['IPFS_0_2', true]])
+    const metered = foldUseRows(rowsOf(READ).map((row): CodeUseRow => ({ ...row, budget: BUDGET })))
+    expect(metered).toHaveLength(3)
+  })
+
+  it('never folds the row of a group or code this browser does not describe', () => {
+    const rows = rowsOf([grant('XMR_0_1', 'send'), grant('XMR_0_2', 'send'), grant('IPFS_0_1', 'gone'), grant('IPFS_0_2', 'gone')])
+    expect(foldUseRows(rows)).toHaveLength(4)
+  })
+
+  it('keeps apart rows that show another icon, other words or another answerer', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('first', ['IPFS_0_1'], 'First node'))
+    service.providers.add(provider('second', ['IPFS_0_2'], 'Second node'))
+    expect(foldUseRows(rowsOf([grant('IPFS_0_1', 'read'), grant('IPFS_0_2', 'read')], service))).toHaveLength(2)
+    expect(foldUseRows(rowsOf([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'read')]))).toHaveLength(2)
+  })
+})
+
 describe('switchedOffUses', () => {
   const row = (code: string, group: string): CodeUseRow => codeUseRows([grant(code, group)], useFactsOf(services()))[0] as CodeUseRow
 
@@ -138,6 +210,22 @@ describe('switchedOffUses', () => {
     const granted = { ...eth, duration: 'this-time' as const }
     expect(off.merge([granted])).toEqual([granted])
     expect(off.has('ETH_NET_0_1', 'read')).toBe(false)
+  })
+
+  it('remembers a folded row whole: any group it covered finds it, and a grant of any one of them returns the rest to the grant', () => {
+    const off = switchedOffUses()
+    const [folded] = foldUseRows(codeUseRows([grant('IPFS_0_1', 'read'), grant('IPFS_0_2', 'read'), grant('IPFS_0_3', 'read')], useFactsOf(servicesFor(['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']))))
+    expect(folded?.also).toHaveLength(2)
+    off.off(folded as CodeUseRow)
+    expect(['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'].map((code) => off.has(code, 'read'))).toEqual([true, true, true])
+    expect(off.covering('IPFS_0_3', 'read')).toMatchObject({ code: 'IPFS_0_1', on: false, tag: 'IPFS_0_1 +2' })
+    expect(off.merge([]).map((entry) => `${entry.code} ${String(entry.on)}`)).toEqual(['IPFS_0_1 false'])
+    const again = row('IPFS_0_2', 'read')
+    expect(off.merge([again])).toEqual([again])
+    expect(off.has('IPFS_0_1', 'read')).toBe(false)
+    off.off(folded as CodeUseRow)
+    off.on('IPFS_0_2', 'read')
+    expect(off.merge([])).toEqual([])
   })
 
   it('sorts the rows it holds among the granted ones', () => {

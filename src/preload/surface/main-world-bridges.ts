@@ -20,7 +20,7 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { StreamSource } from './main-world-code-stream.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -251,6 +251,12 @@ export interface MainWorldBridge {
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>
   appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  /** `orivon.app.clientId`: this computer's id for the page's site, a plain string. */
+  appClientId: () => Promise<string>
+  /** `orivon.integrations.installed`: plain data, one entry for each installed package. */
+  integrationsInstalled: () => Promise<readonly InstalledPackage[]>
+  /** `orivon.integrations.install`: how the sheet the browser drew ended, as one of four words. */
+  integrationsInstall: (request: InstallRequest) => Promise<InstallOutcome>
   fsReadFile: (path: string) => Promise<Uint8Array>
   fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   /**

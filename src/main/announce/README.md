@@ -1,9 +1,8 @@
 # `src/main/announce/`: announcing a kept folder, and naming it
 
-**What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
-only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no installed integration is asked for
-them). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
-Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
+**What lives here.** `provide`, `unprovide`, `published`, `publishedAddresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s and `IPFS_0_3`'s `publish` and `address` groups, and the names a site keeps (`name-keeping.ts`) (groups
+only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no integration is asked). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
+Announcing cannot be taken back, so the order of the checks is the design.
 
 | File | What it is |
 |---|---|
@@ -59,9 +58,9 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
    A node that says punching cannot work is started again to listen on a port, once per run, and the notice then names the steps that need one ([`DESIGN.md`](DESIGN.md)).
 
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
-`namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
-not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
-node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
+`namePublish(label, cid, lifetime?)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps, the lifetime 1 s to a year, `name-lifetime.ts`), and, when the
+folder is not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
+node under the caller's key scope, one key per label. `published()` lists what the caller keeps, where it is held, whether it
 is announced or named, whether a relay is set, whether the node can be reached by peers, and who can open the sites (`reach`: `direct`, `punch`, `relay`, `checking`,
 `unreachable` or `off`, with a `reason` for `unreachable`; `punch` is the node's word that a hole is punched in a router that maps no port, and `no-public-relay` and
 `symmetric-nat` are its words for a hole that cannot be, read from `GET /orivon/provided` by [`reach.ts`](../../protocols/ipfs-node/reach.ts) each time and so following it with no
@@ -69,7 +68,7 @@ restart; [`reach-watch.ts`](reach-watch.ts) keeps looking while the node says `c
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
 one content id at a time, what it holds; with announcing off or no way to be reached no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
-confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
+confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `publishedAddresses()` is for the browser's own
 use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
 points can say whether the new value was published here (`../names/`); it is not counted in the report.
 
@@ -126,7 +125,7 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 
 ## What a page can learn
 
-The page is told `unavailable` when there is no way to be reached, announcing is switched off, or the node cannot do what was asked, in the closed set of words of
+The page is told `unavailable` when an announce has no way to be reached, announcing is off, or the node cannot do what was asked, in the closed set of words of
 [`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) and never the node's own detail (`../standards/failure-words.ts` tells them); `published().relay` and
 `.reach` say the rest. `published()` is never `unavailable` for a node that runs: until the first yes it is not started to publish, so each folder the caller keeps reads
 `held: 'this-computer'`, `announced: 'no'`, and the report counts the list `idle`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
@@ -144,10 +143,10 @@ relay's address are not in the report, and not in the log line each outcome writ
 held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report reads it.
 
 **Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks, the node
-to hold, the record and the log, so a test hands it fakes.
+to hold, the record and the log.
 
-**What it depends on.** `pin-port.ts` (the types of the service it asks, nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
-(the types of the pins and publish requests), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),
+**What it depends on.** `pin-port.ts` (the service's types, nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
+(the pin and publish request types), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),
 [`../shell/question/`](../shell/question/) (the question's shape), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical
 content id), [`../../protocols/verifier-host/keep-protocol.ts`](../../protocols/verifier-host/keep-protocol.ts) (the operations and their answers).
 

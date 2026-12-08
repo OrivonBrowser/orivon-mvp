@@ -21,6 +21,7 @@ const UBLOCK_ORIGIN_HASH = (JSON.parse(readFileSync(join(import.meta.dirname, '.
 const BAR = ['Uniswap', 'James Carnley', 'ENS Interviews', 'Web3 Compass', 'Vitalik Buterin']
 const FEATURED = [
   ['Explore', 'ipfs://explore.orivonstack.eth'],
+  ['Orivon Store', 'ipfs://store.orivon.eth'],
   ['WebTorrent', 'ipfs://webtorrent.orivonstack.eth'],
   ['ASGARDEX', 'ipfs://asgardex.orivonstack.eth'],
   ['Ledger Wallet', 'ipfs://ledgerwallet.orivonstack.eth'],
@@ -170,6 +171,8 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
 
     // The controls are on the keyboard's path: a tile that is not hovered or focused shows none, and once the tile has the
     // keyboard the next Tab reaches them.
+    // The pointer rests where the display put it, which can be over a tile: park it in a corner so that none is hovered.
+    await dashboard.mouse.move(2, 2)
     const hideWebTorrent = control(dashboard, 'Hide WebTorrent')
     const controlsShown = async (): Promise<string> => await hideWebTorrent.evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).visibility)
     expect(await controlsShown()).toBe('hidden')
@@ -178,7 +181,7 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
     await dashboard.keyboard.press('Tab')
     expect(await dashboard.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Hide WebTorrent')
     await dashboard.keyboard.press('Enter')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'Orivon Store', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').innerText()).toBe('Show hidden (1)')
     // The keyboard stays in the row, on the tile that took the place.
     expect(await dashboard.evaluate(() => document.activeElement?.closest('.tile')?.querySelector('.tile-label')?.textContent ?? null)).toBe('ASGARDEX')
@@ -194,11 +197,11 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
   try {
     expect(await waitFor(() => dashboardOf(second) !== undefined)).toBe(true)
     const dashboard = dashboardOf(second) as Page
-    expect(await waitFor(async () => (await featuredNames(dashboard)).length === 4)).toBe(true)
-    expect(await featuredNames(dashboard)).toEqual(['Ledger Wallet', 'Explore', 'ASGARDEX', 'The Lounge'])
+    expect(await waitFor(async () => (await featuredNames(dashboard)).length === 5)).toBe(true)
+    expect(await featuredNames(dashboard)).toEqual(['Ledger Wallet', 'Explore', 'Orivon Store', 'ASGARDEX', 'The Lounge'])
 
     await pressControl(dashboard, 'Unpin Ledger Wallet')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'Orivon Store', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
     await dashboard.locator('#featured-show-hidden').click()
     expect(await waitFor(async () => (await featuredNames(dashboard)).join() === FEATURED.map(([title]) => title).join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').isHidden()).toBe(true)

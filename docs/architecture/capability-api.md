@@ -157,6 +157,8 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                                        // about other sites
     "fetch": {},                                      // orivon.fetch; presence alone is the ask: read any address the
                                                        // way a tab loads it
+    "integrations": { "list": true },                 // ADR-TBD-a-site-may-see-installed-integrations; which packages are installed
+    "install": { "id": true },                        // the same ADR; this computer's id for this site, while usage statistics are on
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
     },
@@ -365,7 +367,21 @@ orivon.app.requestGrant(cap)         // => Promise<boolean>  (may prompt the use
 orivon.app.onOpenUrl(fn)             // => () => void  (a link the person sent to this app; manifest `protocols`)
 orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the default for a scheme; needs a click)
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
+orivon.app.clientId()                // => Promise<string>  this computer's id for this site: 64 hex characters, the same on
+                                      //   every call and in every profile, different on every other site; needs the
+                                      //   `install.id` grant, and rejects `unavailable` while usage statistics are off
 orivon.site.*                        // => the same object as orivon.app
+
+// --- integrations: what is installed in this browser (ADR-TBD-a-site-may-see-installed-integrations) ---
+orivon.integrations.installed()      // => Promise<InstalledPackage[]>  one entry for each package or single integration,
+                                      //   built-ins included: { package, name, version?, sha256?, types, members, source?,
+                                      //   builtIn }; needs the `integrations.list` grant, and
+                                      //   rejects `unavailable` in a private window
+orivon.integrations.install(req)     // => Promise<'installed' | 'updated' | 'cancelled' | 'refused'>  asks the browser to add
+                                      //   the package at an immutable address, in the browser's own sheet: req is
+                                      //   { address: 'ipfs://<cid>' | 'bzz://<reference>', sha256: 'sha256:<hex>', package? };
+                                      //   needs no grant (the person's answer in the sheet is the consent) but a press of the
+                                      //   person's own in the tab, and is refused in a private window (ADR-TBD-a-page-may-ask-to-install-an-integration)
 
 // --- standard codes: what the browser provides, without naming who provides it ---
 orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
@@ -457,6 +473,38 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > another program; the element's own `will-navigate` names it. One shown page reaches its app
 > with at most 20 notices a second, and the rest are dropped. A page shown from a local pattern
 > is closed when the app's last listener on its port closes.
+
+> **`integrations.list` and `install.id` (ADR-TBD-a-site-may-see-installed-integrations) are two
+> grants of their own, each medium risk, each a row in the site's popup that the person can switch
+> off.** `orivon.integrations.installed()` answers one entry for each package or single integration
+> the browser holds, built-ins included, and nothing else: no grant, setting, per-site data or order
+> the person chose, and `version`, `sha256` and `source` are absent for a built-in, which moves with
+> the browser. A package's `name` is the title its own manifest gave it, so a page shows it as claimed.
+> `orivon.app.clientId()` answers `HMAC-SHA256(key = the install id, message = "orivon-client-id-v1"
+> + NUL + the asking origin's isolation key)` as lower-case hex. The key is the install id the usage
+> statistics already send, which is made from the operating system's machine ID: it belongs to this
+> computer, not to a profile, so the id is the same in every profile and OS account, survives a
+> reinstall, and is not changed by clearing a site's data or erasing the usage statistics. The
+> statistics server, which receives the install id, can compute any site's id, to confirm that an id
+> belongs to an install that sends usage statistics; a site can neither compute another site's id
+> nor recover the install id. The id exists only while the person's acceptance of usage statistics
+> is live: with it off, withdrawn, or in a private window the call rejects `unavailable`, and a page
+> without the grant is refused `denied` first, so a site that was never granted learns nothing of
+> the statistics. `orivon.integrations.installed()` is the same list for every site that holds its
+> grant, so two sites can tell from it that they see the same person; in a private window, whose
+> integrations are the profile's, it rejects `unavailable`. Both rows are rated 5 (medium) on the
+> risk table's scale: broad is for what reaches a key or an identity a person keeps, and each of
+> these is a recogniser for one site, like the camera row.
+
+> **`orivon.integrations.install` (ADR-TBD-a-page-may-ask-to-install-an-integration) asks the browser to
+> add a package and asks the person in a sheet the page cannot draw, move or press.** It takes no grant:
+> the person's Add is the consent. The call is `refused`, with no sheet, unless the person's own click or
+> key press in that tab is recent and unspent, the window is not private, the tab has no sheet open, the
+> origin has not been turned away three times this session, the address is `ipfs://` or `bzz://` with a
+> bare content address, and the files at it hash to `sha256` (and, when `package` is given, make that
+> package). The files are fetched and checked exactly as for "Add from a site...". A package name belongs
+> to the origin that added it first, and a newer version of what a page asked for before is an update
+> that only that page may ask for, which the sheet lists as what the new version can now also do.
 
 > **`trust.score` (ADR-0058) lets an app ask the Web3 Score providers the person has on about other
 > sites.** It is granted like any other capability, on visit, under the app's

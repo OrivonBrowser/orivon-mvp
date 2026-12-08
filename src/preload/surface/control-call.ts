@@ -104,6 +104,11 @@ export const TIMEOUT_MS = {
    */
   payAsk: NO_BUDGET,
   /**
+   * integrations.install: the read of the package's files, then the sheet the person answers, which has no deadline below it in the browser (a sheet left
+   * open ends when the call is abandoned). Kept above `useAsk`, so a person who reads the sheet for two minutes still gets the answer they gave.
+   */
+  integrationsInstall: 190_000,
+  /**
    * pay.status: ./pay.ts's long poll. The shell ends each wait after 25 s (`PAY_STATUS_POLL_MS`), so this budget is always the later of
    * the two and a quiet poll answers with the status it started from, never `timeout`.
    */

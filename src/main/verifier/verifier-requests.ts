@@ -123,7 +123,7 @@ export interface VerifierRequestInputs {
 }
 
 /** The operations a page's call can send: nothing else reaches the node through `verifierIpfsPublish`, whatever its type was cast to. */
-const PAGE_OPS: ReadonlySet<string> = new Set<IpfsPageOp['op']>(['provide', 'unprovide', 'provided', 'key-create', 'keys', 'name-publish'])
+const PAGE_OPS: ReadonlySet<string> = new Set<IpfsPageOp['op']>(['provide', 'unprovide', 'provided', 'key-create', 'keys', 'name-publish', 'name-put', 'name-kept', 'name-unkeep', 'peer-addresses'])
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
@@ -386,8 +386,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     // An announce or a key is kept in the node under the principal's partition, so a Delete of the site reaches it as it reaches a pin.
     if (publish.op === 'provide' || publish.op === 'key-create') inputs.noteKept(principal)
     if (publish.op === 'provide') inputs.noteAnnounced?.(principal)
-    // Before the ask goes out, and the ask is not sent when this throws: a key that a Delete could not find again is never made.
-    if (publish.op === 'key-create') inputs.noteKeyed?.(principal)
+    // Before the ask goes out, and the ask is not sent when this throws: a key that a Delete could not find again is never made, nor a name kept that it could not let go of.
+    if (publish.op === 'key-create' || (publish.op === 'name-put' && publish.every !== undefined)) inputs.noteKeyed?.(principal)
     const { supervisor, partition, keys, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-publish', partition, keys, publish, deadlineMs, ...route }, deadlineMs, signal)
   }

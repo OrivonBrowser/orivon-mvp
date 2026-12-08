@@ -18,6 +18,7 @@ import { activeTabInfo, findChrome, waitFor } from '../../../../test/support/smo
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
+import { PLAIN_START_FEATURES } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import { carOf, carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
@@ -184,8 +185,9 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     await launchNode()
     expect(await nodeIsReady(READY_BY_MS), 'the node answers /health').toBe(true)
     const health = await fetch(`${NODE_API}/health`)
-    // This start is given no publishing flag, so the header names the words of the manifest that need none; the words of publishing, sealed keys and punching are advertised by a start given those flags, which no test here makes.
-    expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual((manifest.features ?? []).filter((word) => ['add', 'pin', 'car'].includes(word)))
+    // This start is given no publishing flag, so the header names the words of a node that only dials out, with its keys (the start is given a key argument, as every start of this build is): the announce routes,
+    // the address it can be dialled at and punching are advertised by a start given the publishing flags, which no test here makes.
+    expect(health.headers.get('x-orivon-node-features')?.split(',').sort()).toEqual(PLAIN_START_FEATURES.split(',').sort())
 
     // A CAR without the root's links is not the folder it names: nothing is kept and the node says so.
     const rootBlock = dag.blocks.get(root) as Uint8Array

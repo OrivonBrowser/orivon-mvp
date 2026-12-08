@@ -35,7 +35,9 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { hostKeeps } from './host-keeps.js'
+import { hostKeeps, keptNamesCount } from './host-keeps.js'
+import type { SettingsStore } from '../settings/settings-store.js'
+import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
@@ -149,7 +151,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -204,21 +206,8 @@ export function installedNodesChanged (): void {
   if (ipfs || swarm) { idleHost(); changed() }
 }
 
-/**
- * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
- * request rebuilds it. The others only decide the node's arguments, so only the node stops (a held one starts again at once),
- * and a running host is told whether a name service may be asked for an IPNS record.
- */
-export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay' | 'announce' | 'port'): void {
-  // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
-  if (setting === 'source') ipfsNode.reconsider()
-  // Even a node held for what it publishes stops, and starts again with the new arguments.
-  ipfsNode.recycle()
-  if (setting === 'source') idleHost()
-  // A running host asks a name service for an IPNS record only while the lookup service is allowed.
-  else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
-  changed()
-}
+/** What a change of the person's about the IPFS node does to the node and the host (`ipfs-setting-changes.ts`). */
+export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice(), keepAnnounced: ipfsKeepAnnounced })
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition keys are made with is replaced, so nothing it kept
@@ -330,7 +319,7 @@ export function nodeTraffic (node: string): { readonly active: number, readonly 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice(), ipfsKeptNames: () => hostAsleep || hostDown !== undefined ? 0 : keptNamesCount() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {

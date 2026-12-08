@@ -42,7 +42,7 @@ async function featuredOf (app: ElectronApplication): Promise<Array<{ name: stri
   return await dashboard.locator('#featured-grid .tile').evaluateAll((tiles) => tiles.map((tile) => ({ name: tile.querySelector('.tile-label')?.textContent ?? '', url: tile.getAttribute('title') })))
 }
 
-const PLAIN = ['Explore', 'WebTorrent', 'ASGARDEX', 'Ledger Wallet', 'The Lounge']
+const PLAIN = ['Explore', 'Orivon Store', 'WebTorrent', 'ASGARDEX', 'Ledger Wallet', 'The Lounge']
 
 it('opens the tagged app after the welcome screen, pins it first, and stores the id once', async () => {
   const app = await launch(['--orivon-flavour=freetube'], 'once')
@@ -76,7 +76,7 @@ it('opens the tagged app at once when the launch has no welcome screen, and pins
   try {
     const chrome = await chromeOf(app)
     expect(await waitFor(async () => (await activeTabInfo(chrome)).address?.includes('webtorrent.orivonstack.eth') === true)).toBe(true)
-    expect((await featuredOf(app)).map((tile) => tile.name)).toEqual(['WebTorrent', 'Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'])
+    expect((await featuredOf(app)).map((tile) => tile.name)).toEqual(['WebTorrent', 'Explore', 'Orivon Store', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'])
   } finally {
     await closeElectronApp(app)
   }

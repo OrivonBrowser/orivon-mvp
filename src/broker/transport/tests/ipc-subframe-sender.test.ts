@@ -15,6 +15,7 @@ import { FakeTab } from './page-sender.js'
 /** Every method of the channel. A method added to `ControlMethod` fails to compile here until it is listed, so none escapes the sweep below. */
 const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'app.manifest': true, 'app.grants': true, 'app.requestGrant': true, 'app.nextOpenUrl': true, 'app.requestSchemeHandler': true, 'app.isSchemeHandler': true,
+  'app.clientId': true,
   'fs.readFile': true, 'fs.writeFile': true, 'fs.mkdir': true, 'fs.readdir': true, 'fs.stat': true, 'fs.rm': true, 'fs.rename': true,
   'fs.open': true, 'fs.read': true, 'fs.write': true, 'fs.fstat': true, 'fs.truncate': true, 'fs.sync': true, 'fs.close': true,
   'fs.userSelected': true,
@@ -29,6 +30,7 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'trust.websiteScore': true, 'trust.mark': true,
   'use.request': true, 'use.call': true, 'use.stream': true, 'use.next': true, 'use.cancel': true,
   'pay.request': true, 'pay.status': true,
+  'integrations.installed': true, 'integrations.install': true,
   'compat.ethereum': true, 'compat.awaitEvent': true, 'compat.bitcoin': true, 'compat.nostr': true, 'compat.webln': true
 }
 const METHODS = Object.keys(EVERY_METHOD) as ControlMethod[]

@@ -18,7 +18,8 @@ import { parseInternalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { SiteInfo } from './site-info.js'
-import { switchedOffUses } from './site-uses.js'
+import { foldUseRows, switchedOffUses } from './site-uses.js'
+import { pairsOf } from '../consent/code-row-pairs.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { SiteInfoController } from './site-info-controller.js'
 import { scoreFilterBlocks } from '../browsing/score-filter-enforcer.js'
@@ -284,10 +285,11 @@ export function registerSiteInfoIpc (
         const { code, group, on } = command
         const valid = typeof code === 'string' && typeof group === 'string' && typeof on === 'boolean'
         if (!valid) return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
-        const row = controller.usesFor(origin).find((candidate) => candidate.code === code && candidate.group === group)
-        // Only a switch the person could see is moved: off a row the site holds, on a row they switched off here.
-        const allowed = on ? switchedOff.has(code, group) : row !== undefined
-        const ok = allowed && controller.useSwitch(origin, code, group, on) === 'ok'
+        // The row as the popup draws it: one that says the same as others stands for each of their groups, and its switch moves every one.
+        const row = on ? switchedOff.covering(code, group) : foldUseRows(controller.usesFor(origin)).find((candidate) => pairsOf(candidate).some((pair) => pair.code === code && pair.group === group))
+        // Only a switch the person could see is moved: off a row the site holds, on a row they switched off here. A group at a time, through the one path that revokes or grants.
+        const moved = row === undefined ? [] : pairsOf(row).map((pair) => controller.useSwitch(origin, pair.code, pair.group, on))
+        const ok = moved.length > 0 && moved.every((outcome) => outcome === 'ok')
         if (ok && on) switchedOff.on(code, group)
         else if (ok && row !== undefined) switchedOff.off(row)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult

@@ -54,6 +54,22 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
     expect(addressReadOf(view, code, 'get', [HEX, 'a/b'])).toEqual({ kind: 'swarm', key: readKey(HEX, 'a/b'), shown: `bzz://${HEX}/a/b`, target: 'the Swarm network' })
   })
 
+  it('reads the content id of IPFS_0_3 block and providers with no path, and the key of nameRecord as an ipns address, as the reads of a name are', () => {
+    const KEY = 'k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5'
+    for (const fn of ['block', 'providers']) {
+      expect(addressReadOf(view, 'IPFS_0_3', fn, [CID]), fn).toEqual({ kind: 'ipfs', key: readKey(CID), shown: `ipfs://${CID}`, target: 'the IPFS network' })
+      expect(addressReadOf(view, 'IPFS_0_3', fn, ['']), fn).toEqual({ kind: 'ipfs', malformed: true })
+    }
+    expect(addressReadOf(view, 'IPFS_0_3', 'nameRecord', [KEY])).toEqual({ kind: 'ipfs', key: readKey(KEY), shown: `ipns://${KEY}`, target: 'the IPFS network' })
+    expect(addressReadOf(view, 'IPFS_0_3', 'nameGet', [KEY, 'a/b'])).toMatchObject({ shown: `ipns://${KEY}/a/b` })
+  })
+
+  it('leaves the functions of IPFS_0_3 that keep, list or put to the rule they have today: they name no address to read', () => {
+    for (const [fn, args] of [['namePut', ['k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5', new Uint8Array(1)]], ['nameKept', []], ['nameUnkeep', ['k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5']], ['keys', []], ['peerAddresses', []]] as const) {
+      expect(addressReadOf(view, 'IPFS_0_3', fn, args), fn).toBeUndefined()
+    }
+  })
+
   it('reads a content id of an old spelling as the same key a text that spelled it so shows, and any other string as its own key that nothing a text names equals', () => {
     expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID_V0])).toMatchObject({ key: readKey(CID_V0) })
     const odd = addressReadOf(view, 'IPFS_0_2', 'get', ['anything the model wrote'])

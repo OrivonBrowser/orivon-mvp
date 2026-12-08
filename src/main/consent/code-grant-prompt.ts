@@ -17,6 +17,7 @@ import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
+import { pairsOf } from './code-row-pairs.js'
 import { followOffer } from './code-grant-follow.js'
 import { budgetOf, throughFigureOf } from './daily-budget.js'
 import type { CodeGrantShow } from './code-grant-request.js'
@@ -48,14 +49,18 @@ export interface CodeGrantPromptDeps {
 function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number | null>>): CodeGrantAnswer['groups'] {
   const groups = new Map<string, { left: string[], budgets: Record<string, DailyBudget>, through: Record<string, ThroughBudget> }>()
   rows.forEach((row, index) => {
-    if (row.group === undefined || !on(index)) return
-    const held = groups.get(row.code) ?? { left: [], budgets: {}, through: {} }
-    held.left.push(row.group)
-    const budget = row.budgeted === true ? budgetOf(amounts, `r${String(index)}`) : undefined
-    if (budget !== undefined) held.budgets[row.group] = budget
-    const figure = row.through === undefined ? undefined : throughFigureOf(amounts, `r${String(index)}`)
-    if (row.through !== undefined && figure !== undefined) held.through[row.group] = { ...row.through, dailyBudget: figure }
-    groups.set(row.code, held)
+    if (!on(index)) return
+    // A row that stands for several groups answers each of them the same way. A row with a number of its own stands for one, so the number is that group's.
+    for (const { code, group } of pairsOf(row)) {
+      if (group === undefined) continue
+      const held = groups.get(code) ?? { left: [], budgets: {}, through: {} }
+      held.left.push(group)
+      const budget = row.budgeted === true ? budgetOf(amounts, `r${String(index)}`) : undefined
+      if (budget !== undefined) held.budgets[group] = budget
+      const figure = row.through === undefined ? undefined : throughFigureOf(amounts, `r${String(index)}`)
+      if (row.through !== undefined && figure !== undefined) held.through[group] = { ...row.through, dailyBudget: figure }
+      groups.set(code, held)
+    }
   })
   return [...groups].map(([code, { left, budgets, through }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }), ...(Object.keys(through).length === 0 ? {} : { through }) }))
 }
@@ -73,15 +78,16 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 }, 'site', (code) => mayDefine(code, { official: false, host: origin }) && factsOf(code) === undefined)
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
-    const walletOffer = async (): Promise<ConnectOffer | undefined> => wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
+    const asked = content.rows.flatMap(pairsOf)
+    const walletOffer = async (): Promise<ConnectOffer | undefined> => wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, asked, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
     const offer = await walletOffer()
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     // Read here, not through the offer: an offer that is slow, fails or has nothing to say must not turn into a grant that is kept for a site whose switch-offs are not known.
-    const thisTimeOnly = wallet !== undefined && content.rows.some((row) => isWalletConnectCode(row.code)) && wallet.marksUnknown(origin)
+    const thisTimeOnly = wallet !== undefined && asked.some((row) => isWalletConnectCode(row.code)) && wallet.marksUnknown(origin)
     if (offer?.silent === true && !thisTimeOnly) {
       // Kept before the answer is returned: a page given the grant before its address choice is kept could read the wrong one.
       const groups = groupsOf(content.rows, () => true)
-      await settled(() => offer.settle('level-4', { codes: [...new Set(content.rows.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
+      await settled(() => offer.settle('level-4', { codes: [...new Set(asked.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
       return { decision: 'remembered', groups }
     }
     const release = holdCaller(caller)

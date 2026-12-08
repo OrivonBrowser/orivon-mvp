@@ -15,14 +15,14 @@ reports have [their own screening](#bug-reports) below.
 | 3 | Systematic monitoring | Partly | Active and background seconds are counted continuously and sent daily and at each browser start and quit. The server keeps the last report of each day for 12 months, so per install it holds on which days the browser was used and for how long, never the time of day. It is measurement of use of one product, not of a public place or of what the person reads, and it is off until the person chooses to share |
 | 4 | Sensitive data or highly personal data | Partly | No special-category data is collected. A site name could suggest one by inference (a site about health, politics or religion that has a public Web3 or Web2.5 name). The named-site seconds of one install, linked to its identifier for at most two months, are the nearest thing to this |
 | 5 | Large scale | No | A small population of active users. Re-screen if that grows by an order of magnitude |
-| 6 | Matching or combining datasets | No | The usage and site reports share one install identifier because they serve one telemetry purpose, have one controller and are both disclosed. WP248 criterion 6 is about datasets from different processing operations or different controllers; nothing is joined with other sources |
+| 6 | Matching or combining datasets | Partly | The usage and site reports share one install identifier because they serve one telemetry purpose, have one controller and are both disclosed. The same identifier is the key of the per-site id a site the person allows can read while telemetry is on (`orivon.app.clientId`, notice section What telemetry sends). The telemetry server, which holds the identifier, can compute any site's id, and a site holds its own, so whoever holds both could match a site's records of a person with that install's reports. Orivon computes it only to confirm that an id belongs to an install that sends usage statistics, and the person is told in the notice; nothing else is joined with other sources |
 | 7 | Vulnerable data subjects | No | Adult users of a technical product; no children or employees are targeted |
 | 8 | Innovative use or new technology | No | A counter and a hash. Not novel |
 | 9 | Prevents people exercising a right or using a service | No | Declining changes nothing in the browser. The first screen offers two equal buttons, neither preselected |
 
 ## Result
 
-**A full DPIA is not required for the design as it stands**, because at most criteria 3 and 4 are
+**A full DPIA is not required for the design as it stands**, because at most criteria 3, 4 and 6 are
 partly met, the data are counters, consent is an active, unambiguous choice and withdrawable, the volume is small, and the
 named-site rows keep the identifier for at most two months. The margin is narrow, and this result is *provisional*: the legal review before a public launch
 settles it. It is a close call on five points, and the record says so rather than hiding them:
@@ -33,6 +33,11 @@ settles it. It is a close call on five points, and the record says so rather tha
    knows the machine ID of a computer (any program running on it can read it) and the derivation
    can compute the identifier for that computer. It is treated as personal data for that reason.
    It is the reason the identifier is limited to counters and to named-site seconds for at most two months.
+   It is also the key of the id a site the person allows can read for this computer on its own origin
+   while telemetry is on: that id is different for every site and gives the site no way to recover the
+   identifier, but a program on the computer that can compute the identifier can compute every site's
+   id, and so can the telemetry server. The notice says so, and clearing a site's data or erasing the
+   statistics changes neither the identifier nor the id.
 2. **The per-site report is the closest thing to browsing information.** It carries the install
    identifier, so for the month and the month after, the sites one computer spent time on are
    linked to it, and for a small population a rare site name could narrow who that is. After that

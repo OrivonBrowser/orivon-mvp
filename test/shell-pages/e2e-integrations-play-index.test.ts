@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { CODE, describeBuiltIns, entryPath, indexRow, installedRow, MINE, NODES, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -36,7 +36,7 @@ const afterFrames = async (page: Page): Promise<void> => {
   await page.evaluate(async () => { await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) }) })
 }
 
-/** What the keyboard is on, in the words of the index: the search, the shelf, a card's link, an arrow, See all, or a tile. */
+/** What the keyboard is on, in the words of the index: the search, the shelf, a card's link, an arrow, See all, the store link, or a tile. */
 const focusedPart = async (page: Page): Promise<string> => await page.evaluate(() => {
   const element = document.activeElement
   if (!(element instanceof HTMLElement)) return 'none'
@@ -44,6 +44,7 @@ const focusedPart = async (page: Page): Promise<string> => await page.evaluate((
   if (element.matches('.pwo-shelf')) return 'shelf'
   if (element.matches('.pwo-arr')) return element.classList.contains('l') ? 'arrow-left' : 'arrow-right'
   if (element.closest('.pwo-cap') !== null) return 'card'
+  if (element.matches('.pwo-store')) return 'store'
   if (element.closest('.pwo-seeall') !== null) return 'all'
   if (element.matches('a.index-row')) return 'tile'
   return `${element.tagName.toLowerCase()}.${element.className}`
@@ -91,6 +92,30 @@ it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and 
     expect(await page.locator('ul.index-list').count()).toBe(2)
     expect(await page.locator('ul.index-list.pwo-wide a.index-row .index-label').allTextContents()).toEqual(['Health'])
     expect(await sidewaysOverflow(page)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('ends the shelf with "Find more in Orivon Store", which opens the store in a tab of its own and leaves the index where it is', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    const store = page.getByRole('link', { name: 'Find more in Orivon Store' })
+    expect(await store.count()).toBe(1)
+    expect(await store.getAttribute('href')).toBe('ipfs://store.orivon.eth')
+    expect(await page.locator('.pwo-seeall a').allTextContents()).toEqual(['See all packages', 'Find more in Orivon Store'])
+    const indexAddress = page.url()
+    const before = (await tabIds(chrome)).length
+    await store.click()
+    expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
+    // The tab is on the store's own name, written as the address bar writes any name under a top-level domain (src/protocols/README.md section Adding a protocol,
+    // the descriptor): `ipfs://<name>/` once its records were found on IPFS, its own `https` URL when the source that loaded it names no scheme, and the bare name
+    // while nothing was found or is known, which is what a name that does not resolve here keeps. Never a gateway, and never another host.
+    let shown: unknown
+    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^((ipfs|https):\/\/store\.orivon\.eth\/|store\.orivon\.eth)$/.test(String(shown)) }), String(shown)).toBe(true)
+    expect(page.url()).toBe(indexAddress)
   } finally {
     await closeElectron(app)
   }
@@ -207,7 +232,7 @@ it('lists at most eight results and counts the rest, and says so when nothing ma
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('is reached by Tab in order: the search, the shelf and its cards, See all packages, then the tiles; an arrow that cannot move is out of the tab order', async () => {
+it('is reached by Tab in order: the search, the shelf and its cards, See all packages, the store link, then the tiles; an arrow that cannot move is out of the tab order', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome)
@@ -227,7 +252,7 @@ it('is reached by Tab in order: the search, the shelf and its cards, See all pac
       if (seen[seen.length - 1] !== part) seen.push(part)
     }
     // The right arrow is only in the way while the shelf has room to move: at the last card it is gone.
-    expect(seen.filter((part) => part !== 'arrow-right').join(',')).toBe('search,shelf,card,all,tile')
+    expect(seen.filter((part) => part !== 'arrow-right').join(',')).toBe('search,shelf,card,all,store,tile')
     expect(seen).not.toContain('arrow-left')
     expect(await page.evaluate(() => document.activeElement?.querySelector('.index-label')?.textContent)).toBe('Nodes')
 

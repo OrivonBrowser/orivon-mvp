@@ -1,18 +1,31 @@
-// What the verifier host reports that main keeps for it: the IPNS sequence it followed, and the
-// scheme a name was last found under. Apart from verifier-subsystem.ts, which stays under its line limit.
+// What the verifier host reports that main keeps for it: the IPNS sequence it followed, the scheme a name was last found under, how many IPNS
+// names it keeps findable for pages, and the names sites keep put again. Apart from verifier-subsystem.ts, which stays under its line limit.
 import { PLAIN_ORIGIN } from '../../protocols/address.js'
 import type { NameRouter } from '../../protocols/name-router.js'
+import { keptNames as namesSitesKeep } from '../announce/kept-names-store.js'
 import type { SupervisorEvents } from './host-supervisor.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import type { VerifierStore } from './verifier-store.js'
 
 export interface HostKeepsDeps {
   readonly store: () => VerifierStore
+  /** What shows the verifier's state draws it again. */
+  readonly changed: () => void
 }
 
-export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'ipnsSequence' | 'nameScheme'> {
+/** How many IPNS names the host last said it keeps findable; a host that has gone says nothing, so the view shows none for it. */
+let keptNames = 0
+export const keptNamesCount = (): number => keptNames
+
+export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'ipnsSequence' | 'nameScheme' | 'namesKept' | 'namesHeld'> {
   return {
     ipnsSequence: (key, sequence) => { deps.store().saveIpnsSequence(key, sequence) },
+    namesKept: (count) => {
+      if (count === keptNames) return
+      keptNames = count
+      deps.changed()
+    },
+    namesHeld: (held) => { namesSitesKeep.say(held) },
     nameScheme: (name, scheme) => { if (deps.store().recordNameScheme(name, scheme)) announceNameSchemeChange() }
   }
 }

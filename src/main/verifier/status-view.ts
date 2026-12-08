@@ -9,14 +9,15 @@ export interface LightClientView {
   /** The Swarm node Orivon runs, when this run uses it. */
   readonly swarmNode?: SwarmNodeView
   /** Orivon's IPFS node, when the person reads IPFS from it. */
-  readonly ipfsNode?: IpfsNodeView
+  /** The node's state in words, and how many IPNS names pages read that it keeps findable now. */
+  readonly ipfsNode?: IpfsNodeView & { readonly keptNames: number }
   readonly endpoints: ReadonlyArray<{ readonly label: string, readonly urls: readonly string[] }>
 }
 
 export interface VerifierFacts {
   readonly swarmNode?: SwarmNodeState
   /** Present when the person reads IPFS from the node: what it is doing, and whether it may ask a lookup service. */
-  readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean }
+  readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean, readonly keptNames: number }
   readonly endpoints: {
     readonly gateways: readonly string[]
     readonly swarmEndpoints: readonly string[]
@@ -38,7 +39,7 @@ export function ago (ms: number): string {
 export function lightClientView (facts: VerifierFacts): LightClientView {
   return {
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
-    ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
+    ...(facts.ipfsNode !== undefined && { ipfsNode: { ...ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService), keptNames: facts.ipfsNode.keptNames } }),
     endpoints: [
       ...(facts.ipfsNode === undefined
         ? [{ label: 'IPFS gateways', urls: facts.endpoints.gateways }]

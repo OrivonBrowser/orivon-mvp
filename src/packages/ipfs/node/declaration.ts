@@ -44,8 +44,8 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   hosting: 'page',
   entry: NODE_ENTRY,
   icon: IPFS_ICON,
-  // The codes the node's page provides: the store group of both, and the read group while the page answers it (`provided.ts`).
-  codes: ['IPFS_0_1', 'IPFS_0_2'],
+  // The codes the node's page provides: the store group of all three, and the read group while the page answers it (`provided.ts`).
+  codes: ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'],
   local: true,
   background: true,
   capabilities: {

@@ -27,6 +27,7 @@ import { MAX_HOST_LENGTH, MAX_PORT } from '../../broker/policy/canonical-host.js
 import { declarableConnectHostRejection, parsePattern as parseConnectPattern, type ConnectPatternKind } from '../../broker/policy/connect-patterns.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { webContextOriginRejection } from '../../broker/policy/web-context-origin.js'
+import { readBrowserReads } from './browser-reads.js'
 import { readDevices } from './devices.js'
 import { readEmbed } from './embed.js'
 import { readMedia } from './media.js'
@@ -49,7 +50,7 @@ const MAX_CURVES = 8
 /** capability-api.md's open item A9, point 1: privileged ports denied outright, at every tier. */
 const MIN_UNPRIVILEGED_PORT = 1024
 
-const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'devices', 'protocols']
+const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'integrations', 'install', 'devices', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen']
 const UDP_KEYS = ['bind', 'send']
@@ -461,6 +462,7 @@ export function readCapabilities (raw: unknown, path: string): Capabilities {
   if (webRaw !== undefined) result.web = readWeb(webRaw, `${path}.web`)
   if (mediaRaw !== undefined) result.media = readMedia(mediaRaw, `${path}.media`)
   if (devicesRaw !== undefined) result.devices = readDevices(devicesRaw, `${path}.devices`)
+  Object.assign(result, readBrowserReads(raw, path))
   if (protocols !== undefined) result.protocols = protocols
   return result
 }

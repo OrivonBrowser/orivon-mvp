@@ -110,15 +110,7 @@ script. The known, permanent limitation: an origin registered after its tab's vi
 keeps the old answer until a navigation swaps in a fresh view, so an app installed during its
 own first visit gets routing and shimmed globals from its next navigation.
 
-**`mark-face.ts` draws into a span of its own, never into the element.** A page can register `orivon-mark` as a custom element
-before the preload runs and read a closed root attached to the element through `ElementInternals.shadowRoot`, and a
-declarative closed root the page seeded is adopted by `attachShadow` without an error. The watcher makes a `<span>` inside the
-element, attaches the closed root to it, and checks on every scan that the span is still the element's child and carries the
-attribute the guard sheet names, drawing a fresh one when the page moved or removed it. Nothing in the root's `:host` rule varies
-with the result: `getComputedStyle` of the host returns every `:host` declaration, and the result is the grant's to give. The
-guard sheet is user-origin `!important` and lists properties, never a `:has()` rule, because a `:has()` on ancestors would rewrite
-the page's own layout. A page can still hide, cover or distort a mark through an ancestor, which is why a real mark is the one a
-trusted press opens a card for.
+**`mark-face.ts` draws into a span of its own, never into the element.** A page can register `orivon-mark` as a custom element before the preload runs and read a closed root attached to the element, so the watcher makes a `<span>` inside the element, attaches the closed root to it, and checks on every scan that the span is still the element's child, drawing a fresh one when the page moved or removed it. The shared mark sheet is a constructable one the root adopts, never a `<style>` element in it, since a page whose policy allows no inline style refuses the element. Nothing in the root's `:host` rule varies with the result, and the guard sheet lists properties, never a `:has()` rule. [`DESIGN.md`](DESIGN.md) says why.
 
 **A method the broker cannot serve is left off `window.orivon`, never wired to fail:** a method
 that always threw `'invalid'` would be worse than a method that is not there.

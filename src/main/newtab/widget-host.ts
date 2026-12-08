@@ -16,6 +16,7 @@ import { widgetUrl } from './widget-entries.js'
 import { PlacementBook, clampToArea, inWindow, meetsMinimum, samePage, showsEnough } from './widget-placement.js'
 import type { Placement, Rect, WidgetPlacer } from './widget-placement.js'
 import { markWidgetPage } from './widget-pages.js'
+import { isWebContentReady, webContentReady } from '../startup/web-ready.js'
 
 /** A page that moves, resizes or changes tab settles within this long; the check below catches what no event announced. */
 const BACKSTOP_MS = 500
@@ -119,7 +120,13 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     }
     follow(owner, found.window)
     const choice = found.window.tabs.record(found.tabId)?.tunnelChoice
-    for (const placement of book.of(owner)) if (choices.get(placement.handle) !== choice) remake(placement, live.get(placement.widgetId), choice)
+    // A widget is a page of the web, so it is made only once web pages may load (startup/web-ready.ts): before that its site's
+    // session may not be routed yet, nor an installed site served from its pin. A placement made earlier gets its page here.
+    if (isWebContentReady()) {
+      for (const placement of book.of(owner)) {
+        if (!views.has(placement.handle) || choices.get(placement.handle) !== choice) remake(placement, live.get(placement.widgetId), choice)
+      }
+    }
     const tabView = found.window.tabs.record(found.tabId)?.view
     const parent = found.window.window.contentView
     const area = tabView !== undefined && parent.children.includes(tabView) && tabView.getVisible() ? tabView.getBounds() : null
@@ -231,12 +238,16 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
       const choice = found.window.tabs.record(found.tabId)?.tunnelChoice
       const placement = book.place(owner, added.id, rect)
       if (placement === null) throw fail('limit', 'too many widgets in this page')
-      try {
-        views.set(placement.handle, makeView(url, choice))
-        choices.set(placement.handle, choice)
-      } catch (error) {
-        book.remove(owner, placement.handle)
-        throw error
+      if (isWebContentReady()) {
+        try {
+          views.set(placement.handle, makeView(url, choice))
+          choices.set(placement.handle, choice)
+        } catch (error) {
+          book.remove(owner, placement.handle)
+          throw error
+        }
+      } else {
+        void webContentReady().then(() => { if (watched.has(owner)) sync(owner) }).catch((error: unknown) => { console.warn('[widgets] a widget placed during the start was not made:', error) })
       }
       watch(owner)
       sync(owner)

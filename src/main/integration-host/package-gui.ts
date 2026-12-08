@@ -39,6 +39,8 @@ export interface PackageGuiDeps {
   readonly tunnelOf: TunnelOf
   /** Told when a page that was shown ended without the tab asking: its renderer died or its package changed. */
   readonly stopped: (owner: WebContents) => void
+  /** Told the name of the package whose page just opened. */
+  readonly opened?: (name: string) => void
 }
 
 export type PackageGuiReply =
@@ -211,6 +213,7 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
         entry.release = release
         entry.hostOf = host.principal
         sync(entry)
+        deps.opened?.(entry.name)
         return { ok: true, view: entry.owner.id }
       } catch (error) {
         release()

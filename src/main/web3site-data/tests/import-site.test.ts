@@ -406,6 +406,19 @@ describe('createImporter: code grants in an export', () => {
     expect(log).toContain('give WEB3_SCORE_0_1 read')
   })
 
+  it('gives every code a row stands for when the person leaves the row on, for archived groups that read the same', async () => {
+    const twice: PermissionsPart = { capabilities: [], declined: [], linkSchemes: [], codeGrants: [{ code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'WEB3_SCORE_0_2', groups: ['read'] }] }
+    const sameWords = (code: string): PlanCode => ({ ...(REGISTRY.WEB3_SCORE_0_1 as PlanCode), code })
+    const over = { ...withCodes(twice), permissionRows: async () => [], codeGrantPlan: () => ({ origin: ORIGIN, unasked: true, codes: [sameWords('WEB3_SCORE_0_1'), sameWords('WEB3_SCORE_0_2')] }), codeFactsOf: () => SCORE_FACTS }
+    const left = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r0'] } }, over)
+    expect(await createImporter(left.deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 2 })
+    expect(left.asked.find((entry) => entry.title === 'site.example')?.spec.choices?.map((choice) => choice.id)).toEqual(['r0'])
+    expect(left.log.filter((entry) => entry.startsWith('give '))).toEqual(['give WEB3_SCORE_0_1 read', 'give WEB3_SCORE_0_2 read'])
+    const off = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: [] } }, over)
+    expect(await createImporter(off.deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
+    expect(off.log.filter((entry) => entry.startsWith('give '))).toEqual([])
+  })
+
   it('waits for the connections of the archived codes to be rated before it reads what answers them', async () => {
     let rated = false
     const refreshConnections = vi.fn(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); rated = true })

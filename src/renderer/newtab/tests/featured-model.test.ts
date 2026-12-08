@@ -77,8 +77,15 @@ describe('the shipped Featured data', () => {
     expect(iconUrl(null)).toBeNull()
   })
 
-  it('names the five apps, in this order', () => {
-    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
+  it('takes an app at either name, and only under its own id', () => {
+    const at = (id: string, url: string): FeaturedEntry => ({ ...entry(id, 1), url })
+    const found = (entries: FeaturedEntry[]): string[] => featuredProblems(entries, () => true)
+    expect(found([at('store', 'ipfs://store.orivon.eth'), at('explore', 'ipfs://explore.orivonstack.eth')])).toEqual([])
+    expect(found([at('store', 'ipfs://other.orivon.eth')])).toEqual(['store: the url is not ipfs://store.orivonstack.eth or ipfs://store.orivon.eth'])
+  })
+
+  it('names the six apps, in this order', () => {
+    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'store', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
   })
 
   it('has no entry held back for lagging a security or funds fix', () => {
@@ -92,10 +99,10 @@ describe('the shipped Featured data', () => {
       { ...entry('Y', 3), icon: 'missing.png' }
     ]
     expect(featuredProblems(bad, () => false)).toEqual([
-      'x: the url is not ipfs://x.orivonstack.eth',
+      'x: the url is not ipfs://x.orivonstack.eth or ipfs://x.orivon.eth',
       'x: the id is used twice',
       'Y: the id is not a lowercase slug',
-      'Y: the url is not ipfs://Y.orivonstack.eth',
+      'Y: the url is not ipfs://Y.orivonstack.eth or ipfs://Y.orivon.eth',
       'Y: the icon missing.png is not in featured/'
     ])
   })

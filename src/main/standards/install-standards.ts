@@ -14,6 +14,7 @@ import type { WindowRegistry } from '../shell/window-registry.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import { packageAnswered } from '../integrations/package-use.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
@@ -25,6 +26,7 @@ import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
+import { keptNames } from '../announce/kept-names-store.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/index.js'
@@ -136,6 +138,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // Whether a site keeps a folder is asked of the store the folder was kept in, as the site would ask it.
   const keeps = keepsRootThrough(standards.router.forBroker)
   installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
+  // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
+  keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
@@ -144,7 +148,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, keeps, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
-  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
+  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.publishedAddresses(call)))
   standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
   // A test build's suite may stand a node of its own first among the rows of the codes it lists.
   const fixtureNode = fixtureNodeProvider(env)
@@ -194,7 +198,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     const hosted = hostedProvidersOf(ctx, standards, hostedWiringOf({ stamp: verifier.verifierCodePartition, profileFolder, privateSession: ctx.privateSession, replaceSalt }))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
-    standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
+    standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id); packageAnswered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [], registry: standards.view })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)

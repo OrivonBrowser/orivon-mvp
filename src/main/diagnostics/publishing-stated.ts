@@ -155,8 +155,8 @@ function reachStated (reach: ReachReading): ReachReading {
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, reach, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, reach: reachStated(reach), announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, announces, withdrawals, keys, names, lists, puts, kept, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), puts: counted(puts), kept: { names: whole(kept.names), sites: whole(kept.sites) }, verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */

@@ -26,6 +26,7 @@ import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
 import { repartitionView } from './tab-parking.js'
+import { noteCommittedReferrer } from './page-referrer-policy.js'
 import { settleOuterHistory } from './tab-history.js'
 import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
@@ -199,6 +200,8 @@ export function wireView (id: string, record: TabRecord): void {
     // about:blank load is where a session teardown for the origin just left
     // actually fires.
     trackDocumentOrigin(wc, navigatedUrl, record.host.broker)
+    // Taken for every commit, so a record of one load is never read for another's.
+    const sentReferrer = noteCommittedReferrer(wc, navigatedUrl)
     // Ahead of the gate as well: a tab moved to another view in the background still keeps its history straight.
     if (record.view === view) settleOuterHistory(record, wc, navigatedUrl)
     if (!shown()) return
@@ -252,20 +255,22 @@ export function wireView (id: string, record: TabRecord): void {
     if (!record.isDashboardTab && !onItsOwnPage) {
       const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice)
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
+      // The page has committed here: the view that loads it again sends the referrer this one's request carried, and the tab's sessionStorage goes with it (./DESIGN.md).
+      const moveTo = (partition: string | undefined): void => { repartitionView(id, record, navigatedUrl, partition, false, sentReferrer, true) }
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
-        repartitionView(id, record, navigatedUrl, swap.to)
+        moveTo(swap.to)
         return
       }
       // The partition can stay `undefined` on both sides while the opener still must be cut (README.md's Design notes, `openerCutNeeded`).
       if (swap === undefined && cutOpener) {
-        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice))
+        moveTo(partitionForTab(navigatedUrl, record.tunnelChoice))
         return
       }
       // No partition swap does not mean no rebuild is needed: the app-tab
       // flag follows isRegisteredSync, not cache-serving, and can flip
       // while the partition -- and so `swap` -- stays undefined.
       if (swap === undefined && appTabFlagChanged(navigatedUrl, view, record.host.broker)) {
-        repartitionView(id, record, navigatedUrl, record.partition)
+        moveTo(record.partition)
         return
       }
       // The view is staying: if it is an app tab, record which origin it

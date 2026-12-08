@@ -20,6 +20,8 @@ export interface VerifierViewInputs {
   /** The rows integrations brought, which say which of them read IPFS through a node on this computer. */
   readonly rowSources: () => readonly Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode'>[]
   readonly ipfsLookupService: () => boolean
+  /** How many IPNS names the running host keeps findable for pages: none while no host runs. */
+  readonly ipfsKeptNames: () => number
 }
 
 /** What the evidence of a name says while the verifier has nothing to tell of it in the tab: the verifier host's own condition, since no light client of the host decides it. */
@@ -32,7 +34,7 @@ export function createVerifierView (inputs: VerifierViewInputs): () => LightClie
     const nodeUsed = ipfsNodeRowUsed(inputs.loadOrder(), inputs.rowSources())
     return lightClientView({
       ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
-      ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: inputs.ipfsLookupService() } }),
+      ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: inputs.ipfsLookupService(), keptNames: inputs.ipfsKeptNames() } }),
       endpoints: { gateways: DEFAULT_ENDPOINTS.gateways, ipnsNameServices: DEFAULT_ENDPOINTS.ipnsNameServices, dnsOverHttps: DEFAULT_ENDPOINTS.dnsOverHttps, swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
     })
   }

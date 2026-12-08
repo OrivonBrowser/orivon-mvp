@@ -15,14 +15,16 @@ import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Subsystem } from '../main/registry.js'
+import type { Subsystem, SubsystemContext } from '../main/registry.js'
 import { devModeEnabled } from '../main/dev/dev-mode.js'
 import { reportedFlavour } from '../main/flavour/reported-flavour.js'
 import { parseFlavours } from '../main/flavour/flavours.js'
+import { reportablePackages } from '../main/integrations/package-counts.js'
+import { watchPackageUse } from '../main/integrations/package-use.js'
 import { ownFetch } from '../main/route/own-requests.js'
 import type { SiteKey } from './accounting.js'
 import type { ConsentSource } from './consent.js'
-import type { ErasePayload, SentPayload } from './disclosure.js'
+import { kindOfPayload, type ErasePayload, type SentPayload } from './disclosure.js'
 import type { MachineIdReaders } from './install-id.js'
 import {
   IS_TEST_BUILD, endpointUrl, ingestBaseUrl, modeInputsFromEnv, telemetryHome, telemetryOffReason, testOverrides,
@@ -58,7 +60,7 @@ async function post (endpoint: Endpoint, body: SentPayload | ErasePayload): Prom
   }
 }
 
-const realSender = async (payload: SentPayload): Promise<boolean> => await post('sites' in payload ? 'sites' : 'usage', payload)
+const realSender = async (payload: SentPayload): Promise<boolean> => await post(kindOfPayload(payload), payload)
 
 const realMachineReaders: MachineIdReaders = {
   platform: process.platform,
@@ -94,7 +96,8 @@ export function onTelemetryChanged (listener: () => void): () => void {
   return () => { changeListeners.delete(listener) }
 }
 
-async function buildService (app: App): Promise<TelemetryService> {
+async function buildService (ctx: SubsystemContext): Promise<TelemetryService> {
+  const { app } = ctx
   const overrides = testOverrides()
   const home = telemetryHome({
     testBuild: IS_TEST_BUILD,
@@ -112,6 +115,8 @@ async function buildService (app: App): Promise<TelemetryService> {
     version: app.getVersion(),
     country: () => countryOfTimeZone(systemTimeZone()),
     flavour: () => reportedFlavour(app.getPath('userData'), flavours),
+    // Read at each call: the registry and the names of packages are published after telemetry starts.
+    packages: () => reportablePackages({ entries: ctx.integrations?.entries() ?? [], names: ctx.integrationInstall?.packageNames }),
     machineReaders: realMachineReaders,
     randomId: () => randomBytes(16).toString('hex'),
     clock: () => Date.now(),
@@ -180,8 +185,13 @@ export const telemetrySubsystem: Subsystem = {
     }
     // Deliberately NOT awaited: runAfterReady awaits every subsystem in order
     // before the shell window is created. Detached, it must catch its own errors.
-    const service = buildService(ctx.app)
+    const service = buildService(ctx)
     configured = { offReason: undefined, service }
+    watchPackageUse({
+      entries: () => ctx.integrations?.entries() ?? [],
+      names: () => ctx.integrationInstall?.packageNames,
+      note: notePackageUsed
+    })
     void startTelemetry(ctx.app, service).catch((error) => {
       console.error('[orivon] subsystem "telemetry" failed:', error)
     })
@@ -202,12 +212,23 @@ export function noteSite (site: SiteKey): void {
   void running().then((service) => { service?.noteSite(site) }).catch((error: unknown) => { console.error('[telemetry] noting the site in front failed:', error) })
 }
 
+/** A package's integration was used, or its page opened (`../main/integrations/package-use.ts` decides which events say so). Nothing happens when telemetry does not run. */
+export function notePackageUsed (name: string): void {
+  void running().then((service) => { service?.notePackageUsed(name) }).catch((error: unknown) => { console.error('[telemetry] noting the use of a package failed:', error) })
+}
+
 export type StatusReply = { readonly off: OffReason } | { readonly off: undefined, readonly status: TelemetryStatus }
 
 export async function getTelemetryStatus (): Promise<StatusReply> {
   const service = await running()
   if (service === undefined) return { off: configured?.offReason ?? 'env' }
   return { off: undefined, status: await service.status() }
+}
+
+/** The install ID while telemetry runs here and the person's acceptance is live, else undefined (off, private, undecided, declined, withdrawn). Read-only: it asks nothing of the person and sends nothing. */
+export async function liveInstallId (): Promise<string | undefined> {
+  const service = await running()
+  return service === undefined ? undefined : await service.liveInstallId()
 }
 
 export async function setTelemetryOn (on: boolean, source: ConsentSource): Promise<boolean> {

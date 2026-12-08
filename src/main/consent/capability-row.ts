@@ -16,6 +16,11 @@ export interface OfferedCapability {
   readonly patterns: readonly Pattern[]
 }
 
+/** The line a row carries under its words, for a kind whose words leave out what it needs: the popup draws it as the row's meta line. */
+export function capabilityDetail (capability: CapabilityKind): string | undefined {
+  return capability === 'install.id' ? 'Needs usage statistics to be on.' : undefined
+}
+
 /** Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-TBD-four-risk-levels-and-softening-by-web3-score). */
 export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel): OfferedCapability | undefined {
   const decision = decideGrantRequest(manifest, capability, undefined)

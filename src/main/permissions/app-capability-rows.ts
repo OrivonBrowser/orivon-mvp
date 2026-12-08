@@ -33,6 +33,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   secrets: 'Encrypt its own data with a key your system keyring protects',
   'trust.score': 'See what your Web3 Score provider says about other sites',
   fetch: 'Read sites and addresses',
+  'integrations.list': 'See which integrations you have installed',
+  'install.id': 'Recognise this computer on this site',
   'devices.hid': 'Use devices you approve'
 }
 
