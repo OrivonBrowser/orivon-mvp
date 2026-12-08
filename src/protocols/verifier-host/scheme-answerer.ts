@@ -8,6 +8,7 @@ import { MAX_STEP_BY, openStep } from '../resolution/progress.js'
 import type { LoadProgress, StepReport } from '../resolution/progress.js'
 import { NoIntegrationNow, ResolutionError } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { CallTurns, RowBusy } from './call-turns.js'
@@ -121,7 +122,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
   const mountMs = (route: FetchRoute): number => callDeadlineMs(paceOf?.(route) ?? DIRECT_ROUTE, MOUNT_DEADLINE_MS, true)
   const readMs = (route: FetchRoute): number => callDeadlineMs(paceOf?.(route) ?? DIRECT_ROUTE, READ_DEADLINE_MS)
 
-  const ask = async (claim: SchemeClaim, call: ProtocolCall, load: Load, party: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
+  const ask = async (claim: SchemeClaim, call: ProtocolCall, load: Load, party: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, waitsAs?: SlotClaim): Promise<unknown> => {
     // A scheme held for one site's pages has no row for a load the shell did not put in a scope of it: nothing is asked.
     if (claim.onlyFrom !== undefined && load.scope === undefined) throw new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
     // The deadline runs from now, not from the turn: a call that waits it out in the queue is never asked, and one that is asked is given what is left.
@@ -136,7 +137,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
         expired.signal.throwIfAborted()
         const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
         return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, ...(load.origin === undefined || call.fn !== 'mount' ? {} : { origin: load.origin }), ...(load.unspaced === true && call.fn === 'mount' ? { unspaced: true as const } : {}), deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
-      }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]))
+      }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]), waitsAs)
       queued = true
       return await turn
     } catch (error) {
@@ -230,8 +231,8 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           budget,
           partition,
           ...(signal === undefined ? {} : { signal }),
-          read: async (call: ProtocolRead, readSignal, readReport) => {
-            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, readReport)
+          read: async (call: ProtocolRead, readSignal, readReport, waits) => {
+            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, readReport, waits)
             const carried = async (): Promise<unknown> => carrier === undefined ? await read() : await carrier(read)
             const used = held
             try {

@@ -11,7 +11,8 @@ export interface SlotClaim {
 export const FRONT_TURNS = 3
 
 interface Waiter {
-  readonly grant: () => void
+  /** Hands the waiter its slot; `behind` is what its claim said when it was chosen. */
+  readonly grant: (behind: boolean) => void
   readonly claim: SlotClaim | undefined
 }
 
@@ -19,6 +20,12 @@ interface Waiter {
  * At most `limit` tasks at once; the rest wait their turn, those in front before
  * those behind, each side in order. While both wait, one slot in `FRONT_TURNS + 1`
  * goes behind, so neither side is ever held back for as long as the other keeps coming.
+ *
+ * `behindWhileFront`, when given, caps how many tasks started as behind run at once while a task in front is waiting or running: past it no
+ * task behind is let in, however many wait, until one of those running ends or no task in front is left. Tasks already running are never
+ * stopped, and with no task in front the limit is the only bound. A pool whose tasks are slow and share what they fetch with the ones in
+ * front uses it, since a task already running cannot be slowed by what comes after it: keeping the few that run behind is what leaves the
+ * ones in front the room.
  *
  * A slot a finishing task frees is handed to the next WAITER directly
  * (`release`, below), never freed and then re-taken by whoever calls `run`
@@ -38,11 +45,14 @@ interface Waiter {
  */
 export class Slots {
   private active = 0
+  /** How many of the running tasks were let in as behind, and how many in front. */
+  private runningBehind = 0
+  private runningFront = 0
   /** Slots given to the front since the last one behind, counted only while somebody behind waits. */
   private passed = 0
   private readonly waiting: Waiter[] = []
 
-  constructor (private limit: number) {}
+  constructor (private limit: number, private readonly behindWhileFront?: number) {}
 
   /**
    * Changes how many tasks may run at once. A rise lets queued callers in at once, in order; a fall takes effect as running tasks
@@ -50,11 +60,16 @@ export class Slots {
    */
   setLimit (limit: number): void {
     this.limit = limit
+    this.fill()
+  }
+
+  /** Lets waiters in, in order, while there is room for them: more than one at a time when a rise in the limit, or a cap that no longer holds, makes room for several. */
+  private fill (): void {
     while (this.active < this.limit) {
       const next = this.take()
       if (next === undefined) return
       this.active++
-      next.grant()
+      this.start(next)
     }
   }
 
@@ -66,19 +81,40 @@ export class Slots {
     return this.active < this.limit && this.waiting.length === 0
   }
 
+  /** Whether a task with `claim` is past the cap on those behind: one behind arrives while a task in front waits or runs and the tasks behind that run are all the cap allows. */
+  private capped (claim: SlotClaim | undefined): boolean {
+    return claim?.behind === true && this.behindWhileFront !== undefined && this.runningBehind >= this.behindWhileFront && (this.runningFront > 0 || this.waiting.some((waiter) => waiter.claim?.behind !== true))
+  }
+
   private take (): Waiter | undefined {
-    const behind = this.waiting.findIndex((waiter) => waiter.claim?.behind === true)
     const front = this.waiting.findIndex((waiter) => waiter.claim?.behind !== true)
+    let behind = this.waiting.findIndex((waiter) => waiter.claim?.behind === true)
+    // Past its cap, nobody behind is let in while a task in front waits or runs.
+    if (behind !== -1 && this.capped({ behind: true })) behind = -1
     if (behind === -1 || front === -1) {
       this.passed = 0
-      return this.waiting.shift()
+      const index = front === -1 ? behind : front
+      return index === -1 ? undefined : this.waiting.splice(index, 1)[0]
     }
     const turnBehind = this.passed === FRONT_TURNS
     this.passed = turnBehind ? 0 : this.passed + 1
     return this.waiting.splice(turnBehind ? behind : front, 1)[0]
   }
 
-  private release (): void {
+  /** Grants `next` its slot, counting it among those behind or in front as its claim says now. */
+  private start (next: Waiter): void {
+    const behind = next.claim?.behind === true
+    this.count(behind, 1)
+    next.grant(behind)
+  }
+
+  private count (behind: boolean, by: 1 | -1): void {
+    if (behind) this.runningBehind += by
+    else this.runningFront += by
+  }
+
+  private release (wasBehind: boolean): void {
+    this.count(wasBehind, -1)
     // Over a lowered limit the slot is given up, not handed on.
     const next = this.active > this.limit ? undefined : this.take()
     if (next === undefined) {
@@ -87,13 +123,15 @@ export class Slots {
     }
     // The count is unchanged: one task's slot becomes the very next task's,
     // in the same step, with no window where it is merely "free".
-    next.grant()
+    this.start(next)
+    this.fill()
   }
 
   async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
     if (signal?.aborted === true) throw signal.reason
-    if (this.active >= this.limit) {
-      await new Promise<void>((resolve, reject) => {
+    let behind = false
+    if (this.active >= this.limit || this.capped(claim)) {
+      behind = await new Promise<boolean>((resolve, reject) => {
         const onAbort = (): void => {
           const index = this.waiting.indexOf(waiter)
           if (index !== -1) this.waiting.splice(index, 1)
@@ -101,9 +139,9 @@ export class Slots {
         }
         const waiter: Waiter = {
           claim,
-          grant: () => {
+          grant: (granted) => {
             signal?.removeEventListener('abort', onAbort)
-            resolve()
+            resolve(granted)
           }
         }
         signal?.addEventListener('abort', onAbort, { once: true })
@@ -111,11 +149,13 @@ export class Slots {
       })
     } else {
       this.active++
+      behind = claim?.behind === true
+      this.count(behind, 1)
     }
     try {
       return await task()
     } finally {
-      this.release()
+      this.release(behind)
     }
   }
 }

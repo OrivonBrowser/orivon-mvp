@@ -2,11 +2,22 @@
 // them and never all, and what it asks past its share waits in a queue of its own that is bounded.
 
 import { Slots } from '../resolution/slots.js'
+import type { SlotClaim } from '../resolution/slots.js'
 
 /** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
 export const CALLS_AT_ONCE = 8
-/** How many of those one profile space has at once: two spaces always find room beside a third that asks for everything it may. Provisional until a real protocol needs more. */
-export const SPACE_CALLS_AT_ONCE = 4
+/**
+ * How many of those one profile space has at once. A page reads its files over the six connections Chromium keeps to one host, so six is what a page has asked for at once: with fewer, a file the page
+ * waits on is not asked of the row while other files, slow ones among them, hold every call, and the page waits behind files it has no use for yet. A space that asks for everything it may still leaves
+ * the row two calls for another. Main refuses a call past the same number of one profile space's open to one provider (`MAX_PARTITION_PROTOCOL_CALLS`), so the two move together. Provisional: a protocol that reads more than a chunk a request would settle it.
+ */
+export const SPACE_CALLS_AT_ONCE = 6
+/**
+ * How many calls only being kept for later (a first visit's own copy of the app a page is loading) one profile space has at once while a call something waits on is queued or running in it: a call in flight
+ * cannot be slowed by what comes after it, and one of these asks the row for a chunk of a large file that the row fetches in parallel inside, so more than one at a time takes the connections the page's own files need.
+ * With no call something waits on in the space, they have its whole share.
+ */
+export const SPACE_LATER_CALLS_AT_ONCE = 1
 /** How many calls one profile space has running or waiting for one row; a call past it is refused at once, since waiting behind that many would outlast its own deadline. */
 export const SPACE_CALLS_QUEUED = 64
 
@@ -38,18 +49,21 @@ export class CallTurns {
 
   /**
    * Runs `task` once `space` has a share free and the row has a call free, in the order the calls came within each. `signal` lets a call that is still
-   * waiting give up, with its reason. Throws `RowBusy` when `space` already has `SPACE_CALLS_QUEUED` calls for the row.
+   * waiting give up, with its reason. `claim` marks a call only being kept for later (a first visit's own copy of the app the page is loading): a call
+   * something waits on is let in before it, in the space's share and in the row's, and it still gets one turn in `FRONT_TURNS + 1` while both wait; while one such call waits for the
+   * space's share, no more than `SPACE_LATER_CALLS_AT_ONCE` of them run at once in the space.
+   * Throws `RowBusy` when `space` already has `SPACE_CALLS_QUEUED` calls for the row.
    */
-  async run<T> (row: string, space: string, task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  async run<T> (row: string, space: string, task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
     const heldRow = this.rows.get(row) ?? { slots: new Slots(CALLS_AT_ONCE), spaces: new Map<string, Space>(), users: 0 }
-    const heldSpace = heldRow.spaces.get(space) ?? { slots: new Slots(SPACE_CALLS_AT_ONCE), users: 0 }
+    const heldSpace = heldRow.spaces.get(space) ?? { slots: new Slots(SPACE_CALLS_AT_ONCE, SPACE_LATER_CALLS_AT_ONCE), users: 0 }
     if (heldSpace.users >= SPACE_CALLS_QUEUED) throw new RowBusy()
     this.rows.set(row, heldRow)
     heldRow.spaces.set(space, heldSpace)
     heldRow.users++
     heldSpace.users++
     try {
-      return await heldSpace.slots.run(async () => await heldRow.slots.run(task, signal), signal)
+      return await heldSpace.slots.run(async () => await heldRow.slots.run(task, signal, claim), signal, claim)
     } finally {
       heldSpace.users--
       heldRow.users--

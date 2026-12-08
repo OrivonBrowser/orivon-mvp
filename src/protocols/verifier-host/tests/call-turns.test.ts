@@ -1,6 +1,7 @@
 // The calls of a row are shared out by profile space, bounded in each, and forgotten once they are over.
 import { describe, expect, it } from 'vitest'
-import { CALLS_AT_ONCE, CallTurns, RowBusy, SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
+import { FRONT_TURNS } from '../../resolution/slots.js'
+import { CALLS_AT_ONCE, CallTurns, RowBusy, SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED, SPACE_LATER_CALLS_AT_ONCE } from '../call-turns.js'
 
 const tick = async (): Promise<void> => await new Promise((resolve) => { setTimeout(resolve, 5) })
 
@@ -47,6 +48,60 @@ describe('the calls of a row', () => {
     await other
     for (let round = 0; round < SPACE_CALLS_QUEUED; round++) { for (const call of hog) call.finish(); await tick() }
     await Promise.all(hogs)
+  })
+
+  it('let a call only being kept for later in after the ones something waits on, and still once in FRONT_TURNS + 1 turns while both wait', async () => {
+    const turns = new CallTurns()
+    const running = counter()
+    const hogs = Array.from({ length: SPACE_CALLS_AT_ONCE }, () => held(running))
+    const busy = hogs.map(async (call) => await turns.run('row', 'space', call.task))
+    const started: string[] = []
+    const wait = async (name: string, behind = false): Promise<void> => await turns.run('row', 'space', async () => { started.push(name) }, undefined, behind ? { behind: true } : undefined)
+    const waiting = [wait('later', true), ...Array.from({ length: FRONT_TURNS + 1 }, (_, index) => wait(`now${String(index)}`))]
+    await tick()
+    expect(started).toEqual([])
+    for (const call of hogs) call.finish()
+    await Promise.all([...busy, ...waiting])
+    expect(started).toEqual([...Array.from({ length: FRONT_TURNS }, (_, index) => `now${String(index)}`), 'later', `now${String(FRONT_TURNS)}`])
+  })
+
+  it('hold the calls only being kept for later in a space to the few they may have at once while a call something waits on is queued or running in it, the turn they are due included', async () => {
+    const turns = new CallTurns()
+    const running = counter()
+    const later = Array.from({ length: SPACE_LATER_CALLS_AT_ONCE }, () => held(running))
+    const now = Array.from({ length: SPACE_CALLS_AT_ONCE - SPACE_LATER_CALLS_AT_ONCE }, () => held(running))
+    const busy = [...later.map(async (call) => await turns.run('row', 'space', call.task, undefined, { behind: true })), ...now.map(async (call) => await turns.run('row', 'space', call.task))]
+    const started: string[] = []
+    const call = async (name: string, claim?: { behind: boolean }): Promise<void> => await turns.run('row', 'space', async () => { started.push(name) }, undefined, claim)
+    const waiting = [call('later', { behind: true }), ...Array.from({ length: FRONT_TURNS + 1 }, async (_, index) => await call(`now${String(index)}`))]
+    await tick()
+    expect(running.now).toBe(SPACE_CALLS_AT_ONCE)
+    expect(started).toEqual([])
+    // The call kept for later is due after FRONT_TURNS calls in front, but the space already has as many of those as it may while a call in front waits.
+    now[0]?.finish()
+    await tick()
+    const inFront = Array.from({ length: FRONT_TURNS + 1 }, (_, index) => `now${String(index)}`)
+    expect(started).toEqual(inFront)
+    // Nor is one let in while the calls in front are running: only once none is left in front.
+    for (const finished of now.slice(1)) finished.finish()
+    await tick()
+    expect(started).toEqual([...inFront, 'later'])
+    for (const finished of later) finished.finish()
+    await Promise.all([...busy, ...waiting])
+  })
+
+  it('let the calls only being kept for later have the whole share of a space while no call something waits on queues for it', async () => {
+    const turns = new CallTurns()
+    const running = counter()
+    const later = Array.from({ length: SPACE_CALLS_AT_ONCE + 2 }, () => held(running))
+    const done = later.map(async (call) => await turns.run('row', 'space', call.task, undefined, { behind: true }))
+    await tick()
+    expect(running.now).toBe(SPACE_CALLS_AT_ONCE)
+    later[0]?.finish()
+    await tick()
+    expect(running.now).toBe(SPACE_CALLS_AT_ONCE)
+    for (let round = 0; round < 3; round++) { for (const call of later) call.finish(); await tick() }
+    await Promise.all(done)
   })
 
   it('refuse a space\'s call past the queue it may have, and take it again once the queue has room', async () => {

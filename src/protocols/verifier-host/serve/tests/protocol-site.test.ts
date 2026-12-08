@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
 import type { GatheredFile } from '../../../resolution/providers.js'
+import type { SlotClaim } from '../../../resolution/slots.js'
 import { createProtocolSite } from '../protocol-site.js'
 import type { ProtocolRead } from '../protocol-site.js'
 import type { RawHeader } from '../protocol-answer.js'
@@ -33,6 +34,11 @@ async function drain (file: GatheredFile): Promise<Uint8Array> {
 
 function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRead) => unknown, reserve?: boolean, version?: string } = {}) {
   const calls: ProtocolRead[] = []
+  /** Whether each read in `calls` was asked as one only being kept for later. */
+  const behinds: boolean[] = []
+  /** The signal and the claim each read in `calls` was made with. */
+  const signals: Array<AbortSignal | undefined> = []
+  const claims: SlotClaim[] = []
   const reserved: number[] = []
   const released: number[] = []
   /** What the chunks kept for the next request were charged, by `reserve`. */
@@ -46,8 +52,11 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
       release: (_partition, bytes) => { released.push(bytes) }
     },
     partition: 'https://page.example',
-    read: async (call) => {
+    read: async (call, signal, _report, claim) => {
       calls.push(call)
+      signals.push(signal)
+      claims.push(claim)
+      behinds.push(claim.behind)
       if (over.read !== undefined) return over.read(call)
       const entry = files[call.path]
       if (entry === undefined) return { status: 404, headers: [], size: 0, bytes: new Uint8Array(0), end: true }
@@ -57,7 +66,7 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
   })
   /** What the budget holds now: every reservation, whichever way it was made, less what was given back. */
   const held = (): number => [...kept, ...reserved].reduce((a, b) => a + b, 0) - released.reduce((a, b) => a + b, 0)
-  return { site, calls, reserved, released, held }
+  return { site, calls, behinds, signals, claims, reserved, released, held }
 }
 
 describe('a row\'s mount served as a site', () => {
@@ -112,6 +121,84 @@ describe('a row\'s mount served as a site', () => {
     expect(Object.keys(file.headers ?? {})).toEqual(['content-language'])
     expect(Buffer.from(await drain(file)).equals(Buffer.from(body))).toBe(true)
     expect(calls.map((call) => [call.offset, call.length])).toEqual([[0, MIB], [MIB, MIB], [2 * MIB, 5]])
+  })
+
+  it('asks every read of a file opened as one only being kept for later as such, the chunk read ahead and an answer held whole included, and every other read as one something waits on', async () => {
+    const sized = harness({ '/big': { body: bytesOf(3 * MIB) } })
+    await drain(await sized.site.open('/big', undefined, undefined, undefined, '', true))
+    expect(sized.calls).toHaveLength(3)
+    expect(sized.behinds).toEqual([true, true, true])
+    const whole = harness({ '/whole': { body: bytesOf(MIB + 100), sized: false } })
+    await drain(await whole.site.open('/whole', undefined, undefined, undefined, '', true))
+    expect(whole.behinds.length).toBeGreaterThan(1)
+    expect(whole.behinds.every((behind) => behind)).toBe(true)
+    const front = harness({ '/big': { body: bytesOf(3 * MIB) } })
+    await drain(await front.site.open('/big'))
+    expect(front.behinds).toEqual([false, false, false])
+  })
+
+  it('asks the row once for a chunk that is asked for again while it is being read, and gives every asker the bytes', async () => {
+    const body = bytesOf(1000)
+    let answer = (): void => {}
+    const { site, calls } = harness({ '/f': { body } }, { read: async () => await new Promise((resolve) => { answer = () => { resolve({ status: 200, headers: [], size: body.length, bytes: body, end: true }) } }) })
+    const opens = [site.open('/f'), site.open('/f', undefined, undefined, undefined, '', true), site.open('/f')]
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toHaveLength(1)
+    answer()
+    const files = await Promise.all(opens)
+    for (const file of files) expect(await drain(file)).toEqual(body)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('asks the row again for a chunk that is another path, another query, or another range, and for one whose read was stopped by every asker leaving', async () => {
+    const { site, calls, signals } = harness({ '/a': { body: bytesOf(3 * MIB) }, '/b': { body: bytesOf(10) } }, { read: async () => await new Promise(() => {}) })
+    const first = new AbortController()
+    const second = new AbortController()
+    const open = (path: string, signal: AbortSignal, query = '', range?: { start: number, end: number }): Promise<unknown> => site.open(path, range, signal, undefined, query).catch((error: unknown) => error)
+    const waiting = [open('/a', first.signal), open('/a', first.signal, 'q=1'), open('/a', first.signal, '', { start: 10, end: 20 }), open('/b', first.signal)]
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toHaveLength(4)
+    first.abort(new Error('left'))
+    await Promise.all(waiting)
+    expect(signals.every((signal) => signal?.aborted === true)).toBe(true)
+    void open('/a', second.signal)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toHaveLength(5)
+    expect(signals[4]?.aborted).toBe(false)
+    second.abort(new Error('left'))
+  })
+
+  it('stops the read of a chunk only when every one that asked for it has gone, and lets the others have the bytes', async () => {
+    const body = bytesOf(100)
+    let answer = (): void => {}
+    const { site, calls, signals } = harness({ '/f': { body } }, { read: async () => await new Promise((resolve) => { answer = () => { resolve({ status: 200, headers: [], size: body.length, bytes: body, end: true }) } }) })
+    const leaving = new AbortController()
+    const staying = new AbortController()
+    const gone = site.open('/f', undefined, leaving.signal).catch((error: unknown) => error)
+    const kept = site.open('/f', undefined, staying.signal)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    leaving.abort(new Error('left'))
+    expect(await gone).toEqual(new Error('left'))
+    expect(signals[0]?.aborted).toBe(false)
+    answer()
+    expect(await drain(await kept)).toEqual(body)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('moves the read of a chunk up when a request a page waits on asks for it while it is only being kept for later', async () => {
+    const body = bytesOf(100)
+    let answer = (): void => {}
+    const { site, claims } = harness({ '/f': { body } }, { read: async () => await new Promise((resolve) => { answer = () => { resolve({ status: 200, headers: [], size: body.length, bytes: body, end: true }) } }) })
+    const later = site.open('/f', undefined, undefined, undefined, '', true)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(claims).toHaveLength(1)
+    expect(claims[0]?.behind).toBe(true)
+    const front = site.open('/f')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(claims).toHaveLength(1)
+    expect(claims[0]?.behind).toBe(false)
+    answer()
+    await Promise.all([later, front])
   })
 
   it('reads only the chunks of a range, from its offset', async () => {
