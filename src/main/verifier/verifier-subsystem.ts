@@ -31,7 +31,7 @@ import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './uncheck
 import { hostForker } from '../diagnostics/host-fork.js'
 import { HOST_LOGIN_FORK } from './host-login-fork.js'
 import { TrafficLedger } from './traffic-ledger.js'
-import type { ProcessInfo } from './process-supervisor.js'
+import type { IdleCause, ProcessInfo } from './process-supervisor.js'
 import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
@@ -143,8 +143,8 @@ let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protoc
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
 const ethServers = new EthServersSource()
-/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. */
-export function idleHost (): void { supervisor?.idle() }
+/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. A read in flight is asked again by the code that made it (`verifier-requests.ts`), unless `forgetting`: the person's own clear of what the host held, which no read starts the host again to answer. */
+export function idleHost (cause?: IdleCause): void { supervisor?.idle(cause) }
 export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
@@ -241,7 +241,7 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
  * about the sites visited can be read back or asked for; the host exits with what it held in memory (`forget-node-data.ts`).
  */
 export async function forgetNodeData (): Promise<void> {
-  await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
+  await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost({ forgetting: true }) }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */

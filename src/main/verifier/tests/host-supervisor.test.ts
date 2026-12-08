@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { HostConfig } from '../../../protocols/verifier-host/protocol.js'
-import { HostSupervisor } from '../host-supervisor.js'
+import { HostIdleError, HostSupervisor } from '../host-supervisor.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -311,6 +311,53 @@ describe('HostSupervisor', () => {
     const reply = supervisor.request({ kind: 'provenance', host: 'a.eth', partition: 'https://a.eth' })
     hosts[0]?.crash(9)
     await expect(reply).rejects.toThrow(/exited with code 9/)
+  })
+
+  it('rejects a request in flight with the typed idle error when the host is put to sleep, and with a plain one when it exits', async () => {
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const slept = supervisor.request({ kind: 'status' })
+    supervisor.idle()
+    const idled = await slept.then(() => undefined, (error: unknown) => error)
+    expect(idled).toBeInstanceOf(HostIdleError)
+    expect((idled as HostIdleError).message).toBe('the verifier host is idle')
+    expect((idled as HostIdleError).forgetting).toBe(false)
+    supervisor.start()
+    hosts[0]?.crash(0)
+    const crashed = supervisor.request({ kind: 'status' })
+    hosts[1]?.crash(9)
+    const failed = await crashed.then(() => undefined, (error: unknown) => error)
+    expect(failed).not.toBeInstanceOf(HostIdleError)
+    expect((failed as Error).message).toMatch(/exited with code 9/)
+  })
+
+  it('says a sleep the person asked for to clear what the host held as one, so no read starts the host again to answer', async () => {
+    const { supervisor } = harness()
+    supervisor.start()
+    const reply = supervisor.request({ kind: 'status' })
+    supervisor.idle({ forgetting: true })
+    const error = await reply.then(() => undefined, (e: unknown) => e)
+    expect(error).toBeInstanceOf(HostIdleError)
+    expect((error as HostIdleError).forgetting).toBe(true)
+    await expect(supervisor.request({ kind: 'status' })).rejects.toMatchObject({ name: 'HostIdleError', forgetting: true })
+  })
+
+  it('answers a request that finds the host asleep, between the caller\'s wait for it and the send, as the sleep it is, until the host is forked again', async () => {
+    const { supervisor, hosts } = harness()
+    await expect(supervisor.request({ kind: 'status' })).rejects.not.toBeInstanceOf(HostIdleError)
+    supervisor.start()
+    supervisor.idle()
+    const asleep = await supervisor.request({ kind: 'status' }).then(() => undefined, (e: unknown) => e)
+    expect(asleep).toBeInstanceOf(HostIdleError)
+    expect((asleep as HostIdleError).message).toMatch(/not running/)
+    hosts[0]?.crash(0)
+    supervisor.start()
+    const reply = supervisor.request({ kind: 'status' })
+    const sent = hosts[1]?.sent[1] as { id: number }
+    hosts[1]?.answer({ type: 'reply', id: sent.id, ok: true, value: { state: 'off' } })
+    expect(await reply).toEqual({ state: 'off' })
+    hosts[1]?.crash(3)
+    await expect(supervisor.request({ kind: 'status' })).rejects.not.toBeInstanceOf(HostIdleError)
   })
 
   it('restarts after a crash, backing off, and resets the backoff after a stable run', () => {
