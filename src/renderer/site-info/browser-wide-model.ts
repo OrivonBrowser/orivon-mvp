@@ -66,13 +66,13 @@ function listed (names: readonly string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`
 }
 
-/** The label of the switch for the nodes that run on this computer, naming each: "Also use for Alpha and Beta nodes". */
-export const nodesLabel = (names: readonly string[]): string => `Also use for ${listed(names)} ${names.length === 1 ? 'node' : 'nodes'}`
+/** The label of the switch for the nodes, naming each node that runs on this computer ("Also use for Alpha and Beta nodes"), or the network nodes as Settings does while none says it runs there. */
+export const nodesLabel = (names: readonly string[]): string => names.length === 0 ? 'Also use for network nodes' : `Also use for ${listed(names)} ${names.length === 1 ? 'node' : 'nodes'}`
 
-/** The switch for the nodes that run on this computer; none while no such node is installed, as it would switch nothing. */
+/** The switch for the nodes; none while no network node runs, since the setting would decide nothing. */
 function nodesFor (browser: BrowserTunnel, held: boolean): NodesModel | null {
-  const names = browser.nodeNames ?? []
-  if (names.length === 0) return null
+  const names = browser.nodeNames
+  if (names === undefined) return null
   // With no tunnel on browser-wide this cannot be turned on, as the nodes connect directly then; once saved on it can still be turned off,
   // because the nodes then refuse the websites that have a tunnel of their own.
   const idle = browser.via === null && !browser.nodes

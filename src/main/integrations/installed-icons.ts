@@ -20,6 +20,15 @@ export interface PackagePicture {
   readonly path: string
 }
 
+/**
+ * `rows` and the built-in rows among `all`, once each. The marks and names the built-in rows hold are the words an icon is vetted against, so a caller that asks for the
+ * icons of some rows hands those in beside them, whatever it asks for.
+ */
+export const withBuiltInRows = (rows: readonly IntegrationEntry[], all: readonly IntegrationEntry[]): readonly IntegrationEntry[] => {
+  const shown = new Set(rows.map((row) => row.id))
+  return [...rows, ...all.filter((row) => row.builtIn && !shown.has(row.id))]
+}
+
 export interface InstalledIcons {
   /** The URL to draw beside each installed integration of `entries` that names a good icon, by id. The files read are the ones pinned for the offering site. */
   readonly urlsFor: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>

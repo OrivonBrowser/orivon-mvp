@@ -26,7 +26,7 @@ export interface BrowserTunnelFacts {
   readonly everywhere: boolean
   readonly defaultKind: SiteTunnelKind
   readonly nodes: boolean
-  /** The names of the nodes that run on this computer (`BrowserTunnel.nodeNames`). */
+  /** The names of the nodes that run on this computer, absent while no network node runs (`BrowserTunnel.nodeNames`). */
   readonly nodeNames?: readonly string[]
   readonly unreadable: boolean
   /** The tunnel every website takes while the settings cannot be read (`unreadableTunnel`); undefined while they can be. */
@@ -52,7 +52,7 @@ export function browserTunnel (facts: BrowserTunnelFacts, shown: (kind: SiteTunn
     via: via === null ? null : shown(via),
     defaultKind: shown(facts.defaultKind),
     nodes: facts.nodes,
-    ...(facts.nodeNames === undefined || facts.nodeNames.length === 0 ? {} : { nodeNames: facts.nodeNames }),
+    ...(facts.nodeNames === undefined ? {} : { nodeNames: facts.nodeNames }),
     blocked: facts.blocked,
     proxy: facts.proxy,
     unreadable: facts.unreadable,

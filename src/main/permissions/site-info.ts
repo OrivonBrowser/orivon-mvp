@@ -153,7 +153,10 @@ export interface BrowserTunnel {
   readonly via: SiteTunnelKind | null
   readonly defaultKind: SiteTunnelKind
   readonly nodes: boolean
-  /** The names of the nodes that run on this computer, which the switch for `nodes` names; the panel has no such switch while none is installed. Absent: none. */
+  /**
+   * The names of the nodes that run on this computer, which the switch for `nodes` names. Absent while no network node runs, since the setting then decides nothing and the panel
+   * has no such switch; empty while network nodes run and none of them says it runs here, and the switch then names them as network nodes.
+   */
   readonly nodeNames?: readonly string[]
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']

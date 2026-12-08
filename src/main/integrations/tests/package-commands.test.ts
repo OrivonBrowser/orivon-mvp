@@ -5,6 +5,7 @@ import type { IntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
 import type { PackageCommandDeps, PackageFacts, PackagePictureReply, PackageReply, PackagesReply } from '../package-commands.js'
 import { createPackageNames } from '../package-names.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
 
@@ -18,7 +19,7 @@ function open (): IntegrationsService {
   return service
 }
 
-function commands (over: Partial<PackageFacts> & { readonly addCarried?: PackageCommandDeps['addCarried'], readonly scoreOf?: (origin: string) => Promise<{ level: number, by: string } | undefined>, readonly iconsOf?: (entries: readonly unknown[]) => Promise<ReadonlyMap<string, string>> } = {}): { readonly handle: ReturnType<typeof packageCommands>['handle'], readonly service: IntegrationsService } {
+function commands (over: Partial<PackageFacts> & { readonly addCarried?: PackageCommandDeps['addCarried'], readonly scoreOf?: (origin: string) => Promise<{ level: number, by: string } | undefined>, readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>> } = {}): { readonly handle: ReturnType<typeof packageCommands>['handle'], readonly service: IntegrationsService } {
   const service = open()
   const names = createPackageNames({ userData: undefined })
   names.keep({ origin: PRICES, name: 'com.example.prices', title: 'Prices', info: { summary: 'Coin prices', description: 'Reads feeds.', homepage: 'https://example.com/prices', picture: 'banner.svg', gui: 'gui.html' } }, () => true)
@@ -70,6 +71,15 @@ describe('the packages request', () => {
     expect(answer.ok && answer.icons).toEqual({ [`${PRICES}#feed`]: 'data:image/png;base64,BBBB' })
     const plain = await listOf(commands().handle)
     expect(plain.ok && plain).not.toHaveProperty('icons')
+  })
+
+  it('asks for the icons of the installed members beside the built-in rows, whose marks and names an icon is vetted against', async () => {
+    const iconsOf = vi.fn(async (_entries: readonly IntegrationEntry[]) => new Map([[`${PRICES}#feed`, 'data:image/png;base64,BBBB']]))
+    const { handle, service } = commands({ iconsOf })
+    await listOf(handle)
+    const asked = iconsOf.mock.calls[0]?.[0] ?? []
+    expect(asked.filter((row) => !row.builtIn).map((row) => row.id).sort()).toEqual([`${PRICES}#feed`, `${PRICES}#xmr`])
+    expect(asked.filter((row) => row.builtIn).map((row) => row.id)).toEqual(service.entries().filter((row) => row.builtIn).map((row) => row.id))
   })
 
   it('still answers when the pictures or the icons cannot be read: the cards are drawn with their marks', async () => {

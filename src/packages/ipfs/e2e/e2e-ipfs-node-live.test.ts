@@ -27,11 +27,29 @@ import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
 import { verifyArtifact } from '../../../main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../../main/verifier/local-node-artifact.js'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { NODE_API, launchOnNetwork, nodeIsReady, nodeMemoryMb, nodePageRuns } from '../../../../test/web3/ipfs-node-page-support.js'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
 
 const LIVE = process.env['ORIVON_IPFS_NODE_LIVE'] === '1'
+
+/** What the card of the IPFS node in the Available networks popup says of its state ("Running"): the popup is opened again when a page taking focus closed it between two reads. */
+async function ipfsCardState (shell: ElectronApplication, chrome: Page): Promise<string | undefined> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const open = (): Page | undefined => shell.windows().find((candidate) => candidate.url().endsWith('/renderer/networks/index.html') && !candidate.isClosed())
+    if (open() === undefined) {
+      await chrome.locator('#networks-btn').click()
+      await waitFor(() => open() !== undefined)
+    }
+    try {
+      await open()?.waitForSelector('.card')
+      return await open()?.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.card')).find((card) => card.querySelector('.card-name')?.textContent === 'IPFS node')?.querySelector('.card-status')?.textContent ?? undefined)
+    } catch (error) {
+      if (!/closed/i.test(String(error))) throw error
+    }
+  }
+  return undefined
+}
 /** The public gateway checker's own test content, which the network holds widely. */
 const CONTENT = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 /** A site published with DNSLink, whose name is resolved over DNS-over-HTTPS and whose blocks the node fetches. */
@@ -263,6 +281,9 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
         if (text !== undefined && /Orivon could not/.test(text)) words = text
       }
       console.log(`[ipfs-node live] ${SITE} shown after ${String(Date.now() - started)} ms with the title ${JSON.stringify(title)}${words === '' ? '' : `, the page says ${JSON.stringify(words)}`}`)
+      const nodeState = await ipfsCardState(shell, chrome)
+      console.log(`[ipfs-node live] The Available networks card says: ${JSON.stringify(nodeState)}`)
+      expect(nodeState).toMatch(/^Running/)
       // Either the site loaded, or the node itself answered that it found no provider (a network whose resolver breaks a lookup service can do that): the page then names the node, never a gateway.
       expect(/^Cannot /.test(title) ? /http:\/\/127\.0\.0\.1:\d+ answered (404|50\d)/.test(words) : true).toBe(true)
     } finally {

@@ -224,10 +224,15 @@ describe('the switch for the nodes', () => {
     expect(nodesLabel(['Alpha', 'Beta', 'Gamma'])).toBe('Also use for Alpha, Beta and Gamma nodes')
   })
 
-  it('is not there while no node runs on this computer, since it would switch nothing', () => {
+  it('is not there while no network node runs, since it would switch nothing', () => {
     const { nodeNames: _omitted, ...bare } = browser
     expect(browserListModel(info({ browserTunnel: bare }), noView).nodes).toBeNull()
-    expect(browserListModel(info({ browserTunnel: { ...browser, nodeNames: [] } }), noView).nodes).toBeNull()
+  })
+
+  it('is there while network nodes run and none says it runs on this computer, worded as Settings words the nodes, and still moves', () => {
+    expect(nodesLabel([])).toBe('Also use for network nodes')
+    expect(browserListModel(withBrowser({ nodeNames: [], via: 'nym', nodes: false }), noView).nodes).toMatchObject({ label: 'Also use for network nodes', line: NODES_LINE, on: false, disabled: false })
+    expect(browserListModel(withBrowser({ nodeNames: [], via: null, nodes: true }), noView).nodes).toMatchObject({ label: 'Also use for network nodes', on: true, disabled: false })
   })
 
   it('cannot be turned on while no tunnel is on browser-wide, and can still be turned off when it is saved on, because the nodes keep their rule about tunnelled sites then', () => {

@@ -4,7 +4,7 @@ import type { OrivonInternal } from '../shared/bridge.js'
 import type { IntegrationRow, Snapshot } from '../integrations/types.js'
 
 // The words Settings uses for the services a profile holds are read from its rows, so a profile that holds other rows reads other words. The rows here are fixtures
-// that name no service Orivon ships.
+// that name no service Orivon ships, but for the three codes a connected site is given addresses for (`WALLET_CONNECT_CODES`), whose rows carry made-up names.
 
 const row = (id: string, type: string, name: string, key: string, extra: Partial<IntegrationRow> = {}): IntegrationRow => ({
   id, key, type: type as IntegrationRow['type'], name, builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra
@@ -38,20 +38,47 @@ describe('the words of a profile', () => {
     expect(words.names).toEqual({ 'network-node': ['First node', 'Second node'], tunnel: ['A tunnel'] })
   })
 
-  it('name the Crypto rows whose coin an Address list derives, so a Crypto that is no coin is not named', () => {
+  it('name the Crypto rows that are on and answer a code a site is connected to without asking, when an Address list derives it, so a Crypto that is no coin is not named', () => {
     const words = profileWordsOf(snapshot([
-      row('c1', 'crypto', 'Coin Alpha', 'ALPHA_0_1'),
-      row('c2', 'crypto', 'Coin Beta', 'BETA_0_1'),
+      row('c1', 'crypto', 'Coin Alpha', 'ETH_0_1'),
+      row('c2', 'crypto', 'Coin Beta', 'BTC_0_1'),
       row('c3', 'crypto', 'Vault', 'VAULT_0_1'),
-      row('l1', 'address-list', 'Alpha path', 'ALPHA_0_1'),
-      row('l2', 'address-list', 'Beta path', 'BETA_0_1'),
-      row('l3', 'address-list', 'Beta other path', 'BETA_0_1')
+      row('l1', 'address-list', 'Alpha path', 'ETH_0_1'),
+      row('l2', 'address-list', 'Beta path', 'BTC_0_1'),
+      row('l3', 'address-list', 'Beta other path', 'BTC_0_1'),
+      row('l4', 'address-list', 'Vault path', 'VAULT_0_1')
     ]))
     expect(words.coins).toEqual(['Coin Alpha', 'Coin Beta'])
   })
 
-  it('give the domains the name resolvers resolve, as written and each once, and none for the engine row, a found domain or a resolver not added', () => {
+  it('leave out a coin that the connection does not give an address for, whatever Crypto and Address list an installed standard adds for it', () => {
     const words = profileWordsOf(snapshot([
+      row('c1', 'crypto', 'Coin Alpha', 'ETH_0_1'),
+      row('c2', 'crypto', 'Coin Gamma', 'GAMMA_0_1'),
+      row('c3', 'crypto', 'Coin Delta', 'DELTA_0_1'),
+      row('l1', 'address-list', 'Alpha path', 'ETH_0_1'),
+      row('l2', 'address-list', 'Gamma path', 'GAMMA_0_1'),
+      row('l3', 'address-list', 'Delta path', 'DELTA_0_1')
+    ]))
+    expect(words.coins).toEqual(['Coin Alpha'])
+  })
+
+  it('leave out a Crypto row, or an Address list, that is off or that Orivon turned off', () => {
+    const words = profileWordsOf(snapshot([
+      row('c1', 'crypto', 'Coin Alpha', 'ETH_0_1', { state: 'off' }),
+      row('c2', 'crypto', 'Coin Beta', 'BTC_0_1', { turnedOff: 'It was withdrawn.' }),
+      row('c3', 'crypto', 'Coin Nostr', 'NOSTR_0_1'),
+      row('c4', 'crypto', 'Coin Plain', 'ETH_0_1'),
+      row('l1', 'address-list', 'Alpha path', 'ETH_0_1', { state: 'off' }),
+      row('l2', 'address-list', 'Beta path', 'BTC_0_1'),
+      row('l3', 'address-list', 'Nostr path', 'NOSTR_0_1')
+    ]))
+    expect(words.coins).toEqual(['Coin Nostr'])
+  })
+
+  it('give the domains the name resolvers resolve, as written and each once, and none for the engine row, a found domain, a resolver not added or one Orivon turned off', () => {
+    const words = profileWordsOf(snapshot([
+      row('r7', 'name-resolution', 'Withdrawn names', '.epsilon', { turnedOff: 'It was withdrawn.' }),
       row('r1', 'name-resolution', 'Alpha names', '.alpha'),
       row('r2', 'name-resolution', 'Beta names', '.beta'),
       row('r3', 'name-resolution', 'Second beta names', '.beta'),

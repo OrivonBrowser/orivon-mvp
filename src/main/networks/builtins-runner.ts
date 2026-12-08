@@ -7,6 +7,7 @@ import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import { nodeSwitchOf, nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
+import { withBuiltInRows } from '../integrations/installed-icons.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
@@ -39,7 +40,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   const readIcons = (): void => {
     const install = ctx.integrationInstall
     if (install === undefined) return
-    install.icons.urlsFor(integrations.entries().filter((row) => row.type === 'search')).then((urls) => { icons = urls; announceIfChanged() }).catch((error: unknown) => { console.warn(`[integrations] the icons of the search engines were not read: ${String(error)}`) })
+    install.icons.urlsFor(withBuiltInRows(integrations.entries().filter((row) => row.type === 'search'), integrations.entries())).then((urls) => { icons = urls; announceIfChanged() }).catch((error: unknown) => { console.warn(`[integrations] the icons of the search engines were not read: ${String(error)}`) })
   }
   integrations.onChange(() => { announceIfChanged(); readIcons() })
   readIcons()
@@ -47,7 +48,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
 
   publishIntegrationHealth(ctx, createBuiltinHealth({
     ownConditions: ownConditionsOf(ctx),
-    waitWordsOf: (code) => ctx.standards?.view.lookup(code)?.waitWords,
+    waitWordsOf: (code) => ctx.standards?.view.lookup(code) ?? undefined,
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,

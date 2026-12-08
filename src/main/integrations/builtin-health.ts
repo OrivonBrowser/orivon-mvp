@@ -3,6 +3,7 @@
 // tunnel), then a protocol row's integration, then the row's host. A row that works on its own but uses a code nothing can
 // answer needs setup for that code, so the Health view can offer to find one.
 import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import type { StandardModule } from '../../standards/module-format.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
@@ -24,8 +25,8 @@ import type { Own, OwnConditionSource } from './own-conditions.js'
 export interface HealthSources {
   /** What the services that run rows say of them (`own-conditions.ts`). */
   readonly ownConditions: OwnConditionSource
-  /** The words a module gives for what waits on its code ("your <name> node"), or undefined for a code no module defines (`StandardRegistryView.lookup`). */
-  readonly waitWordsOf: (code: string) => string | undefined
+  /** The module that defines a code, read for the words it gives for what waits on the code ("your <name> node"), its title and whether the core answers it; undefined for a code no module defines (`StandardRegistryView.lookup`). */
+  readonly waitWordsOf: (code: string) => Pick<StandardModule, 'waitWords' | 'title' | 'coreAnswered'> | undefined
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
@@ -62,12 +63,14 @@ export interface BuiltinHealth {
 
 /**
  * What a person looks for to meet a use of `code`: "<name> node" for a node code, the words its module gives for what waits on it without
- * the leading "your". A code no module describes is named by the code.
+ * the leading "your". A code the core answers has nothing a person sets up beside the browser, so its module's title says what is missing, as a lower-case phrase.
+ * A code no module describes is named by the code.
  */
 export function nounFor (code: string, waitWordsOf: HealthSources['waitWordsOf']): string {
   const parsed = parseStandardCode(code)
-  const words = waitWordsOf(code) ?? (parsed?.profile === undefined ? undefined : waitWordsOf(`${parsed.name}_${parsed.major}_${parsed.minor}`))
-  return words === undefined ? `provider of ${code}` : words.replace(/^your /, '')
+  const found = waitWordsOf(code) ?? (parsed?.profile === undefined ? undefined : waitWordsOf(`${parsed.name}_${parsed.major}_${parsed.minor}`))
+  if (found === undefined) return `provider of ${code}`
+  return found.coreAnswered === true ? found.title.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()) : found.waitWords.replace(/^your /, '')
 }
 
 /** Whether `entry` is a row of the load order that a protocol integration brought: its records are read by asking that integration. */

@@ -9,6 +9,7 @@ import { PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { LevelFact } from './entry-detail.js'
 import type { MarkFacts } from './integration-marks.js'
+import { withBuiltInRows } from './installed-icons.js'
 import type { InstalledIcons, PackagePicture } from './installed-icons.js'
 import type { InternalCaller } from '../pages/internal-ipc.js'
 import type { DomainReply } from './integrations-domain.js'
@@ -128,10 +129,11 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
   async function iconsOf (packages: readonly PackageCard[]): Promise<Readonly<Record<string, string>> | undefined> {
     if (extras.iconsOf === undefined) return undefined
     const shown = new Set(packages.filter((card) => !card.builtIn).flatMap((card) => card.members.flatMap((member) => member.entry ?? [])))
-    const rows = service.entries().filter((row) => shown.has(row.id))
+    const entries = service.entries()
+    const rows = entries.filter((row) => shown.has(row.id))
     if (rows.length === 0) return undefined
     const read = extras.iconsOf
-    const icons = await readOrNothing(async () => await read(rows), 'the icons of the installed integrations')
+    const icons = await readOrNothing(async () => await read(withBuiltInRows(rows, entries)), 'the icons of the installed integrations')
     return icons === undefined || icons.size === 0 ? undefined : Object.fromEntries(icons)
   }
 

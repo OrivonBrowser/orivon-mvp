@@ -22,25 +22,22 @@ const facts = (rows: IntegrationRow[], cards: readonly PackageCard[] = []): Stan
 const codes = (list: readonly StandardFact[]): string[] => list.map((fact) => fact.code)
 const asked = (extra: Partial<StandardsQuery>): StandardsQuery => ({ ...DEFAULT_QUERY, ...extra })
 
-/** The section each official code stood in before the sections were read from the modules. */
-const EARLIER_GROUP: Readonly<Record<string, string>> = {
-  BOLTZ_NET_0_1: 'Networks', BTC_0_1: 'Networks', BTC_NET_0_1: 'Networks', ETH_0_1: 'Networks', ETH_NET_0_1: 'Networks', GNOSIS_NET_0_1: 'Networks',
+/** The section each official code is in. */
+const SECTION: Readonly<Record<string, string>> = {
+  BOLTZ_NET_0_1: 'Networks', BTC_NET_0_1: 'Networks', ETH_NET_0_1: 'Networks', GNOSIS_NET_0_1: 'Networks',
   THORNODE_NET_0_1: 'Networks', SEPOLIA_NET_0_1: 'Networks', HOODI_NET_0_1: 'Networks',
   NAMES_0_1: 'Names', NAMES_0_2: 'Names', NAMES_0_3: 'Names', NAMES_PAY_0_1: 'Names', NAMES_OWNER_0_1: 'Names', PROTOCOL_0_1: 'Names',
-  BTC_PRICE_0_1: 'Money', ETH_PRICE_0_1: 'Money', FACILITATOR_0_1: 'Money', PAY_0_1: 'Money', LINK_PAYMENT_0_1: 'Money',
-  ACCOUNT_0_1: 'Accounts', ADDRESS_LIST_0_1: 'Accounts', CRYPTO_ACCESS_0_1: 'Accounts', CRYPTO_RULES_0_1: 'Accounts', CRYPTO_RULES_0_2: 'Accounts', NOSTR_0_1: 'Accounts', PASSWORD_0_1: 'Accounts',
+  BTC_PRICE_0_1: 'Money', ETH_PRICE_0_1: 'Money', FACILITATOR_0_1: 'Money', LINK_PAYMENT_0_1: 'Money',
+  ACCOUNT_0_1: 'Accounts', ADDRESS_LIST_0_1: 'Accounts', BTC_0_1: 'Accounts', ETH_0_1: 'Accounts', CRYPTO_RULES_0_1: 'Accounts', CRYPTO_RULES_0_2: 'Accounts', NOSTR_0_1: 'Accounts', PASSWORD_0_1: 'Accounts',
   ETHFS_0_1: 'Storage', IPFS_0_1: 'Storage', IPFS_0_2: 'Storage', IPFS_0_3: 'Storage', SWARM_0_1: 'Storage', SWARM_0_2: 'Storage', SWARM_0_3: 'Storage',
-  DATA_GATHERING_0_1: 'Data and agents', INTEGRATION_LIST_0_1: 'Data and agents', LLM_0_1: 'Data and agents', WEB3_SCORE_0_1: 'Data and agents', WEB_FETCH_0_1: 'Data and agents', WIDGETS_0_1: 'Data and agents'
+  CRYPTO_ACCESS_0_1: 'Data and agents', DATA_GATHERING_0_1: 'Data and agents', INTEGRATION_LIST_0_1: 'Data and agents', LLM_0_1: 'Data and agents', PAY_0_1: 'Data and agents', WEB3_SCORE_0_1: 'Data and agents', WEB_FETCH_0_1: 'Data and agents', WIDGETS_0_1: 'Data and agents'
 }
 
-/** The codes whose module the rule places in another section than the one they stood in: two wallets among the Accounts, and the two codes the core answers among Data and agents. */
-const MOVED: Readonly<Record<string, string>> = { BTC_0_1: 'Accounts', ETH_0_1: 'Accounts', CRYPTO_ACCESS_0_1: 'Data and agents', PAY_0_1: 'Data and agents' }
-
 describe('the section of each code', () => {
-  it('is read from the module, and every official module but the four named keeps the section it stood in', () => {
+  it('is read from the module: each official code is in the section its kind, node kind and askers give it', () => {
     const placed = Object.fromEntries(OFFICIAL_MODULES.map((module) => [module.code, groupOfModule(module)]))
-    expect(Object.keys(placed).sort()).toEqual(Object.keys(EARLIER_GROUP).sort())
-    expect(placed).toEqual({ ...EARLIER_GROUP, ...MOVED })
+    expect(Object.keys(placed).sort()).toEqual(Object.keys(SECTION).sort())
+    expect(placed).toEqual(SECTION)
   })
 
   it('puts every official module in one of the six sections, and none in Other', () => {

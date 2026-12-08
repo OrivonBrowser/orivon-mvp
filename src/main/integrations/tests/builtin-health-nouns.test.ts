@@ -6,10 +6,20 @@ import { officialWaitWords } from './official-wait-words.test-helpers.js'
 const noun = (code: string): string => nounFor(code, officialWaitWords)
 
 describe('what a person looks for to meet a use of a code', () => {
-  it('is the words of the module that defines the code, without the "your" that completes "Asking your ...", for every official module', () => {
-    for (const module of OFFICIAL_MODULES) {
+  it('is the words of the module that defines the code, without the "your" that completes "Asking your ...", for every official module the core does not answer', () => {
+    for (const module of OFFICIAL_MODULES.filter((each) => each.coreAnswered !== true)) {
       expect(noun(module.code), module.code).toBe(module.waitWords.replace(/^your /, ''))
     }
+  })
+
+  it('is the title of the module, in lower case, for a code the core answers, so no use reads "no browser"', () => {
+    const answered = OFFICIAL_MODULES.filter((each) => each.coreAnswered === true)
+    expect(answered.length).toBeGreaterThan(0)
+    for (const module of answered) {
+      expect(noun(module.code), module.code).toBe(module.title.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase()))
+      expect(noun(module.code), module.code).not.toMatch(/browser/)
+    }
+    expect(noun('CRYPTO_ACCESS_0_1')).toBe('cryptocurrency support')
   })
 
   it('reads a code with a profile as the module that defines it', () => {
@@ -17,7 +27,7 @@ describe('what a person looks for to meet a use of a code', () => {
     expect(noun('NAMES_0_2_READONLY')).toBe('name resolver')
   })
 
-  it('keeps the words a person met before the module gave them, but for two codes whose module words differ', () => {
+  it('reads each node, wallet, resolver, storage and source as its module words it', () => {
     expect(noun('ETH_NET_0_1')).toBe('Ethereum node')
     expect(noun('BTC_NET_0_1')).toBe('Bitcoin node')
     expect(noun('BOLTZ_NET_0_1')).toBe('Boltz node')
@@ -30,9 +40,7 @@ describe('what a person looks for to meet a use of a code', () => {
     expect(noun('WEB3_SCORE_0_1')).toBe('Web3 Score provider')
     expect(noun('ETH_PRICE_0_1')).toBe('Ether price source')
     expect(noun('BTC_PRICE_0_1')).toBe('Bitcoin price source')
-    // The two that read otherwise now: the module's own words.
     expect(noun('LLM_0_1')).toBe('AI model')
-    expect(noun('CRYPTO_ACCESS_0_1')).toBe('browser')
   })
 
   it('names a code no module defines by the code', () => {

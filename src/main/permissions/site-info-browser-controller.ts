@@ -2,10 +2,11 @@
 // the tunnel itself and whether the nodes that run on this computer follow. A sibling of `site-info-controller.ts`, which hands it the facts of
 // the settings; the setters go through the store Settings uses, so a window held to a tunnel or a file that could not be read refuses them there too.
 
+import type { RevocationOf } from '../../integrations/claimed-schemes.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
 import type { SubsystemContext } from '../registry.js'
-import { localNodeNames } from './local-node-names.js'
+import { localNodeNames, networkNodeRuns } from './local-node-names.js'
 import { browserTunnel } from './site-info-browser.js'
 import type { BrowserTunnels } from './site-info-browser.js'
 import { thirdPartyTunnelView } from './site-info.js'
@@ -39,10 +40,13 @@ export function createBrowserTunnelController (parts: BrowserControllerParts): B
     return kind === 'integration' ? routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' : kind
   }
 
-  /** The nodes that run on this computer, by the title of the module of the code each answers. */
-  function nodeNames (): string[] {
+  /** The nodes that run on this computer, by the title of the module of the code each answers; undefined while no network node runs, which the setting for the nodes then decides nothing for. */
+  function nodeNames (): string[] | undefined {
     const integrations = ctx.integrations
-    return integrations === undefined ? [] : localNodeNames(integrations.entries(), (entry) => integrations.revocationOf(entry), (code) => OFFICIAL_MODULES.find((module) => module.code === code)?.title)
+    if (integrations === undefined) return undefined
+    const entries = integrations.entries()
+    const revocationOf: RevocationOf = (entry) => integrations.revocationOf(entry)
+    return networkNodeRuns(entries, revocationOf) ? localNodeNames(entries, revocationOf, (code) => OFFICIAL_MODULES.find((module) => module.code === code)?.title) : undefined
   }
 
   /** The tunnel of the whole browser, for the popup's Browser-wide panel. */
@@ -55,8 +59,9 @@ export function createBrowserTunnelController (parts: BrowserControllerParts): B
     const integration = thirdPartyTunnelView(routes.activeTunnel())
     const fellBack = integration === undefined && browser.kind() === 'integration' ? routes.routeSwitch.fallback() : undefined
     const removed = fellBack === undefined ? undefined : { ...fellBack, builtIn: builtInCarrier(routes) }
+    const names = nodeNames()
     return browserTunnel({
-      everywhere, defaultKind, nodes: browser.nodes(), nodeNames: nodeNames(), unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }),
+      everywhere, defaultKind, nodes: browser.nodes(), ...(names === undefined ? {} : { nodeNames: names }), unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }),
       blocked: builtInBlocked(routes), proxy: parts.proxy(routes), tabs: browser.tabs(),
       ...(integration === undefined ? {} : { integration }), ...(removed === undefined ? {} : { removed }),
       ...(route === 'off' ? {} : { route }), ...(via !== null && shown(routes, via) === 'nym' ? { nym: routes.nym.state() } : {})
