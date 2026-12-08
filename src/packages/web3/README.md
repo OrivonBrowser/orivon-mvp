@@ -3,7 +3,7 @@
 **What it is.** The `web3://` protocol integration that comes with the browser (the package `orivon.web3`: a `protocol` integration for the scheme `web3`, ERC-6860 on Ethereum mainnet), and not core
 ([`../README.md`](../README.md) says what that means). It holds the pure client that reads an address, the page that puts Ethereum and ENS under that client and runs in the integration host, and the packet
 the build makes of that page. The browser adds the packet at the first start of a profile through the install every added integration takes, as the row `https://web3.orivon.eth#web3`, and the shelf shows it as a card
-of its own; `orivon.ethereum` keeps the light client and its load row.
+of its own; the Ethereum light client it reads through is the package `orivon.helios`.
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|

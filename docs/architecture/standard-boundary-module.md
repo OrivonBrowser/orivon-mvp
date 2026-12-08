@@ -527,11 +527,12 @@ answer when the name holds no account for the coin, and nothing fills it from an
 
 ## Built-in providers
 
-The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
-provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1`, the
-IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
-providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
-adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
+The browser answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
+providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Every other
+code is answered by an integration, and the ones the browser ships are integrations of its packages, installed at a profile's first start and ordered like any
+other: the Web3 Score provider for `WEB3_SCORE_0_1` (`orivon.attila`), the Ethereum light client for `ETH_NET_0_1` (`orivon.helios`), the ENS resolver for
+`NAMES_0_1`, `NAMES_0_2`, `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` (`orivon.ens`), the IPFS node for `IPFS_0_1` (`orivon.ipfs`) and the Swarm node for `SWARM_0_1` (`orivon.swarm`). Each answers in the space
+of the caller that asked: an IPFS file a site adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 
 - **`WEB3_SCORE_0_1.websiteScore`** is the same lookup `orivon.trust.websiteScore` runs. The grant of
@@ -559,7 +560,7 @@ that tunnel.
   account still held, until that transaction is mined or its wait ends, and then `cancelled`.
   `uploadStatus` and `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
   folder. An upload is held in memory: a quit loses the record, not what was sent.
-- **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
+- **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` reads the name's records as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
   names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
@@ -606,9 +607,7 @@ integration whose job is the network and a resolver never holds a gateway client
 https only, a public unicast address, port 443, no credentials, at most 1 MiB and 10 seconds per gateway, at
 most 4 lookups in one call, and only when the sender the revert names is the contract that was called. A batch
 lookup counts one for each query it names. These limits hold for every caller that reaches a node through the
-code; the one exception is the browser's own name resolver, which asks the light client in the browser's process
-for all of a name's records in one call and may spend the whole resolution's budget there (two queries for each
-record read).
+code, the ENS resolver of the browser's own package included: it follows a name's offchain lookup at the node, one call for each record.
 
 `options` is `{ ccipRead? }`, and `ccipRead` is `true` unless the caller says `false`. With `false` the node
 follows nothing. The error codes are fixed, so what a call does not return as data comes back as a variant of

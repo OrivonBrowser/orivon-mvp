@@ -201,13 +201,14 @@ the domain itself is read as its `ddoc` record.
 **Light client**: a client that verifies Ethereum state from block headers and proofs rather than
 trusting an RPC's answer.
 
-**Helios**: the Ethereum light client Orivon runs, and the name its row in Integrations, its card in Available networks, the question that names who answers an Ethereum read, and Settings all use. It starts when a `.eth` address is first needed and stops after ten idle minutes (`ADR-0031`).
+**Helios**: the Ethereum light client Orivon runs as the package `orivon.helios`, and the name its row in Integrations, its card in Available networks, the question that names who answers an Ethereum read, and Settings all use. It starts when a `.eth` address is first needed and stops after ten idle minutes (`ADR-0031`).
 
 **Checkpoint**: the recent finalized beacon block root Helios starts from and trusts. It comes from the release, from Helios's last sync, or, when both are too old or the beacon server will not start from them, from two beacon servers that agree.
 Shipped with each release, replaced by the newest one verified here, refused past 14 days.
 
-**Verifier host**: the utility process that runs the light client, fetches and hashes IPFS blocks,
-and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
+**Verifier host**: the utility process that walks the person's load rows and serves a tab the bytes a row's
+integration answered, once they are checked, from a loopback TLS server (`src/protocols/verifier-host/`). It runs
+no light client and no node: those are packages' pages.
 
 **Standard code**: the name a site uses to ask the browser for one standard at one version, such as `BTC_0_1` or
 `ETH_NET_0_1_READONLY`. The site calls `orivon.use(code)` and the person's chosen integration answers; the site never
