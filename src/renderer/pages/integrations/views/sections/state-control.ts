@@ -2,7 +2,7 @@
 // another so. A change is asked of every row the integration has; the page waits for the registry to say what it became.
 import { h } from '../../../shared/dom.js'
 import type { IntegrationGroup, IntegrationRow, PageContext } from '../../types.js'
-import { offersMakeDefault } from '../../model.js'
+import { followsWords, offersMakeDefault } from '../../model.js'
 import { command } from '../command.js'
 
 const groupOf = (row: IntegrationRow, ctx: PageContext): IntegrationGroup | undefined =>
@@ -33,10 +33,11 @@ function defaultFor (row: IntegrationRow, many: boolean, ctx: PageContext): HTML
   return button
 }
 
-/** The control of the rows, or null when Orivon turned the integration off and the person has none to turn. */
-export function stateControl (rows: readonly IntegrationRow[], ctx: PageContext): HTMLElement | null {
+/** The control of the rows, or null when Orivon turned the integration off and the person has none to turn. Rows a package keeps in step with another row have none: the words say which row decides. */
+export function stateControl (allRows: readonly IntegrationRow[], ctx: PageContext): HTMLElement | null {
+  const rows = allRows.filter((row) => row.followsRow === undefined)
   const first = rows[0]
-  if (first === undefined) return null
+  if (first === undefined) return allRows[0]?.followsRow === undefined ? null : h('span', { className: 'muted entry-follows', textContent: followsWords(allRows[0].followsRow) })
   const exclusive = groupOf(first, ctx)?.kind === 'exclusive'
   if (!exclusive) return switchFor(rows, ctx)
   return h('div', { className: 'entry-defaults' }, ...rows.map((row) => defaultFor(row, rows.length > 1, ctx)))

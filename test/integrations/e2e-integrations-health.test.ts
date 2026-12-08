@@ -1,6 +1,6 @@
 // The Health view of orivon://settings/integrations in the running shell: a card for each integration that is not working, with
 // its name, its type, how it is doing and the buttons that fit it; the amber dot of the sidebar; the IPFS node turned Off
-// in the Loading view, which makes a card with Details; an installed integration that cannot answer, with 'Use the
+// in the Loading view, which makes a card with Details and lights no dot; an installed integration that cannot answer, with 'Use the
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
 // the words when nothing is wrong; and, on the card of an installed integration that failed, a Report this problem
 // button that opens the report page at that failure; and a site that a record this version of Orivon cannot read is kept for, listed with
@@ -82,7 +82,7 @@ async function installedBelowBuiltIns (page: Page): Promise<void> {
   expect((await rowsOf()).map((row) => row.builtIn)).toEqual([...group.map((row) => row.builtIn)].sort((a, b) => Number(b) - Number(a)))
 }
 
-it('makes a card for the IPFS node when its row is Off in Loading, with Details, and takes it away when the row is On again', async () => {
+it('makes a card for the IPFS node when its row is Off in Loading, with Details and no amber dot, and takes it away when the row is On again', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome, '/loading')
@@ -91,7 +91,8 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    expect(await sidebarDots(page)).toBe(1)
+    // The row of Load sites from that reads through the node is the person's own choice: the card says where to turn it on, and nothing here needs them, so no amber dot is lit.
+    expect(await sidebarDots(page)).toBe(0)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · ipfs.orivon.eth')

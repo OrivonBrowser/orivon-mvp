@@ -246,6 +246,9 @@ export function movedWords (name: string, toIndex: number, total: number): strin
 /** The words for a row Orivon switched off: they replace the health words, and the row offers no switch. */
 export const turnedOffWords = (reason: string): string => `Turned off by Orivon: ${reason}`
 
+/** What a row says of the row a package keeps it in step with (`IntegrationRow.followsRow`): the row has no switch, since that row decides whether it is on. */
+export const followsWords = (follows: string): string => `Follows ${follows}`
+
 /** Whether the row has a switch, Default or Make default: not one Orivon turned off. */
 export const offersControls = (row: Pick<IntegrationRow, 'turnedOff'>): boolean => row.turnedOff === undefined
 
@@ -283,6 +286,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'declined': return detail ?? 'Your dashboard stays as it was: you did not allow the new one to see your integrations.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
+    case 'in-step': return detail ?? 'A package keeps this row in step with another row, so it cannot be switched here.'
     case 'standard-off': return 'The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
@@ -328,6 +332,12 @@ const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
 
 export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
 
+/** Whether a row has a card in the Health view. A row that stands Off for another row's sake (a node whose reading row is Off) is no choice of the person's: its card says where to turn that row on. */
+const hasCard = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.health.status === 'needs-setup' && (row.state !== 'off' || row.health.heldOff === true)) || (row.state !== 'off' && row.health.status === 'failing')
+
+/** Whether a row with a card needs the person to do something: a node held Off for another row's sake keeps its card and its words, but the person's own row decides it, so it lights no dot. */
+const needsPerson = (row: IntegrationRow): boolean => hasCard(row) && row.health.heldOff !== true
+
 /**
  * The integrations the Health view has a card for, each once however many keys it answers: one Orivon turned off, one that
  * fails, one stopped until the person says yes to its site's new publisher, and one that cannot answer until the person acts. A
@@ -335,18 +345,16 @@ export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
  */
 export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
-  // A row that stands Off for another row's sake (a node whose reading row is Off) is no choice of the person's: its card says where to turn that row on.
-  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.health.status === 'needs-setup' && (row.state !== 'off' || row.health.heldOff === true)) || (row.state !== 'off' && row.health.status === 'failing')
   const first = new Map<string, IntegrationRow>()
   for (const row of snapshot.rows) {
     const held = first.get(row.id)
-    if (isProblem(row) && (held === undefined || rank(row) < rank(held))) first.set(row.id, row)
+    if (hasCard(row) && (held === undefined || rank(row) < rank(held))) first.set(row.id, row)
   }
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: Settings' line for Integrations and the index's Health row show the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0 || snapshot.keptNoSite !== undefined
+/** Whether any integration needs the person (`needsPerson`), a list it could not use is set aside, or records this version cannot read hold a site's integrations: Settings' line for Integrations and the index's Health row show the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || snapshot.rows.some(needsPerson) || (snapshot.kept?.length ?? 0) > 0 || snapshot.keptNoSite !== undefined
 
 /** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */
 export interface SetAsideAfter {

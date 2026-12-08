@@ -4,8 +4,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { WebContents } from 'electron'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { setState } from '../../../../integrations/registry-edit.js'
+import { inStepRefusal } from '../../../../main/integrations/in-step-rows.js'
+import { integrationsDomain } from '../../../../main/integrations/integrations-domain.js'
 import { createIntegrationsService } from '../../../../main/integrations/integrations-service.js'
 import type { IntegrationsService } from '../../../../main/integrations/integrations-service.js'
 import { IPFS_GATEWAYS_ROW, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, installIpfsPacket } from '../../../../main/integrations/tests/ipfs-packet.test-helpers.js'
@@ -14,7 +17,7 @@ import { createRegistryProviders } from '../../../../main/standards/registry-pro
 import type { CodeProvider } from '../../../../main/standards/standard-router.js'
 import { IPFS_NODE_DECLARATION } from '../../node/declaration.js'
 import { IPFS_TUNNEL_DECLARATION, IPFS_TUNNEL_DECLARATION_ID, TUNNEL_CODE } from '../../tunnel/declaration.js'
-import { OWNED_OFFS_FILE, TUNNEL_OWNED_OFFS_FILE, fileOwnedOffs, followIpfsRows, followTunnelRow, memoryOwnedOffs } from '../node-follows-row.js'
+import { OWNED_OFFS_FILE, TUNNEL_OWNED_OFFS_FILE, fileOwnedOffs, followIpfsRows, followNodeRow, followTunnelRow, memoryOwnedOffs, tunnelFollowSpec } from '../node-follows-row.js'
 import type { NodeRowRegistry } from '../node-follows-row.js'
 
 const TUNNEL_PRINCIPAL = integrationPrincipal(IPFS_PACKET_ORIGIN, IPFS_TUNNEL_DECLARATION_ID)!
@@ -138,7 +141,7 @@ describe('the row that reads for a website on a tunnel follows the gateways row'
     setGateways(service, 'on')
     const listeners: Array<() => void> = []
     const messages: string[] = []
-    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, blockedFiles: () => [], holdsUnreadableId: () => false, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
+    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, blockedFiles: () => [], holdsUnreadableId: () => false, inStep: service.inStep, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
     followTunnelRow(refusing, IPFS_PACKET_ORIGIN, memoryOwnedOffs(), (message) => { messages.push(message) })
     setGateways(service, 'off')
     for (const listener of listeners) listener()
@@ -214,5 +217,66 @@ describe('the node\'s rows and the tunnel reads\' row follow their own rows and 
     followIpfsRows(next, IPFS_PACKET_ORIGIN, dir, () => {})
     setGateways(next, 'on')
     expect(tunnelStates(next)).toEqual(['off'])
+  })
+})
+
+describe('the row that reads for a website on a tunnel is switched by the gateways row alone', () => {
+  const GATEWAYS_WORDS = 'the gateways row of Load sites from'
+  const tunnelRowOf = (service: IntegrationsService) => service.entries().find(isTunnelRow)!
+  const nodeRowsOf = (service: IntegrationsService) => service.entries().filter((entry) => entry.type === 'network-node' && entry.declaration?.id === IPFS_NODE_DECLARATION.id)
+  const ask = (service: IntegrationsService) => {
+    const domain = integrationsDomain({ service, modules: [] })
+    return async (command: unknown): Promise<unknown> => await domain.handle(command, { page: 'settings' as const, contents: {} as WebContents })
+  }
+
+  it('names the gateways row as the row it follows and keeps no other row of the package from the person\'s switch', () => {
+    const service = start()
+    expect(tunnelFollowSpec(IPFS_PACKET_ORIGIN).inStepWith).toBe(GATEWAYS_WORDS)
+    followIpfsRows(service, IPFS_PACKET_ORIGIN)
+    addNode(service)
+    addTunnel(service)
+    installIpfsPacket(service)
+    expect(service.inStep.wordsOf(tunnelRowOf(service))).toBe(GATEWAYS_WORDS)
+    for (const node of nodeRowsOf(service)) expect(service.inStep.wordsOf(node), `${node.key}: the node's own rows keep their switch`).toBeUndefined()
+    expect(service.inStep.wordsOf(readerOf(service)), 'the reader\'s own row too').toBeUndefined()
+  })
+
+  it('claims the row only while the follower runs, and the node\'s follower claims nothing', () => {
+    const service = start()
+    addNode(service)
+    addTunnel(service)
+    installIpfsPacket(service)
+    const stopNode = followNodeRow(service, IPFS_PACKET_ORIGIN)
+    expect(service.inStep.wordsOf(tunnelRowOf(service))).toBeUndefined()
+    for (const node of nodeRowsOf(service)) expect(service.inStep.wordsOf(node)).toBeUndefined()
+    const stop = followTunnelRow(service, IPFS_PACKET_ORIGIN)
+    expect(service.inStep.wordsOf(tunnelRowOf(service))).toBe(GATEWAYS_WORDS)
+    stop()
+    expect(service.inStep.wordsOf(tunnelRowOf(service))).toBeUndefined()
+    stopNode()
+  })
+
+  it('refuses the person\'s request to switch it, with the words that name the gateways row, and the follower still keeps it as the gateways row says', async () => {
+    const service = start()
+    followTunnelRow(service, IPFS_PACKET_ORIGIN)
+    addTunnel(service)
+    installIpfsPacket(service)
+    const row = tunnelRowOf(service)
+    expect(row.state).toBe('off')
+    expect(await ask(service)({ type: 'setState', id: row.id, key: row.key, state: 'on' })).toEqual({ ok: false, reason: 'in-step', detail: inStepRefusal(GATEWAYS_WORDS) })
+    expect(tunnelStates(service), 'the person asked for On while the gateways row is not On').toEqual(['off'])
+    setGateways(service, 'on')
+    expect(tunnelStates(service)).toEqual(['on'])
+    expect(await ask(service)({ type: 'setState', id: row.id, key: row.key, state: 'off' })).toMatchObject({ ok: false, reason: 'in-step' })
+    expect(tunnelStates(service), 'and the other way').toEqual(['on'])
+  })
+
+  it('is listed with the words of the gateways row, and the row it follows with none', async () => {
+    const service = start()
+    followTunnelRow(service, IPFS_PACKET_ORIGIN)
+    addTunnel(service)
+    installIpfsPacket(service)
+    const list = await ask(service)({ type: 'list' }) as { rows: Array<{ id: string, followsRow?: string }> }
+    expect(list.rows.filter((row) => row.followsRow !== undefined).map((row) => [row.id, row.followsRow])).toEqual([[tunnelRowOf(service).id, GATEWAYS_WORDS]])
   })
 })
