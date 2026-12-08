@@ -13,7 +13,7 @@ import type { DataGatherer, MountedSite } from '../../../resolution/providers.js
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asIpfsRow } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { Sites } from '../sites.js'
-import type { DnsRecordsOf } from '../scheme-dns-name.js'
+import type { DnsRecordsOf } from '../scheme-mount.js'
 
 const CLAIM: SchemeClaim = { scheme: 'dnsproto', identity: 'ipfs', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture Protocol' } }
 const HOST = 'docs-example.dnsproto.orivon'

@@ -3,17 +3,12 @@
 // of the record's type exactly as a name's record is (`scheme-row.ts`). Decided from the claim's record type and the record's own, never from a scheme or an integration.
 
 import { dnsName } from '../../resolution/dns-name.js'
+import { dnsNameOf } from '../../resolution/record-address.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 import type { ProtocolAddresses } from '../../address.js'
+import type { DnsRecordsOf } from './scheme-mount.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
-
-/**
- * What the host reads of a DNS name for a load of a claimed scheme `scheme`: the records the name publishes, one per usable DNSLink value in the order the values sort and the name's own DDOC
- * record after them, which the walk tries in turn. It throws what the lookup says (`unavailable` when DNS fails, `not-found` when the name publishes no value) and reads nothing for a load the
- * integration of `scheme` may not serve.
- */
-export type DnsRecordsOf = (domain: string, signal: AbortSignal, scheme: string) => Promise<NameRecord[]>
 
 /**
  * The record `name` is when it is written after a scheme whose claim says its addresses name content of the type the DNS name's value names: a pointer for the host to look up,
@@ -25,4 +20,13 @@ export function dnsRecordOf (addresses: Pick<ProtocolAddresses, 'servedName'>, c
   if (domain === undefined || claim.identity === undefined || addresses.servedName(domain) !== undefined) return undefined
   const record: NameRecord = { type: 'contenthash', pointer: { kind: 'dnslink', domain }, provenance: { via: 'dns', domain } }
   return recordTypeOf(record) === claim.identity ? record : undefined
+}
+
+/**
+ * A typed DNS name's record as the records its values are: one per usable DNSLink value and the name's DDOC record, so the walk tries each value in the order they sort and a value that serves
+ * nothing hands it on to the next. The record itself when the table reads no DNS name (`read` absent) or the record holds a value already.
+ */
+export async function valuesOfDnsName (named: NameRecord, scheme: string, signal: AbortSignal, read: DnsRecordsOf | undefined): Promise<readonly NameRecord[]> {
+  const domain = dnsNameOf(named)
+  return read === undefined || domain === undefined ? [named] : await read(domain, signal, scheme)
 }
