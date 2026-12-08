@@ -104,7 +104,10 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     const held = table.get(id)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
     if (held !== undefined && held.generation === value.generation) {
-      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route || held.row !== value.row) return false
+      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route) return false
+      // Another row's mount under the same id is a collision only while both are of one scope: a scope's handle is new for each scope, and an integration that is added after its site ran it is read under its own row, so the id
+      // of a scope that has ended is the next one's (a read of it under the earlier row is denied, since the mount is held to its row).
+      if (held.row !== value.row && held.scope === value.scope) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(id)
       table.set(id, held.scope !== value.scope ? value : held)
