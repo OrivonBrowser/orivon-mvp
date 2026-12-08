@@ -4,7 +4,7 @@
 // findable (the record exactly as its key signed it, once per twelve hours, never one that has ended, and let go when the person switches it off). The
 // clock cannot be moved in the shell, so a record read past its two days is proved with a faked clock in the host's own unit tests (`ipns-read-keeps`).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-lifetime.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-name-lifetime.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createIPNSRecord, marshalIPNSRecord, unmarshalIPNSRecord } from 'ipns'
@@ -13,16 +13,16 @@ import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
-import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
-import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { openPackagePage } from '../support/package-gui-support.js'
-import { bytesOf, openSite, runCode, textOf, verifierListening } from './code-support.js'
-import type { AppServer, StepOutcome } from './code-support.js'
+import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { bytesOf, openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
+import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 
 const CODE = 'IPFS_0_3'
 const GROUPS = ['read', 'store', 'publish', 'address']

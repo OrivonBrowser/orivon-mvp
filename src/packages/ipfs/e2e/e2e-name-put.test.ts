@@ -4,7 +4,7 @@
 // a name the browser kept for a read and one a site keeps are one record, a site keeps 32 names, `keys` lists the keys a site made and `peerAddresses` says where the node can be
 // dialled once the site announces a folder. Every function answers `unavailable` while announcing is off, and against a node that lacks the words it needs.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-put.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-name-put.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createIPNSRecord, marshalIPNSRecord, unmarshalIPNSRecord } from 'ipns'
@@ -13,17 +13,17 @@ import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
-import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
-import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { FIXTURE_PEER } from '../apps/ipfs-gateway/name-routes.mjs'
-import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { bytesOf, grantCode, openSite, runCode, verifierListening } from './code-support.js'
-import type { AppServer, StepOutcome } from './code-support.js'
-import { registerBareSite } from './use-support.js'
+import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { FIXTURE_PEER } from '../../../../test/apps/ipfs-gateway/name-routes.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { bytesOf, grantCode, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
+import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { registerBareSite } from '../../../../test/integrations/use-support.js'
 
 const CODE = 'IPFS_0_3'
 const GROUPS = ['read', 'store', 'publish', 'address']

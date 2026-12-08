@@ -387,13 +387,20 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
     const named = await callAnswering(site, view, 'namePublish', ['early', cid], 'Publish')
     expect(named.said.title).toBe('Publish this site?')
     expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1 } })
+    // IPFS_0_2's result is what it was: it has no put. The node was asked to answer early all the same.
+    expect(named.outcome).not.toHaveProperty('value.put')
+    expect(node.publishes.at(-1)).toEqual({ name, background: true })
     const resolved = await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)
     expect(resolved.status).toBe(200)
     expect(unmarshalIPNSRecord(new Uint8Array(await resolved.arrayBuffer())).value).toBe(`/ipfs/${cid}`)
+    // IPFS_0_3 tells how far the put got: the node answered once its record was signed and kept and a first peer took it.
+    await grantCode(app, site.origin, 'IPFS_0_3', GROUPS)
+    expect(stepOf(await runCode(site, view, 'IPFS_0_3', [{ fn: 'namePublish', args: ['early', cid] }]))).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 2, put: 'done' } })
+    expect(node.publishes.at(-1)).toEqual({ name, background: true })
 
     const counts = await reading()
     expect(gained(start, counts, 'keys')).toEqual({ made: 2 })
-    expect(gained(start, counts, 'names')).toEqual({ 'no-way': 1, ok: 1 })
+    expect(gained(start, counts, 'names')).toEqual({ 'no-way': 1, ok: 2 })
     expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|early/)
   } finally {
     node.setFeatures(FEATURES)

@@ -3,19 +3,19 @@
 // of the newest update of a Swarm feed (`feedGet`). Each read is the address bar's own check (a signed record at a sequence that never
 // goes back, or a feed update signed by the feed's owner), and a public gateway beside the node must never be asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-mutable-reads.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-use-mutable-reads.test.ts
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { openSite, runCode, textOf, verifierListening } from './code-support.js'
-import type { AppServer } from './code-support.js'
+import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { startSwarmFixture } from '../../../../test/apps/swarm-gateway/gateway.mjs'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
+import type { AppServer } from '../../../../test/integrations/code-support.js'
 
 /** The page asks for the read group alone: a handle asked for with no options holds every group of the code, and a site holding fewer is asked a question. */
 const READ = { groups: ['read'] } as const
