@@ -102,6 +102,35 @@ describe('the handler an app runs on before its files are pinned', () => {
     expect(seen.map((entry) => entry.headers[SERVICE_WORKER_HEADER])).toEqual(['script', undefined, undefined])
   })
 
+  it('names the leaf the declared tree gives a worker\'s script on the request for it, the one thing that lets the host install it for a scheme an integration serves', async () => {
+    const { handle, seen } = await handlerOver()
+    expect((await handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })).status).toBe(200)
+    expect(seen[0]?.headers[SERVICE_WORKER_HEADER]).toBe('script')
+    expect(seen[0]?.headers[EXPECT_LEAF_HEADER]).toBe(await leafOf('/app.js', 5, [utf8('run()')]))
+  })
+
+  it('names no leaf for the script of a site that declares no tree, so the host refuses it, and asks for none the manifest does not list', async () => {
+    const { handle, seen } = await handlerOver({ declaration: undefined })
+    await handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })
+    expect(seen[0]?.headers[SERVICE_WORKER_HEADER]).toBe('script')
+    expect(seen[0]?.headers[EXPECT_LEAF_HEADER]).toBeUndefined()
+    expect((await handle('/secret.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })).status).toBe(404)
+    expect(seen).toHaveLength(1)
+  })
+
+  it('does not ask the host for a worker\'s script the declared tree lacks, and delivers none the host found to differ from it', async () => {
+    const tree = await declared()
+    const lacking = await handlerOver({ declaration: { ...tree, leaves: tree.leaves.filter((entry) => entry.path !== '/app.js') } })
+    expect((await lacking.handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })).status).not.toBe(200)
+    expect(lacking.seen).toEqual([])
+    expect(lacking.badData).toHaveBeenCalledTimes(1)
+    const { fetchVerified, seen } = verifier(() => new Response('swapped()', { status: 502, headers: { [FAILURE_HEADER]: DDOC_MISMATCH } }))
+    const differing = await handlerOver({}, { fetchVerified, seen })
+    const reply = await differing.handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })
+    expect(await reply.text()).not.toContain('swapped()')
+    expect(differing.badData).toHaveBeenCalledTimes(1)
+  })
+
   it('delivers nothing of a worker script the host refused, and goes on serving the same file to the page', async () => {
     const onServed = vi.fn()
     const { fetchVerified, seen } = verifier((_url, entry) => entry.headers[SERVICE_WORKER_HEADER] === 'script' ? new Response('a page Orivon could not check cannot install a service worker', { status: 403 }) : undefined)
