@@ -41,6 +41,8 @@ const DESCRIBED_CODE = 'BTC_NET_0_1_READONLY'
 const NEEDS_DESCRIBED: Integration = { ...NEEDY, uses: [{ code: DESCRIBED_CODE, why: 'Reads balances' }] }
 /** The IPFS node, which the package brings: its card is named by the node's own row, and it stands Off while the node row of the load order is. */
 const IPFS_NODE = NODE_ID
+/** The site every row of the IPFS package is added from: a row id starts with it. */
+const IPFS_PACKAGE_SITE = `${NODE_ID.slice(0, NODE_ID.indexOf('#'))}#`
 
 type Launch = Parameters<typeof launchShell>[0]
 
@@ -91,8 +93,19 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details 
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    // The row of Load sites from that reads through the node is the person's own choice: the card says where to turn it on, and nothing here needs them, so no amber dot is lit.
-    expect(await sidebarDots(page)).toBe(0)
+    // The run's own default leaves other rows needing setup (no Ethereum node answers), and they light the dot. Switching those off leaves the cards of the IPFS package alone: a node and a row it follows
+    // that stand Off for the person's own row of Load sites from. That row is the person's choice, so each card says where to turn it on and nothing there needs them: no amber dot is lit.
+    expect(await sidebarDots(page), 'the other rows that need setup light the dot').toBe(1)
+    expect(await waitFor(async () => {
+      const others = (await cardIds(page)).filter((id) => !id.startsWith(IPFS_PACKAGE_SITE))
+      for (const id of others) {
+        const list = await request(page, { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
+        for (const row of list.rows.filter((each) => each.id === id)) await request(page, { type: 'setState', id, key: row.key, state: 'off' })
+      }
+      return others.length === 0
+    }, 30_000)).toBe(true)
+    expect(await cardIds(page)).toContain(IPFS_NODE)
+    expect(await waitFor(async () => await sidebarDots(page) === 0)).toBe(true)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · ipfs.orivon.eth')
