@@ -7,6 +7,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { INTEGRATION_TYPES } from '../../src/contracts/index.js'
+import { RESERVED_PACKAGE_PREFIX } from '../../src/integrations/package-name.js'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
@@ -75,7 +76,11 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
       check(`the card holds both integrations, in the order of the types (${JSON.stringify(members)})`,
         members.length === 2 && members.map((member) => member.type).sort().join() === 'protocol,search' && members.every((member, at) => at === 0 || typeOrder(members[at - 1]?.type ?? '') <= typeOrder(member.type)))
       check('every member names the registry id of an integration the site added', members.every((member) => member.entry?.startsWith(`${ORIGIN_A}#`) === true) && rowIds(userData).length === 2)
-      check('the built-in packages are listed too, before the installed ones', listed.packages[0]?.builtIn === true && listed.packages.findIndex((card) => card.origin === ORIGIN_A) > 0)
+      // The packages the browser carries stand under the reserved name, whether the card is core's own (`builtIn`) or the package's packet that is installed with the browser: they head the shelf, and the site added here comes after the last of them.
+      const carried = (card: Card): boolean => card.name.startsWith(RESERVED_PACKAGE_PREFIX)
+      const firstInstalled = listed.packages.findIndex((card) => !carried(card))
+      check(`the browser's own packages are listed too, before the installed ones (${listed.packages.map((card) => card.name).join(', ')})`,
+        firstInstalled > 0 && listed.packages.slice(firstInstalled).every((card) => !carried(card)) && listed.packages.findIndex((card) => card.origin === ORIGIN_A) >= firstInstalled)
       const marked = (mark: Mark | undefined): boolean => mark !== undefined && (mark.level === null ? typeof mark.why === 'string' : mark.level >= 1 && mark.level <= 4 && typeof mark.by === 'string')
       check(`every member carries the mark its own row wears: a level of 1 to 4 with the provider that gave it, or none with why (${JSON.stringify(members.map((member) => member.levelMark))})`, members.every((member) => marked(member.levelMark)))
       const worn = shelf[0]?.levelMark

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { NODES_ORIGIN } from '../../src/packages/nodes/integration/declaration.js'
 import type { Integration } from '../../src/contracts/index.js'
@@ -699,19 +700,23 @@ it('goes from the index to a section and back with the keyboard alone, and the k
 }, QA_TEST_TIMEOUT_MS)
 
 it('carries the amber dot on the one line of Settings and on the Health row while something needs the person, on the index and on every section, and puts it out when nothing does', async () => {
-  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
+  // The run's own default turns the IPFS node and the row that reads it Off, and a node that stands Off for its reading row's sake is a card Health keeps: this spec starts the profile as a person has it, the node and its row On.
+  const { app, chrome } = await launch({ env: REAL_IPFS_NODE, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
   try {
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await page.locator(`.health-card[data-id="${SITE}#mine"]`).count()) === 1)).toBe(true)
-    // Switching off every row that has a card leaves nothing that is not working.
-    for (const id of await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))) {
-      const keys = await page.evaluate(async (wanted) => {
-        const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
-        return list.rows.filter((each) => each.id === wanted).map((each) => each.key)
-      }, id)
-      for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
+    // Switching off every row that has a card leaves nothing that is not working. A node that was still starting when the first card was drawn turns to needing setup a moment later, so
+    // each look switches off the cards there are, until the list says everything is working.
+    const switchOffEveryCard = async (): Promise<void> => {
+      for (const id of await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))) {
+        const keys = await page.evaluate(async (wanted) => {
+          const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
+          return list.rows.filter((each) => each.id === wanted).map((each) => each.key)
+        }, id)
+        for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
+      }
     }
-    expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
+    expect(await waitFor(async () => { await switchOffEveryCard(); return (await page.locator('.health-ok').count()) === 1 }, 30_000)).toBe(true)
     expect(await sidebarDots(page)).toBe(0)
     await backLink(page).click()
     expect(await waitFor(async () => await onIndex(page))).toBe(true)

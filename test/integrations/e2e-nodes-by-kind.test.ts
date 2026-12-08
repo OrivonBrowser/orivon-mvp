@@ -54,7 +54,8 @@ it('heads the built-in codes by their kind, in the order Price, Network, Chain, 
 
     // A node of the browser's own stands under a code of each kind.
     expect(await namesUnder(page, 'ETH_PRICE_0_1')).toEqual(['Chainlink prices'])
-    expect(await namesUnder(page, 'IPFS_0_1')).toEqual(['Orivon\'s IPFS node'])
+    // The IPFS package brings a second provider of the code besides the node, the one that reads for a site on a tunnel, and it is listed after the node.
+    expect(await namesUnder(page, 'IPFS_0_1')).toEqual(['Orivon\'s IPFS node', 'IPFS gateways, for a site on a tunnel'])
     expect(await namesUnder(page, 'THORNODE_NET_0_1')).toEqual(['THORNode (Nine Realms, Liquify)'])
     expect(await namesUnder(page, 'BOLTZ_NET_0_1')).toEqual(['Boltz (api.boltz.exchange)'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
