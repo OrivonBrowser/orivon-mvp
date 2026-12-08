@@ -87,7 +87,7 @@ describe('a plan while a file of the registry cannot be used', () => {
   const blockedPlan = (read: Parameters<typeof planDeps>[0]) => {
     const { deps, reads } = planDeps(read)
     const noted: string[] = []
-    const blocked = { ...deps, integrations: { ...deps.integrations, blockedFiles: () => ['installed.json' as const], noteBlocked: () => { noted.push('noted') } } }
+    const blocked = { ...deps, integrations: { ...deps.integrations, blockedFiles: () => ['installed.json' as const], noteBlocked: () => { noted.push('noted'); return undefined } } }
     return { blocked, reads, noted }
   }
 
