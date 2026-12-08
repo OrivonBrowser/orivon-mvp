@@ -13,7 +13,8 @@ import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import type { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, readShield, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -79,7 +80,7 @@ async function launch (gateway: Gateway, provider: { port: number }, names: Read
     env: {
       ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify(Object.fromEntries(Object.entries(names).map(([name, site]) => [name, `ipfs://${gateway.roots[site]!}`]))),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+      ...ipfsGatewayEnv(gateway)
     },
     seedProfile: async (dir: string) => {
       await mkdir(dir, { recursive: true })
@@ -115,7 +116,7 @@ async function signingSheetOf (app: ElectronApplication, name: string, title: st
 
 it('names on a signing sheet the level the address bar shows for the same page, and Not rated for a site no provider judged', async () => {
   await runPhase('sheet-score-matches-the-bar', async (check) => {
-    const gateway = await startFixtureGateway({ judged: signingSite('Judged site'), plain: signingSite('Plain site') })
+    const gateway = await startNamedGateway({ judged: signingSite('Judged site'), plain: signingSite('Plain site') })
     const provider = await startProvider([{ root: gateway.roots['judged']!, names: [JUDGED] }], true)
     let app: ElectronApplication | undefined
     try {
@@ -141,7 +142,7 @@ it('names on a signing sheet the level the address bar shows for the same page, 
 
 it('draws on the first-visit question the level the bar shows at that moment: Level 2 for a page loading through a source nobody rated', async () => {
   await runPhase('first-visit-score-matches-the-bar', async (check) => {
-    const gateway = await startFixtureGateway({ asking: askingSite('Asking site') })
+    const gateway = await startNamedGateway({ asking: askingSite('Asking site') })
     // The content is judged Level 4 and no integration that loads it is rated, so the page shows no more than the Level 2 an unrated source lends.
     const provider = await startProvider([{ root: gateway.roots['asking']!, names: [] }], false)
     let app: ElectronApplication | undefined
