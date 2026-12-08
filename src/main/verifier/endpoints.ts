@@ -53,7 +53,7 @@ export const TESTNET_ENDPOINTS = {
  * for the checkpoint; the execution servers are in the order of how far back their proofs reach, widest first, because a server refuses a
  * proof for a block older than its window (32 to 750 blocks of 5 s). The release ships no Gnosis checkpoint, since one would be past its age at
  * install (`chain-params.ts`): at each start, and whenever the one held has aged out, the root both `checkpointBeaconApis` give is fetched
- * (gnosis-checkpoint.ts). Where the person named a consensus server, `checkpointBeaconApis` is not asked at all: that server alone gives the root.
+ * (the Helios package's `gnosis-checkpoints.ts`). Where the person named a consensus server, `checkpointBeaconApis` is not asked at all: that server alone gives the root.
  */
 export const GNOSIS_ENDPOINTS = {
   executionRpcs: ['https://gnosis-rpc.publicnode.com', 'https://rpc.gnosischain.com', 'https://rpc.gnosis.gateway.fm'],

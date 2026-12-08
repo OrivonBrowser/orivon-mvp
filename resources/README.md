@@ -14,8 +14,8 @@
   `orivon-ipfs-node` repository's branch `integrations-punch` at `7ec82f0`: reading, add, pin and CAR import, publishing with sealed keys, and hole punching
   (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
 - [`gnosis-light-client/`](gnosis-light-client/): Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
-  module, `index.js` and `index_bg.wasm`, and the licence), run by the verifier host when something reads Gnosis Chain
-  ([`src/main/verifier/gnosis-client.ts`](../src/main/verifier/gnosis-client.ts)).
+  module, `index.js` and `index_bg.wasm`, and the licence), carried by the Helios package's packet as the files of its page, which runs it when
+  something reads Gnosis Chain ([`src/packages/helios/`](../src/packages/helios/)).
 - [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the built-in tunnel for installed apps. Built
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
