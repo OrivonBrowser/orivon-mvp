@@ -47,8 +47,12 @@
 // past its 800-line test ceiling) -- this file is scenarios, that one is
 // plumbing.
 import { createServer } from 'node:http'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runBookmarksJourney } from './smoke-bookmarks.mjs'
 import { closeElectron, launchElectron, mainOutput } from '../../test/support/launch-electron.mjs'
+import { emptyDesktopTables } from '../../test/support/launch-env.mjs'
 import {
   ABSENCE_SETTLE_MS,
   activeTabFaviconSrc,
@@ -72,6 +76,9 @@ import {
  * (src/main/browsing/search-engines.ts). Only used to build the expected URL. The page
  * cannot load offline, so no network is learned for the name and the bar shows it as its plain origin. */
 const SEARCH_TEMPLATE = 'https://explore.orivonstack.eth/#/search?q='
+
+/** How long the address bar may take to show the Explore address of a search: the name's check, with no network, ends after 10 to 20 s; a stall of the light client's last server takes 45 s. */
+const SEARCH_COMMIT_TIMEOUT_MS = 60_000
 
 // A 1x1 transparent PNG -- real bytes, real content-type, so the favicon
 // scenario below exercises the actual fetch/cap/encode path
@@ -158,18 +165,33 @@ async function main () {
   // A second, independent origin -- used only by the favicon scenario, to
   // exercise a genuine cross-origin navigation hermetically.
   const { server: server2, urlFor: urlFor2 } = await startFixtureServer()
-  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+  // The ordinary build reads this machine's own table of programs for a scheme before it adds the IPFS package's rows, and a row for a scheme another program
+  // opens waits idle to be asked, which closes the Web3 search engine: an empty table keeps the run the same on every machine (test/support/launch-env.mjs).
+  const desktopDir = await mkdtemp(join(tmpdir(), 'orivon-smoke-desktop-'))
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: emptyDesktopTables(desktopDir) })
 
   try {
-    // The integrations the build installs by itself (src/main/preinstalled/) run their host page in a window of their own from the first
-    // start, at a moment the shell does not fix. The counts below leave those hosts out, as they leave an overlay out; each is still leak checked.
-    const isInstalledHost = (win) => /^https:\/\/[^/]+\/host\.html(?:[?#]|$)/.test(win.url())
-    const shellWindows = () => app.windows().filter((win) => !isInstalledHost(win))
-    const bothWindows = await waitFor(() => shellWindows().length === 2)
+    // The integrations the build installs by itself (src/main/preinstalled/) run their host page in a view nobody sees (offscreen, attached to no window:
+    // src/main/integration-host/host-view.ts) from the first start, at a moment the shell does not fix. Playwright lists it beside the shell's pages. A host is told
+    // by what it is, the surface its preload stands in the page (`window.orivonIntegration`), never by the name of its entry file, which each package chooses.
+    // The counts below leave those hosts out, as they leave an overlay out; each is still leak checked.
+    const hostPages = new WeakSet()
+    const isInstalledHost = async (win) => {
+      if (hostPages.has(win)) return true
+      const standsSurface = await win.evaluate(() => typeof window.orivonIntegration === 'object').catch(() => false)
+      if (standsSurface) hostPages.add(win)
+      return standsSurface
+    }
+    const shellWindows = async () => {
+      const kept = []
+      for (const win of app.windows()) if (!(await isInstalledHost(win))) kept.push(win)
+      return kept
+    }
+    const bothWindows = await waitFor(async () => (await shellWindows()).length === 2)
     check(
       'exactly two windows on launch (chrome + one default tab)',
       bothWindows,
-      bothWindows ? undefined : `saw ${shellWindows().length} window(s)`
+      bothWindows ? undefined : `saw ${(await shellWindows()).length} window(s)`
     )
 
     const chrome = findChrome(app)
@@ -182,7 +204,7 @@ async function main () {
       const windows = app.windows()
       // An overlay view is built on first use (the address dropdown after a typed address), so the count leaves it
       // out, except at launch, where no overlay may exist. Its own leak check still runs below.
-      const counted = shellWindows().filter((win) => label === 'on launch' || !win.url().includes('/overlay/'))
+      const counted = (await shellWindows()).filter((win) => label === 'on launch' || !win.url().includes('/overlay/'))
       check(
         `leak checks cover all ${expectedWindows} windows (${label})`,
         counted.length === expectedWindows,
@@ -328,7 +350,7 @@ async function main () {
      * to report every field the caller is about to assert. The typing itself
      * is error-trapped so a regression in `#address` is a named failure rather
      * than an abort. */
-    const navigateTo = async (input, expected) => {
+    const navigateTo = async (input, expected, timeoutMs) => {
       try {
         await chrome.click('#address')
         await chrome.fill('#address', input)
@@ -337,7 +359,7 @@ async function main () {
         check(`address bar accepts typing (${input.slice(0, 40)})`, false, String(e).split('\n')[0])
         return { ok: false, info: undefined }
       }
-      return waitForTab(chrome, expected)
+      return waitForTab(chrome, expected, timeoutMs)
     }
 
     /** check() over a waitForTab() result, with "wanted X, saw Y" on failure. */
@@ -523,7 +545,9 @@ async function main () {
     // Nothing is known yet of where the Explore name's page lives, so the bar
     // shows the name bare, with no scheme.
     const wantSearch = { address: expectedSearchUrl.replace(/^https:\/\//, '') }
-    const search = await navigateTo(SEARCH_QUERY, wantSearch)
+    // The tab shows the name once its page is committed, and the page of a name is first checked by the ENS and Ethereum light client packages. The run
+    // has no network, so the check ends in the page that says so, after the packages' retries: seconds more than the wait of a loopback page.
+    const search = await navigateTo(SEARCH_QUERY, wantSearch, SEARCH_COMMIT_TIMEOUT_MS)
 
     checkTab('a plain-text address-bar entry resolves to an Explore search, not a URL', wantSearch, search)
     // The query sits in the fragment (`#/search?q=...`), as Explore reads it.
@@ -703,6 +727,7 @@ async function main () {
   }
   server.close()
   server2.close()
+  await rm(desktopDir, { recursive: true, force: true })
 
   if (failures.length > 0) process.exit(1)
   console.log('\nSmoke check passed.')

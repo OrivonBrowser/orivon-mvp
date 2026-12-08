@@ -157,3 +157,19 @@ function loopbackPort (url) {
  * so `defaultRowsOff` leaves the node and the row that reads it on.
  */
 export const REAL_IPFS_NODE = Object.freeze({ ORIVON_TEST_REAL_IPFS_NODE: 'on' })
+
+/**
+ * The env that leaves a Linux desktop's own table of programs for a scheme empty (the `x-scheme-handler` entries `xdg-mime` reads): all four
+ * base directories of the XDG specification point at `dir`, an empty folder. A build the person runs reads that table before it adds a protocol
+ * row (`src/main/os/linux-link-handler.ts`), and a row for a scheme another program opens starts idle, waiting to be asked. A run that has no
+ * test seam to stand the table in (the smoke runs the ordinary build) would otherwise find a different browser on each machine: on one whose
+ * desktop hands `ipfs://` to a program, the Web3 search engine, an `ipfs://` address, is closed. Other systems keep their own table (the
+ * hosted runners hold no such program), so nothing is set there.
+ * @param {string} dir
+ * @param {NodeJS.Platform} [platform]
+ * @returns {Record<string, string>}
+ */
+export function emptyDesktopTables (dir, platform = process.platform) {
+  if (platform !== 'linux') return {}
+  return { XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_DIRS: dir, XDG_DATA_DIRS: dir }
+}
