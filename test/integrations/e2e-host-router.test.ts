@@ -28,7 +28,7 @@ interface Surface { readonly keys: string[], readonly routerKeys: string[] }
 const hostCall = async <T>(app: ElectronApplication, name: string, argument?: unknown): Promise<T> => await seam<T>(app, 'call', NODE, name, argument)
 
 /** Installs the node of a site that declares `capabilities`, starts its host and hands `act` the running shell, which answers the router with `mapped`. */
-async function withNode (phase: string, capabilities: object, act: (app: ElectronApplication, check: (what: string, ok: boolean) => void) => Promise<void>): Promise<void> {
+async function withNode (phase: string, capabilities: Record<string, unknown>, act: (app: ElectronApplication, check: (what: string, ok: boolean) => void) => Promise<void>): Promise<void> {
   await runPhase(phase, async (check) => {
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities })) }, {})
     try {

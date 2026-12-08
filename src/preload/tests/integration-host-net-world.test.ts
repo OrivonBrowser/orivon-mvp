@@ -34,7 +34,9 @@ function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secur
     netUdpBind: async (opts) => { binds.push(['udpBind', opts]); return await Promise.resolve({ id: 'handle-5' } as never) },
     netConnect: async (...args: unknown[]) => { connects.push(args); return await Promise.resolve({ id: 'handle-1' } as never) },
     netConnectSecure: async (...args: unknown[]) => { secures.push(args); return await Promise.resolve({ id: 'handle-2' } as never) },
-    netLookup: async () => await Promise.resolve([{ address: '93.184.216.34', family: 'IPv4' }])
+    netLookup: async () => await Promise.resolve([{ address: '93.184.216.34', family: 'IPv4' }]),
+    routerOpen: async (port) => await Promise.resolve({ state: 'mapped', port }),
+    routerClose: async () => {}
   }
 }
 
@@ -162,5 +164,26 @@ describe('the network standing in an egress host\'s main world', () => {
 
   it('resolves a lookup through the bridge', async () => {
     expect(await stand().net.lookup({ hostname: 'esplora.example' })).toEqual([{ address: '93.184.216.34', family: 'IPv4' }])
+  })
+})
+
+describe('orivonIntegration.router standing in the host\'s main world', () => {
+  it('is left on the target with open and close, which ask the bridge for the port and revive a refusal as an Error with its code', async () => {
+    const bridge = fakeBridge()
+    const asked: unknown[] = []
+    bridge.routerOpen = async (port) => { asked.push(['open', port]); return await Promise.resolve({ state: 'mapped', port }) }
+    bridge.routerClose = async (port) => { asked.push(['close', port]) }
+    const { target } = stand(bridge)
+    const router = target[Symbol.for('orivon.integration-router')] as { open: (port: unknown) => Promise<unknown>, close: (port: unknown) => Promise<void> }
+
+    expect(Object.keys(router).sort()).toEqual(['close', 'open'])
+    await expect(router.open(49_160)).resolves.toEqual({ state: 'mapped', port: 49_160 })
+    await router.close(49_160)
+    expect(asked).toEqual([['open', 49_160], ['close', 49_160]])
+
+    bridge.routerOpen = async () => await Promise.reject({ code: 'denied', message: 'no router port was authorised' })
+    const refused = await router.open(50_000).catch((error: unknown) => error as Error & { code: string })
+    expect(refused).toBeInstanceOf(Error)
+    expect(refused).toMatchObject({ code: 'denied' })
   })
 })
