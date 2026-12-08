@@ -3,7 +3,6 @@
 // failed or why; these are the few it passes on, because a page can act on them: by asking for fewer blocks, by trying again once the person has answered, or by sending the transaction again with
 // what the refusal says was wrong. The words of an `unavailable` are no part of this set: the provider that failed says them (`failure-words.ts`).
 
-import type { SendRefusalReason } from '../../packages/helios/integration/light-client/send-refusal.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
 
 /** A range of more blocks than a query may span. */
@@ -36,10 +35,10 @@ export function pageLimitWords (error: unknown): string | undefined {
 export const NOT_YET_WORDS = 'the transaction is not in a block this browser has checked yet'
 
 /**
- * What a page is told of a signed transaction a server refused, one sentence per reason `send-refusal.ts` names: what was wrong, in words that quote nothing of what the server said. They follow
+ * What a page is told of a signed transaction a server refused, one sentence per reason the provider that reads the refusal names (the package's `send-refusal.ts`; the type of its reason must be a key here, which the provider's own use of the table checks): what was wrong, in words that quote nothing of what the server said. They follow
  * "Transaction rejected:" in the page's error, so each begins with a lower-case word.
  */
-export const SEND_REFUSAL_WORDS: Readonly<Record<SendRefusalReason, string>> = {
+export const SEND_REFUSAL_WORDS = {
   underpriced: 'its fee is below what the server takes now',
   'fee-below-base': 'its fee cap is below the base fee of the current block',
   'fee-too-high': 'its fee is more than the server lets one transaction cost',
@@ -53,7 +52,7 @@ export const SEND_REFUSAL_WORDS: Readonly<Record<SendRefusalReason, string>> = {
   'tx-type': 'the server does not take this type of transaction',
   'rate-limited': 'the server is too busy to take it now',
   other: 'the server refused it'
-}
+} as const satisfies Readonly<Record<string, string>>
 
 const INVALID_WORDS: ReadonlySet<string> = new Set(Object.values(SEND_REFUSAL_WORDS))
 
