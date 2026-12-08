@@ -23,7 +23,7 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 The descriptor (`descriptor.ts`, the `.og` top-level domain) is the shell's side of the same protocol; this
 README is about the resolver.
 
-**Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
+**Not tied to Electron.** Durable. It runs in the hidden page of its package's integration host, but nothing here knows that.
 
 **What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
 [`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`../ipfs/names.ts`](../../../protocols/ipfs/names.ts) (the one reading of an IPFS path
@@ -31,8 +31,8 @@ an address, a DNSLink and a name's record share), [`../swarm/reference.ts`](../.
 keccak-256, ENSIP-15 normalisation) and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory. It is
-given an EIP-1193 provider and owns neither the light client behind it nor any network access: the verifier
-host backs the provider with the light client, so state is proven. It may be given a second provider, `servers`,
+given an EIP-1193 provider and owns neither the light client behind it nor any network access: the package's
+page backs the provider with the Ethereum read code of the nodes the person ordered, so state is proven where a node proves it. It may be given a second provider, `servers`,
 for older history that nothing proves (section What is proven and what is not).
 
 **Owner stream.** `ens-ipfs`.

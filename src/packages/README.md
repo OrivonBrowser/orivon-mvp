@@ -1,22 +1,23 @@
 # `src/packages/`: the code of the packages that come with the browser
 
 **What lives here.** One folder for each built-in package, holding that package's own code and nothing of core's. A package is one offering origin under one reverse-DNS name (`orivon.ipfs`),
-and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves:
-the IPFS and Swarm protocol code is core's in this build, and a service added from now on is added here, never in `src/main/`.
+and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves: a service is added here, never in `src/main/`. The services still in core, each planned to leave, are named at the end of this page.
 
 | Folder | What it is |
 |---|---|
 | `extensions/` | The Default Extensions package, a packet: the extensions a new profile starts with, carried as a site carries one |
-| `ipfs/` | The IPFS package: the pinning service and its page |
+| `ipfs/` | The IPFS package: the node's page and its reader, the `ipfs://` protocol integration, the pinning service and its page |
 | `helios/` | The Helios package: the Ethereum light client run as a page, a packet that answers the Ethereum read codes; the person's servers are set on its page, and an earlier version's servers and switch are carried into it once |
+| `ens/` | The ENS package, a packet: the `.eth` resolver, which only reads, and the record page that changes where a name points |
+| `og/` | The `.og` package, a packet: the Linagee `.og` resolver, reading Ethereum through the person's nodes |
 | `nodes/` | The network nodes package, a packet: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of the site `nodes.orivon.eth`, each with a hidden page |
 | `thorchain/` | The THORChain package, a packet: the THORNode node (`THORNODE_NET_0_1`), one declaration of the site `thorchain.orivon.eth` with a hidden page, added to a profile at its first start from the files the build carries |
 | `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |
 | `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
-| `swarm/` | The Swarm package: the storage and the own node's page, and the Swarm node's own page (`integration/`, `packet.ts`) |
+| `swarm/` | The Swarm package: the node's page and its reader, the `bzz://` protocol integration, and the page for storage and the person's own node |
 | `ethfs/` | The eth:// package: the integration's page and its packet, the `orivon.ethfs` package the browser adds at the first start |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
-| `wallet/` | The wallet package: an Account that keeps recovery phrases in its own storage and signs in its own page, a packet this build lists only through the test seam |
+| `wallet/` | The wallet package, a packet: the Account that keeps recovery phrases in its own storage and signs in its own page, the Cryptos of Ethereum, Bitcoin and Nostr, the address lists and the `bitcoin:` link row |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
 | `preinstalled.ts` | `PREINSTALLED_PACKETS`: the packets the build pre-installs, one line for each, importing that package's door. It is no package: core imports this list, so no file of core names a packet's package, and it is the one file here that imports other packages |
@@ -34,4 +35,4 @@ so the dependency runs from the package to core and never the other way.
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`, and `boltz/` imports the Boltz client `../payments/clients/boltz.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.
 **What core must never import.** Anything of a package but its two doors, and of `src/packages/` outside the packages, only `preinstalled.ts`.
 
-**Not here.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier host, and Gnosis Chain's light client, are core's in this build (the Ethereum light client is the package `helios/`); `docs/roadmap.md` names their move into packages, run through the integration host, as a feature of its own.
+**Not here.** What is core's in this build and planned to leave, as [`ADR-TBD`](../../docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) lists it: the AI (the model connections, Claude Code, the agent), the Nym tunnel, the payment facilitators and executors, Gnosis Chain's light client, EthFS's upload node, and the services behind the pages of the IPFS and Swarm packages. The verifier host, the node library (`../protocols/local-node/`), the registry and the load walk are core's generic machinery and stay.

@@ -399,26 +399,28 @@ carries nothing, and the load fails with a message that says so. The
 ### Built-ins
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
-person gave it, and a row can be switched off but never removed.
+person gave it, and a row can be switched off but never removed. They are the rows core itself still holds. A service the
+browser ships as a package (Helios, ENS, `.og`, IPFS, Swarm, EthFS's `eth://` protocol, `web3://`, the wallet, the Bitcoin, prices, THORNode and Boltz nodes, the search
+engines, Attila, the default extensions) has no row here: its integrations are added at a profile's first start through the install an added
+integration takes, so each is an installed row of its package's origin, removable, judged and updated as one, and off in a private window until the person allows it
+([`src/packages/README.md`](../../src/packages/README.md)). The table lists a few of them where a row's words name one.
 
 | Row | Type (group), key | Provides, uses | Where its state comes from |
 |---|---|---|---|
-| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
-| `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
-| `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `https://nodes.orivon.eth#bitcoin` (the Bitcoin node, an added row of the package `orivon.nodes`) | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1`; a hidden page of the site `nodes.orivon.eth`, declared as an installed node declares itself, with `mempool.space` and `blockstream.info` as its servers | its row in the registry and its record of what the person accepted, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `https://ipfs.orivon.eth#ipfs-node` (the IPFS node, an added row of the package `orivon.ipfs`) | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` and `IPFS_0_2`; a hidden page of the site `ipfs.orivon.eth` that holds the loopback port its declaration names and runs the node at the first connection | its row in the registry |
 | `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a hidden page of the same site, declared with no server | as the Bitcoin node's |
 | `https://thorchain.orivon.eth#thornode` (the THORNode node, an added row of the package `orivon.thorchain`) | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page of the site `thorchain.orivon.eth`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry and its record of what the person accepted, `browser-calls` among it, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
-| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:load-owner`, `builtin:load-https` and `builtin:load-http`, the three sources of 'Load sites from' that are no integration's | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view and the migration of `web3.loadOrder`; every other source is a row of the integration that brings it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+| `builtin:ethfs` (the EthFS upload node) | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry; core still holds it, planned to join the EthFS package |
+| `builtin:gnosis-light-client` (Gnosis Chain's light client) | Network node (ordered), `GNOSIS_NET_0_1_READONLY` | provides `GNOSIS_NET_0_1_READONLY` and `GNOSIS_NET_0_1` | its row in the registry; core still holds it, planned to join the Helios package |
 
 **Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
 `src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
@@ -452,7 +454,7 @@ is not being passed over for failing, and the browser itself does not answer the
 the person's order answers, as it always does for a built-in, which has no record of its own to name a row in.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, Helios and a tunnel
-read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
+read their switch first ('Turned off in Settings' for a tunnel; a node's is its row in Integrations, under Loading for the IPFS node), then what the node says ('still syncing' for Helios
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
 offers to find one for the code. A payment facilitator reads the same way for the node or service its
@@ -460,7 +462,7 @@ executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin 
 transfer pays in the coin it is asked to pay, so it lists its Ether uses and its Bitcoin uses as two families and needs
 setup only when neither family is answered whole: a person who pays in Ether only, with the Bitcoin node off, sees it
 working. THORChain swaps between the two chains, so every swap has a side on each and it needs both. A use counts as
-answered only by a row that is on and that itself works or is starting, so Helios switched off in Settings, off for
+answered only by a row that is on and that itself works or is starting, so Helios switched off, off for
 the run, or still syncing answers nothing and the Uses lines of the rows that use it read as the status does. The
 reading only informs: a facilitator whose row is on is still asked, because a payment on the other coin does not
 need that node.
@@ -820,8 +822,8 @@ which `resolve`'s walk still does, because asking a second row only when the fir
 ends `invalid`: a mixed-case account with a wrong checksum, a testnet address, another coin's account and any other value that is no account of the coin asked. `orivon://report` counts each refusal,
 and each call that ended at its first resolver, by the code and the function, never by the name or the account. The wallet's send form asks this call itself, as any caller does, and main keeps the answer under an id the page names (the page never hands main an account); `orivon://report` counts how those lookups ended in `browser.walletSends`, as counts alone.
 
-Orivon's own ENS resolver provides `NAMES_PAY_0_1` for `.eth`. It reads `addr(node, coinType)` through the verifier host's `name-pay-to` request (`src/protocols/verifier-host/name-pay-to.ts`)
-at the block the light client verified, from the nodes the person ordered, so its answer is proven only when the light client made the read and names the block; a node that does not prove its answers
+Orivon's own ENS resolver (the package `orivon.ens`) provides `NAMES_PAY_0_1` for `.eth`. It reads `addr(node, coinType)` through the Ethereum read code
+of the nodes the person ordered, at the block the node that answered says it verified, so its answer is proven only when that node proves its answers and names the block; a node that does not prove its answers
 is named and the answer is not proven. Its row is the first resolver of `.eth`, which the group keeps first, so a `.eth` payment lookup ends at it even when it fails: a second resolver of `.eth`
 is asked only when the person switches ENS off. A lookup that serves an AI agent or a protocol integration follows no offchain gateway, as `resolve` does, and a name answered off the chain is `unavailable`
 in the words that say so; a record that is no account of the coin is `unavailable` in its own words, never `null`, which would claim the name holds none. `orivon://report` counts how each lookup ended with the
@@ -1184,10 +1186,9 @@ origin's reversed host or under it is shown as verified, and every page that sho
 The Integrations page asks main for the packages as cards (`packages`) and for one package's Info page (`package`, with the
 description, the homepage, the member of each integration and the Web3 Score of the offering site). `packages` with `pictures: false` leaves
 every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
-that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A built-in package is a line
-of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
-the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
-one origin. The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
+that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A package the browser carries as a packet is the rows of one origin, as an installed one is, and has no
+line in [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which describes only the rows core still holds
+(the components, the payment facilitators, Nym, the EthFS node, Gnosis Chain's light client). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
 (the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap,
 Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so

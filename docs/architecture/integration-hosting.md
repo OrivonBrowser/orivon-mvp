@@ -403,7 +403,7 @@ is dropped and its ports are closed. The types and their validators are in
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain. The router also hands `ccipRead: false` to every node that
-  answers an `ETH_NET_0_1.call` made in a chain whose root is an AI agent or a protocol integration, the core's node and an installed one alike.
+  answers an `ETH_NET_0_1.call` made in a chain whose root is an AI agent or a protocol integration, the Helios package's node and an installed one alike.
 - **A stream is read one item at a time, by the side that wants it.** An async iterable a provided function returns is held by the document
   and read by the browser's `pull`, one at a time; the router's iterator giving it back, the asker leaving or the host going is a `cancel`,
   which fires the function's `signal` and gives the iterable back. A stream the integration asks for is opened by the browser through its own

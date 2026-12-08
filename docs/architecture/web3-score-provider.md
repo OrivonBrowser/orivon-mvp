@@ -865,7 +865,7 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **By address, then by code.** For each provider, an entry under the contract's `caip10:` identifier wins. Only a provider with no entry
   for the address is asked for the `evmcode:` identifier ([Code identifiers](#code-identifiers)) of the contract's code, and an entry
   found there counts as any judged entry does: in the mix, in the words and in the risk label. The identifier is read once for a
-  confirmation and only from proven answers: the built-in light client checks the contract's code, then the implementation in its
+  confirmation and only from proven answers: the Ethereum light client (the Helios package) checks the contract's code, then the implementation in its
   ERC-1967 slot at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
   that does not hold an address, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
   error the person sees: the contract reads as it did without the code. The read starts with the lookups by address, and the whole
