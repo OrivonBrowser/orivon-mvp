@@ -550,7 +550,7 @@ describe('a move the browser refused leaves the node down', () => {
 
   const earlierFilesRemain = (): boolean => existsSync(at('postage', `${BATCH}.bin`)) && existsSync(join(folder, PREVIOUS_KEY_FILE))
 
-  it('does not start the node, makes no wallet and keeps every earlier file, whatever the browser refused (the owner's ruling: never a fresh node)', async () => {
+  it('does not start the node, makes no wallet and keeps every earlier file, whatever the browser refused (the owner ruled it: never a fresh node)', async () => {
     const refusals: Array<[string, () => Promise<void>, Partial<PreviousNodeDeps>]> = [
       ['key-not-opened', async () => { await earlierProfile({ keystorePassword: NEW_PASSWORD }) }, {}],
       ['no-key-found', async () => { await earlierProfile({ keystore: false }) }, {}],
