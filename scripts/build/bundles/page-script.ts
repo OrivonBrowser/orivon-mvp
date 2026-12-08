@@ -3,13 +3,15 @@
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import type { Plugin } from 'vite'
+import { licenceNotices } from './licence-notices-plugin.js'
 
 export async function pageScript (root: string, source: string, name: string, plugins: Plugin[] = []): Promise<string> {
   const result = await build({
     configFile: false,
     root,
     logLevel: 'warn',
-    plugins,
+    // The packages the page script bundles ship inside the main build's embedded text, so their licence texts go in THIRD-PARTY-NOTICES.txt.
+    plugins: [licenceNotices(root), ...plugins],
     // The WASI host of the Node shim, which a node's page runs, reads `path/posix`, and a page has no `path`.
     resolve: { alias: { 'path/posix': 'path-browserify' } },
     build: {
