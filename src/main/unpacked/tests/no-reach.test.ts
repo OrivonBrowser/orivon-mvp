@@ -87,7 +87,11 @@ describe('loading a folder as an integration cannot be asked for from outside', 
     const runner = readFileSync(join(ROOT, 'src/main/integrations/install-runner.ts'), 'utf8')
     const plan = readFileSync(join(ROOT, PLAN), 'utf8')
     const fields = [...fieldsOf(plan, 'InstallPlanRequest'), ...fieldsOf(runner, 'InstallRunRequest')]
-    expect(fields.sort()).toEqual(['boundMs', 'caller', 'hintedUrl', 'ids', 'signal'])
+    // `askedBy` is the origin of the page that asked and `read` the manifest an earlier step read: the plan takes its origin from that manifest and the flag only from its own deps.
+    expect(fields.sort()).toEqual(['askedBy', 'boundMs', 'caller', 'hintedUrl', 'ids', 'page', 'read', 'signal'])
+    // What a page's request carries is the content it names, the id it expects, the origin that asked and the sheet that answers: nothing says where files came from.
+    const page = readFileSync(join(ROOT, 'src/main/integrations/page-install.ts'), 'utf8')
+    expect(fieldsOf(page, 'PageInstall').sort()).toEqual(['askedBy', 'cid', 'package', 'sha256', 'sheet'])
   })
 
   it('sets the flag that lets the plan accept a folder\'s origin in one place: the deps the folder\'s runner makes', () => {

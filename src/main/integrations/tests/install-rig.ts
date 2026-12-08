@@ -14,12 +14,15 @@ import { createUseCapability } from '../../../broker/capabilities/use.js'
 import type { BrokerUseMethods } from '../../../broker/use-contracts.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { PairedNames } from '../../../integrations/package-name.js'
+import type { ContentAddress } from '../../../broker/policy/pin.js'
 import { createLoader } from '../../../loader/index.js'
+import type { Loader } from '../../../loader/index.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../../loader/tests/test-helpers.js'
 import type { RouteSpec } from '../../../loader/tests/test-helpers.js'
 import { DDOC_PATH } from '../../../loader/ddoc-declaration.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { FetchedJson } from '../../browsing/score-provider-client.js'
+import type { SofteningAnswer } from '../../consent/score-softening.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import type { LiveRegistry } from '../../standards/live-registry.js'
@@ -121,7 +124,7 @@ export const refusingNodes: NodeHosting = {
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 
-export function createRig (over: { site?: Partial<Site>, privateSession?: boolean, userData?: string, paired?: PairedNames, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], chain?: InstallRunDeps['chain'], codeGrants?: Partial<CodeGrantLedgerOptions> } = {}): Rig {
+export function createRig (over: { site?: Partial<Site>, /** The content address the site's manifest is read at, as a content-addressed origin would say it. */ content?: ContentAddress, privateSession?: boolean, userData?: string, paired?: PairedNames, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], chain?: InstallRunDeps['chain'], codeGrants?: Partial<CodeGrantLedgerOptions>, /** What the score shield says of the asker; the default is a plain Level 3 badge. */ softening?: SofteningAnswer } = {}): Rig {
   const userData = over.userData ?? profile()
   const routes: Record<string, RouteSpec> = {}
   const site: Site = { integrations: [], files: {}, version: '1.0.0', ...over.site }
@@ -135,7 +138,9 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   }
   serve({})
   const fetch = stubFetch(routes)
-  const reader = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
+  const plain = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
+  const { content } = over
+  const reader: Loader = content === undefined ? plain : { ...plain, readManifest: async (url, boundMs) => { const read = await plain.readManifest(url, boundMs); return read.kind === 'app' ? { ...read, content } : read } }
   const integrations = createIntegrationsService({ userData, privateSession: over.privateSession ?? false, log: () => {} })
   const packageNames = createPackageNames({ userData, writable: over.privateSession !== true, ...(over.paired === undefined ? {} : { paired: over.paired }), log: () => {} })
   const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5, named: () => bundlesNamedBy(integrations.grants) })
@@ -151,7 +156,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
     integrations,
     packageNames,
     standards: { view: registry.view },
-    softeningFor: async () => ({ level: undefined, badge: { level: 3, by: 'Attila' } }),
+    softeningFor: async () => over.softening ?? { level: undefined, badge: { level: 3, by: 'Attila' } },
     now: () => 1234,
     bundles,
     registry,
