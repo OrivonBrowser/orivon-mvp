@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listSwarmNode } from '../../../../test/support/swarm-fixture.ts'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
-import { SWARM_API_PORT, SWARM_NODE_ID, SWARM_READER_ID } from '../../../packages/swarm/integration/declaration.js'
+import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_NODE_ID, SWARM_READER_ID } from '../../../packages/swarm/integration/declaration.js'
 import { SWARM_PACKET } from '../../../packages/swarm/listing.js'
 import { checkSnapshot } from '../snapshot.js'
 
@@ -38,8 +38,8 @@ describe('the fixture Swarm packet', () => {
     expect(declared).toEqual([SWARM_NODE_ID, SWARM_READER_ID])
     expect(text('/reader.js')).toContain('localhost:')
     expect(text('/reader.js')).toContain(String(SWARM_API_PORT))
-    // The node's page is the package's `get` over its verifying reader and nothing that starts a node.
-    expect(text('/node.js')).toContain('SWARM_0_1')
+    // The node's page is the package's `get` and `feedGet` over its verifying reader and nothing that starts a node: it provides every code the declaration lists, since a code it leaves out fails the install check.
+    for (const code of SWARM_NODE_DECLARATION.codes) expect(text('/node.js'), code).toContain(code)
     expect(text('/node.js')).not.toMatch(/wasi|swarm-node\.json|keystore/i)
     expect(JSON.parse(readFileSync(listing.env.ORIVON_TEST_PREINSTALLED_SITES, 'utf8')) as object).toHaveProperty('swap')
     listing.dispose()

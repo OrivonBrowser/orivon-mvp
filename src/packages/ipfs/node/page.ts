@@ -20,6 +20,8 @@ import { createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
+import { LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
+import { ipfsTestFrom } from '../integration/test-seam.js'
 import { packedReader } from './packed.js'
 import { heldNetOf } from './net-guard.js'
 import type { Host } from './net-guard.js'
@@ -84,7 +86,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
   const sequences = storedSequences(window.localStorage)
-  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, undefined, sequences)
+  // A test build lends the wait before the node is asked again for what it could not give, so a suite that stands a node in for the real one does not wait out the node's own memory of a miss.
+  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
+  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))

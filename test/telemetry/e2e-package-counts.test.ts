@@ -11,7 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { rowIds } from '../integrations/install-seam-support.js'
 import { armInstall, askingPage, launchWithShelf, outcomeOf, pressInstall, pressMain, waitSheet } from '../integrations/page-install-support.js'
 import { closeElectronApp } from '../support/e2e-helpers.js'
@@ -56,7 +56,7 @@ it('reports a package added through a Featured page as installed with no day use
   await writeFile(join(folder.home, 'consent.json'), JSON.stringify(ACCEPTED), 'utf8')
   const featuredTree = await withDeclaredTree(files(FEATURED_PACKAGE))
   const otherTree = await withDeclaredTree(files(OTHER_PACKAGE))
-  const gateway = await startFixtureGateway({ featured: featuredTree, other: otherTree })
+  const gateway = await startNamedGateway({ featured: featuredTree, other: otherTree })
   const bundleHash = (tree: Record<string, string>): string => (JSON.parse(tree['.well-known/orivon-ddoc.json'] as string) as { bundleHash: string }).bundleHash
   // The Featured page's origin is known before the shell starts, because the shell is told it at launch.
   const featuredSite = await startAppServer()

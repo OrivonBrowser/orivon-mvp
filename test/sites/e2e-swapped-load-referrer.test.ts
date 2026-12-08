@@ -13,7 +13,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, mismatch, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase,
-  waitForAddressBarStable
+  shellWindowCount, waitForAddressBarStable
 } from '../support/e2e-helpers.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
@@ -88,7 +88,7 @@ it('[app:swapped-load-keeps-its-referrer] a page reached from an app reads the r
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-      const ready = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+      const ready = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
       check('the shell reaches its launch-time window count', ready)
 
       // Only the app is granted: the website stays an ordinary page of the shared default session.

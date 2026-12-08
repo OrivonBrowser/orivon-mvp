@@ -1,5 +1,5 @@
-// Test builds only: what a run lends the reader's page through `orivonIntegration.testValue` (the browser hands it only to a host of a test build, and only the value given for this package's name):
-// how long the reader waits on the node before it asks again for a block the node could not give, so a suite that stands a node in for the real one reaches the second ask without waiting out the
+// Test builds only: what a run lends the package's pages that ask the node, the reader's and the node's own, through `orivonIntegration.testValue` (the browser hands it only to a host of a test build, and only the value given for this package's name):
+// how long they wait on the node before they ask again for a block or a record the node could not give, so a suite that stands a node in for the real one reaches the second ask without waiting out the
 // node's own memory of a failed lookup. The value is a JSON object with `retryWaitMs`, a whole number of milliseconds; anything else is left out.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 
