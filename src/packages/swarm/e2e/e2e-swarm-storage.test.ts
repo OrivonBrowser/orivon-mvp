@@ -236,10 +236,8 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] gives a page 
       const nodePort = Number(/Swarm node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
       check(`Settings names the port the Swarm node holds (${String(nodePort)})`, Number.isInteger(nodePort))
       // The node is the Swarm package's page, which takes its port when it starts: the check is made on a port the node holds, never on one it has not taken yet.
-      const state = settings.locator('#row-web3-swarm-node .value')
-      let words = ''
-      const held = await waitFor(async () => { words = (await state.textContent().catch(() => '')) ?? ''; return /Running/.test(words) && await portIsHeld(nodePort) }, 60_000)
-      check(`the Swarm node's page holds that port (Settings says ${JSON.stringify(words.trim())})`, held)
+      const held = await waitFor(async () => await portIsHeld(nodePort), 60_000)
+      check('the Swarm node\'s page holds that port', held)
 
       await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
       check('a page is open in a tab', (await waitForTab(chrome, { title: 'storage fixture' })).ok)

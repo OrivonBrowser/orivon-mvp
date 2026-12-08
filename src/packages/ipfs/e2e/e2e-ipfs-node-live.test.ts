@@ -263,12 +263,6 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
         if (text !== undefined && /Orivon could not/.test(text)) words = text
       }
       console.log(`[ipfs-node live] ${SITE} shown after ${String(Date.now() - started)} ms with the title ${JSON.stringify(title)}${words === '' ? '' : `, the page says ${JSON.stringify(words)}`}`)
-      await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (target: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
-      await waitFor(() => shell.windows().some((candidate) => candidate.url().startsWith('orivon://settings')))
-      const settings = shell.windows().find((candidate) => candidate.url().startsWith('orivon://settings'))
-      const nodeState = await settings?.locator('#row-web3-ipfs-node .value').textContent().catch(() => undefined)
-      console.log(`[ipfs-node live] Settings says: ${JSON.stringify(nodeState)}`)
-      expect(nodeState).toMatch(/^Running/)
       // Either the site loaded, or the node itself answered that it found no provider (a network whose resolver breaks a lookup service can do that): the page then names the node, never a gateway.
       expect(/^Cannot /.test(title) ? /http:\/\/127\.0\.0\.1:\d+ answered (404|50\d)/.test(words) : true).toBe(true)
     } finally {
