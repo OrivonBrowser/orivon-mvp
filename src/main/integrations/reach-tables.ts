@@ -106,12 +106,12 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',
-  // Browser-only: the browser asks the pinning service the person chose to keep a published folder, to let it go and to say what it holds, and sets the connection up; no integration can use it.
+  // `read` and `keep` are browser-only: the browser asks the pinning service the person chose to say what it holds, to keep a published folder and to let it go. `setup` (view, connect, forget) is what the package's own page asks.
   'PINNING_0_1.name': 'free',
   'PINNING_0_1.states': 'free',
   'PINNING_0_1.keep': 'writes',
   'PINNING_0_1.release': 'writes',
-  'PINNING_0_1.view': 'free',
+  'PINNING_0_1.view': 'writes',
   'PINNING_0_1.connect': 'writes',
   'PINNING_0_1.forget': 'writes',
   'BTC_0_1.getAddresses': 'free',
@@ -335,6 +335,8 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'NAMES_PAY_0_1.pay-to': 'Can send what it sees out through name lookups',
   'NAMES_OWNER_0_1.owner': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
+  'PINNING_0_1.keep': 'Can send data out through a pinning service (keep and let go of a folder)',
+  'PINNING_0_1.setup': 'Can send data out through a pinning service (connect and forget the service)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_2.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_2.publish': 'Can send data out through Swarm (upload a folder, update a feed)',

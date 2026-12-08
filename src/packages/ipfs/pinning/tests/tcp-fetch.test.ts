@@ -52,11 +52,14 @@ describe('a request over a connection the page was lent', () => {
     await expect(createTcpFetch(serving('HTTP/1.1 200 OK\r\n\r\n').connect)('https://pins.test/')).rejects.toThrow(/only an http address/)
   })
 
-  it('leaves out of the request any header that would change how it is framed, and any line break in a value', async () => {
+  it('leaves out of the request any header that would change how it is framed, and writes nothing for a header value with a line break', async () => {
     const rig = serving('HTTP/1.1 204 No Content\r\n\r\n')
-    const response = await createTcpFetch(rig.connect)('http://127.0.0.1:9094/pins/x', { method: 'DELETE', headers: { host: 'evil.test', 'transfer-encoding': 'chunked', 'x-note': 'a\r\nb: c' } })
+    const response = await createTcpFetch(rig.connect)('http://127.0.0.1:9094/pins/x', { method: 'DELETE', headers: { host: 'evil.test', 'transfer-encoding': 'chunked', 'x-note': 'kept' } })
     expect(rig.written()).not.toMatch(/evil\.test|transfer-encoding/iu)
-    expect(rig.written()).toContain('x-note: a b: c\r\n')
+    expect(rig.written()).toContain('x-note: kept\r\n')
     expect(response.status).toBe(204)
+    const refused = serving('HTTP/1.1 204 No Content\r\n\r\n')
+    await expect(createTcpFetch(refused.connect)('http://127.0.0.1:9094/pins/x', { headers: { 'x-note': 'a\r\nb: c' } })).rejects.toThrow()
+    expect(refused.written()).toBe('')
   })
 })

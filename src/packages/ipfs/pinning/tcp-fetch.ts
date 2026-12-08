@@ -59,7 +59,7 @@ export function createTcpFetch (connect: Connect): Fetch {
       const headers = new Headers(init?.headers)
       const body = typeof init?.body === 'string' ? ENCODER.encode(init.body) : undefined
       const lines = [`${init?.method ?? 'GET'} ${url.pathname}${url.search} HTTP/1.1`, `Host: ${url.host}`, 'Connection: close', ...(body === undefined ? [] : [`Content-Length: ${String(body.byteLength)}`])]
-      for (const [name, value] of headers.entries()) if (!/^(host|connection|content-length|transfer-encoding)$/iu.test(name)) lines.push(`${name}: ${value.replace(/[\r\n]+/gu, ' ')}`)
+      for (const [name, value] of headers.entries()) if (!/^(host|connection|content-length|transfer-encoding)$/iu.test(name)) lines.push(`${name}: ${value}`)
       await writer.write(ENCODER.encode(`${lines.join('\r\n')}\r\n\r\n`))
       if (body !== undefined) await writer.write(body)
       const parts: Uint8Array[] = []
