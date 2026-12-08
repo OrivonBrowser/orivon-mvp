@@ -40,7 +40,6 @@ import { hostKeeps } from './host-keeps.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { lightClientLog } from './status-view.js'
 import { createGnosisWiring } from './gnosis-wiring.js'
 import { createLightClientSwitches } from './light-client-switches.js'
 import { EthServersSource } from './eth-servers-source.js'
@@ -100,8 +99,8 @@ let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
 let choices: LoadChoicesStore | undefined
 let choiceWorkers: ChoiceWorkers | undefined
-let lightClient: LightClientState = { state: 'off' }
-const logLightClient = lightClientLog()
+/** The host runs no Ethereum light client, so there is no state of one to report. */
+const lightClient: LightClientState = { state: 'off' }
 let hostDown: string | undefined
 /** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
 const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now(), note: (line) => { console[line.level](`[verifier] ${line.text}`) } })
@@ -413,7 +412,6 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsks.hostGone()
           hostAsleep = true
-          lightClient = { state: 'off' }
           gnosis.hostGone()
           for (const node of NODES.values()) node.verifierIdle()
           noteVerifierListening(false)
@@ -442,13 +440,6 @@ export const verifierSubsystem: Subsystem = {
           noteVerifierListening(false)
           listeningGate.down()
           console.error(`[verifier] ${reason}`)
-          changed()
-        },
-        status: (value) => {
-          lightClient = value
-          const line = logLightClient(value)
-          if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
-          if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
           changed()
         },
         gnosisStatus: (value) => { for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`); changed() },

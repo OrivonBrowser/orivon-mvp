@@ -31,7 +31,7 @@ afterEach(() => {
 })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: [ENS_ROW], lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, tunnelSitesReadIntegrations: { nym: true, socks5: true, integration: true }, ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: [ENS_ROW], gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, tunnelSitesReadIntegrations: { nym: true, socks5: true, integration: true }, ...overrides }
 }
 
 function deps (reader: IpfsWorld): HostDeps & { posted: FromHost[], lightClients: number } {

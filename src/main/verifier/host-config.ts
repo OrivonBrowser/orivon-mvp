@@ -154,8 +154,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     protocolSchemes,
     ...(protocolRows.length > 0 && { protocolRows }),
     protocolPartitionSalt: stored.partitionSalt(),
-    // Ethereum is read through the nodes of the person's order (`ethProviders`): the host runs no light client of its own for it.
-    lightClient: undefined,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
     ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),

@@ -6,20 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
-import type { ClientLane } from '../light-client/light-client.js'
-import type { FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
-import { ResolutionError } from '../../resolution/records.js'
-import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../route-pace.js'
-import { paceOn } from '../pace.js'
+import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
-import type { HostDeps, LightClient, RunningHost } from '../service.js'
+import type { HostDeps, RunningHost } from '../service.js'
 import { tunnelCcipDeps } from '../tunnel-protocols.js'
 import { INTEGRATION_NOT_TUNNELLED } from '../integration-source.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
-
-const DIRECT_PACE = paceOn(DIRECT_ROUTE)
-const TUNNEL_PACE = paceOn(new RouteMeter(TUNNEL_PROFILE))
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -27,7 +20,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 interface Spied extends HostDeps {
@@ -98,18 +91,6 @@ async function get (running: RunningHost, host: string, tunnel: boolean | Tunnel
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
     }).on('error', reject).end()
   })
-}
-
-/** A read of Ethereum on `tunnel`'s route (`false`: the direct one): the first use of that route's light client, which starts at it and never before. The reply, or the error that came instead. */
-async function ethRead (running: RunningHost, tunnel: boolean | TunnelRoute): Promise<unknown> {
-  const route = tunnel === false ? undefined : tunnel === true ? 'nym' : tunnel
-  return await running.answer({ kind: 'eth-rpc', method: 'eth_blockNumber', params: [], ...(route === undefined ? {} : { route }) }).catch((error: unknown) => error)
-}
-
-/** A light client that cannot yet prove anything: its provider and its server reads both say so. */
-function unsynced (message = 'x'): LightClient {
-  const provider = { request: async (): Promise<never> => { throw new ResolutionError('not-synced', message) } }
-  return { status: () => ({ state: 'off' }), provider, serverReads: provider }
 }
 
 describe('the route a request takes', () => {
@@ -276,19 +257,6 @@ describe('two tunnels at once', () => {
     expect(through.nym).toEqual([])
     expect(down.direct).toEqual([])
   }, 40_000)
-
-  it('reads Ethereum for each tunnel\'s websites with a light client of its own', async () => {
-    const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }
-    const starts: Array<ClientLane | undefined> = []
-    const quiet = (): LightClient => unsynced()
-    const host = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: (_config, _fetch, _report, route) => { starts.push(route); return quiet() } }))
-    running.push(host)
-    await ethRead(host, 'nym')
-    await ethRead(host, 'socks5')
-    await ethRead(host, 'socks5')
-    await ethRead(host, 'integration')
-    expect(starts).toEqual([undefined, 'nym', 'socks5', 'integration'])
-  })
 })
 
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
@@ -374,177 +342,6 @@ describe('the IPFS reader for a tunnel-profile website', () => {
   })
 })
 
-
-describe('the light client of a tunnel-profile website', () => {
-  const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }
-
-  it('starts at the first read of Ethereum on a tunnel\'s route, never before, and fetches through the routed fetch only', async () => {
-    const starts: Array<{ route: ClientLane | undefined, fetch: HostDeps['fetch'] }> = []
-    const lightClient = (): LightClient => unsynced('the light client is still syncing')
-    const spied = deps({ startLightClient: (_config, fetch, _report, route) => { starts.push({ route, fetch }); return lightClient() } })
-    const host = await startHost(config({ lightClient: CONFIG }), spied)
-    running.push(host)
-    expect(starts.map((start) => start.route)).toEqual([undefined])
-
-    await ethRead(host, true)
-    expect(starts.map((start) => start.route)).toEqual([undefined, 'nym'])
-    await ethRead(host, true)
-    expect(starts).toHaveLength(2)
-
-    const tunnelFetch = starts[1]?.fetch as HostDeps['fetch']
-    await tunnelFetch('https://rpc.example/', { method: 'POST', body: '{}' }).catch(() => {})
-    await tunnelFetch('https://beacon.example/eth/v1/beacon/headers').catch(() => {})
-    expect(spied.routed).toEqual(['https://rpc.example/', 'https://beacon.example/eth/v1/beacon/headers'])
-    expect(spied.direct).toEqual([])
-    await expect(tunnelFetch('https://elsewhere.example/')).rejects.toBeInstanceOf(EgressRefused)
-  })
-
-  it('is told to wait the tunnel\'s time for a first sync and for its execution servers, and the shared client is told the same, and to start late, only while the whole browser is on the tunnel', async () => {
-    const waits: Array<{ route: ClientLane | undefined, wait: number | undefined, startAfter: number | undefined, hedge: number | undefined }> = []
-    const lightClient = (): LightClient => unsynced()
-    const record = (_config: LightClientConfig, _fetch: HostDeps['fetch'], _report: unknown, route?: ClientLane, pace?: { syncWaitMs: number, startAfterMs: number, rpcHedgeMs: number }): LightClient => { waits.push({ route, wait: pace?.syncWaitMs, startAfter: pace?.startAfterMs, hedge: pace?.rpcHedgeMs }); return lightClient() }
-    const direct = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: record }))
-    running.push(direct)
-    await ethRead(direct, true)
-    expect(waits).toEqual([{ route: undefined, wait: DIRECT_PACE.syncWaitMs, startAfter: 0, hedge: DIRECT_PACE.rpcHedgeMs }, { route: 'nym', wait: TUNNEL_PACE.syncWaitMs, startAfter: 0, hedge: TUNNEL_PACE.rpcHedgeMs }])
-    waits.length = 0
-    const through = await startHost(config({ lightClient: CONFIG, front: { port: 1 } }), deps({ startLightClient: record }))
-    running.push(through)
-    expect(waits).toEqual([{ route: undefined, wait: TUNNEL_PACE.syncWaitMs, startAfter: TUNNEL_PACE.lightClientStartAfterMs, hedge: TUNNEL_PACE.rpcHedgeMs }])
-  })
-
-  describe('a tunnel-profile website\'s name, and the light client while the whole browser is on the tunnel', () => {
-    const FRONT = { port: 1 }
-    const quiet = (): LightClient => unsynced()
-
-    // A tunnel-profile website's name is asked of its row on its tunnel's route, and never proved by the shared client or by a client of this host; `service-eth-nodes.test.ts` holds
-    // the same claim for every tunnel and for a row of an older main's marking.
-    it('has a tunnel-profile website\'s name asked of its row on its tunnel\'s route, never proved by the shared client, and starts no client of its own for it', async () => {
-      for (const front of [undefined, FRONT]) {
-        const routes: Array<ClientLane | undefined> = []
-        const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() } })
-        const host = await startHost(config({ lightClient: CONFIG, ...(front === undefined ? {} : { front }) }), spied)
-        running.push(host)
-        const loading = get(host, 'unknown.eth', true)
-        await vi.waitFor(() => { expect(spied.posted.some((message) => message.type === 'code-call')).toBe(true) })
-        const calls = spied.posted.filter((message) => message.type === 'code-call')
-        expect(calls.map((call) => call.route), `front ${String(front !== undefined)}`).toEqual(['nym'])
-        host.codeReply({ type: 'code-reply', id: calls[0]?.id as number, ok: false, code: 'unavailable' })
-        await loading
-        expect(routes, `front ${String(front !== undefined)}`).toEqual([undefined])
-      }
-    })
-
-    it('leaves by the front, the only way the host has while the whole browser is on the tunnel', async () => {
-      const fetched: string[] = []
-      const starts: Array<HostDeps['fetch']> = []
-      const spied = deps({ fetch: async (url) => { fetched.push(url); return new Response('{}') }, startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() } })
-      const host = await startHost(config({ lightClient: CONFIG, front: FRONT }), spied)
-      running.push(host)
-      await starts[0]?.('https://rpc.example/', { method: 'POST', body: '{}' })
-      expect(fetched).toEqual(['https://rpc.example/'])
-    })
-  })
-
-  describe('a server the person runs on this computer or their home network', () => {
-    const OWN: LightClientConfig = {
-      executionRpcs: ['https://rpc.example/v3/FAKE-KEY-0123456789', 'http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789'],
-      consensusRpc: 'http://127.0.0.1:5052',
-      checkpoint: `0x${'ab'.repeat(32)}`,
-      localEndpoints: ['http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789', 'http://127.0.0.1:5052'],
-      ownServers: { execution: true, consensus: true }
-    }
-    const FRONT = { port: 1 }
-    const quiet = (): LightClient => unsynced()
-    const local: string[] = []
-    const localFetch = async (url: string): Promise<Response> => { local.push(url); return new Response('{}') }
-    const asked = async (fetch: HostDeps['fetch'] | undefined): Promise<void> => {
-      await fetch?.('http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789', { method: 'POST', body: '{}' })
-      await fetch?.('http://127.0.0.1:5052/eth/v1/beacon/headers')
-    }
-    const LOCAL_ASKED = ['http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789', 'http://127.0.0.1:5052/eth/v1/beacon/headers']
-    afterEach(() => { local.length = 0 })
-
-    it('is never sent through the routed fetch of a tunnel-profile website\'s client, whose internet servers still are', async () => {
-      const starts: Array<{ route: ClientLane | undefined, fetch: HostDeps['fetch'] }> = []
-      const spied = deps({ localFetch, startLightClient: (_config, fetch, _report, route) => { starts.push({ route, fetch }); return quiet() } })
-      const host = await startHost(config({ lightClient: OWN }), spied)
-      running.push(host)
-      await ethRead(host, true)
-      const tunnelFetch = starts.find((start) => start.route === 'nym')?.fetch
-      await asked(tunnelFetch)
-      await tunnelFetch?.('https://rpc.example/v3/FAKE-KEY-0123456789', { method: 'POST', body: '{}' })
-      expect(local).toEqual(LOCAL_ASKED)
-      expect(spied.routed).toEqual(['https://rpc.example/v3/FAKE-KEY-0123456789'])
-      expect(spied.direct).toEqual([])
-    })
-
-    it('is never sent through the front while the whole browser is on the tunnel', async () => {
-      const starts: Array<HostDeps['fetch']> = []
-      const spied = deps({ localFetch, startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() } })
-      const host = await startHost(config({ lightClient: OWN, front: FRONT }), spied)
-      running.push(host)
-      await asked(starts[0])
-      expect(local).toEqual(LOCAL_ASKED)
-      expect(spied.direct).toEqual([])
-      expect(spied.routed).toEqual([])
-    })
-
-    it('is never sent through the net fetch of a direct connection either', async () => {
-      const starts: Array<HostDeps['fetch']> = []
-      const spied = deps({ localFetch, startLightClient: (_config, fetch) => { starts.push(fetch); return quiet() } })
-      const host = await startHost(config({ lightClient: OWN }), spied)
-      running.push(host)
-      await asked(starts[0])
-      expect(local).toEqual(LOCAL_ASKED)
-      expect(spied.direct).toEqual([])
-    })
-
-    it('starts no light client, and says why, when the host has no way to a local server', async () => {
-      const starts = vi.fn(() => quiet())
-      const host = await startHost(config({ lightClient: OWN }), deps({ startLightClient: starts }))
-      running.push(host)
-      const reply = JSON.stringify(await ethRead(host, false))
-      expect(starts).not.toHaveBeenCalled()
-      expect(reply).toContain('cannot be used')
-      expect(reply).not.toContain('FAKE-KEY')
-    })
-
-    it('tells the shell why the shared client did not start, so the status page and a bug report say it, with no key in it', async () => {
-      const spied = deps({ startLightClient: vi.fn(() => quiet()) })
-      const host = await startHost(config({ lightClient: OWN }), spied)
-      running.push(host)
-      const statuses = spied.posted.filter((message) => message.type === 'status')
-      expect(statuses).toHaveLength(1)
-      expect(statuses[0]).toMatchObject({ status: { state: 'failed', reason: expect.stringMatching(/Ethereum servers set in Settings cannot be used: .*no way to a server on this computer/), retryAt: undefined } })
-      expect(JSON.stringify(spied.posted)).not.toContain('FAKE-KEY')
-    })
-
-    it('says nothing to the shell about a light client that starts', async () => {
-      const spied = deps({ localFetch, startLightClient: vi.fn(() => quiet()) })
-      const host = await startHost(config({ lightClient: OWN }), spied)
-      running.push(host)
-      expect(spied.posted.filter((message) => message.type === 'status')).toEqual([])
-    })
-
-    it('starts no light client when a local address among the servers is not named local', async () => {
-      const starts = vi.fn(() => quiet())
-      const { localEndpoints: _named, ...unnamed } = OWN
-      const host = await startHost(config({ lightClient: unnamed }), deps({ localFetch, startLightClient: starts }))
-      running.push(host)
-      await ethRead(host, false)
-      expect(starts).not.toHaveBeenCalled()
-    })
-  })
-
-  it('never starts for a website that is not in the tunnel profile', async () => {
-    const starts = vi.fn(() => { throw new Error('unexpected') })
-    const host = await startHost(config({ lightClient: undefined }), deps({ startLightClient: starts }))
-    running.push(host)
-    await get(host, 'fixture.eth', false)
-    expect(starts).not.toHaveBeenCalled()
-  })
-})
 
 describe('CCIP-Read for a tunnel-profile website', () => {
   const parameters = (url: string): Parameters<typeof guardedCcipRequest>[0] => ({ sender: '0x0000000000000000000000000000000000000001', data: '0x1234', urls: [url] }) as never

@@ -74,7 +74,7 @@ const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(D
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
+    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over
   }

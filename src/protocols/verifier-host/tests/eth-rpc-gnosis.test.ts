@@ -20,7 +20,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: MAINNET, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
+  return { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
 }
 
 interface Started { readonly network: string, readonly route: ClientLane | undefined, readonly config: LightClientConfig, readonly fetch: WebFetch, readonly report: (message: FromHost) => void, readonly pace: LightClientPace | undefined, readonly renewal: CheckpointRenewal | undefined, stopped: number }

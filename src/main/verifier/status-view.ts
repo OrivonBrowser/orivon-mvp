@@ -261,25 +261,3 @@ export interface LightClientLogLine {
   readonly level: 'log' | 'error'
   readonly text: string
 }
-
-/**
- * The main process's log lines for the light client's status. A failure is logged once until its reason changes or a
- * sync succeeds, and a sync once until the next failure, so retries and refreshes add nothing. The host prints a line
- * of its own for each retry; the log holds a run of identical ones once, with a count (diagnostics/host-output.ts).
- */
-export function lightClientLog (): (status: LightClientState) => LightClientLogLine | undefined {
-  let failure: string | undefined
-  let syncLogged = false
-  return (status) => {
-    if (status.state === 'failed') {
-      syncLogged = false
-      if (status.reason === failure) return undefined
-      failure = status.reason
-      return { level: 'error', text: `light client failed: ${status.reason}` }
-    }
-    if (status.state !== 'synced' || syncLogged) return undefined
-    syncLogged = true
-    failure = undefined
-    return { level: 'log', text: `light client synced at block ${String(status.block)}` }
-  }
-}

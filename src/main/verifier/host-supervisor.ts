@@ -15,7 +15,6 @@ export type { HostProcess }
 
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
-  status: (status: LightClientState) => void
   checkpoint: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
   /** A mount needs the local node of a kind, by its name. */
@@ -189,7 +188,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // A host that cannot serve would otherwise live on, syncing a light client nothing can use.
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
-      case 'status': events.status(message.status); break
+      // A light client's own report: the host forwards Gnosis Chain's as `gnosis-status`, and the host runs no other client.
+      case 'status': break
       case 'gnosis-status': events.gnosisStatus?.(message.status); break
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
@@ -223,7 +223,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         if (!message.ok) { pending.reject(new Error(message.message)); break }
         // The id alone says which request this answers; only its own kind's
         // shape is accepted, so a reply cannot hand a `provenance` waiter
-        // something only `mount` or `status` could truthfully answer.
+        // something only `mount` or `eth-rpc` could truthfully answer.
         if (!isHostReplyValue(pending.kind, message.value)) {
           console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host`)
           pending.reject(new Error(`the verifier host answered ${pending.kind} with something that is not one`))

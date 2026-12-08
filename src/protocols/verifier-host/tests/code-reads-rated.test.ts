@@ -21,7 +21,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
 }
 
 /** Main's answer to "does this row's word count", by row id; every row counts unless `counts` says otherwise. `asked` lists the rows main was asked about, in order. A spec that passes no `counts` function gives the host no way to ask. */

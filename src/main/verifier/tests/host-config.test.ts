@@ -215,9 +215,9 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).protocolPartitionSalt).toBe('salt')
   })
 
-  it('starts the host with no light client of its own, whatever the switch says: Ethereum is read through the nodes of the person\'s order', async () => {
-    expect((await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => false })).lightClient).toBeUndefined()
-    expect((await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => true })).lightClient).toBeUndefined()
+  it('names no light client in its config, whatever the switch says: Ethereum is read through the nodes of the person\'s order', async () => {
+    expect(Object.keys(await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => false }))).not.toContain('lightClient')
+    expect(Object.keys(await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => true }))).not.toContain('lightClient')
   })
 
   it('hands the host no setting for Ethereum outside the tunnel, whatever the nodes setting says, and logs the route the nodes get', async () => {

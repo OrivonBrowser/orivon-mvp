@@ -35,7 +35,7 @@ const ROUTE = { allowLoopback: false, budgetMs: () => 5000, log: () => {} }
 const SAID = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], provenance: { by: 'Helios', proven: true } }
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: EVERY_TUNNEL_PORT, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, namePaths: { integration: ['eth', 'fixturens'], engine: [], other: 'engine', found: [] }, nameResolvers: [ENTRY], ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, namePaths: { integration: ['eth', 'fixturens'], engine: [], other: 'engine', found: [] }, nameResolvers: [ENTRY], ...overrides }
 }
 
 /** A host whose resolvers answer from `answers` (a handle's answer, or an error code) and whose calls are listed. */

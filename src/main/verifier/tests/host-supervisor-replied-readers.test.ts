@@ -9,7 +9,7 @@ import { MAX_REPLIED_NAMES, createRepliedReaders } from '../reader-claims.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
 
 // The verifier host's word of the providers a name was proved through is held to what main replied with, on the way into main: the supervisor is where every reply of the host arrives.
-const CONFIG: HostConfig = { port: 1, lightClient: undefined, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {} }
+const CONFIG: HostConfig = { port: 1, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {} }
 const HOST = 'site.eth'
 const REAL = 'nreal00000001'
 const BEST = 'nbest00000001'
@@ -23,7 +23,7 @@ class FakeHost extends EventEmitter implements HostProcess {
 
 function harness (repliedReaders?: SupervisorEvents['repliedReaders']): { supervisor: HostSupervisor, host: () => FakeHost } {
   const hosts: FakeHost[] = []
-  const events: SupervisorEvents = { integrationNames: () => new Set(['Web2 names']), listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, ...(repliedReaders === undefined ? {} : { repliedReaders }) }
+  const events: SupervisorEvents = { integrationNames: () => new Set(['Web2 names']), listening: () => {}, down: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, ...(repliedReaders === undefined ? {} : { repliedReaders }) }
   const supervisor = new HostSupervisor({ fork: () => { const host = new FakeHost(); hosts.push(host); return host }, config: () => CONFIG, events, setTimer: () => {} })
   supervisor.start()
   return { supervisor, host: () => hosts[hosts.length - 1] as FakeHost }

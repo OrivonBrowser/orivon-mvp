@@ -4,17 +4,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
 import type { ClientLane } from '../light-client/light-client.js'
-import type { EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
+import type { EthRpcReply, FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { ACCOUNT, BALANCE, CONTRACT, GATEWAY_ANSWER, LOOKUP_CALL, ethRpcHandler, startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.ts'
 
-const LIGHT: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'11'.repeat(32)}` }
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: LIGHT, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
+  return { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
 }
 
 interface Clients { readonly started: (ClientLane | undefined)[], readonly asked: Record<string, number>, readonly fetches: Record<string, WebFetch> }
@@ -54,44 +53,7 @@ const balance = async (host: RunningHost, route?: TunnelRoute): Promise<unknown>
   return reply.ok ? reply.result : reply
 }
 
-describe('the light client a read goes through', () => {
-  it('is the shared one for a direct website, and starts no tunnel client', async () => {
-    const { deps, clients } = world()
-    const host = await startHost(config(), deps)
-    running.push(host)
-    expect(await balance(host)).toBe('0x1')
-    expect(clients.started).toEqual([undefined])
-    expect(clients.asked).toEqual({ direct: 1 })
-  })
-
-  it('is the tunnel own client for a tunnel-profile website, started by its first read and the other tunnel\'s left alone', async () => {
-    const { deps, clients } = world()
-    const host = await startHost(config(), deps)
-    running.push(host)
-    expect(await balance(host, 'nym')).toBe('0x2')
-    expect(await balance(host, 'nym')).toBe('0x2')
-    expect(await balance(host, 'socks5')).toBe('0x3')
-    expect(clients.asked).toEqual({ nym: 2, socks5: 1 })
-    expect(clients.started.filter((route) => route === 'nym')).toHaveLength(1)
-  })
-
-  it('is the shared one for every other website while the whole browser is on the tunnel: its requests leave by the front', async () => {
-    const { deps, clients } = world()
-    const host = await startHost(config({ front: { port: 1 } }), deps)
-    running.push(host)
-    expect(await balance(host)).toBe('0x1')
-    expect(clients.asked).toEqual({ direct: 1 })
-  })
-
-  it('says why nothing answers when the light client is off, on every route', async () => {
-    const { deps } = world()
-    const host = await startHost(config({ lightClient: undefined, lightClientOff: 'Helios, the Ethereum light client, is switched off' }), deps)
-    running.push(host)
-    const expected = { ok: false, failure: 'unavailable', reason: 'Helios, the Ethereum light client, is switched off' }
-    expect(await balance(host)).toEqual(expected)
-    expect(await balance(host, 'socks5')).toEqual(expected)
-  })
-
+describe('a read of Ethereum the host answers, with no light client of its own', () => {
   it('answers a read that names a test network unavailable, starting no client: the Ethereum package\'s page reads those', async () => {
     const { deps, clients } = world()
     const host = await startHost(config(), deps)
@@ -113,14 +75,6 @@ describe('the light client a read goes through', () => {
     expect(clients.asked).toEqual({})
   })
 
-  it('sends a signed transaction through the client of the route the website travels, to that client once', async () => {
-    const { deps, clients } = world()
-    const host = await startHost(config(), deps)
-    running.push(host)
-    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x02ab'], route: 'nym' })).toMatchObject({ ok: true, result: '0x2' })
-    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x02ab'] })).toMatchObject({ ok: true, result: '0x1' })
-    expect(clients.asked).toEqual({ nym: 1, direct: 1 })
-  })
 })
 
 describe('the test endpoint', () => {

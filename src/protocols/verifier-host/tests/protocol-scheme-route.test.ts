@@ -42,7 +42,7 @@ async function started (over: Partial<HostConfig> = {}): Promise<{ host: Running
     recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
   const config: HostConfig = {
-    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},
+    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},
     fixtures: {}, loadOrder: DEFAULT_LOAD_ORDER, protocolSchemes: [CLAIM], protocolPartitionSalt: '00112233',
     ...over
   }

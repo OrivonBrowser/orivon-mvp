@@ -48,7 +48,7 @@ async function started (options: { features?: string, network?: Network, interce
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ipfsNode: { endpoint: node.url, partitionSalt: options.partitionSalt ?? SALT, ...(options.keyScopeSalt !== null && { keyScopeSalt: options.keyScopeSalt ?? KEY_SALT }), lookupService: false } }
+  const config: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ipfsNode: { endpoint: node.url, partitionSalt: options.partitionSalt ?? SALT, ...(options.keyScopeSalt !== null && { keyScopeSalt: options.keyScopeSalt ?? KEY_SALT }), lookupService: false } }
   const host = await startHost(config, deps)
   running.push(host)
   host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
