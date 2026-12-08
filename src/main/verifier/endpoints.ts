@@ -2,8 +2,8 @@
 // (docs/planning/spike-results/ens-ipfs.md). Each is trusted for
 // availability only: the light client proves what the RPC and the beacon
 // API say, and every block and record from the rest is checked. The RPCs and the
-// beacon API are contacted only while the light client runs: it starts on demand,
-// sleeps after 10 minutes idle, and starts at launch only when its checkpoint is over 7 days old.
+// beacon API are contacted only while a light client runs: the Helios package's page
+// starts it on demand, and nothing starts at launch.
 
 import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
 
@@ -53,7 +53,7 @@ export const TESTNET_ENDPOINTS = {
  * for the checkpoint; the execution servers are in the order of how far back their proofs reach, widest first, because a server refuses a
  * proof for a block older than its window (32 to 750 blocks of 5 s). The release ships no Gnosis checkpoint, since one would be past its age at
  * install (`chain-params.ts`): at each start, and whenever the one held has aged out, the root both `checkpointBeaconApis` give is fetched
- * (gnosis-checkpoint.ts). Where the person named a consensus server, `checkpointBeaconApis` is not asked at all: that server alone gives the root.
+ * (the Helios package's `gnosis-checkpoints.ts`). Where the person named a consensus server, `checkpointBeaconApis` is not asked at all: that server alone gives the root.
  */
 export const GNOSIS_ENDPOINTS = {
   executionRpcs: ['https://gnosis-rpc.publicnode.com', 'https://rpc.gnosischain.com', 'https://rpc.gnosis.gateway.fm'],

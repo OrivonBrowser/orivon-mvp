@@ -23,7 +23,6 @@ const world = (): World => ({ providers: new Set(), hosted: new Map(), entries: 
 function healthOf (w: World): () => ReturnType<ReturnType<typeof createBuiltinHealth>['healthOf']> {
   const sources: HealthSources = {
     settings: { get: () => undefined },
-    lightClient: { view: () => ({}), forcedOff: () => false },
     nym: { state: () => ({ state: 'idle' }) },
     entries: () => w.entries,
     revocationOf: () => undefined,

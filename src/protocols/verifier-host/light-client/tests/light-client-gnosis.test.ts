@@ -7,7 +7,7 @@ import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
 
-// See light-client.test.ts for why Helios is mocked. Each test plugs a fake Gnosis client into the table in place of the real build's factory, which the table gets back after it.
+// See light-client.test.ts for why Helios is mocked. The host has no client of its own for Gnosis Chain (the table holds none; the Helios package's page starts it), so each test plugs a fake into the table, which gets back what it held after.
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
 const { createHeliosProvider } = await import('@a16z/helios')
 

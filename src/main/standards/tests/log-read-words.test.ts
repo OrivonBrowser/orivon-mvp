@@ -8,7 +8,6 @@ import { LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE } from '../
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import { createLogReadCounts, type LogReadChain, type LogReadOutcome } from '../builtin-providers/log-reads.js'
 import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, logRefusalWords, pageLimitWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
@@ -59,8 +58,7 @@ describe('the words a page reads for a log query that cannot be answered', () =>
 })
 
 describe.each([
-  ['ethereum', 'ETH_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider => createEthNetProvider(verifier, env)],
-  ['gnosis', 'GNOSIS_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider => createGnosisNetProvider(verifier, env)]
+  ['ethereum', 'ETH_NET_0_1', (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider => createEthNetProvider(verifier, env)]
 ] as const)('a log query of the %s provider', (chain: LogReadChain, code, make) => {
   function setup (ask: () => Promise<EthRpcReply>) {
     const counts = createLogReadCounts()

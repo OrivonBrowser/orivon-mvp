@@ -41,10 +41,6 @@ export interface SupervisorEvents extends ProcessEvents {
   codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
   codeCancel?: (id: number) => void
-  /** What Gnosis Chain's light client is doing (`gnosis-status`): it runs only while something reads the chain, so it is `off` most of the time. */
-  gnosisStatus?: (status: LightClientState) => void
-  /** Gnosis Chain's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
-  checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
   /** What main replied to the calls to name resolvers, per name and row, since the host started: a `provedBy` of the host's naming a provider it did not reply with, and a record it credits to a row main did not reply for, are held as the provider nobody rated. Absent: none, so none is. */
@@ -189,9 +185,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         // A host that cannot serve would otherwise live on, syncing a light client nothing can use.
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
-      // A light client's own report: the host forwards Gnosis Chain's as `gnosis-status`, and the host runs no other client.
+      // A light client's own report: the host runs none, so main takes none.
       case 'status': break
-      case 'gnosis-status': events.gnosisStatus?.(message.status); break
       case 'checkpoint': events.checkpoint?.(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
@@ -211,7 +206,6 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'gather-cancel': events.gatherCancel?.(message.id); break
       case 'protocol-call': events.protocolCall?.(message); break
       case 'protocol-cancel': events.protocolCancel?.(message.id); break
-      case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'address-lookup': events.addressLookup?.(message.id, message.host); break
       case 'reader-word': events.readerWord?.(message.id, message.row); break
       case 'relay-request':

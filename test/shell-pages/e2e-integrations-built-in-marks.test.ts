@@ -1,5 +1,5 @@
 // The built-ins in the running shell, each drawn with the mark of the service it is and never the letter tile: every search
-// engine and network node of a new profile (Gnosis Chain's light client among them), the load order of Loading with the stand-ins
+// engine and network node of a new profile, the load order of Loading with the stand-ins
 // of its record types, the list of search engines of Settings, and the card of the extension a new profile carries in the Extensions list.
 // RUN THIS WITH:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-built-in-marks.test.ts
@@ -58,7 +58,7 @@ it('draws the real mark beside every search engine and every network node of a n
     expect(engines.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
 
     const nodes = await nodeTiles(await openIntegrations(app, chrome, '/type/network-node'))
-    expect(nodes.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Gnosis Chain light client']))
+    expect(nodes.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Helios', 'Swarm node']))
     expect(nodes.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
   } finally {
     await closeElectron(app)

@@ -11,7 +11,6 @@ const ROW = rowOf({ id: ID, kind: 'openai-compatible', name: 'My service', baseU
 function healthOf (condition: () => RowCondition | undefined, entries: readonly IntegrationEntry[] = seeded(ROW)) {
   const health = createBuiltinHealth({
     settings: { get: () => undefined },
-    lightClient: { view: () => ({}), forcedOff: () => false },
     nym: { state: () => ({ state: 'idle' }) },
     entries: () => entries,
     revocationOf: () => undefined,

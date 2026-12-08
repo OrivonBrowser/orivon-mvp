@@ -499,10 +499,10 @@ describe('installing the standards', () => {
       expect(judged.asked).toEqual([filed])
     })
 
-    it('asks about nothing for a node that is not installed and for a built-in, whose level is the curated one', async () => {
+    it('asks about nothing for a node that is not installed and for a built-in, whose level is the curated one, if any', async () => {
       const { standards, judged } = withNode(PINNED)
       expect(await standards.connectionLevels.refresh('https://nowhere.example#bitcoin')).toBe('not rated')
-      expect(await standards.connectionLevels.refresh('builtin-gnosis')).toEqual({ level: 2, by: 'Orivon' })
+      expect(await standards.connectionLevels.refresh('builtin-gnosis')).toBe('not rated')
       expect(judged.asked).toEqual([])
     })
   })

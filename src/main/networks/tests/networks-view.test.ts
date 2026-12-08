@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
-import { buildNetworksView, bytesWords, dotOf, gnosisReading, integrationCards, processMetrics } from '../networks-view.js'
+import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
 import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
 
-import type { LightClientView } from '../../verifier/status-view.js'
-
 const NOW = 1_000_000_000_000
-const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ endpoints: [], ...over })
 
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
     integrations: [],
-    lightClient: { view: VIEW(), enabled: true, forcedOff: false },
     ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     nym: { enabled: true, inUse: true, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } },
@@ -304,34 +300,3 @@ describe('the integrations that do not work', () => {
     expect(dotOf([], [{ tone: 'busy' }, { tone: 'bad' }])).toBe('red')
   })
 })
-
-describe('Gnosis Chain\'s light client in a report', () => {
-  const reading = (gnosis: LightClientView['gnosis'], over: Partial<NetworkFacts['lightClient']> = {}): ReturnType<typeof gnosisReading> => gnosisReading({ view: VIEW(gnosis === undefined ? {} : { gnosis }), enabled: true, forcedOff: false, ...over })
-
-  it('is a reading with no card on the popup, which keeps the three of the built-in nodes', () => {
-    expect(buildNetworksView(facts()).cards).toHaveLength(3)
-    expect(reading(undefined).id).toBe('gnosis')
-  })
-
-  it('is asleep until something has read the chain, and while it is off between reads', () => {
-    expect(reading(undefined)).toEqual({ id: 'gnosis', status: 'Asleep', tone: 'idle', on: true })
-    expect(reading({ state: 'off', summary: '' })).toMatchObject({ status: 'Asleep', tone: 'idle' })
-  })
-
-  it('says what it is doing in the words of the other nodes', () => {
-    expect(reading({ state: 'starting', summary: '' })).toMatchObject({ status: 'Starting', tone: 'busy' })
-    expect(reading({ state: 'syncing', summary: '' })).toMatchObject({ status: 'Syncing', tone: 'busy' })
-    expect(reading({ state: 'synced', summary: '' })).toMatchObject({ status: 'Running', tone: 'ok' })
-    expect(reading({ state: 'failed', summary: 'Failed: a reason' })).toMatchObject({ status: 'Not running', tone: 'bad' })
-  })
-
-  it('holds no summary, so no reason, address or message can reach a report through it', () => {
-    expect(Object.keys(reading({ state: 'failed', summary: 'Failed: https://secret.example/KEY' })).sort()).toEqual(['id', 'on', 'status', 'tone'])
-  })
-
-  it('is off with the light client, whether the person switched it off or this run was started without it', () => {
-    expect(reading({ state: 'synced', summary: '' }, { enabled: false })).toEqual({ id: 'gnosis', status: 'Off', tone: 'idle', on: false })
-    expect(reading(undefined, { forcedOff: true })).toMatchObject({ status: 'Off', on: false })
-  })
-})
-

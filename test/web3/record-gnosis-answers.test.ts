@@ -1,6 +1,6 @@
 // Records the answers of Gnosis Chain's real servers that test/fixtures/gnosis-chain/answers.json holds, by running the light client Orivon ships against them.
 // Run by hand, and only when the recording has to be made again (a new build of the light client that asks other questions, or a new fork of the chain); no CI
-// run records anything. It needs the network, and the three files of the build in resources/gnosis-light-client (or ORIVON_GNOSIS_LIGHT_CLIENT_DIR):
+// run records anything. It needs the network, and the files of the build in resources/gnosis-light-client (or ORIVON_GNOSIS_LIGHT_CLIENT_DIR):
 //
 //   ORIVON_RECORD_GNOSIS=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts
 //
@@ -9,19 +9,20 @@
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NotFoundAnswer } from '../../src/main/verifier/checkpoint-fetch.js'
+import { NotFoundAnswer, fetchAgreedCheckpoint } from '../../src/main/verifier/checkpoint-fetch.js'
 import { GNOSIS_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
-import { fetchGnosisCheckpoint } from '../../src/main/verifier/gnosis-checkpoint.js'
 import { CHAIN_PARAMS } from '../../src/protocols/verifier-host/chain-params.js'
 import { answerEthRpc } from '../../src/protocols/verifier-host/eth-rpc.js'
 import { FIRST_PIECE_BLOCKS } from '../../src/protocols/verifier-host/log-reads.js'
 import type { WebFetch } from '../../src/protocols/verifier-host/egress.js'
+import { CLIENT_FACTORIES } from '../../src/protocols/verifier-host/light-client/client-factories.js'
+import type { ClientFactory } from '../../src/protocols/verifier-host/light-client/client-factories.js'
 import { pinGnosisClock, resetHeliosClock } from '../../src/protocols/verifier-host/light-client/clock.js'
 import { startHeliosLightClient } from '../../src/protocols/verifier-host/light-client/light-client.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../../src/protocols/verifier-host/pace.js'
 import { NO_CHECKPOINT } from '../../src/protocols/verifier-host/checkpoint-protocol.js'
 import type { FromHost } from '../../src/protocols/verifier-host/protocol.js'
-import manifest from '../../resources/gnosis-light-client/gnosis-light-client.json'
+import { gnosisNodeFactory } from '../support/gnosis-node-build.js'
 import { bodyText, executionKey } from '../support/gnosis-replay-support.js'
 import type { RecordedAnswers, RecordedResponse } from '../support/gnosis-replay-support.js'
 
@@ -74,7 +75,7 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
       consensus[path] ??= answer
       return answer.body
     }
-    const outcome = await fetchGnosisCheckpoint(getJson as never, Math.floor(clockMs / 1000))
+    const outcome = await fetchAgreedCheckpoint(getJson as never, GNOSIS_ENDPOINTS.checkpointBeaconApis, consensusRpc, Math.floor(clockMs / 1000), { chain: params, deadlineMs: 10_000 })
     if (!outcome.ok) throw new Error(`no checkpoint: ${outcome.problem}`)
     const checkpoint = outcome.checkpoint.root
 
@@ -98,6 +99,8 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
       return new Response(answer, { status: response.status, headers: { 'content-type': 'application/json' } })
     }
 
+    // The host has no client of its own for the chain: the recording runs the build from its files, as the Helios package's page does in the browser.
+    ;(CLIENT_FACTORIES as unknown as Record<string, ClientFactory | undefined>)['gnosis'] = gnosisNodeFactory()
     pinGnosisClock(clockMs)
     const states: string[] = []
     const client = startHeliosLightClient(
@@ -105,8 +108,7 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
         executionRpcs: [...GNOSIS_ENDPOINTS.executionRpcs],
         consensusRpc,
         checkpoint: NO_CHECKPOINT,
-        network: 'gnosis',
-        build: { directory: process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] ?? resolve(import.meta.dirname, '../../resources/gnosis-light-client'), files: manifest.files }
+        network: 'gnosis'
       },
       recording,
       (message: FromHost) => { if (message.type === 'status') states.push(message.status.state) },

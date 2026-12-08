@@ -637,44 +637,12 @@ describe('creditsUnknownResolver, for a site a host says an installed resolver a
   })
 })
 
-describe('isFromHost gnosis-status', () => {
+describe('isFromHost, for the messages of a client the host no longer runs', () => {
   it.each([
-    [{ state: 'off' }],
-    [{ state: 'starting' }],
-    [{ state: 'syncing', since: 5 }],
-    [{ state: 'synced', block: 1, at: 2, clockLeadMs: -90_000 }],
-    [{ state: 'failed', reason: 'no recent Gnosis Chain checkpoint could be fetched', retryAt: 9 }]
-  ])('accepts the state %j', (status) => {
-    expect(isFromHost({ type: 'gnosis-status', status })).toBe(true)
-  })
-
-  it.each([
-    ['a state that is not one', { state: 'running' }],
-    ['a synced state with no block', { state: 'synced', at: 2 }],
-    ['a failure with no reason', { state: 'failed', retryAt: 9 }],
-    ['a clock lead that is not a number', { state: 'synced', block: 1, at: 2, clockLeadMs: 'x' }],
-    ['no state at all', null]
-  ])('refuses %s', (_what, status) => {
-    expect(isFromHost({ type: 'gnosis-status', status })).toBe(false)
-  })
-})
-
-describe('isFromHost checkpoint-wanted', () => {
-  const wanted = { type: 'checkpoint-wanted', id: 3, network: 'gnosis' }
-
-  it('accepts a question for Gnosis Chain', () => {
-    expect(isFromHost({ ...wanted, network: 'gnosis' })).toBe(true)
-  })
-
-  it.each([
-    ['mainnet, whose client is never given a checkpoint this way', { network: 'mainnet' }],
-    ['a test network, whose light client is the Ethereum package\'s', { network: 'sepolia' }],
-    ['a network that is not one', { network: 'goerli' }],
-    ['no network', { network: undefined }],
-    ['an id that is not a count', { id: -1 }],
-    ['an id that is not a number', { id: '3' }]
-  ])('refuses %s', (_what, fields) => {
-    expect(isFromHost({ ...wanted, ...fields })).toBe(false)
+    [{ type: 'gnosis-status', status: { state: 'synced', block: 1, at: 2 } }],
+    [{ type: 'checkpoint-wanted', id: 3, network: 'gnosis' }]
+  ])('refuses %j: Gnosis Chain\'s light client is the Helios package\'s, so the host sends nothing of it', (message) => {
+    expect(isFromHost(message)).toBe(false)
   })
 })
 

@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { detailText, ProblemNotes } from '../../diagnostics/problem-notes.js'
-import type { LightClientView } from '../../verifier/status-view.js'
 import { problemOf, reasonCode } from '../networks-problems.js'
 import { buildNetworksView } from '../networks-view.js'
 import type { NetworkFacts } from '../networks-view.js'
 
 const NOW = 1_000_000_000_000
-const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ endpoints: [], ...over })
 
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
     integrations: [],
-    lightClient: { view: VIEW(), enabled: true, forcedOff: false },
     ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     nym: { enabled: true, inUse: true, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-import { asksBeaconServers, fixtureProvenReply, parseBackgroundPinDelayMs, parseEthTestSeam, parseProvenBlock, parseUpdateWatchMs, provenAt } from '../test-seam.js'
+import { fixtureProvenReply, parseBackgroundPinDelayMs, parseEthTestSeam, parseProvenBlock, parseUpdateWatchMs, provenAt } from '../test-seam.js'
 
 describe('parseUpdateWatchMs', () => {
   it('reads the interval a suite asked for', () => {
@@ -111,34 +111,6 @@ describe('parseEthTestSeam -- fixture records', () => {
     expect(parseEthTestSeam(base)?.recordUrlsOnLoopback).toBeUndefined()
     expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' })?.recordUrlsOnLoopback).toBe(true)
     expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '0' })?.recordUrlsOnLoopback).toBeUndefined()
-  })
-})
-
-describe('asksBeaconServers -- whether Gnosis Chain\'s checkpoint is fetched', () => {
-  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
-
-  it('is so in an ordinary build, which has no seam', () => {
-    expect(asksBeaconServers(undefined)).toBe(true)
-  })
-
-  it('is not so in a test build unless a suite opts in', () => {
-    expect(asksBeaconServers(parseEthTestSeam(fixtures))).toBe(false)
-    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '0' }))).toBe(false)
-    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1' }))).toBe(true)
-  })
-})
-
-describe('parseEthTestSeam -- the clock of Gnosis Chain\'s light client', () => {
-  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
-
-  it('reads the instant a suite replaying recorded answers asked for', () => {
-    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_GNOSIS_CLOCK_MS: '1783000000000' })?.gnosisClockMs).toBe(1_783_000_000_000)
-  })
-
-  it('has none unless a suite names one that is a time, and none without the fixtures', () => {
-    expect(parseEthTestSeam(fixtures)?.gnosisClockMs).toBeUndefined()
-    for (const bad of ['soon', '-5', '0', '1.5', '']) expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_GNOSIS_CLOCK_MS: bad })?.gnosisClockMs, bad).toBeUndefined()
-    expect(parseEthTestSeam({ ORIVON_TEST_GNOSIS_CLOCK_MS: '1783000000000' })).toBeUndefined()
   })
 })
 

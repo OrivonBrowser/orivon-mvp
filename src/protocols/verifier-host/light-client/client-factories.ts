@@ -2,8 +2,6 @@
 // chain's factory makes, and holds nothing of the chain itself, so a chain whose client is built differently only adds an entry here.
 
 import type { LightClientNetwork } from '../chain-params.js'
-import type { ClientBuild } from '../protocol.js'
-import { gnosisFactory } from './gnosis-build.js'
 import { inRpcForm } from './rpc-form.js'
 
 /** The part of a Helios client the light client uses. */
@@ -13,12 +11,11 @@ export interface Helios {
   destroy: () => Promise<void>
 }
 
-/** What a client is given: the names of its lane for its two servers (never an address), the checkpoint it starts from, and the files of its package when it has one of its own. */
+/** What a client is given: the names of its lane for its two servers (never an address), and the checkpoint it starts from. */
 export interface ClientOptions {
   readonly executionRpc: string
   readonly consensusRpc: string
   readonly checkpoint: string
-  readonly build?: ClientBuild
 }
 
 export type ClientFactory = (options: ClientOptions) => Promise<Helios>
@@ -34,10 +31,10 @@ const ethereum = (network: 'mainnet' | 'sepolia' | 'hoodi'): ClientFactory => as
   }
 }
 
-/** Gnosis Chain's client is the build Orivon makes of Helios (`gnosis-build.ts`), loaded from its pinned files when the first one starts. `undefined`: this build has no client for the chain, and a light client for it does not start. */
+/** Gnosis Chain's client is the Helios package's: its page starts it (`gnosis-build.ts`), so the verifier host has none, and a light client of the host for the chain does not start. */
 export const CLIENT_FACTORIES: Readonly<Record<LightClientNetwork, ClientFactory | undefined>> = {
   mainnet: ethereum('mainnet'),
   sepolia: ethereum('sepolia'),
   hoodi: ethereum('hoodi'),
-  gnosis: gnosisFactory()
+  gnosis: undefined
 }

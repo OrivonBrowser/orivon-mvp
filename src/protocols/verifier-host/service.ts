@@ -29,7 +29,6 @@ import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
 import type { LightClientPace } from './pace.js'
-import { pinGnosisClock } from './light-client/clock.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
 import { TunnelLatch } from './tunnel-latch.js'
@@ -64,9 +63,7 @@ import { allowlisted } from './egress.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
-import { gnosisSources } from './gnosis-source.js'
 import type { LightClientNetwork } from './chain-params.js'
-import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
@@ -178,8 +175,6 @@ export interface RunningHost {
   tunnelForgotten: (route: AnsweredRoute) => void
   /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
-  /** Main's answer to Gnosis Chain's light client asking for a checkpoint. */
-  checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
   /** What the shell says about the hosts it serves from a copy it keeps: the set of them, or the answer to a request it was handed. */
   shell: (message: ShellServes | RelayToHost) => void
 }
@@ -191,7 +186,6 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
-  if (deps.fixturesAllowed && config.fixtureGnosisClockMs !== undefined) pinGnosisClock(config.fixtureGnosisClockMs)
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }
@@ -351,11 +345,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, nameRow, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
     ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
-  const checkpointAsker = createCheckpointAsker(deps.post)
-  const gnosisSourceOf = gnosisSources(config, deps, checkpointAsker)
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else nothing: the host runs no Ethereum light client. Gnosis Chain has its own (`gnosis-source.ts`); a test network is no network of this host. */
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else nothing: the host runs no Ethereum light client. A chain the Helios package serves, and a test network, are no network of this host. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
-    if (network === 'gnosis') return gnosisSourceOf(tunnel)
     if (network !== undefined && network !== 'mainnet') return offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
     return offEthSource('this host runs no Ethereum light client: Ethereum is read through the nodes the person ordered')
@@ -427,7 +418,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       latchOf(route === 'browser' ? undefined : route)?.forget()
     },
     callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
-    checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)

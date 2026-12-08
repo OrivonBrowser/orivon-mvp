@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { forgetSecrets, noteSecret, scrub } from '../../diagnostics/secret-scrub.js'
 import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from '../endpoints.js'
-import { effectiveEthServers, effectiveGnosisServers, ethServersLine, gnosisServersLine, noteEthSecrets, sameEthServers } from '../eth-servers.js'
+import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from '../eth-servers.js'
 import type { EthServerValues } from '../eth-servers.js'
 
 const KEY = 'FAKE-KEY-0123456789abcdef'
@@ -84,21 +84,7 @@ describe('effectiveGnosisServers', () => {
 
   it('leaves the Ethereum servers as they were', () => {
     expect(effectiveEthServers(orivon).executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
-    expect(sameEthServers(effectiveEthServers(orivon), effectiveGnosisServers(orivon))).toBe(false)
-  })
-})
-
-describe('sameEthServers', () => {
-  it('is true for the same servers however they were chosen, and false when one differs', () => {
-    expect(sameEthServers(effectiveEthServers(orivon), effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' }))).toBe(true)
-    expect(sameEthServers(effectiveEthServers(own(INFURA)), effectiveEthServers(own(INFURA)))).toBe(true)
-    expect(sameEthServers(effectiveEthServers(own(INFURA)), effectiveEthServers(own(`${INFURA}\n${HOME}`)))).toBe(false)
-    expect(sameEthServers(effectiveEthServers(own(INFURA)), effectiveEthServers(orivon))).toBe(false)
-    expect(sameEthServers(effectiveEthServers(own('', 'https://a.example.com')), effectiveEthServers(own('', 'https://b.example.com')))).toBe(false)
-  })
-
-  it('does not see an edit that changes nothing a request would use', () => {
-    expect(sameEthServers(effectiveEthServers({ choice: 'orivon', rpcs: INFURA, beacon: '' }), effectiveEthServers({ choice: 'orivon', rpcs: HOME, beacon: '' }))).toBe(true)
+    expect(effectiveGnosisServers(orivon).executionRpcs).not.toEqual(effectiveEthServers(orivon).executionRpcs)
   })
 })
 
@@ -147,42 +133,5 @@ describe('noteEthSecrets', () => {
       expect(scrub(line)).toBe(line)
       expect(scrub(`fetch ${ANKR} failed`)).toBe('fetch https://rpc.ankr.com/•••• failed')
     })
-  })
-})
-
-describe('ethServersLine', () => {
-  it('says nothing while Orivon\'s servers are asked', () => {
-    expect(ethServersLine(effectiveEthServers(orivon))).toBeUndefined()
-  })
-
-  it('names the person\'s servers masked, and the beacon server when it is theirs', () => {
-    const line = ethServersLine(effectiveEthServers(own(`${INFURA}\n${HOME}`, `https://beacon.example.com/${KEY}2`))) ?? ''
-    expect(line).toBe('light client asks your own servers: https://mainnet.infura.io/••••, http://192.168.1.20:8545; beacon https://beacon.example.com/••••')
-    expect(line).not.toContain(KEY)
-  })
-
-  it('says it asks Orivon\'s for the field the person left empty', () => {
-    expect(ethServersLine(effectiveEthServers(own('', 'https://beacon.example.com')))).toBe("light client asks your own servers: beacon https://beacon.example.com; Orivon's Ethereum servers")
-  })
-})
-
-describe('gnosisServersLine', () => {
-  it('says nothing while Orivon\'s servers are asked, whatever the person typed', () => {
-    expect(gnosisServersLine(effectiveGnosisServers(orivon))).toBeUndefined()
-  })
-
-  it('names Gnosis Chain\'s light client and the person\'s servers masked, and the beacon server when it is theirs', () => {
-    const line = gnosisServersLine(effectiveGnosisServers(own(`${INFURA}\n${HOME}`, `https://beacon.example.com/${KEY}2`))) ?? ''
-    expect(line).toBe('Gnosis light client asks your own servers: https://mainnet.infura.io/••••, http://192.168.1.20:8545; beacon https://beacon.example.com/••••')
-    expect(line).not.toContain(KEY)
-  })
-
-  it('says it asks Orivon\'s Gnosis servers for the field the person left empty, and not Ethereum\'s', () => {
-    expect(gnosisServersLine(effectiveGnosisServers(own('', 'https://beacon.example.com')))).toBe("Gnosis light client asks your own servers: beacon https://beacon.example.com; Orivon's Gnosis servers")
-    expect(gnosisServersLine(effectiveGnosisServers(own(HOME)))).toBe("Gnosis light client asks your own servers: http://192.168.1.20:8545; Orivon's Gnosis beacon server")
-  })
-
-  it('leaves the Ethereum line as it was', () => {
-    expect(ethServersLine(effectiveEthServers(own(HOME)))).toBe("light client asks your own servers: http://192.168.1.20:8545; Orivon's beacon server")
   })
 })

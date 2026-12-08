@@ -55,7 +55,7 @@ through the integration host, as an installed integration of that type runs.
 - **Hosts have no limit, and no budget stands in for one.** However many integrations are installed, a host starts
   when something needs it; under memory pressure the on-demand host used longest ago sleeps
   ([`integration-hosting.md`](../architecture/integration-hosting.md)). The nodes (Bitcoin, prices, THORNode, Boltz,
-  the Ethereum light client, IPFS, Swarm) run as pages and components in these hosts, over the grants their declarations
+  the Ethereum and Gnosis Chain light clients, IPFS, Swarm) run as pages and components in these hosts, over the grants their declarations
   ask; core's node library runs a WebAssembly node in a page. No process host exists for a package.
 - **Tests are split by who owns the promise.** A core test (`test/**`) proves what core promises to any integration,
   with the fixture integrations of `test/apps/` and never a package by name. A package proves its own behaviour in its
@@ -76,7 +76,6 @@ until it does:
 | The payment facilitators and executors | `src/main/payments/executors/`, `src/payments/facilitators/`, `src/payments/clients/` | S11a to S11f. The THORChain and Boltz packages import their clients until then |
 | Shell pages and health that still draw some built-ins from id tables | the networks, health and marks sources of `src/main/` | S13a, S13b: every row drawn the same way, built in or added |
 | The pages of the IPFS and Swarm packages, drawn from compiled modules of the browser, and the services behind them that run in the browser's main process (the IPFS node settings and pinning service, Swarm storage, the own Swarm node) | `src/renderer/pages/package-gui/`, `src/packages/ipfs/main/`, `src/main/swarm-publish/`, `src/main/verifier/swarm-storage.ts` | The IPFS and Swarm package GUIs, drawn as an added package's page is, with the powers any package page has |
-| Gnosis Chain's light client, a row of the nodes package's card | `src/main/verifier/gnosis-*.ts`, `src/main/integrations/builtins/network-nodes.ts` | The Gnosis Chain move into the Helios package |
 | The EthFS upload node, which runs in the main process | `src/main/network-nodes/`, `src/protocols/ethfs/` | The EthFS node's move into the EthFS package |
 | Libraries core's own code and the packages both import: the chains' payload codecs, decoders and screens of the Wallet System (`src/wallet/btc`, `eth`, `nostr`), and the address, reader and gateway code of the protocols (`src/protocols/ens`, `gateways`, `ipfs`, `ipfs-node`, `swarm`, `swarm-node`, `local-node`), with the publishing gate and the preview tab (`src/main/announce/`, `src/main/preview/`) | those folders | Each leaves when its last core reader does; the guard lists them with a baseline that only shrinks |
 

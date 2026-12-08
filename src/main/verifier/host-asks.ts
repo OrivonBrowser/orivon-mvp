@@ -1,7 +1,6 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
 // which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
-// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint Gnosis Chain's
-// light client asks for when it starts. Each is forgotten when the host that made it is gone.
+// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
 import type { EthNodeState, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
@@ -53,8 +52,6 @@ export type ChosenProtocolRowOf = (handle: string, scheme: string, chosen: Chose
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
   readonly send?: (message: ToHost) => void
-  /** Finds a fresh checkpoint for the light client of Gnosis Chain that is starting; none when it may ask no server. */
-  readonly checkpoints?: { readonly fresh: (network: 'gnosis') => Promise<string | undefined> }
   /** The name relay's lookup while it runs, read at each ask; none while no relay does, and the host then looks the name up itself. */
   readonly relayLookup?: () => RelayHostLookup | undefined
   /** The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it (`verifierMountSpace`); without it a row is handed the host's key. */
@@ -68,7 +65,7 @@ export interface HostAsksOptions {
 }
 
 export interface HostAsks {
-  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
     repliedReaders: RepliedClaims
@@ -79,7 +76,6 @@ export interface HostAsks {
     gatherCancel: (id: number) => void
     protocolCall: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
     protocolCancel: (id: number) => void
-    checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
     readerWord: (id: number, row: string) => void
     addressLookup: (id: number, host: string) => void
   }
@@ -105,7 +101,6 @@ export interface HostAsks {
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
   const { mountSpace, partitionSalt, inFlight } = options
-  const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
   let protocolProviderOf: ProtocolProviderOf = () => undefined
@@ -206,12 +201,6 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
         answerAddressLookup(options.relayLookup?.(), id, host).then((answer) => {
           if (asked === generation) reply(answer)
         }).catch(() => { console.error('[verifier] an address answer could not be sent to the host') })
-      },
-      checkpointWanted: (message) => {
-        const asked = generation
-        checkpoints.fresh(message.network).then((root) => {
-          if (asked === generation) reply({ type: 'checkpoint-given', id: message.id, ...(root !== undefined && { root }) })
-        }).catch((error: unknown) => { console.error('[verifier] could not answer a light client\'s ask for a checkpoint:', error) })
       }
     }),
     standardsFrom: (found) => { standards = found },

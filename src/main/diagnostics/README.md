@@ -74,7 +74,7 @@ newest 30 and live in memory for the run: a failure is worth reporting while the
 them would outlive the build that explains them. When a report is about a note and the ring has since lost its line, the
 log starts with that line, kept with the note, so the detail is not gone before it is read.
 
-**A report states where each node stood, in words and a flag.** The `diagnostics` block lists the Ethereum light client, the IPFS node, the
+**A report states where each node stood, in words and a flag.** The `diagnostics` block lists the IPFS node, the
 Swarm node and the Nym tunnel as the Available networks popup shows them: the status word on the card, how the card counts (its
 tone) and whether the person switched it on. Nothing else about a node goes in it, no address, port or message, and
 `buildDiagnostics` copies those four fields and no more, so a reader that knows more cannot widen it. `report-runner.ts` reads it at

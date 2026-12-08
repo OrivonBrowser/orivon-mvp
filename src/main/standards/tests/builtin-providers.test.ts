@@ -6,7 +6,6 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
@@ -236,12 +235,6 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(await answer(null)).toBe('invalid')
   })
 
-  it('says Gnosis Chain\'s provider is switched off while the browser says the light client is, and is never read as off when the browser says nothing; the test node is never off', () => {
-    expect(createEthNetProvider(verifierOf(), { ...env, lightClientOff: () => true }).switchedOff).toBeUndefined()
-    expect(createGnosisNetProvider(verifierOf(), { ...env, lightClientOff: () => true }).switchedOff?.()).toBe(true)
-    expect(createGnosisNetProvider(verifierOf(), env).switchedOff).toBeUndefined()
-  })
-
   it('answers unavailable for a call whose context it did not get from the router', async () => {
     const provider = createEthNetProvider(verifierOf(), env)
     expect(await failure(provider.call('ETH_NET_0_1', 'chainId', [], { ...ctx }))).toBe('unavailable')
@@ -326,17 +319,17 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Gnosis Chain\'s light client 2, by Orivon', () => {
+  it('rates no provider of this build: what the browser ships as an integration is rated by the Web3 Score provider, never by itself', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([GNOSIS_NET_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION)).toEqual([])
+    expect(levels.levelOf('builtin-gnosis')).toBe('not rated')
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(connectionLine(levels.levelOf(GNOSIS_NET_PROVIDER_ID))).toBe('Integration L2 · Orivon')
+    expect(connectionLine({ level: 2, by: 'Orivon' })).toBe('Integration L2 · Orivon')
     expect(connectionLine(levels.levelOf('someone-else'))).toBe('Integration not rated')
   })
 })

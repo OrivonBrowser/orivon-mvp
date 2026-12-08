@@ -23,7 +23,6 @@ import { delay, evaluateRetrying, findChrome, findViewShowing, tabViews, waitFor
 // Re-exported for a window a spec opens after launch: launchElectron has already waited for the first one.
 export { waitForChromeReady }
 import { ProtocolAddresses } from '../../src/protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../src/protocols/builtin.js'
 import { NameRouter } from '../../src/protocols/name-router.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
@@ -358,7 +357,7 @@ export async function asPage<T> (
  */
 const NAMES_ON_ROWS = new NameRouter()
 NAMES_ON_ROWS.setGroups(['.eth', '.og'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
-const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS, NAMES_ON_ROWS)
+const ADDRESSES_ON_IPFS = new ProtocolAddresses([], NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 
 /** The address the bar shows for `url` once a page served from IPFS has loaded: a `.eth` name under `ipfs://`. */

@@ -420,7 +420,6 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 | `builtin:ethfs` (the EthFS upload node) | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry; core still holds it, planned to join the EthFS package |
-| `builtin:gnosis-light-client` (Gnosis Chain's light client) | Network node (ordered), `GNOSIS_NET_0_1_READONLY` | provides `GNOSIS_NET_0_1_READONLY` and `GNOSIS_NET_0_1` | its row in the registry; core still holds it, planned to join the Helios package |
 
 **Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
 `src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its

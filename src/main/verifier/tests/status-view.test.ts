@@ -2,7 +2,6 @@ import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { describe, expect, it } from 'vitest'
 import { ipfsNodeView, lightClientView, swarmNodeView } from '../status-view.js'
 import type { VerifierFacts } from '../status-view.js'
-import type { GnosisClientView } from '../gnosis-view.js'
 
 const ENDPOINTS = { gateways: ['https://gw'], swarmEndpoints: ['https://bzz'], ipnsNameServices: ['https://names'], dnsOverHttps: ['https://doh'] }
 
@@ -20,18 +19,12 @@ describe('lightClientView', () => {
     ])
   })
 
-  it('carries Gnosis Chain\'s light client as its own view, once something has read the chain, and nothing before', () => {
-    const gnosis = { state: 'synced', summary: 'Following Gnosis Chain.' } as unknown as GnosisClientView
-    expect(lightClientView(facts({})).gnosis).toBeUndefined()
-    expect(lightClientView(facts({ gnosis: { status: { state: 'off' }, view: gnosis } })).gnosis).toBe(gnosis)
-  })
-
   it('carries the Swarm node as its words, when this run uses it', () => {
     expect(lightClientView(facts({})).swarmNode).toBeUndefined()
     expect(lightClientView(facts({ swarmNode: { state: 'ready', peers: 3 } })).swarmNode).toEqual(swarmNodeView({ state: 'ready', peers: 3 }))
   })
 
-  it('carries no state, summary, checkpoint or block of an Ethereum light client', () => {
+  it('carries no state, summary, checkpoint or block of a light client, whose state is its package\'s page', () => {
     expect(Object.keys(lightClientView(facts({}))).sort()).toEqual(['endpoints'])
   })
 })

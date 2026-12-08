@@ -7,7 +7,6 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
-import type { LightClientReport } from '../verifier/status-view.js'
 
 export type NetworkId = 'ipfs' | 'swarm' | 'nym'
 export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running'
@@ -96,14 +95,6 @@ export interface NetworkFacts {
   readonly now: number
   /** Every installed integration row, and the built-in Account: the other built-in rows have the cards above. */
   readonly integrations: readonly IntegrationFacts[]
-  /** What the Gnosis Chain light client's report reading needs (`gnosisReading`); it has no card. */
-  readonly lightClient: {
-    readonly view: LightClientReport
-    /** The person's switch (`web3.nodeLightClient`). */
-    readonly enabled: boolean
-    /** The run was started with the light client forced off from outside: the switch cannot change it. */
-    readonly forcedOff: boolean
-  }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
   /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
@@ -171,22 +162,6 @@ export function processMetrics (process: ProcessFacts | undefined, now: number):
     ...(process.cpuPercent === undefined ? [] : [{ label: 'CPU', value: `${String(Math.round(process.cpuPercent))}%` }]),
     ...(process.startedAt === undefined ? [] : [{ label: 'Running for', value: durationWords(Math.max(0, now - process.startedAt)) }])
   ]
-}
-
-/**
- * Gnosis Chain's light client as a report reads it: one reading, with no card on the popup, since it runs only while something reads the chain and
- * is off the rest of the time. Words and a flag, never an address or a reason.
- */
-export function gnosisReading (facts: NetworkFacts['lightClient']): { readonly id: 'gnosis', readonly status: StatusWord, readonly tone: Tone, readonly on: boolean } {
-  const on = facts.enabled && !facts.forcedOff
-  if (!on) return { id: 'gnosis', status: 'Off', tone: 'idle', on }
-  switch (facts.view.gnosis?.state) {
-    case undefined: case 'off': return { id: 'gnosis', status: 'Asleep', tone: 'idle', on }
-    case 'starting': return { id: 'gnosis', status: 'Starting', tone: 'busy', on }
-    case 'syncing': return { id: 'gnosis', status: 'Syncing', tone: 'busy', on }
-    case 'synced': return { id: 'gnosis', status: 'Running', tone: 'ok', on }
-    case 'failed': return { id: 'gnosis', status: 'Not running', tone: 'bad', on }
-  }
 }
 
 /** What an IPFS node that is not the source means: the gateways answer for it while their row is On, else the next IPFS row in the order does. */

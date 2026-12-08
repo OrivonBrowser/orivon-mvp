@@ -32,9 +32,6 @@ const remove = vi.hoisted(() => vi.fn())
 const devNames = vi.hoisted(() => ({ names: [] as string[] }))
 const registered = vi.hoisted(() => ({ headersReceived: [] as Array<{ order: number, filter: { urls: string[], types?: string[] } }>, beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>>, beforeSendHeaders: 0, stamps: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>> }))
 
-/** The files of Gnosis Chain's light client are read from the disk, which a test on fake time cannot wait for. */
-vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => ({ ok: false, reason: 'the files are not in a test' }) }))
-
 vi.mock('electron', () => ({
   app: {
     on: vi.fn(),
@@ -58,20 +55,6 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onBeforeRedirect: () => ({ remove }),
     onErrorOccurred: () => ({ remove })
   })
-}))
-
-/** What the beacon servers answer: by exact URL, or by origin for the finalized header. Any other URL under a served origin is a 404; an origin with no answer is unreachable. */
-const beacon = vi.hoisted(() => ({ asked: [] as string[], answers: new Map<string, unknown>(), origins: new Set<string>() }))
-
-vi.mock('../checkpoint-fetch-net.js', () => ({
-  beaconJson: async (url: string) => {
-    beacon.asked.push(url)
-    const { origin, pathname } = new URL(url)
-    const answer = beacon.answers.get(url) ?? (pathname === '/eth/v1/beacon/headers/finalized' ? beacon.answers.get(origin) : undefined)
-    if (answer !== undefined) return answer
-    if (beacon.origins.has(origin) || beacon.answers.has(origin)) throw new (await import('../checkpoint-fetch.js')).NotFoundAnswer('404')
-    throw new Error('unreachable')
-  }
 }))
 
 vi.mock('../../dev/eth-resolver.js', () => ({
@@ -118,9 +101,6 @@ describe('the verifier subsystem', () => {
     delete process.env['ORIVON_ETH_LIGHT_CLIENT']
     delete process.env['ORIVON_TEST_ETH_FIXTURES']
     devNames.names = []
-    beacon.asked.length = 0
-    beacon.answers.clear()
-    beacon.origins.clear()
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
@@ -548,14 +528,13 @@ describe('the verifier subsystem', () => {
     const subsystem = await import('../verifier-subsystem.js')
     await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
-    const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } }>).find((message) => message.type === 'start')
+    const started = (index: number): { config?: { lightClient?: unknown } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown } }>).find((message) => message.type === 'start')
     let enabled = true
     subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
     expect(started(0)?.config?.lightClient, 'the host runs no Ethereum light client of its own').toBeUndefined()
-    expect(started(0)?.config?.gnosis?.off ?? '').not.toMatch(/switched off/)
     enabled = false
     subsystem.lightClientSettingChanged()
     expect(forks()[0]?.killed).toBe(true)
@@ -564,7 +543,6 @@ describe('the verifier subsystem', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(forks()).toHaveLength(2)
     expect(started(1)?.config?.lightClient).toBeUndefined()
-    expect(started(1)?.config?.gnosis?.off).toMatch(/switched off/)
   })
 
   it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {

@@ -11,8 +11,8 @@ import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { NameOutcome } from '../name-outcome.js'
 import type { LightClientNetwork } from './chain-params.js'
-import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
-import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
+import type { LightClientConfig, LightClientState } from './light-client-protocol.js'
+import type { CheckpointFound } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply } from './eth-node-protocol.js'
@@ -228,8 +228,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
-  /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: the instant, in ms, Gnosis Chain's light client reads as the time, so answers recorded from the chain are replayed while they are still checked against a time (`pinGnosisClock`). */
-  readonly fixtureGnosisClockMs?: number
   /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
   readonly ethProviders?: readonly EthProviderEntry[]
   /**
@@ -238,8 +236,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
-  /** Gnosis Chain's light client, started by a read that names `gnosis` and stopped after a while with none. */
-  readonly gnosis?: GnosisHostConfig
 }
 
 /**
@@ -394,7 +390,6 @@ export type ToHost =
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
   | ProtocolReplyMessage
   | CallProgressMessage
-  | CheckpointGiven
   | ShellServes
   | RelayToHost
   | AddressAnswer
@@ -405,10 +400,8 @@ export type FromHost =
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
-  /** A light client's own report of its state, which the host turns into `gnosis-status` for Gnosis Chain's; main takes no other. */
+  /** A light client's own report of its state, as `startHeliosLightClient` hands it to whoever runs the client. The host runs none, so main takes none. */
   | { readonly type: 'status', readonly status: LightClientState }
-  /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
-  | { readonly type: 'gnosis-status', readonly status: LightClientState }
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
@@ -439,7 +432,6 @@ export type FromHost =
   | { readonly type: 'gather-cancel', readonly id: number }
   | ProtocolCallMessage
   | ProtocolCancelMessage
-  | CheckpointWanted
   | RelayFromHost
   | AddressLookupAsk
   | ReaderWordAsk

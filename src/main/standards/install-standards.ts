@@ -65,8 +65,6 @@ export interface InstallStandardsInputs {
   /** The Web3 Score providers' side of an installed provider's level: they judge the integration that answers as they judge any other. */
   readonly integrationScores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> & Partial<Pick<MixedScoreClient, 'integrationPending'>>
   readonly verifier: BuiltinVerifier
-  /** Whether the light client is switched off, by the person or by the run; without it the light client's providers are never read as off. */
-  readonly lightClientOff?: () => boolean
   /** What the person's model connections are given of the browser; without it there are none. */
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
@@ -106,7 +104,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, lightClientOff, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -120,7 +118,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
-    ...(lightClientOff !== undefined && { lightClientOff }),
     noteLogRead: logReads.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),

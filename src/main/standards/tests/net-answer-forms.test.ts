@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLIENT_FACTORIES } from '../../../protocols/verifier-host/light-client/client-factories.js'
-import { GnosisProvider } from '../../../protocols/verifier-host/light-client/gnosis-build.js'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -8,19 +7,17 @@ import { ACCOUNT, ANSWER, CODE, PLAIN_CALL, ethRpcHandler } from '../../../../te
 import { loadAnswers } from '../../../../test/support/gnosis-replay-support.ts'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import type { CodeProvider, ProviderContext } from '../standard-router.js'
 
-// What the module promises a page is the same on both chains: amounts of wei are hexadecimal strings, counts and block numbers are integers, addresses and hashes are
-// 0x and hexadecimal. The shape language says only "a string" of an amount, so nothing but this file notices a provider that gives a decimal one. Each function of
-// GNOSIS_NET_0_1 is asked of both chains' providers, over four sources: the answers recorded from Gnosis Chain, the Gnosis build as its WebAssembly answers, the
-// fixture endpoint that stands in for an Ethereum node, and the Ethereum package as its WebAssembly answers. The forms of the host's reply and of the page's value
-// are asserted by the same two functions for every source, so the chains cannot drift apart.
+// What the module promises a page is the same whatever answers the host's read: amounts of wei are hexadecimal strings, counts and block numbers are integers, addresses
+// and hashes are 0x and hexadecimal. The shape language says only "a string" of an amount, so nothing but this file notices a provider that gives a decimal one. Each
+// function of ETH_NET_0_1 is asked of the Ethereum provider over two sources: the fixture endpoint that stands in for an Ethereum node, and the Ethereum package as its
+// WebAssembly answers. The forms of the host's reply and of the page's value are asserted by the same two functions for every source.
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
 const { createHeliosProvider } = await import('@a16z/helios')
 
 type Ask = (method: string, params: readonly unknown[]) => Promise<unknown>
-type Code = 'ETH_NET_0_1' | 'GNOSIS_NET_0_1'
+type Code = 'ETH_NET_0_1'
 
 const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/
 const HASH = /^0x[0-9a-f]{64}$/
@@ -30,7 +27,6 @@ const HASH_ZERO = `0x${'00'.repeat(32)}`
 const integer = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 const recording = await loadAnswers()
-const recorded = recording.reads.expected
 const { address: TOKEN, transactionHash: TRANSACTION, logFilter: FILTER } = recording.reads
 
 /** What the Ethereum package's WebAssembly answered for a read of WETH, a log of it and the receipt of that log's transaction (trimmed to the log), and a blob transaction's receipt. */
@@ -77,40 +73,8 @@ const ETHEREUM_BLOB_RECEIPT = {
   from: '0x98245d0adf4595c66f0a9db8e13c44cbff6be459',
   to: '0x002bde9b0c0857aee2cffdea6b8723eaf5989449'
 }
-const GNOSIS_BLOB_RECEIPT = {
-  ...ETHEREUM_BLOB_RECEIPT,
-  cumulativeGasUsed: '0x6c67ff',
-  transactionIndex: '0x3e',
-  blockNumber: '0x2ede60a',
-  blockHash: '0x2b8a73b9e5282318ac9e54e66022daeb41562a07049ecdc989d45889073a9da6',
-  gasUsed: '0x362f7',
-  effectiveGasPrice: '0x12',
-  blobGasUsed: '0x20000',
-  blobGasPrice: '0x3b9aca00'
-}
-/** The two answers of a package's WebAssembly that are not the RPC's own form: a balance in decimal, and a count as a number. */
+/** An answer of the package's WebAssembly that is not the RPC's own form: a balance in decimal. */
 const ETHEREUM_RAW_BALANCE = '2111194468315723844016384'
-const GNOSIS_RAW_BALANCE = '40468937782008762008134346'
-
-const mapsOf = (value: unknown): unknown => Array.isArray(value)
-  ? value.map(mapsOf)
-  : value !== null && typeof value === 'object' ? new Map(Object.entries(value).map(([key, field]) => [key, mapsOf(field)])) : value
-
-/** The Gnosis build's client over `answers`, as its WebAssembly gives them: maps for objects, a decimal balance, a number for a count. */
-function gnosisBuildAsk (answers: { balance: string, receipt: (hash: unknown) => unknown }): Ask {
-  const methods: Record<string, (...args: unknown[]) => unknown> = {
-    chain_id: () => 100,
-    get_block_number: () => recorded['blockNumber'],
-    get_balance: () => answers.balance,
-    get_transaction_count: () => 1,
-    get_code: () => recorded['getCode'],
-    call: (transaction) => (transaction as { data?: string }).data === '0x313ce567' ? recorded['callDecimals'] : recorded['callBalanceOf'],
-    get_logs: () => mapsOf(recorded['getLogs']),
-    get_transaction_receipt: (hash) => mapsOf(answers.receipt(hash))
-  }
-  const provider = new GnosisProvider(methods)
-  return async (method, params) => await provider.request({ method, params })
-}
 
 /** The Ethereum package's provider, started by the factory the light client uses, over answers in the forms the package gives them. */
 async function ethereumPackageAsk (balance: string): Promise<Ask> {
@@ -132,14 +96,6 @@ async function ethereumPackageAsk (balance: string): Promise<Ask> {
   const helios = await CLIENT_FACTORIES.mainnet!({ executionRpc: 'https://direct-execution.orivon.invalid', consensusRpc: 'https://direct-consensus.orivon.invalid', checkpoint: HASH_ZERO })
   return async (method, params) => await helios.request({ method, params })
 }
-/** The answers recorded from Gnosis Chain, as the host gave them to the provider. */
-const recordedAsk: Ask = async (method, params) => {
-  const key: Record<string, string> = { eth_chainId: 'chainId', eth_blockNumber: 'blockNumber', eth_getBalance: 'getBalance', eth_getTransactionCount: 'getTransactionCount', eth_getCode: 'getCode', eth_getLogs: 'getLogs', eth_getTransactionReceipt: 'getTransactionReceipt' }
-  const name = method === 'eth_call' ? ((params[0] as { data: string }).data === '0x313ce567' ? 'callDecimals' : 'callBalanceOf') : key[method]
-  if (name === undefined) throw new Error(`the recording holds no ${method}`)
-  return recorded[name]
-}
-
 /** The fixture endpoint that stands in for an Ethereum node, and Ethereum's own log and receipt where it holds none. */
 const fixtureAsk: Ask = async (method, params) => {
   if (method === 'eth_getLogs') return [ETHEREUM_LOG]
@@ -158,8 +114,6 @@ interface Source {
 }
 
 const SOURCES: readonly Source[] = [
-  { name: 'Gnosis Chain, as recorded', code: 'GNOSIS_NET_0_1', ask: async () => recordedAsk, blobs: false },
-  { name: 'the Gnosis build, as its WebAssembly answers', code: 'GNOSIS_NET_0_1', ask: async () => gnosisBuildAsk({ balance: GNOSIS_RAW_BALANCE, receipt: (hash) => hash === BLOB_HASH ? GNOSIS_BLOB_RECEIPT : recorded['getTransactionReceipt'] }), blobs: true },
   { name: 'the fixture endpoint of Ethereum', code: 'ETH_NET_0_1', ask: async () => fixtureAsk, blobs: true },
   { name: 'the Ethereum package, as its WebAssembly answers', code: 'ETH_NET_0_1', ask: async () => await ethereumPackageAsk(ETHEREUM_RAW_BALANCE), blobs: true }
 ]
@@ -286,7 +240,7 @@ function providerOf (code: Code, ask: Ask, seen: Map<string, unknown>): CodeProv
     },
     verifierIpfsGet: unused, verifierIpfsPins: unused, verifierNameRecords: unused
   } as unknown as BuiltinVerifier
-  return code === 'ETH_NET_0_1' ? createEthNetProvider(verifier, env) : createGnosisNetProvider(verifier, env)
+  return createEthNetProvider(verifier, env)
 }
 
 beforeEach(() => { vi.mocked(createHeliosProvider).mockReset() })
@@ -313,19 +267,9 @@ describe.each(SOURCES)('$name', (source) => {
   })
 })
 
-describe('the two chains\' packages', () => {
-  it('give the same balance as the same quantity whatever form their WebAssembly writes it in', async () => {
-    const gnosis = providerOf('GNOSIS_NET_0_1', await SOURCES[1]!.ask(), new Map())
-    const ethereum = providerOf('ETH_NET_0_1', await SOURCES[3]!.ask(), new Map())
-    expect(await gnosis.call('GNOSIS_NET_0_1', 'getBalance', [TOKEN], ctx)).toBe(`0x${BigInt(GNOSIS_RAW_BALANCE).toString(16)}`)
+describe('the Ethereum package', () => {
+  it('gives the balance as a quantity whatever form its WebAssembly writes it in', async () => {
+    const ethereum = providerOf('ETH_NET_0_1', await SOURCES[1]!.ask(), new Map())
     expect(await ethereum.call('ETH_NET_0_1', 'getBalance', [TOKEN], ctx)).toBe(`0x${BigInt(ETHEREUM_RAW_BALANCE).toString(16)}`)
-    expect(await gnosis.call('GNOSIS_NET_0_1', 'getTransactionCount', [TOKEN], ctx)).toBe(await ethereum.call('ETH_NET_0_1', 'getTransactionCount', [TOKEN], ctx))
-  })
-
-  it('the forms this file asserts hold for the recording\'s own answers before any client is involved', () => {
-    expect(recorded['getBalance']).toMatch(QUANTITY)
-    expect(recorded['getTransactionCount']).toMatch(QUANTITY)
-    expect(recorded['chainId']).toMatch(QUANTITY)
-    expect(recorded['blockNumber']).toMatch(QUANTITY)
   })
 })

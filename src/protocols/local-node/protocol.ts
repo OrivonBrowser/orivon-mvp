@@ -1,4 +1,4 @@
-// What the shell and a local node's utility process say to each other over
+// What the shell and a local node run as a process of its own say to each other over
 // its parent port. Plain data only: it is structured-cloned.
 
 /** A file the build pins: its exact size and sha256, compiled into the app from the manifest. */
