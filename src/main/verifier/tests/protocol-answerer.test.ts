@@ -239,6 +239,30 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
   })
 
+  it('binds a mount id again for the next scope under a new handle and for the row of the integration once it is added, and refuses it for a second row of one scope', async () => {
+    const { answerer, scopes } = harness()
+    scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
+    const first = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
+    await answerer.answer(mount(first), 1)
+    scopes.clear()
+    // The site was closed and opened again: each scope has a handle of its own, and the integration hands the id it handed before.
+    scopes.set('s0123456789ac\nfixproto\nNEXTtokenNEXTtokenNEXTA', PRINCIPAL)
+    const next = { row: 's0123456789ac', scope: 'NEXTtokenNEXTtokenNEXTA' }
+    expect(await answerer.answer(mount({ ...next, id: 4 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(next), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(first), 1)).toEqual({ ok: false, code: 'denied' })
+    // The person adds the integration: it runs again under its row, and its first mount has the id the site's copy handed.
+    scopes.clear()
+    expect(await answerer.answer(mount({ id: 5 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(next), 1)).toEqual({ ok: false, code: 'denied' })
+    // Two rows of one scope that hand one id are a collision of mounts that are both live.
+    scopes.set('s0123456789ad\nfixproto\nBOTHtokenBOTHtokenBOTHA', PRINCIPAL)
+    scopes.set('s0123456789ae\nfixproto\nBOTHtokenBOTHtokenBOTHA', PRINCIPAL)
+    expect(await answerer.answer(mount({ row: 's0123456789ad', scope: 'BOTHtokenBOTHtokenBOTHA', id: 6 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ row: 's0123456789ae', scope: 'BOTHtokenBOTHtokenBOTHA', id: 7 }), 1)).toEqual({ ok: false, code: 'invalid' })
+  })
+
   it('refuses a mount id the provider hands to a second space, since the first space\'s files would be read through it', async () => {
     const { answerer } = harness()
     await answerer.answer(mount(), 1)
