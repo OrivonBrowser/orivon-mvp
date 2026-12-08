@@ -318,6 +318,21 @@ describe('Slots with a cap on those behind while a task in front waits or runs',
     await slots.finish()
   })
 
+  it('says whether a task in front waits or runs, as it is now: not for those behind, and not once the last in front has ended', async () => {
+    const slots = new Slots(1, 1)
+    expect(slots.frontBusy).toBe(false)
+    const gate = deferred<void>()
+    const behindRun = slots.run(async () => { await gate.promise }, undefined, behind)
+    await settle()
+    expect(slots.frontBusy).toBe(false)
+    // A task in front that waits for the slot counts as much as one that runs.
+    const front = slots.run(async () => undefined)
+    expect(slots.frontBusy).toBe(true)
+    gate.resolve()
+    await Promise.all([behindRun, front])
+    expect(slots.frontBusy).toBe(false)
+  })
+
   it('is no cap at all when none is given', async () => {
     const slots = pool(2, undefined)
     slots.add('h1', behind)

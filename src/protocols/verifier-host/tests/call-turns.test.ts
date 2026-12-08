@@ -104,6 +104,37 @@ describe('the calls of a row', () => {
     await Promise.all(done)
   })
 
+  it('tell a call only being kept for later to give way while a call something waits on is queued or running in its space, and not before or after, nor for another space\'s', async () => {
+    const turns = new CallTurns()
+    const gives = async (space: string, claim?: { behind: boolean }): Promise<boolean> => await turns.run('row', space, async ({ givesWay }) => givesWay, undefined, claim)
+    expect(await gives('space', { behind: true })).toBe(false)
+    const page = held()
+    const reading = turns.run('row', 'space', page.task)
+    await tick()
+    expect(await gives('space', { behind: true })).toBe(true)
+    expect(await gives('space')).toBe(false)
+    expect(await gives('other', { behind: true })).toBe(false)
+    page.finish()
+    await reading
+    expect(await gives('space', { behind: true })).toBe(false)
+  })
+
+  it('tell a call that waited for its turn to give way by what its claim says at its turn: one a call in front joined while it waited does not, one nobody joined does', async () => {
+    const turns = new CallTurns()
+    const running = counter()
+    const hogs = Array.from({ length: SPACE_CALLS_AT_ONCE }, () => held(running))
+    const busy = hogs.map(async (call) => await turns.run('row', 'space', call.task))
+    const joined = { behind: true }
+    const alone = { behind: true }
+    const waiting = [joined, alone].map(async (claim) => await turns.run('row', 'space', async ({ givesWay }) => givesWay, undefined, claim))
+    await tick()
+    joined.behind = false
+    for (const call of hogs.slice(0, 2)) call.finish()
+    expect(await Promise.all(waiting)).toEqual([false, true])
+    for (const call of hogs.slice(2)) call.finish()
+    await Promise.all(busy)
+  })
+
   it('refuse a space\'s call past the queue it may have, and take it again once the queue has room', async () => {
     const turns = new CallTurns()
     const running = counter()

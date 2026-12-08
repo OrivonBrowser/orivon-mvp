@@ -81,9 +81,14 @@ export class Slots {
     return this.active < this.limit && this.waiting.length === 0
   }
 
+  /** Whether a task in front, one something waits on, is waiting for a slot or running in one. Read live: it is false again the moment the last of them ends. */
+  get frontBusy (): boolean {
+    return this.runningFront > 0 || this.waiting.some((waiter) => waiter.claim?.behind !== true)
+  }
+
   /** Whether a task with `claim` is past the cap on those behind: one behind arrives while a task in front waits or runs and the tasks behind that run are all the cap allows. */
   private capped (claim: SlotClaim | undefined): boolean {
-    return claim?.behind === true && this.behindWhileFront !== undefined && this.runningBehind >= this.behindWhileFront && (this.runningFront > 0 || this.waiting.some((waiter) => waiter.claim?.behind !== true))
+    return claim?.behind === true && this.behindWhileFront !== undefined && this.runningBehind >= this.behindWhileFront && this.frontBusy
   }
 
   private take (): Waiter | undefined {
