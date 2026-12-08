@@ -21,7 +21,7 @@ import { rowSourcesOf } from './scheme-claims.js'
 import { hostShell } from './shell-serves.js'
 import { gnosisConfig } from './gnosis-config.js'
 import type { GnosisConfigDeps } from './gnosis-config.js'
-import { ethTestSeam } from './test-seam.js'
+import { ethTestSeam, loadOrderOverrideLine, tellOverrideOnce } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
 
@@ -60,8 +60,11 @@ const declaredGateways = (row: LoadRow): boolean => row.id.includes('#') && row.
  * whatever the person's order says: the build's fixture gateways are what it reads. A build that names a stand-in for the node (`ORIVON_TEST_IPFS_NODE`) reads IPFS from that node as the person's order
  * says, the gateways' row in the mode the order gives it (Ask in a fresh profile), so a second source, an offer or an Off row follows the rows as it does for a person. Every other row stays as it is.
  */
-export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
+export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined, tell: (line: string) => void = tellOverrideOnce): readonly LoadRow[] {
   if (seam === undefined || seam.ipfsNode !== undefined) return rows
+  // A test build says so in the app log when it reads a row the person's order does not have On as On, so a log shows why a read went through public gateways.
+  const overridden = rows.filter((row) => declaredGateways(row) && row.mode !== 'on')
+  if (overridden.length > 0) tell(loadOrderOverrideLine(overridden.map((row) => row.id)))
   return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 

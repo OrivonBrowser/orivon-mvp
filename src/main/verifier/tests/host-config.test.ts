@@ -94,6 +94,31 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     const mine = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
     expect(effectiveLoadOrder(mine, seam()).find((row) => row.id === 'https')?.mode).toBe('ask')
   })
+
+  describe('the line a test build tells when it overrides the person\'s order', () => {
+    const told = (rows: readonly LoadRow[], seamValue: EthTestSeam | undefined): string[] => {
+      const lines: string[] = []
+      effectiveLoadOrder(rows, seamValue, (line) => { lines.push(line) })
+      return lines
+    }
+
+    it('names the gateways rows it turned On and why, once the person\'s order had them on Ask or Off and the build runs no node stand-in', () => {
+      expect(told(rowsOf('on', 'ask'), seam())).toEqual([`[test] the load order's gateways rows read as On (${GATEWAYS}): this test build runs no IPFS node stand-in (ORIVON_TEST_IPFS_NODE)`])
+      expect(told(rowsOf('on', 'off'), seam())).toHaveLength(1)
+    })
+
+    it('is not told when the order already has the gateways On, so nothing was overridden', () => {
+      expect(told(rowsOf('off', 'on'), seam())).toEqual([])
+    })
+
+    it('is not told when a stand-in is set, where the order is the person\'s', () => {
+      expect(told(rowsOf('on', 'ask'), seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } }))).toEqual([])
+    })
+
+    it('is not told in a build that is not a test build', () => {
+      expect(told(rowsOf('on', 'ask'), undefined)).toEqual([])
+    })
+  })
 })
 
 describe('swarmEndpoints', () => {
