@@ -83,7 +83,7 @@ export function withWalletTestValue (current, phrase) {
 
 /**
  * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the wait before the IPFS node is asked again is in it (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, the name a spec has always used): the IPFS package's reader
- * is the one that asks the node, so it is handed the wait under its package name as `{"retryWaitMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept, and a wait
+ * and its node's page are the ones that ask the node, so they are handed the wait under the package name as `{"retryWaitMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept, and a wait
  * that is not a positive whole number adds none.
  * @param {string | undefined} current
  * @param {string | undefined} waitMs

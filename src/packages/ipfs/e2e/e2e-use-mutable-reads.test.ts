@@ -1,4 +1,4 @@
-// What a page reads of a name that changes through orivon.use, from a real page in the real shell, against fixture nodes: IPFS_0_3
+// What a page reads of a name that changes through orivon.use, from a real page in the real shell, against fixture nodes (the Swarm one at the port the package's declaration lists): IPFS_0_3
 // reads the content an IPNS key points at now (`nameGet`, and `resolve` for its content id and sequence), and SWARM_0_3 reads the file
 // of the newest update of a Swarm feed (`feedGet`). Each read is the address bar's own check (a signed record at a sequence that never
 // goes back, or a feed update signed by the feed's owner), and a public gateway beside the node must never be asked.
@@ -10,10 +10,10 @@ import { CID } from 'multiformats/cid'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
-import { startSwarmFixture } from '../../../../test/apps/swarm-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { listSwarmNode, startSwarmNode } from '../../../../test/support/swarm-fixture.js'
 import { openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 
@@ -32,13 +32,15 @@ let app: ElectronApplication
 let chrome: Page
 let ipfs: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
-let swarm: Awaited<ReturnType<typeof startSwarmFixture>>
+let swarm: Awaited<ReturnType<typeof startSwarmNode>>
+let listing: Awaited<ReturnType<typeof listSwarmNode>>
 const servers: AppServer[] = []
 
 beforeAll(async () => {
   ipfs = await startFixtureGateway(SITES, { features: 'add,pin', ipnsKeys: ['first'] })
   publicGateway = await startFixtureGateway(SITES, { ipnsKeys: ['first'] })
-  swarm = await startSwarmFixture()
+  swarm = await startSwarmNode()
+  listing = await listSwarmNode()
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
@@ -46,7 +48,7 @@ beforeAll(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      ...listing.env
     }
   })
   app = launched.app
@@ -61,6 +63,7 @@ afterAll(async () => {
   await ipfs.close()
   await publicGateway.close()
   await swarm.close()
+  listing.dispose()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
