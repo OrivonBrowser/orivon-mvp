@@ -6,13 +6,17 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-data-fetch.test.ts
 import { createHash } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { GATEWAYS_ROW_ID } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
+import { FRESH_LOAD_ORDER, loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
 import { activeTabId } from '../support/web3site-data-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
@@ -39,6 +43,17 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+/**
+ * The person's yes to the public gateways, written into a fresh profile before its first start: the source site's files are on the rig's gateway alone, and a build with a stand-in node reads the person's
+ * rows as they are, where the gateways row asks first. The node stays the first row, so the fetches of an IPFS record still reach it.
+ */
+const gatewaysOn = async (dir: string): Promise<void> => {
+  const file = join(dir, 'settings.json')
+  const settings = JSON.parse(await readFile(file, 'utf8')) as { values: Record<string, unknown> }
+  settings.values['web3.loadOrder'] = encodeLoadOrder(FRESH_LOAD_ORDER.map((row) => row.id === GATEWAYS_ROW_ID ? { ...row, mode: 'on' as const } : row))
+  await writeFile(file, JSON.stringify(settings))
+}
+
 const value = (step: StepOutcome | undefined): Record<string, unknown> => {
   if (step === undefined || !step.ok) throw new Error(`the step failed: ${JSON.stringify(step)}`)
   return step.value as Record<string, unknown>
@@ -56,7 +71,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
     try {
       // The stand-in node is named from the first start: the IPFS package's node rows start Off in a run that has no node (launch-env.mjs `defaultRowsOff`), only when the start adds its packet, and a profile carries them Off into every later start.
       const nodeEnv = { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
-      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE), env: nodeEnv })
+      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE), env: nodeEnv, seed: gatewaysOn })
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${SOURCE_ORIGIN}/`, ['arw-liar', 'arw-source'])
       if (installed.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(installed)}`)
