@@ -16,7 +16,8 @@ import { lazyLightClient } from './lazy-light-client.js'
 import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { dnsValueReader, withGatherSources } from './protocols.js'
+import { dnsRecordsReader, dnsValueReader, withGatherSources } from './protocols.js'
+import type { DnsRecordsOf } from './serve/scheme-dns-name.js'
 import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLinks } from './node-link.js'
@@ -39,6 +40,8 @@ export interface TunnelProtocols {
   readonly latch: TunnelLatch
   /** What answers a page's read of Ethereum for a website of this tunnel: its light client, started at the first read or `.eth` name, whatever the setting for the light client says. */
   readonly eth: EthSource
+  /** What a typed DNS name publishes, read through this tunnel. */
+  readonly dnsRecords: DnsRecordsOf
 }
 
 /** A CCIP-Read request of a tunnel-profile website: the same fence as any other, sent through `fetch`, with no name resolved here and no pinned dial. */
@@ -75,5 +78,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const named = withRecordSources(namesRows(), tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel, route), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, fetch, route)))])
-  return { protocols: [names], route, latch, eth: own.eth }
+  return { protocols: [names], route, latch, eth: own.eth, dnsRecords: dnsRecordsReader(config, fetch, route) }
 }

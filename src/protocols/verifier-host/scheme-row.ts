@@ -8,6 +8,7 @@ import type { InstalledRow } from '../resolution/load-order.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { dnsNameOf, recordAddressOf } from '../resolution/record-address.js'
+import { shortDnslinkValue } from '../resolution/pointer-text.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordAddress } from '../resolution/record-address.js'
 import { ResolutionError } from '../resolution/records.js'
@@ -65,6 +66,21 @@ function saidBy (error: unknown, label: string): unknown {
 }
 
 /**
+ * Whether the integration serves the content of `record` before the walk takes it, which is asked only of a value a DNS name published while the walk has another record to go on to: a value whose
+ * content nobody serves is then passed over for the next, in words that name the value. A name with one value, or the last of them, is taken as any record is and fails at its first read.
+ */
+async function servedOrPassedOver (site: MountedSite, record: NameRecord, signal: AbortSignal | undefined): Promise<void> {
+  const value = record.pointer.kind === 'dnslink' ? record.pointer.target : undefined
+  if (value === undefined || site.stat === undefined) return
+  try {
+    await site.stat('/', signal)
+  } catch (error) {
+    if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
+    throw new ResolutionError('unavailable', `no source served the root of its DNSLink value ${shortDnslinkValue(value)} (${error.message})`)
+  }
+}
+
+/**
  * The record and address a row asks about: a record that names a DNS name is read by the browser, which gives the integration the value the name publishes and nothing of the name.
  * `hop` is that read as a step of the chain, so the name's evidence and the chain's verdict name the DNS the value came through.
  */
@@ -104,6 +120,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)
+      if (hints?.fallback === true) await servedOrPassedOver(site, record, signal)
       return { ...site, pointers: [firstStep(name, record), ...(hop === undefined ? [] : [hop])], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
     }
   }

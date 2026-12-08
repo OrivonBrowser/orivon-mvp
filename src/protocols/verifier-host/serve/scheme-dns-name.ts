@@ -9,6 +9,13 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 
 /**
+ * What the host reads of a DNS name for a load of a claimed scheme `scheme`: the records the name publishes, one per usable DNSLink value in the order the values sort and the name's own DDOC
+ * record after them, which the walk tries in turn. It throws what the lookup says (`unavailable` when DNS fails, `not-found` when the name publishes no value) and reads nothing for a load the
+ * integration of `scheme` may not serve.
+ */
+export type DnsRecordsOf = (domain: string, signal: AbortSignal, scheme: string) => Promise<NameRecord[]>
+
+/**
  * The record `name` is when it is written after a scheme whose claim says its addresses name content of the type the DNS name's value names: a pointer for the host to look up,
  * `provenance` DNS. Undefined for any other name (a content id, a key, a name the browser serves itself), and for a claim whose addresses are of another type or of none,
  * which the integration's own refusal answers as before.

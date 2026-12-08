@@ -23,6 +23,8 @@ import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-e
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import { dnsRecordOf } from './scheme-dns-name.js'
+import type { DnsRecordsOf } from './scheme-dns-name.js'
+import { dnsNameOf } from '../../resolution/record-address.js'
 import type { SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
@@ -111,7 +113,9 @@ export class Sites {
     /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
     private readonly schemes?: SchemeMounter,
     /** The names the table proves at once. */
-    mounts = MAX_CONCURRENT_MOUNTS
+    mounts = MAX_CONCURRENT_MOUNTS,
+    /** Reads the values a typed DNS name publishes on this table's route. Absent: the name is one record with no value, which the row that loads it reads itself. */
+    private readonly dnsRecords?: DnsRecordsOf
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
     this.mounting = new Slots(mounts)
@@ -383,6 +387,15 @@ export class Sites {
     return forgetServedVia(this.entries, rows)
   }
 
+  /**
+   * A typed DNS name's record as the records its values are: one per usable DNSLink value and the name's DDOC record, so the walk tries each value in the order they sort and a value that
+   * serves nothing hands it on to the next. The record itself when this table reads no DNS name or the record holds a value already.
+   */
+  private async valuesOf (named: NameRecord, scheme: string, signal: AbortSignal): Promise<readonly NameRecord[]> {
+    const domain = dnsNameOf(named)
+    return this.dnsRecords === undefined || domain === undefined ? [named] : await this.dnsRecords(domain, signal, scheme)
+  }
+
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, with no space of the page's (see serve/DESIGN.md). */
   private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
@@ -451,7 +464,7 @@ export class Sites {
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: [named] } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await this.valuesOf(named, claimed.scheme, stopped) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
       })
