@@ -120,7 +120,7 @@
     "src/main/install/app-updates.ts": 4,
     "src/main/install/grant-without-install.ts": 2,
     "src/main/install/integration-install-subsystem.ts": 1,
-    "src/main/integrations/builtin-health.ts": 32,
+    "src/main/integrations/builtin-health.ts": 31,
     "src/main/integrations/builtins/catalogue.ts": 1,
     "src/main/integrations/builtins/index.ts": 3,
     "src/main/integrations/builtins/loading.ts": 2,
