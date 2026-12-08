@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { MalformedAnswer, NotFoundAnswer } from '../../../../main/verifier/checkpoint-fetch.js'
+import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../../main/verifier/checkpoint-fetch.js'
+import type { FetchOutcome } from '../../../../main/verifier/checkpoint-fetch.js'
 import { GNOSIS_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
-import { fetchGnosisCheckpoint } from '../../../../main/verifier/gnosis-checkpoint.js'
 import { CHAIN_PARAMS } from '../../chain-params.js'
 import { checkChain } from '../chain-check.js'
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run --silent=false --reporter=verbose src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts
 // It contacts Gnosis Chain's default beacon and execution servers, so no ordinary run does. It proves the numbers of chain-params.ts against what the
-// two beacon servers say of themselves, then fetches the checkpoint a Gnosis light client would start from by the rule the host follows, and asks each
+// two beacon servers say of themselves, then fetches the checkpoint a Gnosis light client would start from by the rule the Helios package's page follows (`fetchAgreedCheckpoint`), and asks each
 // execution server for its chain id. It also takes each beacon server in turn as the person's own, the one server asked. Nothing here starts a light client.
 
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
 const nodeFetch = globalThis.fetch
+
+/** One attempt at a checkpoint, as the Helios package's page makes it: Orivon's two beacon servers, which must agree, or `own` alone when the person named one. */
+async function fetchGnosisCheckpoint (get: (url: string) => Promise<unknown>, nowSeconds: number, own?: string): Promise<FetchOutcome> {
+  const options = { chain: CHAIN_PARAMS.gnosis, deadlineMs: 10_000 }
+  if (own !== undefined) return await fetchAgreedCheckpoint(get, [own], own, nowSeconds, { ...options, minServers: 1 })
+  return await fetchAgreedCheckpoint(get, GNOSIS_ENDPOINTS.checkpointBeaconApis, GNOSIS_ENDPOINTS.consensusRpc, nowSeconds, options)
+}
 
 /** What the host's beacon request does with an answer: a 404 is an answer, any other status a failure, a body that is not JSON malformed. */
 async function beaconJson (url: string): Promise<unknown> {

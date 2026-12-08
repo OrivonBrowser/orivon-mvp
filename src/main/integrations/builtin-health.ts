@@ -17,19 +17,16 @@ import { heldOffWords } from './held-node.js'
 import { UNREAD_SERVER_WORDS, serverUnread } from './unread-server.js'
 import { declarationIdOf } from '../../integrations/load-rows.js'
 import type { NymState } from '../route/nym-status.js'
-import type { LightClientReport } from '../verifier/status-view.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { isModelRowId } from '../standards/model-providers/connection.js'
 import type { RowCondition } from '../standards/model-providers/model-service.js'
-import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchRuns } from './builtins/network-nodes.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
-export type HealthSettingKey = 'web3.nodeLightClient' | 'web3.nodeLightClientCarried' | 'web3.lightClient' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
+export type HealthSettingKey = 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
 
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly lightClient: { readonly view: () => LightClientReport, readonly forcedOff: () => boolean }
   readonly nym: { readonly state: () => NymState }
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
@@ -105,18 +102,6 @@ export function nounFor (code: string): string {
   return NOUNS[parseStandardCode(code)?.name ?? ''] ?? `provider of ${code}`
 }
 
-/** Gnosis Chain's client runs only while something reads the chain, so a client that is off works: it starts at the next read. */
-function gnosisHealth (sources: HealthSources): Own {
-  if (!nodeSwitchRuns(sources.settings)) return needsSetup(TURNED_OFF)
-  if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
-  const client = sources.lightClient.view().gnosis
-  switch (client?.state) {
-    case 'starting': case 'syncing': return STARTING
-    case 'failed': return failing(client.summary)
-    case 'off': case 'synced': case undefined: return WORKING
-  }
-}
-
 function nymHealth (sources: HealthSources): Own {
   if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
   const state = sources.nym.state()
@@ -150,7 +135,6 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const stuck = entry.type === 'payment' ? sources.paymentCondition?.(entry.id) : undefined
   if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
   switch (entry.id) {
-    case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     default: return isProtocolRow(entry) ? protocolRowHealth(entry, sources) : isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)

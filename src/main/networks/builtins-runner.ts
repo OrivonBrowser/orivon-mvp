@@ -16,14 +16,14 @@ import { claudeCodeSlot } from '../registry-claude-code.js'
 import { modelsSlot } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
-import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
+import { onVerifierChange } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { nymSourceFor } from './nym-watch.js'
 
 /** Whether the light client may run: the reading every consumer of the row's switch shares, handed to the boot with the mirror that writes it. */
 export { nodeSwitchRuns }
 
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.nodeLightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting and publishes the health every row reports. The search engines the address bar
@@ -55,7 +55,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({
     settings: { get: (key) => settings.get(key) },
-    lightClient: { view: verifierView, forcedOff: lightClientForcedOff },
     nym,
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,

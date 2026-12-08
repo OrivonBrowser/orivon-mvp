@@ -53,8 +53,6 @@ const browser = (entry: IntegrationEntry): boolean => entry.builtIn || entry.ori
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
-  light: { state: 'off' | 'waiting' | 'starting' | 'syncing' | 'synced' | 'failed' | 'down', summary: string, gnosis?: { state: 'off' | 'starting' | 'syncing' | 'synced' | 'failed', summary: string } }
-  forcedOff: boolean
   nym: NymState
   providers: ReadonlySet<string>
   entries: readonly IntegrationEntry[]
@@ -81,9 +79,7 @@ const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['
 
 function world (): World {
   return {
-    settings: { 'web3.nodeLightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
-    light: { state: 'synced', summary: '' },
-    forcedOff: false,
+    settings: { 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
     nym: { state: 'idle' },
     providers: new Set(),
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3://, eth:// and bzz:// integrations with the rows they declare, the `.eth` resolver, the Ethereum and Bitcoin Cryptos, the THORNode node and the Boltz node).
@@ -104,7 +100,6 @@ function ethereumNode (w: World, state: 'on' | 'off'): void {
 function builtinHealthOver (w: World, now = () => 1000) {
   const sources: HealthSources = {
     settings: { get: (key) => w.settings[key] },
-    lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
     nym: { state: () => w.nym },
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
@@ -168,7 +163,7 @@ describe('the health of an integration that waits for the person to accept its p
   const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
+      settings: { get: (key) => w.settings[key] },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
       hasProvider: () => true, hosted: (who) => w.hosted.get(who), onChange: () => () => {}, now: () => 1000
     })
@@ -652,7 +647,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
+      settings: { get: (key) => w.settings[key] },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -667,7 +662,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
+      settings: { get: (key) => w.settings[key] },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -684,7 +679,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
   it('leaves a row of another type alone', () => {
     const w = world()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
+      settings: { get: (key) => w.settings[key] },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
     })
     expect(health.healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')

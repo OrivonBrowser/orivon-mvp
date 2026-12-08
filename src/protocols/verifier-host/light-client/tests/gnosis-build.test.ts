@@ -1,129 +1,28 @@
-import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Mock } from 'vitest'
-import { PinMismatch } from '../../../local-node/pinned-file.js'
-import type { PinnedFile } from '../../../local-node/protocol.js'
-import type { ClientBuild } from '../../protocol.js'
-import { installHeliosClock, pinGnosisClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
-import { GNOSIS_GLUE, GNOSIS_WASM, GnosisProvider, glueModuleUrl, gnosisFactory, loadGnosisBuild } from '../gnosis-build.js'
+import { describe, expect, it } from 'vitest'
+import { GnosisProvider, glueOf, startGnosisClient } from '../gnosis-build.js'
 import type { ClientOptions } from '../client-factories.js'
 
-const GLUE = Buffer.from('export const glue = 1\n')
-const WASM = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])
-const pin = (name: string, bytes: Buffer): PinnedFile => ({ name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })
 const OPTIONS: ClientOptions = { executionRpc: 'https://exec.invalid', consensusRpc: 'https://beacon.invalid', checkpoint: `0x${'ab'.repeat(32)}` }
 
-let directory: string
-let build: ClientBuild
-
-beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'gnosis-build-'))
-  await writeFile(join(directory, GNOSIS_GLUE), GLUE)
-  await writeFile(join(directory, GNOSIS_WASM), WASM)
-  build = { directory, files: [pin(GNOSIS_GLUE, GLUE), pin(GNOSIS_WASM, WASM)] }
-})
-
-afterEach(async () => {
-  await rm(directory, { recursive: true, force: true })
-})
-
-/** A glue namespace that records what the build does with it. */
-function fakeGlue (): { namespace: Record<string, unknown>, constructed: unknown[][], initialised: unknown[] } {
+/** A glue namespace that records what is done with it. */
+function fakeGlue (): { namespace: Record<string, unknown>, constructed: unknown[][] } {
   const constructed: unknown[][] = []
-  const initialised: unknown[] = []
   class EthereumClient {
     constructor (...args: unknown[]) { constructed.push(args) }
     chain_id (): number { return 100 }
   }
-  return { namespace: { initSync: (input: unknown) => { initialised.push(input) }, EthereumClient }, constructed, initialised }
+  return { namespace: { initSync: () => {}, EthereumClient }, constructed }
 }
 
-describe('loadGnosisBuild', () => {
-  it('imports the glue and compiles the module from the bytes that were hashed, and starts a client from the options it is given', async () => {
+describe('the glue of the package', () => {
+  it('starts a client over the two servers and the checkpoint it is given, for Gnosis Chain, from the config database', () => {
     const glue = fakeGlue()
-    const sources: Buffer[] = []
-    const compiled: Buffer[] = []
-    const loaded = await loadGnosisBuild(build, {
-      importGlue: async (source) => { sources.push(source); return glue.namespace },
-      compile: async (bytes) => { compiled.push(bytes); return 'module' as never }
-    })
-    expect(sources).toEqual([GLUE])
-    expect(compiled).toEqual([WASM])
-    expect(glue.initialised).toEqual([{ module: 'module' }])
-    expect(loaded.start(OPTIONS)).toBeInstanceOf(GnosisProvider)
+    expect(startGnosisClient(glueOf(glue.namespace), OPTIONS)).toBeInstanceOf(GnosisProvider)
     expect(glue.constructed).toEqual([[OPTIONS.executionRpc, undefined, OPTIONS.consensusRpc, 'gnosis', OPTIONS.checkpoint, 'config']])
   })
 
-  it('refuses a glue whose bytes are not the ones pinned, and never imports it', async () => {
-    await writeFile(join(directory, GNOSIS_GLUE), 'export const glue = 2\n')
-    const importGlue = vi.fn(async () => fakeGlue().namespace)
-    await expect(loadGnosisBuild(build, { importGlue, compile: async () => 'module' as never })).rejects.toBeInstanceOf(PinMismatch)
-    expect(importGlue).not.toHaveBeenCalled()
-  })
-
-  it('refuses a WebAssembly file whose bytes are not the ones pinned, and never compiles it', async () => {
-    await writeFile(join(directory, GNOSIS_WASM), Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 1]))
-    const compile = vi.fn(async () => 'module' as never)
-    await expect(loadGnosisBuild(build, { importGlue: async () => fakeGlue().namespace, compile })).rejects.toBeInstanceOf(PinMismatch)
-    expect(compile).not.toHaveBeenCalled()
-  })
-
-  it('refuses a build that does not pin the glue', async () => {
-    await expect(loadGnosisBuild({ directory, files: [pin(GNOSIS_WASM, WASM)] }, { importGlue: async () => fakeGlue().namespace })).rejects.toBeInstanceOf(PinMismatch)
-  })
-
-  it('refuses a glue that is not the package: the exports it needs are missing', async () => {
-    await expect(loadGnosisBuild(build, { importGlue: async () => ({}), compile: async () => 'module' as never })).rejects.toThrow('index.js does not export initSync and EthereumClient')
-  })
-})
-
-describe('gnosisFactory', () => {
-  const seamsOf = (): { importGlue: Mock<(source: Buffer) => Promise<unknown>>, compile: Mock<(bytes: Buffer) => Promise<WebAssembly.Module>> } => ({
-    importGlue: vi.fn(async () => fakeGlue().namespace),
-    compile: vi.fn(async () => 'module' as never)
-  })
-
-  it('loads the build once for any number of clients', async () => {
-    const seams = seamsOf()
-    const factory = gnosisFactory(seams)
-    await factory({ ...OPTIONS, build })
-    await factory({ ...OPTIONS, build })
-    expect(seams.importGlue).toHaveBeenCalledTimes(1)
-  })
-
-  it('fails a start that was given no files, with a reason, rather than loading anything', async () => {
-    const seams = seamsOf()
-    await expect(gnosisFactory(seams)(OPTIONS)).rejects.toThrow('the Gnosis Chain light client has no files to load')
-    expect(seams.importGlue).not.toHaveBeenCalled()
-  })
-
-  it('loads again after a load that failed, because the files may have been put right', async () => {
-    const seams = seamsOf()
-    const factory = gnosisFactory(seams)
-    const original = await import('node:fs/promises').then(async (fs) => await fs.readFile(join(directory, GNOSIS_GLUE)))
-    await writeFile(join(directory, GNOSIS_GLUE), 'tampered')
-    await expect(factory({ ...OPTIONS, build })).rejects.toBeInstanceOf(PinMismatch)
-    await writeFile(join(directory, GNOSIS_GLUE), original)
-    await factory({ ...OPTIONS, build })
-    expect(seams.importGlue).toHaveBeenCalledTimes(1)
-  })
-
-  it('loads the files of another directory when it is given another', async () => {
-    const seams = seamsOf()
-    const factory = gnosisFactory(seams)
-    await factory({ ...OPTIONS, build })
-    const other = await mkdtemp(join(tmpdir(), 'gnosis-build-other-'))
-    try {
-      await writeFile(join(other, GNOSIS_GLUE), GLUE)
-      await writeFile(join(other, GNOSIS_WASM), WASM)
-      await factory({ ...OPTIONS, build: { directory: other, files: build.files } })
-      expect(seams.importGlue).toHaveBeenCalledTimes(2)
-    } finally {
-      await rm(other, { recursive: true, force: true })
-    }
+  it('is refused when it is not the package: the exports it needs are missing', () => {
+    expect(() => glueOf({})).toThrow('index.js does not export initSync and EthereumClient')
   })
 })
 
@@ -201,27 +100,5 @@ describe('GnosisProvider', () => {
     const wait = vi.fn(async () => {})
     await new GnosisProvider({ chain_id: () => 100, wait_synced: wait }).waitSynced()
     expect(wait).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('glueModuleUrl', () => {
-  afterEach(() => { resetHeliosClock() })
-
-  it('names the frames of the glue so that the clock lent to Helios, and the one a test pins, reach the Gnosis build and nothing else', async () => {
-    installHeliosClock()
-    const glue = await import(/* @vite-ignore */ glueModuleUrl(Buffer.from('export const now = () => Date.now()'))) as { now: () => number }
-    setHeliosClockLead(120_000, 'gnosis')
-    expect(glue.now() - Date.now()).toBeGreaterThan(119_000)
-    pinGnosisClock(1_700_000_000_000)
-    expect(glue.now()).toBe(1_700_000_000_000)
-    expect(Math.abs(Date.now() - new Date().getTime())).toBeLessThan(1_000)
-  })
-
-  it('carries the glue\'s bytes, whole, as a module a loader can read back', async () => {
-    const source = Buffer.from('export const answer = 42 // \u00e9\n')
-    const url = glueModuleUrl(source)
-    expect(url.startsWith('data:text/javascript;')).toBe(true)
-    expect(Buffer.from(url.slice(url.indexOf('base64,') + 7), 'base64')).toEqual(source)
-    expect(((await import(/* @vite-ignore */ url)) as { answer: number }).answer).toBe(42)
   })
 })

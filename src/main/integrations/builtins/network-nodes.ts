@@ -1,17 +1,12 @@
-// The nodes Orivon runs for the person that are still core's: the light client of Gnosis Chain. A site can use them
-// and the person can put a node of their own before or after. A light client also sends a transaction the site signed.
+// The switch of the network nodes core lists as rows: none now (Gnosis Chain's light client is the Helios package's, which carries the person's earlier choice of
+// this switch into its own rows), so the rows this file follows are an empty list and the setting it names stays for the package's carry and for `nodeSwitchRuns`.
 import { setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { findEntry } from '../../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../../integrations/registry-model.js'
 
-export const GNOSIS_LIGHT_CLIENT_ID = 'builtin:gnosis-light-client'
-/** What the person reads for Gnosis Chain's light client, on its row and in the question its provider answers. */
-export const GNOSIS_LIGHT_CLIENT_NAME = 'Gnosis Chain light client'
-
-export const networkNodesSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: GNOSIS_LIGHT_CLIENT_ID, type: 'network-node', key: 'GNOSIS_NET_0_1_READONLY', name: GNOSIS_LIGHT_CLIENT_NAME, provides: ['GNOSIS_NET_0_1_READONLY', 'GNOSIS_NET_0_1'], installedAt: 0 }
-]
+/** The rows of the nodes core lists: none. */
+export const networkNodesSource = (): readonly NewBuiltIn[] => []
 
 /** The setting that switches the nodes this file lists: their rows follow it, and a person's change of a row is written to it. Nothing else writes it, and nothing it holds is another consumer's. */
 export const NODE_SWITCH_SETTING = 'web3.nodeLightClient'
