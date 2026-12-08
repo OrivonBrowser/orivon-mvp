@@ -1,12 +1,15 @@
 # `src/main/network/`: asking the router for a port
 
-**What lives here.** The one thing Orivon asks of the person's router: to forward a TCP port to this computer, so that visitors of a site published
-from it can dial the IPFS node. It is used by the publish flow only (`../verifier/publish-port.ts`), after the person's yes, and never while the
-node follows a tunnel. A router that maps no port is not the end of it: the flow then starts the node to punch a hole instead.
+**What lives here.** The one thing Orivon asks of the person's router: to forward a TCP port to this computer, so that a peer on the internet can dial a
+program that listens on it. An integration host asks for a port through `orivonIntegration.router` (`router-ports.ts`), under a `tcp.router` grant the person
+allowed at install, and never while the node follows a tunnel. A router that maps no port is not the end of it: the holder may then dial from the port instead
+(`ConnectOptions.localPort`), so a peer that dials it back meets the connection through the router (a hole punched).
 
 | File | What it is |
 |---|---|
 | `port-mapper.ts` | `createPortMapper`: finds a router (NAT-PMP at the default gateway, then UPnP by searching the network, both from `@achingbrain/nat-port-mapper`), maps one port for an hour, and removes the mapping when it is closed. States are `searching`, `mapped`, `none` (no router answered, or it refused) and `not-public` (the router's own address is private) |
+| `router-ports.ts` | `createHostRouter`: the ports of one integration's host, each with a mapper of its own. A port opens only while a held `tcp.router` pattern covers it, read from the ledger at each ask (`denied` otherwise, whatever the reason), at most eight at once; it is let go on `close`, when the grant stops covering it (`recheck`) and when the host ends (`closeAll`) |
+| `stand-in-mapper.ts` | A test build's mapper: asks no router and says what the suite says for the port it is asked for |
 | `default-gateway.ts` | The address of the default route, read from the system's routing table (`/proc/net/route`, `route -n get default`, `route print`): where NAT-PMP is asked |
 | `lan.ts` | Which addresses are the local network and which are the open internet, and which address of this computer is on the router's subnet |
 
@@ -28,12 +31,11 @@ A router is a device on a network of other devices, and any of them can answer a
 
 ## What it opens
 
-A mapping is a hole in the router's firewall to the whole internet, held while the node listens on the port (`../verifier/publish-port.ts`) and removed when
-publishing stops and when Orivon quits. A lease the router was not told to end lasts an hour, so a quit that could not remove it leaves at most that.
+A mapping is a hole in the router's firewall to the whole internet, held while the holder asks for it (`router-ports.ts`) and removed when it closes the port, when the grant is taken back, when its host ends and when Orivon quits. A lease the router was not told to end lasts an hour, so a quit that could not remove it leaves at most that.
 
 **Tied to Electron?** No: durable. It imports nothing of Electron; `child_process` runs only the system's own routing-table program with fixed arguments.
 
-**What it depends on.** `@achingbrain/nat-port-mapper`, [`src/broker/policy/address.ts`](../../broker/policy/address.ts) for the classification of an address, and
+**What it depends on.** `@achingbrain/nat-port-mapper`, [`src/broker/policy/address.ts`](../../broker/policy/address.ts) for the classification of an address, [`src/broker/policy/bind.ts`](../../broker/policy/bind.ts) for which ports a pattern covers (`router-ports.ts`), and
 [`src/protocols/ipfs-node/reach.ts`](../../protocols/ipfs-node/reach.ts) for the state it states.
 
 **What it must never import.** `electron`, and anything that opens a connection of its own: the library is the only code here that reaches the network.

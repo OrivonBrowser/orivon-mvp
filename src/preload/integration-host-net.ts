@@ -7,7 +7,7 @@
 // site's does.
 import { ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_NET_PORT_CHANNEL } from '../main/channels.js'
-import type { BindScope, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../contracts/index.js'
+import type { BindScope, LookupAddress, RouterMapping, SecureConnectOptions, SecureListenOptions } from '../contracts/index.js'
 import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
@@ -21,12 +21,15 @@ import type { SocketControl, SocketDescriptor } from './surface/socket-bridge-re
 
 /** The closures the main-world installer is handed. Each rejects with a plain object carrying the code, which survives the bridge. */
 export interface HostNetBridge {
-  readonly netConnect: (opts: { host: string, port: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
+  readonly netConnect: (opts: { host: string, port: number, localPort?: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
   readonly netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   readonly netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   readonly netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
+  /** `orivonIntegration.router`: the router is asked for one port, and told to let it go. */
+  readonly routerOpen: (port: number) => Promise<RouterMapping>
+  readonly routerClose: (port: number) => Promise<void>
   /** Where `provideTunnel` ends; present only in the host of a tunnel integration. */
   readonly tunnel?: HostTunnelBridge
 }
@@ -65,6 +68,8 @@ export function createHostNetBridge (tunnel?: HostTunnelBridge): HostNetBridge {
     netListen: async (opts) => await bind('net.listen', opts, (descriptor, port) => buildServerBridge(descriptor, port, control)),
     netListenSecure: async (opts) => await bind('net.listenSecure', opts, (descriptor, port) => buildServerBridge(descriptor, port, control)),
     netUdpBind: async (opts) => await bind('net.udpBind', opts, (descriptor, port) => buildUdpBridge(descriptor, port, control)),
+    routerOpen: async (port) => await callOn<RouterMapping>(INTEGRATION_HOST_NET_CHANNEL, 'router.open', { port }, TIMEOUT_MS.net),
+    routerClose: async (port) => { await callOn<null>(INTEGRATION_HOST_NET_CHANNEL, 'router.close', { port }, TIMEOUT_MS.net) },
     ...(tunnel === undefined ? {} : { tunnel })
   }
 }

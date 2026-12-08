@@ -10,12 +10,12 @@
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
 import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { createPortMapper } from '../network/port-mapper.js'
 import type { PortMapper } from '../network/port-mapper.js'
+import { standInMapper } from '../network/stand-in-mapper.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
 import type { PortHolder } from './page-node.js'
@@ -86,28 +86,8 @@ export function configureIpfsPublishPort (options: { folder: string | undefined 
   portStore = options.folder === undefined ? undefined : portStoreIn(options.folder)
 }
 
-/** A test build asks no router: the mapping is what the suite says, and the port it is for is the one asked. */
-function standInMapper (): PortMapper {
-  let current: MappingState = { state: 'off' }
-  const listeners = new Set<() => void>()
-  const set = (state: MappingState): void => { current = state; for (const listener of [...listeners]) listener() }
-  return {
-    open: async (port) => {
-      // The answer comes after the ask has returned, as a router's does: a listener that acts on it must find the start that asked already recorded.
-      set({ state: 'searching' })
-      await Promise.resolve()
-      const said = ethTestSeam()?.ipfsNode?.mapping ?? 'none'
-      set(said === 'mapped' ? { state: 'mapped', port } : { state: said })
-      return current
-    },
-    close: async () => { set({ state: 'off' }) },
-    state: () => current,
-    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-  }
-}
-
 let routerMapper: PortMapper | undefined
-const mapper = (): PortMapper => (routerMapper ??= ethTestSeam() !== undefined ? standInMapper() : createPortMapper({ tunnel: nodesRunThroughTunnel }))
+const mapper = (): PortMapper => (routerMapper ??= ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.ipfsNode?.mapping) : createPortMapper({ tunnel: nodesRunThroughTunnel }))
 
 /**
  * Opens the port the node publishes through, once the person has said yes (`publish-port.ts`). The node is assigned below, so this reads it when

@@ -12,7 +12,7 @@ import { admitControlCall } from '../../broker/transport/control-limiter.js'
 import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import { dispatchNet } from '../../broker/transport/dispatch/net.js'
 import type { NetControlMethod } from '../../broker/transport/dispatch/net.js'
-import { envelopeId, isRequestEnvelope } from '../../broker/transport/ipc-validation.js'
+import { envelopeId, isRequestEnvelope, isRouterPortParams } from '../../broker/transport/ipc-validation.js'
 import { createPendingDials } from '../../broker/transport/pending-dials.js'
 import { createPendingUses } from '../../broker/transport/pending-uses.js'
 import type { PortDeliveryOptions } from '../../broker/transport/relay/deliver-port.js'
@@ -21,13 +21,17 @@ import type { PortRegistry } from '../../broker/transport/relay/port-registry.js
 import type { ControlEvent, PortDeliveryFrame, PortPair, PortTransport, RegisteredSocket } from '../../broker/transport/relay/port-transport.js'
 import { toFailureResponse } from '../../broker/transport/response-envelope.js'
 import { withTimeout } from '../../broker/transport/with-timeout.js'
+import { fail } from '../../broker/errors.js'
 import type { ResponseEnvelope } from '../../contracts/index.js'
+import type { HostRouter } from '../network/router-ports.js'
 import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
 
 /** What a host may ask for: the control methods of a page's `orivon.net`, each answered by the broker under the host's principal. */
 const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
 /** What a switched-off integration is refused: every call that opens a socket or a listener or asks the network a question. Ending or tuning what it already holds stays answerable. */
 const OPENS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure'])
+/** The two calls of `orivonIntegration.router`, which ride this channel as the host's own and are no method of a page's `orivon.net`. */
+const ROUTER_METHODS: ReadonlySet<string> = new Set(['router.open', 'router.close'])
 
 export interface HostNetDeps {
   /** The integration this host runs for, as the pool bound it to the host. */
@@ -41,6 +45,8 @@ export interface HostNetDeps {
   readonly runs: () => boolean
   /** The broker's net methods, each taking the principal in place of an origin. */
   readonly net: Pick<Broker['net'], 'connect' | 'connectSecure' | 'lookup' | 'udpBind' | 'listen' | 'listenSecure'>
+  /** The host's router ports (`../network/router-ports.ts`). A host given none answers every router call `denied`. */
+  readonly router?: Pick<HostRouter, 'open' | 'close' | 'closeAll'>
   readonly createPortPair: () => PortPair
   readonly limiter?: ControlLimiter
   readonly log?: (message: string) => void
@@ -109,12 +115,27 @@ export function createHostNet (deps: HostNetDeps): HostNet {
     }
   }
 
+  /** `router.open` and `router.close`: the router service answers under the grants the principal holds, and a host that is off asks it nothing. */
+  async function handleRouter (id: string, method: string, payload: unknown): Promise<ResponseEnvelope<unknown>> {
+    if (!isRouterPortParams(payload)) return { id, ok: false, code: 'invalid', message: `${method} requires { port: a whole number from 1024 to 65535 }` }
+    try {
+      if (deps.router === undefined || (method === 'router.open' && !deps.runs())) throw fail('denied', 'no router port was authorised')
+      if (!(await admitControlCall(deps.limiter, principal, method))) return { id, ok: false, code: 'limit', message: 'this integration is calling too frequently; wait and retry' }
+      if (method === 'router.open') return { id, ok: true, result: await deps.router.open(payload.port) }
+      await deps.router.close(payload.port)
+      return { id, ok: true, result: null }
+    } catch (error) {
+      return toFailureResponse(id, error)
+    }
+  }
+
   return {
     handle: async (event, envelope) => {
       if (!isRequestEnvelope(envelope)) return { id: envelopeId(envelope), ok: false, code: 'invalid', message: 'malformed request envelope' }
       // The frame is the host's own main frame, or the request is not this host's: a subframe or a navigated document is nobody.
       if (event.senderFrame === null || event.senderFrame !== mainFrame()) return { id: envelope.id, ok: false, code: 'denied', message: 'no authenticated host for this frame' }
       const { method } = envelope
+      if (ROUTER_METHODS.has(method)) return await handleRouter(envelope.id, method, envelope.payload)
       if (!METHODS.has(method)) return { id: envelope.id, ok: false, code: 'invalid', message: `unknown control method: ${method}` }
       if (OPENS.has(method) && !deps.runs()) return { id: envelope.id, ok: false, code: 'denied', message: 'this integration is off' }
       if (!(await admitControlCall(deps.limiter, principal, method))) return { id: envelope.id, ok: false, code: 'limit', message: 'this integration is calling too frequently; wait and retry' }
@@ -132,7 +153,7 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       ended.abort()
       const closing = [...open.values()]
       open.clear()
-      await Promise.allSettled(closing.map(async (close) => { await close() }))
+      await Promise.allSettled([deps.router?.closeAll(), ...closing.map(async (close) => { await close() })])
     }
   }
 }

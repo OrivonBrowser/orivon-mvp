@@ -2,7 +2,7 @@
 // (Function.prototype.toString) and re-evaluated fresh in the main world, so every helper it needs is declared INSIDE its own body: no
 // free variables, no imports. It leaves two things on `target`, both read in the same synchronous preload turn and removed, so no
 // script of the page gets a turn while they exist: `orivon.integration-net`, which `installHostApi` takes as `orivonIntegration.net`, and
-// `orivon.internal-net`, the dialling path the routed fetch, XMLHttpRequest, EventSource and WebSocket installers read (src/preload/routed/).
+// `orivon.integration-router`, which `installHostApi` takes as `orivonIntegration.router`, and `orivon.internal-net`, the dialling path the routed fetch, XMLHttpRequest, EventSource and WebSocket installers read (src/preload/routed/).
 // The stream builders are the ones a page's `orivon.net` uses, taken from the slot `installStreamBuilders` left. In the host of a tunnel
 // integration it leaves a third, `orivon.integration-tunnel`, which `installHostApi` takes as `orivonIntegration.provideTunnel`: the
 // page's opener and the streams it returns stay in this world, and what crosses to the isolated side is the bytes of a socket.
@@ -148,6 +148,12 @@ export function installHostNet (
     }
     Reflect.defineProperty(target, Symbol.for('orivon.integration-tunnel'), { value: provideTunnel, writable: false, configurable: true, enumerable: false })
   }
+
+  // The router ports (`orivonIntegration.router`): the answers are plain data, and a refusal is revived as a real `Error` with its code.
+  const routerOpen = async (port: unknown): Promise<unknown> => await callRevived(bridge.routerOpen(port as number))
+  const routerClose = async (port: unknown): Promise<void> => { await callRevived(bridge.routerClose(port as number)) }
+  const router = Object.freeze({ open: routerOpen, close: routerClose })
+  Reflect.defineProperty(target, Symbol.for('orivon.integration-router'), { value: router, writable: false, configurable: true, enumerable: false })
 
   const net = Object.freeze({ connect, connectSecure, udpBind, listen, listenSecure, lookup })
   Reflect.defineProperty(target, Symbol.for('orivon.integration-net'), { value: net, writable: false, configurable: true, enumerable: false })
