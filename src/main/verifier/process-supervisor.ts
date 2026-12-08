@@ -49,6 +49,11 @@ export interface ProcessNames {
   readonly quietDrops?: true
 }
 
+/** Why `idle()` was called, as far as a request in flight needs it: `forgetting` is the person's own clear of what the process held, which nothing may start the process again to answer. */
+export interface IdleCause {
+  readonly forgetting: boolean
+}
+
 /** What a config function throws when the process must not run until it is asked for again (a proxy is set, a file is bad): the supervisor reports it once and does not restart on its backoff. */
 export class RefusedToStart extends Error {}
 
@@ -77,6 +82,8 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
   /** Counts the restarts `idle()` cancels: a restart timer started under an older number does nothing. */
   private generation = 0
   private restartPending = false
+  /** Why `idle()` last put the process to sleep, until it is forked again: undefined when it never was, or runs, or went down on its own. */
+  private slept: IdleCause | undefined
   /** Why the running process said it could not serve, kept as the reason for its exit. */
   private failure: string | undefined
   /** Whether `failure` was already reported: the exit that follows it then says nothing more. */
@@ -99,8 +106,10 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, this.names.quietDrops === true ? droppedType(message) : message)
   }
 
-  /** The process is gone or asleep: whatever was waiting on it is answered with `reason`. */
-  protected abandon (_reason: string): void {}
+  /** The process is gone or asleep: whatever was waiting on it is answered with `reason`. `idle` is set when `idle()` put it to sleep, and says why. */
+  protected abandon (_reason: string, _idle?: IdleCause): void {}
+
+  protected get sleptFor (): IdleCause | undefined { return this.slept }
 
   start (): void {
     // A crashed process comes back on its backoff timer only: a caller asking meanwhile must not fork one at once.
@@ -112,6 +121,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     }
     const child = this.deps.fork()
     this.child = child
+    this.slept = undefined
     this.startedAt = this.now()
     child.on('message', (message) => {
       if (this.child !== child) return
@@ -198,8 +208,8 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
   }
 
   /** Puts the process to sleep: it exits, nothing counts as a crash, no restart follows, and a later `start()`
-   * forks a fresh one with the backoff reset. `stop()` stays the permanent end. */
-  idle (): void {
+   * forks a fresh one with the backoff reset. `stop()` stays the permanent end. `cause` says why when a request in flight must know. */
+  idle (cause: IdleCause = { forgetting: false }): void {
     if (this.stopped) return
     // A start queued behind a child that is still leaving is nobody's now.
     const queued = this.startAfterLeaving
@@ -214,7 +224,8 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.restartAfterFailure = true
     this.starting = undefined
     this.child = undefined
-    this.abandon(`the ${this.names.noun} is idle`)
+    this.slept = cause
+    this.abandon(`the ${this.names.noun} is idle`, cause)
     this.deps.events.idle?.()
     if (child === undefined) return
     this.leaving = child

@@ -229,13 +229,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 }
 
 /** Whether the word of the installed reader behind a row counts as the check of the bytes it served: the person's Web3 Score providers rate it as they rate every source (`readerWordCounts`). */
-function readerCountsOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): (row: string) => Promise<boolean> {
+function readerCountsOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): (row: string, settledFirst?: boolean) => Promise<boolean> {
   const levelFor = sourceLevelOf(ctx, {
     integrationFor: async (identity, waitMs, origin) => await scores.integrationFor(identity, waitMs, origin),
     integrationKnown: (identity, origin) => scores.integrationKnown(identity, origin),
     integrationPending: (identity, origin) => scores.integrationPending?.(identity, origin) === true
   }, protocolRowsOfContext(ctx))
-  return async (row) => await readerWordCounts(row, levelFor)
+  return async (row, settledFirst) => await readerWordCounts(row, levelFor, undefined, settledFirst === true)
 }
 
 /**

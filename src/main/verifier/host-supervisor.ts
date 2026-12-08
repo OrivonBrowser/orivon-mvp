@@ -9,7 +9,7 @@ import { copyOfLoadSteps } from './load-steps-check.js'
 import { MAX_REPLIED_NAMES, NO_REPLIES, creditsUnaskedRow, handleForm, heldToReplied } from './reader-claims.js'
 import type { RepliedClaims, Unreplied } from './reader-claims.js'
 import { ProcessSupervisor } from './process-supervisor.js'
-import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
+import type { HostProcess, IdleCause, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
 export type { HostProcess }
 
@@ -65,6 +65,16 @@ export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
 
 export const REQUEST_TIMEOUT_MS = 5_000
 
+/**
+ * What a request is rejected with when the browser put the host to sleep under it (`idle()`: a source or a setting changed), as against the host failing or not answering: nothing was
+ * lost but the host's process, so a caller whose request is a read may ask again, and a request that writes must not (`verifier-requests.ts`). `forgetting`: the person asked for the sleep
+ * to clear what the host held, and nothing may start the host again to answer.
+ */
+export class HostIdleError extends Error {
+  override readonly name = 'HostIdleError'
+  constructor (message: string, readonly forgetting: boolean) { super(message) }
+}
+
 interface Pending {
   kind: HostRequest['kind']
   request: HostRequest
@@ -115,12 +125,12 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     }
   }
 
-  protected override abandon (reason: string): void {
+  protected override abandon (reason: string, idle?: IdleCause): void {
     this.unrepliedSaid.clear()
     this.deps.events.abandoned?.()
     for (const [id, pending] of this.pending) {
       this.pending.delete(id)
-      pending.reject(new Error(reason))
+      pending.reject(idle === undefined ? new Error(reason) : new HostIdleError(reason, idle.forgetting))
     }
   }
 
@@ -135,7 +145,11 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     if (this.starting !== undefined) await this.starting
     signal?.throwIfAborted()
     const child = this.child
-    if (child === undefined) throw new Error('the verifier host is not running')
+    if (child === undefined) {
+      // A host put to sleep between the caller's wait for it and this request is the same sleep as one under a request in flight.
+      const slept = this.sleptFor
+      throw slept === undefined ? new Error('the verifier host is not running') : new HostIdleError('the verifier host is not running', slept.forgetting)
+    }
     const id = this.nextId++
     return await new Promise<HostReplies[K]>((resolve, reject) => {
       let told = false
