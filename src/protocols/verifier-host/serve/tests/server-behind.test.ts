@@ -12,9 +12,9 @@ import { createRunCertificate } from '../certificate.js'
 import { OWN_READ_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../../loader/fetch/content-root.js'
 import { ShellRelay } from '../shell-relay.js'
 import { createVerifierServer } from '../server.js'
-import { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
 
 // Which reads of a file the server opens from behind: only a read of the shell's own that says it is being kept for later.
 
@@ -45,13 +45,13 @@ const resolver: NameResolver = {
   }
 }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
 let server: Server
 let port: number
 
 beforeAll(async () => {
   routeDomains('eth')
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate(), undefined, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), createRunCertificate(), undefined, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
