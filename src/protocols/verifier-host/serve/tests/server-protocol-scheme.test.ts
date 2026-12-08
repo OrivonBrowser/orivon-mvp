@@ -212,7 +212,7 @@ describe('a page of a scheme an integration claims', () => {
     expect(head.text).toBe('')
   })
 
-  it('refuses a service worker script, whatever was said about its bytes', async () => {
+  it('refuses a service worker script that names no leaf of a declared tree, whatever the integration said about its bytes', async () => {
     answer = () => ({ status: 200 })
     const reply = await get(HOST, '/sw.js', { 'service-worker': 'script' })
     expect(reply.status).toBe(403)

@@ -39,7 +39,7 @@ import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
 import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
-import { expectedLeafOf } from './leaf-check.js'
+import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
@@ -354,10 +354,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
     loadedUnderWord = wordCounts ? loadedUnderOf(site) : 'unchecked-https'
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
-    // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
-    const checks = site.servedFrom?.checks
-    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || !wordCounts || checks === 'unchecked' || checks === 'unprotected')) {
-      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(integration !== undefined ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker')
+    // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(site.servedFrom?.checks, wordCounts, integration !== undefined, expectedLeaf) : undefined
+    if (refusal !== undefined) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
       return
     }
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
