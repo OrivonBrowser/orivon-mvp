@@ -152,6 +152,20 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
+/**
+ * The line a test build tells when it reads the rows an integration declares for public gateways as On although the person's order has them otherwise (`effectiveLoadOrder`): a build with no stand-in for
+ * the IPFS node serves IPFS from the gateways it declares, so a read the person's order would stop at (a row on Ask) goes on through them. A log that holds it shows the override. No ordinary build tells it.
+ */
+export const loadOrderOverrideLine = (rows: readonly string[]): string => `[test] the load order's gateways rows read as On (${rows.join(', ')}): this test build runs no IPFS node stand-in (ORIVON_TEST_IPFS_NODE)`
+
+const toldOverrides = new Set<string>()
+/** Writes `line` to the app log the first time this run tells it: the host's order is asked for at every change of the registry, and the override is the same each time. */
+export function tellOverrideOnce (line: string): void {
+  if (toldOverrides.has(line)) return
+  toldOverrides.add(line)
+  console.warn(line)
+}
+
 export function ethTestSeam (): EthTestSeam | undefined {
   if (!SEAM_ENABLED) return undefined
   const seam = parseEthTestSeam(process.env)
