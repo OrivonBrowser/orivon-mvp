@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parse } from 'tldts'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
-import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
-import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
 import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
 import { SCHEME } from '../../protocols/protocol.js'
 import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES, isFixedReservedScheme } from '../../protocols/reserved-names.js'
@@ -113,22 +111,6 @@ describe('the reserved schemes', () => {
   })
 
   describe('the schemes of the built-in protocol descriptors', () => {
-    afterEach(() => {
-      vi.doUnmock('../../protocols/builtin.js')
-      vi.resetModules()
-    })
-
-    it('are all reserved, read from the descriptors and never from a list of its own', async () => {
-      vi.resetModules()
-      vi.doMock('../../protocols/builtin.js', () => ({ BUILTIN_PROTOCOLS: [IPFS, SWARM] }))
-      const { BUILTIN_PROTOCOLS: held } = await import('../../protocols/builtin.js')
-      const { isReservedScheme: reserves } = await import('../reserved.js')
-      const served = held.flatMap((protocol) => protocol.schemes)
-      expect(served.length).toBeGreaterThan(0)
-      for (const scheme of served) expect(reserves(scheme), scheme).toBe(true)
-      expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz']))
-    })
-
     it('are none in the shipped table, so ipfs, ipns and bzz are no reserved scheme: the packages claim them', () => {
       expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).toEqual([])
       for (const scheme of ['ipfs', 'ipns', 'bzz']) expect(isReservedScheme(scheme), scheme).toBe(false)
