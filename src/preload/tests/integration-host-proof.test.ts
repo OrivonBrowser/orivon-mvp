@@ -18,6 +18,8 @@ interface Api {
   readonly provide: (code: unknown, implementation: unknown) => void
   readonly use: (codes: unknown, options?: unknown) => Promise<any>
   readonly unavailable: (words: unknown) => Error & { code: string }
+  readonly refusal: (reason: unknown, words?: unknown) => Error & { code: string }
+  readonly limit: (reason: unknown, words?: unknown) => Error & { code: string }
 }
 
 type Fn = (context: { prove: (block?: unknown) => void }, ...args: unknown[]) => unknown
@@ -106,6 +108,36 @@ describe('a function failing in the browser\'s words, in the main world', () => 
     const { api, dispatch } = standing(() => { const error = api.unavailable('a sentence'); error.code = 'limit'; throw error })
     expect(await run(dispatch)).toEqual({ ok: false, code: 'limit', message: 'a sentence' })
   })
+
+  it('carries the words the error `refusal` and the error `limit` were given beside the reason, which stays the log\'s', async () => {
+    const refused = standing(() => { throw refusedApi.refusal('log: the explorer said no', 'the explorer said no') })
+    const refusedApi = refused.api
+    expect(await run(refused.dispatch)).toEqual({ ok: false, code: 'invalid', refused: true, message: 'log: the explorer said no', words: 'the explorer said no' })
+    const limited = standing(() => { throw limitedApi.limit('log: space', 'this site keeps as much as it may') })
+    const limitedApi = limited.api
+    expect(await run(limited.dispatch)).toEqual({ ok: false, code: 'limit', limited: true, message: 'log: space', words: 'this site keeps as much as it may' })
+  })
+
+  it('carries no words for a refusal or a limit made with the reason alone, or with words that are no text', async () => {
+    for (const words of [undefined, 7, null, {}]) {
+      const refused = standing(() => { throw refusedApi.refusal('why', words) })
+      const refusedApi = refused.api
+      expect(await run(refused.dispatch), String(words)).toEqual({ ok: false, code: 'invalid', refused: true, message: 'why' })
+      const limited = standing(() => { throw limitedApi.limit('why', words) })
+      const limitedApi = limited.api
+      expect(await run(limited.dispatch), String(words)).toEqual({ ok: false, code: 'limit', limited: true, message: 'why' })
+    }
+  })
+
+  it('takes no words from an error the function made itself, or from one only carrying the code `invalid` or `limit`', async () => {
+    const forged = standing(() => { throw Object.assign(new Error('mine'), { code: 'invalid', refused: true, words: 'a sentence' }) })
+    expect(await run(forged.dispatch)).toEqual({ ok: false, code: 'invalid', message: 'mine' })
+    const nested = standing(() => { throw Object.assign(new Error('mine'), { code: 'limit', words: 'a sentence' }) })
+    expect(await run(nested.dispatch)).toEqual({ ok: false, code: 'limit', message: 'mine' })
+    const copied = standing(() => { throw { ...refusedApi.refusal('copied', 'a sentence') } })
+    const refusedApi = copied.api
+    expect(await run(copied.dispatch)).not.toHaveProperty('words')
+  })
 })
 
 describe('a request made with proof, in the main world', () => {
@@ -165,6 +197,16 @@ describe('the document\'s half of a call with proof and of a call that failed in
     expect(await call(document({ ok: false, code: 'unavailable', words: 'a sentence' }).port)).toEqual({ type: 'reply', id: 1, ok: false, code: 'unavailable', words: 'a sentence' })
     for (const words of [7, null, {}, 'x'.repeat(MAX_FAILURE_DETAIL + 1)]) expect(await call(document({ ok: false, code: 'unavailable', words }).port), String(words)).toEqual({ type: 'reply', id: 1, ok: false, code: 'unavailable' })
     expect(await call(document({ ok: false, code: 'limit', words: 'a sentence' }).port)).toEqual({ type: 'reply', id: 1, ok: false, code: 'limit' })
+  })
+
+  it('replies with the words of a declined call and of a limit the function keeps, under the same bound, and with none for a failure that is neither', async () => {
+    expect(await call(document({ ok: false, code: 'invalid', refused: true, message: 'log', words: 'a sentence' }).port)).toEqual({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'log', words: 'a sentence' })
+    expect(await call(document({ ok: false, code: 'limit', limited: true, words: 'a sentence' }).port)).toEqual({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words: 'a sentence' })
+    for (const words of [7, null, {}, 'x'.repeat(MAX_FAILURE_DETAIL + 1)]) {
+      expect(await call(document({ ok: false, code: 'invalid', refused: true, words }).port), String(words)).toEqual({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true })
+      expect(await call(document({ ok: false, code: 'limit', limited: true, words }).port), String(words)).toEqual({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true })
+    }
+    expect(await call(document({ ok: false, code: 'denied', words: 'a sentence' }).port)).toEqual({ type: 'reply', id: 1, ok: false, code: 'denied' })
   })
 
   it('asks for proof on a request and reads the answer\'s mark beside the value', async () => {

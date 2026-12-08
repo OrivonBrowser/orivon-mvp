@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
-import { isDeclined } from '../../../integrations/condition-report.js'
+import { isDeclined, isLimited } from '../../../integrations/condition-report.js'
 import { HOP_MARGIN_MS } from '../../../standards/call-context.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
 import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
 import { ETH, NET, NODE, OTHER_SITE, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
+import { reportedWords } from '../channel-words.js'
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }) })
 afterEach(() => { vi.useRealTimers() })
@@ -78,6 +79,29 @@ describe('a call to the integration', () => {
     expect(isDeclined(await plainCall.settled.catch((error: unknown) => error))).toBe(false)
     expect(r.strikes).toEqual([])
     expect(r.logged.join('\n')).not.toContain('explorer')
+  })
+
+  it('keeps the words the document gave beside the error of an unavailable failure, a declined call and a limit, and of no other failure', async () => {
+    const r = rig()
+    const failures: Array<[Record<string, unknown>, string | undefined]> = [
+      [{ code: 'unavailable', words: 'the explorer is down' }, 'the explorer is down'],
+      [{ code: 'invalid', refused: true, words: 'the explorer said no' }, 'the explorer said no'],
+      [{ code: 'limit', limited: true, words: 'this site keeps as much as it may' }, 'this site keeps as much as it may'],
+      [{ code: 'invalid', words: 'plain invalid' }, undefined],
+      [{ code: 'limit', words: 'a nested limit' }, undefined],
+      [{ code: 'denied', words: 'you may not' }, undefined],
+      [{ code: 'unavailable' }, undefined]
+    ]
+    for (const [failure, words] of failures) {
+      const { id, settled } = await ask(r)
+      r.channel.receive({ type: 'reply', id, ok: false, ...failure })
+      const error = await settled.catch((caught: unknown) => caught)
+      expect(reportedWords(error), JSON.stringify(failure)).toBe(words)
+    }
+    const limited = await ask(r)
+    r.channel.receive({ type: 'reply', id: limited.id, ok: false, code: 'limit', limited: true, words: 'full' })
+    expect(isLimited(await limited.settled.catch((caught: unknown) => caught))).toBe(true)
+    expect(r.strikes).toEqual([])
   })
 
   it('times out at the deadline, tells the document to stop, and drops its late reply', async () => {

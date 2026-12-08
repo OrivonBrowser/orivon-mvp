@@ -10,7 +10,7 @@ import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-word
 import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
 import { SEND_REFUSAL_REASONS } from '../../../protocols/verifier-host/light-client/send-refusal.js'
-import { SEND_REFUSAL_WORDS, pageInvalidWords } from '../page-words.js'
+import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, ADDRESS_AWAITS_WORDS, SEND_REFUSAL_WORDS, isPageWords, pageInvalidWords } from '../page-words.js'
 import { failedSaying, wordsSaid } from '../failure-words.js'
 import { failedWith } from '../builtin-providers/environment.js'
 import { createStandardRouter } from '../standard-router.js'
@@ -65,6 +65,15 @@ describe('what the router tells the asker of an unavailable call', () => {
     expect(await told(failing('p', fail('limit', CANNOT_JUDGE_RESOLVER)))).toEqual({ code: 'limit', message: 'too many calls' })
   })
 
+  it.each(['timeout', 'invalid', 'limit'] as const)('says the words of a provider that ended the call with %s by failedSaying, under that code, and ends the walk', async (code) => {
+    expect(await told(failing('p', failedSaying('Some node: it said why', code)), failing('q', fail('unavailable', 'x')))).toEqual({ code, message: 'Some node: it said why' })
+  })
+
+  it('does not say words under a code of another failure: the words of an unavailable stay with it, and an error that only carries a code has the wording of the code', async () => {
+    expect(await told(failing('p', failedSaying('Some node: it said why')), failing('q', fail('unavailable', 'x')))).toEqual(ROUTER_WORDS)
+    expect(await told(failing('p', fail('timeout', 'Some node: it said why')))).toEqual({ code: 'timeout', message: 'the call took too long' })
+  })
+
   it('says the words of the last provider asked: they are not kept from one that answered before it', async () => {
     const words = failing('words', failedSaying(CANNOT_READ_OWNER))
     const plain = failing('plain', fail('unavailable', 'x'))
@@ -77,6 +86,13 @@ describe('the words an error was made to say', () => {
   it('are read from the error failedSaying made and from no other value', () => {
     expect(wordsSaid(failedSaying(OFFCHAIN_NOT_FOLLOWED))).toBe(OFFCHAIN_NOT_FOLLOWED)
     for (const given of [fail('unavailable', OFFCHAIN_NOT_FOLLOWED), new Error(OFFCHAIN_NOT_FOLLOWED), OFFCHAIN_NOT_FOLLOWED, null, undefined, { message: OFFCHAIN_NOT_FOLLOWED }]) expect(wordsSaid(given)).toBeUndefined()
+  })
+})
+
+describe('the closed words a provider may give a page', () => {
+  it('are the log range words and the reason of a refused send, exactly, and no other text', () => {
+    for (const words of [LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS, ...Object.values(SEND_REFUSAL_WORDS)]) expect(isPageWords(words), words).toBe(true)
+    for (const given of [`${LOG_RANGE_WORDS} `, `Node: ${LOG_RANGE_WORDS}`, ADDRESS_AWAITS_WORDS, '', undefined, 7, null]) expect(isPageWords(given), String(given)).toBe(false)
   })
 })
 

@@ -215,9 +215,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
     if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
-    // A page may be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
+    // A provider that said why it ended the call (`failedSaying`) is told as it said it. A page may also be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
     if (kind !== 'unavailable') {
-      const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : kind === 'invalid' ? pageInvalidWords(error) : undefined) ?? wordsFor(kind))
+      const refusal = fail(kind, wordsSaid(error) ?? (kind === 'limit' ? pageLimitWords(error) : kind === 'invalid' ? pageInvalidWords(error) : undefined) ?? wordsFor(kind))
       throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
     }
     return wordsSaid(error)
