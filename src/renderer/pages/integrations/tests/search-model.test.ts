@@ -28,7 +28,7 @@ describe('the two panels of the Search page', () => {
   it('are the Web3 first and the Web2, each with its own engines and its own words', () => {
     const { panels } = searchPage(ROWS, values())
     expect(panels.map((panel) => [panel.mode, panel.title, panel.sub])).toEqual([
-      ['web3', 'Web3 search', 'Sites on IPFS with ENS names.'],
+      ['web3', 'Web3 search', 'Sites with Web3 names.'],
       ['web2', 'Web2 search', 'Ordinary search engines.']
     ])
     expect(rowsOf(panels[0] as never).map((option) => option.row.name)).toEqual(['EXPLORE'])

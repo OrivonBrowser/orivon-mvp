@@ -1,5 +1,9 @@
 import type { Section } from '../model.js'
 import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-model.js'
+import { listWords } from '../profile-words.js'
+
+/** The row's help, with the addresses it hands out named by the Crypto rows that answer for them; none named says only that they are the person's addresses. */
+const connectHelp = (coins: readonly string[]): string => `When your first Web3 Score provider rates a site Level 4 and no provider warns about it, the site is given ${coins.length === 0 ? 'your addresses' : `your addresses from ${listWords(coins)}`} when it first asks, with no question. Anything that moves value, signs or encrypts is still asked every time, and a site you switched off stays off. Turn it off and every site asks first.`
 
 export const web3: Section = {
   id: 'web3',
@@ -22,8 +26,10 @@ export const web3: Section = {
     {
       id: 'web3-connect-level-4',
       label: 'Connect your wallet to Level 4 sites without asking',
-      help: 'When your first Web3 Score provider rates a site Level 4 and no provider warns about it, the site is given your Ethereum, Bitcoin and Nostr addresses when it first asks, with no question. Anything that moves value, signs or encrypts is still asked every time, and a site you switched off stays off. Turn it off and every site asks first.',
-      keywords: ['wallet', 'connect', 'level 4', 'score', 'address', 'ethereum', 'bitcoin', 'nostr', 'automatic', 'prompt'],
+      help: connectHelp([]),
+      helpFor: (state) => connectHelp(state.profile.words.coins),
+      keywords: ['wallet', 'connect', 'level 4', 'score', 'address', 'coin', 'coins', 'automatic', 'prompt'],
+      keywordsFor: (state) => state.profile.words.coins,
       control: { type: 'toggle', key: 'wallet.connectAtLevel4' }
     },
     {
@@ -37,15 +43,9 @@ export const web3: Section = {
       id: 'web3-load-order',
       label: 'Load sites from',
       help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
-      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
+      keywords: ['https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'integrations', 'loading'],
+      keywordsFor: (state) => [...state.profile.words.loading.names, ...state.profile.words.loading.records],
       control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { state.showSection('integrations', '/loading') } }
-    },
-    {
-      id: 'web3-ipfs-node',
-      label: 'Your IPFS node',
-      keywords: ['ipfs', 'node', 'status'],
-      visible: (state) => state.web3.status?.view.ipfsNode !== undefined,
-      control: { type: 'info', text: (state) => state.web3.status?.view.ipfsNode?.summary ?? '' }
     },
     {
       id: 'web3-ipfs-open-port',
@@ -54,14 +54,6 @@ export const web3: Section = {
       keywords: ['ipfs', 'port', 'upnp', 'nat-pmp', 'router', 'publish', 'announce', 'site', 'forward', 'firewall', 'address', 'reach', 'visitors'],
       control: { type: 'toggle', key: 'web3.ipfsOpenPort' },
       visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
-    },
-    {
-      id: 'web3-swarm-node',
-      label: 'The Swarm node',
-      help: 'Swarm content loads only from a node Orivon runs on this computer. It starts when a Swarm address is opened. Its Swarm row in Integrations, under Loading, switches it on and off, and so does the Swarm switch in Available networks.',
-      keywords: ['swarm', 'bzz', 'node', 'peers', 'bee'],
-      visible: (state) => state.web3.status?.view.swarmNode !== undefined,
-      control: { type: 'info', text: (state) => state.web3.status?.view.swarmNode?.summary ?? '' }
     },
     {
       id: 'web3-servers',

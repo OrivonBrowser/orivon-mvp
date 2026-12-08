@@ -116,7 +116,7 @@ it('draws no switch, state line or server list for the Ethereum light client, wh
   }
 }, TEST_TIMEOUT_MS)
 
-it('summarises the load order, shows the node\'s state, and hides the router port switch once no row that reads through a node is on in Integrations', async () => {
+it('summarises the load order, has no state line for the nodes (their cards and package pages say it), and hides the router port switch once no row that reads through a node is on in Integrations', async () => {
   const { app, chrome } = await launched(REAL_IPFS_NODE)
   try {
     const page = await openSettings(app, chrome, '/web3')
@@ -127,10 +127,8 @@ it('summarises the load order, shows the node\'s state, and hides the router por
     expect(await page.locator('#row-web3-ipfs-lookup, #row-web3-ipfs-relay, #row-web3-ipfs-keep-announced').count()).toBe(0)
     expect(await page.locator('#row-web3-ipfs-open-port input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-open-port label, #row-web3-ipfs-open-port .label').first().textContent()).toContain('Open a port for published sites')
-    const nodeShown = await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent({ timeout: 1_000 }).catch(() => '')) !== '')
-    expect(nodeShown, `the Web3 rows drawn: ${JSON.stringify(await page.locator('[id^="row-web3-"]').evaluateAll((rows) => rows.map((row) => `${row.id}=${(row.querySelector('.value')?.textContent ?? '').slice(0, 60)}`)))}`).toBe(true)
-    // The launch names fixtures (a test build), so the node's row says why the node is not what loads IPFS here, as an ordinary build's says "Off" while no address needs it.
-    expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Not in use: a test build serves IPFS from its own endpoints/)
+    // A node's state is drawn from its row, on its Available networks card and on its package's page, so Settings holds no line for any node.
+    expect(await page.locator('#row-web3-ipfs-node, #row-web3-swarm-node').count()).toBe(0)
 
     const loading = await openIntegrations(app, chrome, '/loading')
     expect(await loadRowModes(loading)).toEqual(FRESH_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
@@ -143,7 +141,6 @@ it('summarises the load order, shows the node\'s state, and hides the router por
     const web3 = await openSettings(app, chrome, '/web3')
     await web3.waitForSelector('#row-web3-load-order .value')
     expect(await waitFor(async () => await web3.locator('#row-web3-ipfs-open-port').count() === 0)).toBe(true)
-    expect(await waitFor(async () => await web3.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
     expect(await web3.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
     expect(await web3.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
     expect(mainOutput(app)).not.toContain('uncaught exception')
