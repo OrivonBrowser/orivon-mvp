@@ -43,8 +43,6 @@ through the address bar's own path (`repartitionForTarget`, [`load-in-tab.ts`](l
 page's sessionStorage, and the referrer its load was sent (`referrerOfShownDocument`, kept at each commit, only for the address the page is at). Any other typed address is a new load of the person's and is sent none; a step
 through history goes to a page the view no longer holds, and carries neither.
 
-**A tab gains the app-tab flag before the app's first request, not after it commits.** The flag is fixed when a view is built, and a page without it runs without the routed `fetch`. An app in the shared session has the same partition as the website the tab was on, so `partitionChanged` says nothing moves; `pre-partition.ts` asks `appTabFlagGained` as well, stops the navigation and rebuilds the view in the same session (`repartitionView`), carrying the back and forward list and re-issuing the address with the referrer the initiating page would have sent (`tab-history.ts`'s `carryHistory`). It does so only for an app that runs as a website, and only for a navigation the page reported as submitting no form (`initiator-referrer.ts`'s `startedWithoutBody`): a re-issue is a GET, so a form's POST and a redirect, whose method is not visible, are let through and the view is rebuilt at `did-navigate`. Leaving an app for a website only drops the flag and still waits for `did-navigate`.
-
 **[`tab-parking.ts`](tab-parking.ts): a view a tab leaves is parked, not closed.** A
 page's `sessionStorage` lives in its view, not its partition (measured in Electron 44), and a browser tab keeps one
 session-storage namespace for its life, so a fresh view would break an OIDC login that keeps its state there while the

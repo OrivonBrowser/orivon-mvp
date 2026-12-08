@@ -33,8 +33,7 @@ function world (): { deps: HostDeps, started: Started[], asked: string[], posted
   const deps: HostDeps = {
     fetch: async () => { throw new Error('no fetch in this test') },
     resolveHost: async () => ['93.184.216.34'],
-    // The host also says how many names it keeps findable when it starts: nothing these tests are about.
-    post: (message) => { if (message.type !== 'names-kept') posted.push(message) },
+    post: (message) => { posted.push(message) },
     startLightClient: (clientConfig, fetch, report, route, pace, renewal): LightClient => {
       const network = clientConfig.network ?? 'mainnet'
       const entry: Started = { network, route, config: clientConfig, fetch, report, pace, renewal, stopped: 0 }

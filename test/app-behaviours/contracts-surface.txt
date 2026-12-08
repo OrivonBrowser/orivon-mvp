@@ -917,13 +917,37 @@ export const LIMITS = {
   secureHandshakeMs: 10_000
 } as const
 export type Limits = typeof LIMITS
+== manifest-net.ts
+export type Pattern = string
+export interface NetCapability {
+  readonly tcp?: TcpCapability
+  readonly udp?: UdpCapability
+  readonly https?: HttpsCapability
+  readonly concurrentSockets?: number
+}
+export interface TcpCapability {
+  readonly connect?: readonly Pattern[]
+  readonly listen?: BindScopes
+}
+export interface UdpCapability {
+  readonly bind?: BindScopes
+  readonly send?: readonly Pattern[]
+}
+export interface BindScopes {
+  readonly local?: readonly Pattern[]
+  readonly network?: readonly Pattern[]
+}
+export interface HttpsCapability {
+  readonly connect?: readonly Pattern[]
+}
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
 import type { Integration, IntegrationWidget } from './integrations.js'
 import type { StandardCode } from './standards.js'
+import type { NetCapability, Pattern } from './manifest-net.js'
+export type { NetCapability, TcpCapability, UdpCapability, BindScopes, HttpsCapability, Pattern } from './manifest-net.js'
 export type GrantId = string
-export type Pattern = string
 export type ConsentGranularity =
   | 'all-or-nothing'
   | 'per-capability'
@@ -964,27 +988,6 @@ export interface Capabilities {
   readonly fetch?: FetchCapability
   readonly devices?: DevicesCapability
   readonly protocols?: readonly string[]
-}
-export interface NetCapability {
-  readonly tcp?: TcpCapability
-  readonly udp?: UdpCapability
-  readonly https?: HttpsCapability
-  readonly concurrentSockets?: number
-}
-export interface TcpCapability {
-  readonly connect?: readonly Pattern[]
-  readonly listen?: BindScopes
-}
-export interface UdpCapability {
-  readonly bind?: BindScopes
-  readonly send?: readonly Pattern[]
-}
-export interface BindScopes {
-  readonly local?: readonly Pattern[]
-  readonly network?: readonly Pattern[]
-}
-export interface HttpsCapability {
-  readonly connect?: readonly Pattern[]
 }
 export interface FsCapability {
   readonly quotaBytes?: number

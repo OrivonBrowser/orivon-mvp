@@ -47,3 +47,8 @@ missing host (`ControlCtx.payHost`) is `unavailable`.
 `net.connectSecure` request is findable by its id from the moment it arrives, even while the limiter holds it, under the
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
+
+**`use.request`: one question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
+question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
+asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
+A request that needs no question is not held back.

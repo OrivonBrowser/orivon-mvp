@@ -35,7 +35,7 @@ export interface NetCapability {
    *
    * Omitted means `LIMITS.defaultConcurrentSockets`, deliberately modest --
    * an ordinary app never reaches it, and anything that genuinely needs more
-   * (a P2P app talking to a swarm) has to say so, which is the point: the
+   * (a P2P app talking to many peers) has to say so, which is the point: the
    * heavy case is always a number the user was shown. Declaring MORE than
    * `LIMITS.concurrentSockets` is not a manifest error; the broker enforces
    * the lower of the two, so the platform ceiling always wins.
