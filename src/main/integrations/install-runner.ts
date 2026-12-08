@@ -30,8 +30,9 @@ import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { connectionsOf } from './install-connections.js'
-import { askPage, pageHashRefusal, pagePackageRefusal, replaceHeld } from './page-install.js'
+import { askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
 import type { PageInstall, PageWait } from './page-install.js'
+import { fetchFiles } from './fetch-files.js'
 import { stageForPage } from './page-stage.js'
 import type { StagedPage } from './page-stage.js'
 import { pinEarly } from './early-pin.js'
@@ -48,9 +49,8 @@ import type { SystemApp, SystemApps } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
-import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, keptOtherBundle, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
+import { alreadyAdded, bundleUnavailable, declaredDifferently, moduleInvalid, notSaved, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { movesKeptBundle } from './kept-bundle.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import { keptInRecord } from './planned-grants.js'
@@ -144,32 +144,6 @@ function newItems (deps: InstallRunDeps, plan: InstallPlan): { readonly items: r
   }
   if (items.length === 0 && refusals.length === 0) refusals.push(alreadyAdded(same.join(', ')))
   return { items, refusals }
-}
-
-type Fetched = { readonly bundle: FetchedBundle | undefined } | { readonly refusal: RunRefusal }
-
-/**
- * The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. A page's install has staged and
- * checked them already (`early`, before the plan was made), and takes those.
- */
-async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], request: InstallRunRequest, early?: StagedPage): Promise<Fetched> {
-  if (request.page === undefined && !items.some((item) => item.files.length > 0)) return { bundle: undefined }
-  const result = early?.take() ?? await deps.bundles.stage(plan.read, request.hintedUrl, request.signal)
-  if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
-  // Files staged again (the update of the installed integrations moved the others on) are held to the page's hash as the first were.
-  const wrong = request.page === undefined || early !== undefined ? undefined : pageHashRefusal(result.tree.root, request.page)
-  if (wrong !== undefined) {
-    await result.discard()
-    return { refusal: wrong }
-  }
-  const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
-  const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
-  // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
-  const kept = items.some((item) => item.declaration.type !== 'library') ? await movesKeptBundle(deps, plan.origin, result.tree.root) : undefined
-  const refusal = missing !== undefined ? fileMissing(plan.origin, missing) : running ? otherBundle(plan.origin) : kept !== undefined ? keptOtherBundle(plan.origin, kept) : undefined
-  if (refusal === undefined) return { bundle: result }
-  await result.discard()
-  return { refusal }
 }
 
 interface Writing {
