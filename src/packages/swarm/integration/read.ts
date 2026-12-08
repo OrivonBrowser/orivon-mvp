@@ -1,9 +1,10 @@
-// `get` of `SWARM_0_1` and of the read group of `SWARM_0_2`, answered by the node's page: the bytes of one file of Swarm content, read through the verifying reader over the node's own API in the space of
+// `get` of `SWARM_0_1` and of the read group of `SWARM_0_2` and `SWARM_0_3`, and `feedGet` of `SWARM_0_3`, answered by the node's page: the bytes of one file of Swarm content, read through the verifying reader over the node's own API in the space of
 // the site the call serves (`IntegrationCallContext.partition`), so a chunk a site's reads leave in this page's cache is never served to another site from it. The node's own store is one for every site and may
 // answer a chunk it already retrieved faster to any of them: nothing here keeps that out. Every chunk is hashed against its address and a path that does not
 // name a file inside the content is refused before anything is asked of the node. The one reference that names no content, `SWARM_WAKE_REFERENCE`, only starts the node: the reader's page asks for it.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { MountedSite } from '../../../protocols/resolution/providers.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { addressPointer, canonicalCid } from '../reader/address.js'
 import { collect } from '../reader/row.js'
@@ -49,6 +50,22 @@ export interface GetDeps {
 
 export type Get = (context: IntegrationCallContext, reference: unknown, path?: unknown) => Promise<Uint8Array>
 
+/** The file at `path` of `site`, held to `MAX_READ_BYTES`: a folder, a file past the bound and what the node could not serve each end the call as the asker is told. */
+async function readFile (deps: GetDeps, site: MountedSite, path: string | undefined, signal: AbortSignal): Promise<Uint8Array> {
+  const file = await site.open(targetOf(path), undefined, signal)
+  if (file.listing === true) throw deps.refusal('that names a folder, not a file')
+  if (file.size > MAX_READ_BYTES) throw deps.limit(`the file is ${String(file.size)} bytes, over the limit of ${String(MAX_READ_BYTES)}`)
+  const bytes = await collect(file.body, MAX_READ_BYTES + 1)
+  if (bytes.length > MAX_READ_BYTES) throw deps.limit(`the file is longer than the limit of ${String(MAX_READ_BYTES)} bytes`)
+  return bytes
+}
+
+/** What a failed read means for the asker: a lie, a missing path and a node that could not serve all end the same way, nothing is handed over and the next provider is asked. */
+function readError (deps: GetDeps, error: unknown): never {
+  if (error instanceof ResolutionError) throw error.failure === 'invalid-name' || error.failure === 'unsupported' ? deps.refusal(clip(error.message)) : deps.unavailable(clip(error.message))
+  throw error
+}
+
 export function createGet (deps: GetDeps): Get {
   return async (context, reference, path) => {
     const written = String(reference)
@@ -70,19 +87,38 @@ export function createGet (deps: GetDeps): Get {
     deps.touch()
     const record: NameRecord = { type: 'contenthash', pointer: addressPointer(cid), provenance: { via: 'address' } }
     try {
-      const site = await deps.reader.gatherer.mount(cid, [record], context.signal, context.partition)
-      const file = await site.open(targetOf(given), undefined, context.signal)
-      if (file.listing === true) throw deps.refusal('that names a folder, not a file')
-      if (file.size > MAX_READ_BYTES) throw deps.limit(`the file is ${String(file.size)} bytes, over the limit of ${String(MAX_READ_BYTES)}`)
-      const bytes = await collect(file.body, MAX_READ_BYTES + 1)
-      if (bytes.length > MAX_READ_BYTES) throw deps.limit(`the file is longer than the limit of ${String(MAX_READ_BYTES)} bytes`)
-      return bytes
+      return await readFile(deps, await deps.reader.gatherer.mount(cid, [record], context.signal, context.partition), given, context.signal)
     } catch (error) {
-      if (error instanceof ResolutionError) {
-        // A lie, a missing path and a node that could not serve all end the same way for the asker: nothing is handed over, and the next provider is asked.
-        throw error.failure === 'invalid-name' || error.failure === 'unsupported' ? deps.refusal(clip(error.message)) : deps.unavailable(clip(error.message))
-      }
-      throw error
+      return readError(deps, error)
+    }
+  }
+}
+
+/**
+ * `feedGet` of `SWARM_0_3`: one file of the content the newest update of the feed whose manifest is `reference` names, found as the address bar finds it for `bzz://<feed manifest>` (the same feed lookup,
+ * update signature and index floor) but never from an update kept for an earlier read: the mount has no space, so it keeps nothing and follows the feed through the node each time. A reference that is
+ * not the manifest of a feed is refused, since a site's manifest would answer as if it had been proven to be a feed, with no update to check.
+ */
+export function createFeedGet (deps: GetDeps): Get {
+  return async (context, reference, path) => {
+    const given = path === undefined ? undefined : String(path)
+    const refused = pathRefusal(given)
+    if (refused !== undefined) throw deps.refusal(refused)
+    let cid: string
+    try {
+      cid = canonicalCid(String(reference))
+    } catch (error) {
+      throw deps.refusal(error instanceof ResolutionError ? clip(error.message) : 'the reference is not a Swarm reference')
+    }
+    await deps.ensure()
+    deps.touch()
+    const record: NameRecord = { type: 'contenthash', pointer: addressPointer(cid), provenance: { via: 'address' } }
+    try {
+      const site = await deps.reader.gatherer.mount(cid, [record], context.signal)
+      if (!site.pointers.some((step) => step.step === 'swarm-feed')) throw deps.refusal('the reference is not the manifest of a feed')
+      return await readFile(deps, site, given, context.signal)
+    } catch (error) {
+      return readError(deps, error)
     }
   }
 }

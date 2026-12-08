@@ -1,6 +1,6 @@
 // The IPFS node's hidden page: it holds the node's API port, and runs the node's component at the first connection (`lifecycle.ts`), on the browser's sockets under
-// the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps
-// of an import) of `IPFS_0_1` and `IPFS_0_2`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
+// the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`, and in `IPFS_0_3` the names that change, a block, the providers of a content id and
+// the signed record of a name) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps of an import) of `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
 // the person's lookup-service switch as the host's values say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
 import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
@@ -13,9 +13,11 @@ import { KEPT_SPACES, createKeptSpaces } from './kept-spaces.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
+import { createNamedReads } from './named-reads.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createProvided } from './provided.js'
 import { createReads } from './read.js'
+import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { packedReader } from './packed.js'
@@ -81,15 +83,20 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   window.addEventListener('pagehide', () => { stopWatching(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
-  const reader = createNodeReader(async (url, init) => await fetch(url, init))
+  // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
+  const sequences = storedSequences(window.localStorage)
+  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, undefined, sequences)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
-  const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: createReadBackReader(async (url, init) => await fetch(url, init)), pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note })
+  const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
+  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), pinTurns: new PinTurns(), readied: () => { void forget.retry() }, kept: kept.note }
+  const keeps = createKeeps(keepDeps)
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
+  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: createNamedReads({ node: keepDeps, reader, sequences }), refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
   host.provide('IPFS_0_1', provided.IPFS_0_1)
   host.provide('IPFS_0_2', provided.IPFS_0_2)
+  host.provide('IPFS_0_3', provided.IPFS_0_3)
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
   const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })

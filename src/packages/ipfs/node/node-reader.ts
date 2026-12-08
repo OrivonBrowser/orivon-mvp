@@ -8,20 +8,22 @@ import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
 import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
 import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
+import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { IPFS_NODE_NAME, NODE_ENDPOINT } from './declaration.js'
 
 /** A TXT lookup the reader is never given: a CID names its content, and a name is the browser's to read. */
 const noDns: ResolveTxt = Object.assign(async (): Promise<string[][]> => { throw new ResolutionError('unsupported', 'a code read names content by its CID') }, { refuses: () => true })
 
-export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT, limits?: Partial<IpfsLimits>): IpfsGatherer {
+/** `sequences` holds the newest record seen of each IPNS name a page reads, so a record older than one seen is never taken; the reads by content id never use it. */
+export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT, limits?: Partial<IpfsLimits>, sequences: SequenceStore = memorySequenceStore()): IpfsGatherer {
   return createIpfsGatherer({
     fetch,
     gateways: [endpoint],
     localNode: true,
     sourceName: IPFS_NODE_NAME,
     resolveTxt: noDns,
-    ipnsSequences: memorySequenceStore(),
+    ipnsSequences: sequences,
     ...(limits !== undefined && { limits }),
     storeKey: { header: PARTITION_HEADER, key: (space) => space }
   })

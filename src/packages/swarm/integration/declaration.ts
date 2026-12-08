@@ -39,7 +39,7 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
   hosting: 'page',
   entry: SWARM_NODE_ENTRY,
   icon: SWARM_ICON,
-  codes: ['SWARM_0_1', 'SWARM_0_2'],
+  codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3'],
   local: true,
   background: true,
   uses: [{ code: SWARM_CHAIN_CODE, why: 'Reads Gnosis Chain for the node, and sends the purchases of storage you confirm.' }],
