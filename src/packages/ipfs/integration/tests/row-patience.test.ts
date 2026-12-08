@@ -7,8 +7,8 @@ import { GATEWAYS_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 
 const GATEWAY = 'https://gw.example'
-// One block: the root is the file itself, so the 40 s a gateway holds it back is the whole of the read's wait.
-const dag = await buildDag({ page: '<h1>site</h1>' }, { wrapWithDirectory: false })
+// A folder holding one file: the mount reads the folder's block, which the gateway answers at once, and the 40 s it holds the file's block back is the whole of the read's wait.
+const dag = await buildDag({ page: '<h1>site</h1>' })
 const CID = dag.root.toString()
 const HELD_MS = 40_000
 
@@ -22,6 +22,7 @@ function callOf (givenMs: number): IntegrationCallContext {
 function rowHolding (heldMs: number) {
   const gateway = fakeGateways(dag.blocks)
   const fetch: typeof gateway.fetch = async (url, init) => {
+    if (url.includes(CID)) return await gateway.fetch(url, init)
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(resolve, heldMs)
       init.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true })
@@ -34,7 +35,7 @@ function rowHolding (heldMs: number) {
 async function readWithin (givenMs: number): Promise<{ readonly status: number } | { readonly failed: string }> {
   const row = rowHolding(HELD_MS)
   await row.mount(callOf(60_000), 'ipfs', CID, '')
-  const ended = Promise.resolve(row.read(callOf(givenMs), 'm1', '/', '', 0, 1024)).then((answer) => answer as { status: number }, (error: Error) => ({ failed: error.message }))
+  const ended = Promise.resolve(row.read(callOf(givenMs), 'm1', '/page', '', 0, 1024)).then((answer) => answer as { status: number }, (error: Error) => ({ failed: error.message }))
   await vi.advanceTimersByTimeAsync(100_000)
   return await ended
 }
