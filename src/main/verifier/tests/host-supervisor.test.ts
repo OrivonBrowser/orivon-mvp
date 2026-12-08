@@ -78,6 +78,7 @@ describe('HostSupervisor', () => {
     const { supervisor, hosts, log } = harness()
     supervisor.start()
     hosts[0]?.answer({ type: 'listening', fingerprint: 'sha256/x' })
+    hosts[0]?.answer({ type: 'status', status: { state: 'syncing', since: 1 } }) // a light client's own report: main takes none, Gnosis Chain's arrives as `gnosis-status`
     const root = `0x${'ab'.repeat(32)}`
     hosts[0]?.answer({ type: 'checkpoint', root, timestamp: 5 })
     hosts[0]?.answer({ type: 'ipns-sequence', key: 'k51', sequence: '7' })
@@ -88,7 +89,7 @@ describe('HostSupervisor', () => {
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'gopher' }) // the browser keeps it
     hosts[0]?.answer({ type: 'name-scheme', host: 'example.com', scheme: 'bzz' }) // not a .eth name
     hosts[0]?.answer({ type: 'failed', stage: 'listen', message: 'EADDRINUSE' })
-    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'scheme swarm.eth bzz', 'scheme swarm.eth web3', 'scheme swarm.eth https', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
+    expect(log).toEqual(['listening sha256/x', `checkpoint ${root} 5`, 'ipns k51 7', 'scheme swarm.eth bzz', 'scheme swarm.eth web3', 'scheme swarm.eth https', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
   })
 
   it('tells the events when a resolution starts and stops waiting on a code, and drops a wait on another code', () => {
@@ -123,7 +124,7 @@ describe('HostSupervisor', () => {
     expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })
   })
 
-  it('tells the events what Gnosis Chain\'s light client is doing, apart from the Ethereum client\'s status, and takes its question for a checkpoint', () => {
+  it('tells the events what Gnosis Chain\'s light client is doing, and takes its question for a checkpoint', () => {
     const heard: string[] = []
     const hosts: FakeHost[] = []
     const supervisor = new HostSupervisor({
@@ -210,7 +211,7 @@ describe('HostSupervisor', () => {
     const sent = hosts[0]?.sent[1] as { id: number }
     // 'eth-rpc' promises an EthRpcReply, never a SiteProvenance -- this looks like one, but for the wrong request.
     hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { host: 'x.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 } })
-    await expect(reply).rejects.toThrow(/status.*not one/)
+    await expect(reply).rejects.toThrow(/eth-rpc.*not one/)
   })
 
   it('matches replies to requests', async () => {
@@ -227,7 +228,7 @@ describe('HostSupervisor', () => {
     supervisor.start()
     const reply = supervisor.request(ASK, 100)
     timers.find((t) => t.ms === 100)?.run()
-    await expect(reply).rejects.toThrow(/did not answer status within 100 ms/)
+    await expect(reply).rejects.toThrow(/did not answer eth-rpc within 100 ms/)
   })
 
   describe('a request nobody waits for any more', () => {

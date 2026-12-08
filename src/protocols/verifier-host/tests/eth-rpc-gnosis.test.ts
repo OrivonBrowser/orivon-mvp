@@ -1,5 +1,5 @@
 // A page's read of Gnosis Chain: answered by a light client of its own, started by the first read and by nothing else, and stopped again when
-// no read has come for a while. With no client in the config the read is answered `unavailable` and nothing starts. The Ethereum client is never asked.
+// no read has come for a while. With no client in the config the read is answered `unavailable` and nothing starts. The host runs no Ethereum client, so no read of Gnosis Chain starts one.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
@@ -14,7 +14,6 @@ import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { ACCOUNT } from '../../../../test/support/eth-rpc-fixture.ts'
 
-const MAINNET: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'11'.repeat(32)}` }
 const GNOSIS: LightClientConfig = { executionRpcs: ['https://gnosis-rpc.example'], consensusRpc: 'https://gnosis-beacon.example', checkpoint: `0x${'00'.repeat(32)}`, network: 'gnosis', build: { directory: '/build', files: [] } }
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
@@ -64,7 +63,7 @@ describe('a read of Gnosis Chain', () => {
     const host = await startHost(config(), deps)
     running.push(host)
     expect(await read(host)).toEqual({ ok: false, failure: 'unavailable', reason: GNOSIS_OFF_REASON })
-    expect(started.map(({ network }) => network)).toEqual(['mainnet'])
+    expect(started).toEqual([])
     expect(asked).toEqual([])
   })
 
@@ -74,29 +73,30 @@ describe('a read of Gnosis Chain', () => {
     running.push(host)
     expect(await read(host)).toEqual({ ok: false, failure: 'unavailable', reason: 'the light client is switched off, so Gnosis Chain cannot be read' })
     expect(await read(host, undefined, 'eth_sendRawTransaction', ['0x02ab'])).toMatchObject({ ok: false, failure: 'unavailable' })
-    expect(started.map(({ network }) => network)).toEqual(['mainnet'])
+    expect(started).toEqual([])
   })
 
   it('starts its light client at the first read and not with the host, with the servers and files of its config', async () => {
     const { deps, started, asked } = world()
     const host = await startHost(config({ gnosis: { client: GNOSIS } }), deps)
     running.push(host)
-    expect(started.map(({ network }) => network), 'only the Ethereum client is up at the start').toEqual(['mainnet'])
+    expect(started, 'no client is up at the start').toEqual([])
     expect(await read(host)).toEqual({ ok: true, result: 'gnosis', answeredBy: { provider: 'helios', proven: true, network: 'gnosis' } })
     expect(await read(host)).toMatchObject({ ok: true })
-    expect(started.map(({ network }) => network)).toEqual(['mainnet', 'gnosis'])
-    expect(started[1]?.config).toBe(GNOSIS)
+    expect(started.map(({ network }) => network)).toEqual(['gnosis'])
+    expect(started[0]?.config).toBe(GNOSIS)
     expect(asked).toEqual(['gnosis', 'gnosis'])
   })
 
-  it('never asks the Ethereum client, and a read of Ethereum never asks the Gnosis one', async () => {
+  it('is the only client the host runs: a read of Ethereum is answered unavailable and starts and asks no client, Gnosis Chain\'s included', async () => {
     const { deps, started, asked } = world()
     const host = await startHost(config({ gnosis: { client: GNOSIS } }), deps)
     running.push(host)
-    await host.answer({ kind: 'eth-rpc', method: 'eth_getBalance', params: [ACCOUNT] })
-    expect(started.map(({ network }) => network)).toEqual(['mainnet'])
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_getBalance', params: [ACCOUNT] })).toMatchObject({ ok: false, failure: 'unavailable' })
+    expect(started).toEqual([])
+    expect(asked).toEqual([])
     await read(host)
-    expect(asked).toEqual(['mainnet', 'gnosis'])
+    expect(asked).toEqual(['gnosis'])
   })
 
   it('lets its client ask main for a checkpoint each time it starts, as Gnosis Chain', async () => {
@@ -105,7 +105,7 @@ describe('a read of Gnosis Chain', () => {
     const host = await startHost(config({ gnosis: { client: GNOSIS } }), deps)
     running.push(host)
     await read(host)
-    const asking = started[1]?.renewal?.()
+    const asking = started[0]?.renewal?.()
     expect(posted).toEqual([{ type: 'checkpoint-wanted', id: 1, network: 'gnosis' }])
     host.checkpointGiven({ type: 'checkpoint-given', id: 1, root })
     expect(await asking).toBe(root)
@@ -116,7 +116,7 @@ describe('a read of Gnosis Chain', () => {
     const host = await startHost(config({ gnosis: { client: GNOSIS } }), deps)
     running.push(host)
     expect(await read(host, 'nym')).toEqual({ ok: false, failure: 'unavailable', reason: GNOSIS_TUNNEL_REASON })
-    expect(started.map(({ network }) => network)).toEqual(['mainnet'])
+    expect(started).toEqual([])
   })
 
   it('stops its client when no read has come for the idle time, and tells main it is off', async () => {
@@ -127,7 +127,7 @@ describe('a read of Gnosis Chain', () => {
     try {
       await read(host)
       await vi.advanceTimersByTimeAsync(GNOSIS_IDLE_MS)
-      expect(started[1]?.stopped).toBe(1)
+      expect(started[0]?.stopped).toBe(1)
       expect(posted).toContainEqual({ type: 'gnosis-status', status: { state: 'off' } })
     } finally {
       vi.useRealTimers()
