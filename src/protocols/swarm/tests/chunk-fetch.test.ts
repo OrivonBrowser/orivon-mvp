@@ -439,6 +439,49 @@ describe('a chunk an endpoint forged', () => {
   })
 })
 
+describe('a chunk the only endpoint forged', () => {
+  /** What a read of `address` came to within `ms`, or that it was still waiting: a read that waits out the endpoint's quarantine is not over before then. */
+  async function settledWithin (source: ChunkSource, address: string, ms: number): Promise<unknown> {
+    const asking = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([
+        source.get(address, asking.signal, () => {}).then(() => 'read', (error: unknown) => error),
+        new Promise((resolve) => { timer = setTimeout(() => { resolve('still waiting') }, ms) })
+      ])
+    } finally {
+      clearTimeout(timer)
+      asking.abort()
+    }
+  }
+
+  it('is a forgery at once when it is asked again while the endpoint sits out, and does not wait out the quarantine to be told so', async () => {
+    const store = new Map<string, Uint8Array>()
+    const one = buildFile(bytes('first'), store).ref
+    const swarm = fakeSwarm(store)
+    swarm.tamper(one, [A])
+    const pool = new GatewayPool([A], 6, () => 0)
+    const source = new ChunkSource({ fetch: swarm.fetch, pool, limits: DEFAULT_LIMITS })
+    await expect(source.get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(pool.candidates()).toEqual([])
+    swarm.requests.length = 0
+    expect(await settledWithin(source, one, 1_000)).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(swarm.requests).toEqual([])
+  })
+
+  it('still waits out the quarantine for a chunk it did not forge', async () => {
+    const store = new Map<string, Uint8Array>()
+    const one = buildFile(bytes('first'), store).ref
+    const two = buildFile(bytes('second'), store).ref
+    const swarm = fakeSwarm(store)
+    swarm.tamper(one, [A])
+    const pool = new GatewayPool([A], 6, () => 0)
+    const source = new ChunkSource({ fetch: swarm.fetch, pool, limits: DEFAULT_LIMITS })
+    await expect(source.get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(await settledWithin(source, two, 200)).toBe('still waiting')
+  })
+})
+
 describe('a chunk an endpoint forged and another then gave whole', () => {
   it('is unavailable, not a forgery, when it cannot be read again', async () => {
     const { deps, one, swarm } = setup()

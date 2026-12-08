@@ -34,7 +34,8 @@ finds no gateway to answer it, when a gateway sent bytes failing its check and i
 same read ends `unverifiable` when it ran with the forger and `unavailable` when it came after: one page load reads its first block more than once (the
 mount the shell asks for, then the document's own request), and which comes second must not change what the person is told. It holds for that resource
 only, for as long as the gateway is not asked (a session for a dropped one, the quarantine for the other), and ends the moment any gateway gives the
-resource whole, since it is then known to exist.
+resource whole, since it is then known to exist. A read of it that finds every gateway left sitting out for that very resource (`GatewayPool.everyGatewaySitsOutFor`) is told so at once:
+it does not wait out the quarantine to ask the gateways that forged it again, which is how the shell's read and the page's own request of one address, a few milliseconds apart, end in one answer.
 
 **What earns another pass.** A rate limit, an unreachable gateway or a gateway's own 5xx earns another pass (three
 passes in all), and so does a pass in which every gateway asked sent nothing within the block wait: the timed-out
