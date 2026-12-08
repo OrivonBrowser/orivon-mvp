@@ -8,8 +8,8 @@
 // An installed source here is a TLS gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key)
 // that an integration brings as the server of an IPFS row. The package's reader reads that server, but a server another integration brought never counts as the
 // check of what a name points to (provisional: whether it should is the owner's call, and a check through it would be capped by the reader's rating). So a page it
-// loads is not checked, shows Level 2 whatever the source is rated, and no provider is asked about the page. That a page is capped at the rating of an installed
-// source that does check is held by e2e-protocol-trust.
+// loads is not checked, no provider is asked about it, and it shows Level 2 whatever the source is rated from Level 2 up; a source rated Level 1 still caps it at
+// Level 1. That a page is capped at the rating of an installed source that does check is held by e2e-protocol-trust.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -177,6 +177,14 @@ it('caps the level of a page at its source, built in or installed: the level a p
       check(`a page a source nobody rated loaded is not checked either, and shows Level 2 (${installedUnrated.level}, ${installedUnrated.label})`, notChecked(installedUnrated))
       check(`and the page says it was loaded from that source and not checked (${installedUnrated.text.slice(0, 600).replaceAll('\n', ' | ')})`, installedUnrated.text.includes('Loaded from\nIPFS Example mirror · not checked'))
 
+      files.set(ratedBucket, integrationFile(ratedId, 1, 'Rated mirror'))
+      await chrome.waitForTimeout(FILES_KEPT_MS + 500)
+      await navigateToFixture(app, 'https://rated.eth/', 'rated page')
+      const installedRatedOne = await readUntil(app, '1', 'Capped at Level 1')
+      check(`a source rated Level 1 still caps the page it loaded, though no check of the page rests on it (${installedRatedOne.level})`, installedRatedOne.level === '1' && installedRatedOne.heading === 'Website level 1')
+      check(`and the Web3 Score page says why (${installedRatedOne.text.slice(0, 400).replaceAll('\n', ' | ')})`, installedRatedOne.text.includes('Capped at Level 1: loaded through IPFS Rated mirror, which is rated Level 1.'))
+      check(`and the shield's label says the level is capped by its source (${installedRatedOne.label})`, installedRatedOne.label.includes('capped by its source (IPFS Rated mirror)'))
+
       files.set(ratedBucket, integrationFile(ratedId, 4, 'Rated mirror'))
       await chrome.waitForTimeout(FILES_KEPT_MS + 500)
       await navigateToFixture(app, 'https://rated.eth/', 'rated page')
@@ -188,7 +196,7 @@ it('caps the level of a page at its source, built in or installed: the level a p
       check(`and for the integration bucket of the built-in row (${asked.join(', ')})`, asked.includes(bucket))
       check(`and for no connection bucket (${asked.join(', ')})`, !asked.some((url) => url.includes('/connection/')))
       check(`and for no website bucket of a page an installed source loaded (${installedPages.join(', ')})`, !asked.some((url) => installedPages.includes(url)))
-      expect([arrived.level, builtinUnrated.level, builtinRated.level, own.level, installedRated.level, installedUnrated.level, installedRatedFour.level]).toEqual(['3', '2', '3', '4', '2', '2', '2'])
+      expect([arrived.level, builtinUnrated.level, builtinRated.level, own.level, installedRated.level, installedUnrated.level, installedRatedOne.level, installedRatedFour.level]).toEqual(['3', '2', '3', '4', '2', '2', '1', '2'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })
