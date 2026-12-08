@@ -70,7 +70,7 @@ describe('the facts of a row', () => {
   it('are drawn from the row and the package that holds it', () => {
     const card = { name: 'orivon.components', title: 'Orivon Components', builtIn: true, verified: false, hasGui: false, members: [{ type: 'standard', name: 'x', entry: 'builtin:std-ETH_0_1' }] } as PackageCard
     const [fact] = facts([row('ETH_0_1')], [card])
-    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Networks', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.components', title: 'Orivon Components' } })
+    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Accounts', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.components', title: 'Orivon Components' } })
   })
 
   it('leave the package unknown until the packages are read, and for a row no package holds', () => {
@@ -100,8 +100,8 @@ describe('the facts of a row', () => {
   })
 
   it('stand in the natural order: by group, then by code as characters, with Other last', () => {
-    const list = facts([row('TICK_0_1'), row('WEB_FETCH_0_1'), row('WEB3_SCORE_0_1'), row('NAMES_0_2'), row('BTC_NET_0_1'), row('ETH_0_1')])
-    expect(codes(list)).toEqual(['BTC_NET_0_1', 'ETH_0_1', 'NAMES_0_2', 'WEB3_SCORE_0_1', 'WEB_FETCH_0_1', 'TICK_0_1'])
+    const list = facts([row('TICK_0_1'), row('WEB_FETCH_0_1'), row('WEB3_SCORE_0_1'), row('NAMES_0_2'), row('BTC_NET_0_1'), row('ETH_NET_0_1')])
+    expect(codes(list)).toEqual(['BTC_NET_0_1', 'ETH_NET_0_1', 'NAMES_0_2', 'WEB3_SCORE_0_1', 'WEB_FETCH_0_1', 'TICK_0_1'])
     expect(list.map((fact) => fact.at)).toEqual([0, 1, 2, 3, 4, 5])
   })
 })
@@ -162,7 +162,7 @@ describe('the sort', () => {
 })
 
 describe('the group cards', () => {
-  const list = facts([row('ETH_0_1'), row('BTC_0_1', { state: 'off' }), row('NAMES_0_1', { state: 'off', turnedOff: 'revoked' }), row('NAMES_0_2'), row('TICK_0_1')])
+  const list = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1', { state: 'off' }), row('NAMES_0_1', { state: 'off', turnedOff: 'revoked' }), row('NAMES_0_2'), row('TICK_0_1')])
 
   it('hold a card for each group that has a code, the six in their order and Other after them, none for an empty group', () => {
     expect(groupSummaries(list).map((summary) => summary.name)).toEqual(['Networks', 'Names', 'Other'])
@@ -174,7 +174,7 @@ describe('the group cards', () => {
 
   it('ask a switch for each code that is off, never for one Orivon turned off, and none when all are on', () => {
     const [networks, names, other] = groupSummaries(list)
-    expect(codes(networks?.turnable ?? [])).toEqual(['BTC_0_1'])
+    expect(codes(networks?.turnable ?? [])).toEqual(['BTC_NET_0_1'])
     expect(names?.turnable).toEqual([])
     expect(other?.turnable).toEqual([])
   })
@@ -197,19 +197,19 @@ describe('how it decides', () => {
 })
 
 describe('the code the PATH strip reads', () => {
-  const list = facts([row('ETH_0_1'), row('BTC_0_1'), row('NAMES_0_1', { state: 'off' }), row('NAMES_0_2', { state: 'off' })])
+  const list = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1'), row('NAMES_0_1', { state: 'off' }), row('NAMES_0_2', { state: 'off' })])
 
   it('is the first one the table shows while it is narrowed by words or a group', () => {
     const query = asked({ text: 'names_0_2' })
     expect(pathTarget(list, shownFacts(list, query), query)?.code).toBe('NAMES_0_2')
     const group = asked({ group: 'Networks', sort: 'code', dir: 'descending' })
-    expect(pathTarget(list, shownFacts(list, group), group)?.code).toBe('ETH_0_1')
+    expect(pathTarget(list, shownFacts(list, group), group)?.code).toBe('ETH_NET_0_1')
   })
 
   it('is the first code that is off when nothing narrows the table, else the first code', () => {
     expect(pathTarget(list, shownFacts(list, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('NAMES_0_1')
-    const allOn = facts([row('ETH_0_1'), row('BTC_0_1')])
-    expect(pathTarget(allOn, shownFacts(allOn, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('BTC_0_1')
+    const allOn = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1')])
+    expect(pathTarget(allOn, shownFacts(allOn, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('BTC_NET_0_1')
   })
 
   it('falls back to the first code that is off when the words match nothing, and to nothing for an empty list', () => {
