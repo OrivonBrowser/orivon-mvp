@@ -400,7 +400,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
   switch (kind) {
     case 'provenance': return value === null || isSiteProvenance(value)
     case 'mount': return isSiteProvenance(value)
-    case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'record-fetch': return isCodeReply(value, isFetched)

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
-import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from '../host-lifecycle.js'
+import { IDLE_STOP_MS } from '../host-lifecycle.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
@@ -134,13 +134,13 @@ describe('the verifier subsystem', () => {
   // (`src/packages/helios/integration/tests/chain-source.test.ts`).
   it('starts no host at launch even when the newest checkpoint is 8 days old, since no client of the host needs it', async () => {
     await launch(SHIPPED_AT_MS + 8 * DAY_MS)
-    await vi.advanceTimersByTimeAsync(REFRESH_DELAY_MS + IDLE_STOP_MS + 2 * MIN)
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS + 2 * MIN)
     expect(forks()).toHaveLength(0)
   })
 
   it('does nothing at launch when the light client is switched off, whatever the checkpoint says', async () => {
     process.env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
-    await launch(SHIPPED_AT_MS + (REFRESH_WHEN_OLDER_THAN_SECONDS * 1000) + DAY_MS)
+    await launch(SHIPPED_AT_MS + 8 * DAY_MS)
     await vi.advanceTimersByTimeAsync(10 * MIN)
     expect(forks()).toHaveLength(0)
   })
@@ -531,8 +531,8 @@ describe('the verifier subsystem', () => {
     expect(forks()[0]?.killed).toBe(false)
   })
 
-  it('does not report an idle host as down, and does not restart it after it exits', async () => {
-    const { request, verifierView } = await launch()
+  it('does not restart an idle host after it exits', async () => {
+    const { request } = await launch()
     void request()
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
@@ -540,22 +540,6 @@ describe('the verifier subsystem', () => {
     forks()[0]?.emit('exit', 0)
     await vi.advanceTimersByTimeAsync(5 * 60 * MIN)
     expect(forks()).toHaveLength(1)
-    const view = verifierView()
-    expect(view.state).toBe('waiting')
-    expect(view.summary).toMatch(/^On, and waiting/)
-  })
-
-  it('follows the light client switch at once: the view says off, and the host\'s next start is told it is off', async () => {
-    vi.resetModules()
-    vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
-    const subsystem = await import('../verifier-subsystem.js')
-    await routeEth()
-    await subsystem.verifierSubsystem.afterReady?.({} as never)
-    let enabled = true
-    subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
-    expect(subsystem.verifierView()).toMatchObject({ state: 'waiting' })
-    enabled = false
-    expect(subsystem.verifierView()).toMatchObject({ state: 'off', summary: expect.stringMatching(/^Switched off/) })
   })
 
   it('puts the host to sleep when the light client is switched, so its next start builds its config from the new choice', async () => {
@@ -628,11 +612,6 @@ describe('the verifier subsystem', () => {
     forks()[1]?.listens()
     forks()[1]?.emit('message', { type: 'node-traffic', node: 'ipfs-node', active: 1, bytes: 40 })
     expect(nodeTraffic('ipfs-node')).toEqual({ active: 1, bytes: 540 })
-  })
-
-  it('says the light client is on and waiting before any .eth address was opened', async () => {
-    const { verifierView } = await launch()
-    expect(verifierView()).toMatchObject({ state: 'waiting', summary: expect.stringMatching(/^On, and waiting/) })
   })
 
   it('keeps the partition stamp and the listening gate registered on the default session through start and sleep', async () => {

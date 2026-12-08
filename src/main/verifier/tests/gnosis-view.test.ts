@@ -76,12 +76,11 @@ describe('Gnosis Chain\'s light client in words', () => {
 
   it('is part of the light client\'s view when the host has told main about it, and absent when it has not', () => {
     const base: VerifierFacts = {
-      lightClient: { state: 'synced', block: 1, at: NOW }, hostAsleep: false, hostDown: undefined, switchedOff: false, checkpoint: undefined,
-      endpoints: { executionRpcs: [], consensusRpc: 'https://beacon.example', ipfsGateways: [], ipnsNameServices: [], dnsOverHttps: [] }
-    } as unknown as VerifierFacts
-    expect(lightClientView(base, NOW)).not.toHaveProperty('gnosis')
+      endpoints: { gateways: [], swarmEndpoints: [], ipnsNameServices: [], dnsOverHttps: [] }
+    }
+    expect(lightClientView(base)).not.toHaveProperty('gnosis')
     const status: LightClientState = { state: 'starting' }
-    expect(lightClientView({ ...base, gnosis: { status, view: gnosisClientView(status, NOW, ORIVONS) } }, NOW).gnosis).toEqual({ state: 'starting', summary: 'Starting.' })
+    expect(lightClientView({ ...base, gnosis: { status, view: gnosisClientView(status, NOW, ORIVONS) } }).gnosis).toEqual({ state: 'starting', summary: 'Starting.' })
   })
 })
 

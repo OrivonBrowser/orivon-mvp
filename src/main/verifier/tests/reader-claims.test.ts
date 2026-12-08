@@ -87,7 +87,7 @@ describe('nameAskedOf and handleForm', () => {
     expect(nameAskedOf(mountRequest)).toBe(HOST)
     expect(nameAskedOf({ kind: 'provenance', host: HOST, partition: 'p' } as HostRequest)).toBe(HOST)
     expect(nameAskedOf(outcomeRequest)).toBe(HOST)
-    expect(nameAskedOf({ kind: 'status' })).toBeUndefined()
+    expect(nameAskedOf({ kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 1000 })).toBeUndefined()
     expect(nameAskedOf({ kind: 'name-records', name: HOST })).toBeUndefined()
   })
 
@@ -155,7 +155,7 @@ describe('what the host names as the providers a record was proved through', () 
 
   it('leaves the reply of a request that names no host as it is', () => {
     const state = { state: 'off' }
-    expect(heldToReplied({ kind: 'status' }, state, NONE, () => {})).toBe(state)
+    expect(heldToReplied({ kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 1000 }, state, NONE, () => {})).toBe(state)
   })
 })
 
@@ -301,6 +301,6 @@ describe('a mount whose row main did not ask about the name, while main holds ev
     expect(creditsUnaskedRow(mountRequest, chain, NONE)).toBe(false)
     expect(creditsUnaskedRow({ kind: 'provenance', host: HOST, partition: 'p' } as HostRequest, null, NONE)).toBe(false)
     expect(creditsUnaskedRow(outcomeRequest, outcome([REAL]), NONE)).toBe(false)
-    expect(creditsUnaskedRow({ kind: 'status' }, { state: 'off' }, NONE)).toBe(false)
+    expect(creditsUnaskedRow({ kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 1000 }, { state: 'off' }, NONE)).toBe(false)
   })
 })

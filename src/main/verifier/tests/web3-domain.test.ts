@@ -5,7 +5,7 @@ import type { LightClientView } from '../status-view.js'
 
 const CALLER = {} as InternalCaller
 const ORDER = [{ id: 'owner', mode: 'on', name: 'Site Owner Default' }, { id: 'http', mode: 'off', name: 'HTTP The site\'s server' }] as const
-const VIEW: LightClientView = { state: 'synced', summary: 'In step with the chain.', checkpoint: 'c', about: 'a', endpoints: [] }
+const VIEW: LightClientView = { gnosis: { state: 'synced', summary: 'In step with the chain.' } as unknown as NonNullable<LightClientView['gnosis']>, endpoints: [] }
 
 describe('the web3 domain', () => {
   it('says how the light client is, with the load order', () => {

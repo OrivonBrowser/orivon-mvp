@@ -27,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -428,7 +428,6 @@ describe('startHost', () => {
     expect(reply.body).toContain('Cannot check this site right now')
     expect(reply.body).toContain('your name resolver, ENS (installed resolver), could not answer')
     expect(reply.body).not.toContain('switched off')
-    expect(await host.answer({ kind: 'status' })).toEqual({ state: 'off' })
   })
 
   it('has no provenance for a name it has not mounted', async () => {

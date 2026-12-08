@@ -39,7 +39,7 @@ async function hostOver (rows: readonly NameChainEntry[], answers: Readonly<Reco
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
-  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, namePaths: { integration: ['fixturens', 'eth'], engine: [], other: 'engine', found: [] }, nameResolvers: rows, fixtures: { 'named.eth': `ipfs://${CID}` }, ...reader.config }
+  const config: HostConfig = { port: 0, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, namePaths: { integration: ['fixturens', 'eth'], engine: [], other: 'engine', found: [] }, nameResolvers: rows, fixtures: { 'named.eth': `ipfs://${CID}` }, ...reader.config }
   const host = await startHost(config, deps)
   reader.attach(host)
   started = host

@@ -440,7 +440,7 @@ describe('isHostReplyValue, for an Ethereum read', () => {
 
   it('does not take an Ethereum answer for any other kind of reply', () => {
     expect(isHostReplyValue('mount', answered)).toBe(false)
-    expect(isHostReplyValue('status', answered)).toBe(false)
+    expect(isHostReplyValue('ipfs-get', answered)).toBe(false)
   })
 })
 

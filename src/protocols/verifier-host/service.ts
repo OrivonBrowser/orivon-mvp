@@ -82,7 +82,7 @@ import { lookupRefusal, tunnelReadRefusal } from './tunnel-reads.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource, readonly latch: TunnelLatch }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly latch: TunnelLatch }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -227,7 +227,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, lightClient, stores, route, eth, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
+  const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -310,7 +310,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), route: protocolsOf.route, latch: protocolsOf.latch }
       if (answeredRoutes.has(tunnel)) protocolsOf.latch.answeredThrough()
       tunnelSets.set(tunnel, set)
     }
@@ -353,12 +353,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const checkpointAsker = createCheckpointAsker(deps.post)
   const gnosisSourceOf = gnosisSources(config, deps, checkpointAsker)
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. Gnosis Chain has its own (`gnosis-source.ts`); a test network is no network of this host. */
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else nothing: the host runs no Ethereum light client. Gnosis Chain has its own (`gnosis-source.ts`); a test network is no network of this host. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
     if (network === 'gnosis') return gnosisSourceOf(tunnel)
     if (network !== undefined && network !== 'mainnet') return offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
-    return tunnel === undefined ? eth : tunnelSet(tunnel).eth
+    return offEthSource('this host runs no Ethereum light client: Ethereum is read through the nodes the person ordered')
   }
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
@@ -366,7 +366,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
-      case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'name-outcome': {

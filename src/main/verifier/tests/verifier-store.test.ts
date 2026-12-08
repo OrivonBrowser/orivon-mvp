@@ -23,8 +23,6 @@ function store (): { store: VerifierStore, dir: string } {
 }
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
-const root = (c: string): string => '0x' + c.repeat(64)
-const NOW = 1_850_000_000
 
 /** A key in the base36 CID form `saveIpnsSequence` actually accepts: an
  * inlined (identity-hashed) libp2p public key, deterministic in `seed` so
@@ -40,59 +38,7 @@ const KEY_2 = await ipnsKey('verifier-store-test-key-two')
 describe('VerifierStore', () => {
   it('reads nothing before anything is saved', () => {
     const { store: s } = store()
-    expect(s.checkpoint()).toBeUndefined()
     expect(s.ipnsSequences()).toEqual({})
-  })
-
-  it('keeps a checkpoint across instances, and only ever a newer one', () => {
-    const { store: s, dir } = store()
-    s.saveCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, NOW)
-    s.saveCheckpoint({ root: root('b'), timestamp: 1_600_000_000 }, NOW)
-    expect(new VerifierStore(dir).checkpoint()).toEqual({ root: root('a'), timestamp: 1_700_000_000 })
-    s.saveCheckpoint({ root: root('c'), timestamp: 1_800_000_000 }, NOW)
-    expect(s.checkpoint()?.root).toBe(root('c'))
-  })
-
-  it('keeps the servers that agreed on a fetched checkpoint, until the light client stores a newer one', () => {
-    const { store: s, dir } = store()
-    const servers = ['https://a.example', 'https://b.example']
-    s.saveFetchedCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, servers, NOW)
-    expect(new VerifierStore(dir).checkpoint()).toEqual({ root: root('a'), timestamp: 1_700_000_000, fetchedFrom: servers })
-    s.saveCheckpoint({ root: root('b'), timestamp: 1_700_000_100 }, NOW)
-    expect(s.checkpoint()).toEqual({ root: root('b'), timestamp: 1_700_000_100 })
-  })
-
-  it('does not let a fetched checkpoint replace a newer one, or one dated in the future', () => {
-    const { store: s } = store()
-    s.saveCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, NOW)
-    s.saveFetchedCheckpoint({ root: root('b'), timestamp: 1_600_000_000 }, ['https://a.example'], NOW)
-    s.saveFetchedCheckpoint({ root: root('c'), timestamp: NOW + 24 * 3600 }, ['https://a.example'], NOW)
-    expect(s.checkpoint()).toEqual({ root: root('a'), timestamp: 1_700_000_000 })
-  })
-
-  it('lets a fetched checkpoint replace a stored one the beacon server has no bootstrap for, even when it is not newer', () => {
-    const { store: s, dir } = store()
-    const servers = ['https://a.example']
-    s.saveCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, NOW)
-    s.saveFetchedCheckpoint({ root: root('b'), timestamp: 1_699_999_000 }, servers, NOW, new Set([root('z')]))
-    expect(s.checkpoint()).toEqual({ root: root('a'), timestamp: 1_700_000_000 })
-    s.saveFetchedCheckpoint({ root: root('b'), timestamp: 1_699_999_000 }, servers, NOW, new Set([root('a')]))
-    expect(new VerifierStore(dir).checkpoint()).toEqual({ root: root('b'), timestamp: 1_699_999_000, fetchedFrom: servers })
-  })
-
-  it('still refuses a malformed or future checkpoint when it would replace one with no bootstrap', () => {
-    const { store: s } = store()
-    s.saveCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, NOW)
-    s.saveFetchedCheckpoint({ root: root('c'), timestamp: NOW + 24 * 3600 }, ['https://a.example'], NOW, new Set([root('a')]))
-    s.saveFetchedCheckpoint({ root: 'nope', timestamp: 1_699_999_000 }, ['https://a.example'], NOW, new Set([root('a')]))
-    expect(s.checkpoint()).toEqual({ root: root('a'), timestamp: 1_700_000_000 })
-  })
-
-  it('refuses to save a malformed checkpoint, or one dated in the future', () => {
-    const { store: s } = store()
-    s.saveCheckpoint({ root: 'nope', timestamp: 1_700_000_000 }, NOW)
-    s.saveCheckpoint({ root: root('d'), timestamp: NOW + 24 * 3600 }, NOW)
-    expect(s.checkpoint()).toBeUndefined()
   })
 
   it('keeps the highest IPNS sequence per key, once flushed', async () => {
@@ -235,7 +181,6 @@ describe('VerifierStore', () => {
     s.saveIpnsSequence(KEY_1, '1') // only to create the store's directory
     await s.flush()
     writeFileSync(join(dir, 'checkpoint.json'), '[]')
-    expect(s.checkpoint()).toBeUndefined()
   })
 
   it('reads a corrupt IPNS-sequences file as empty, the first time it loads', async () => {

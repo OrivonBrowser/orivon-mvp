@@ -293,18 +293,6 @@ export function scoreMarksStartDelayMs (): number | undefined {
   return Number.isFinite(delay) && delay >= 0 ? delay : undefined
 }
 
-/** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
-export function testBeaconApis (): readonly string[] | undefined {
-  return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined
-}
-
-/** Test builds only: how many days old the release's own checkpoint is taken to be, so a suite reaches the state of an old release at any date; undefined in an ordinary build. */
-export function shippedCheckpointAgeDays (): number | undefined {
-  if (!SEAM_ENABLED) return undefined
-  const days = Number(process.env['ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS'])
-  return Number.isFinite(days) && days >= 0 ? days : undefined
-}
-
 /**
  * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (`ORIVON_TEST_BITCOIN_NETWORK=regtest`), so an invoice and a refund address of that network are the
  * ones a payment takes; undefined in an ordinary build, which is on the main network.

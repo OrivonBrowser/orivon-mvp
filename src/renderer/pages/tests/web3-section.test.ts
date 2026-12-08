@@ -9,12 +9,10 @@ import type { SummaryRow } from '../shared/load-order-model.js'
 import type { Row } from '../settings/model.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
-const SUMMARY = 'In step with the chain.'
-
 function stateWith (status: object | null): SettingsState {
   const bridge = { request: vi.fn(async () => await Promise.resolve(undefined)), onEvent: () => () => {} } as unknown as OrivonInternal
   const state = new SettingsState(bridge)
-  state.web3.status = status === null ? null : { view: { state: 'synced', summary: SUMMARY, checkpoint: '', about: '', endpoints: [] } } as unknown as typeof state.web3.status
+  state.web3.status = status === null ? null : { view: { endpoints: [] } } as unknown as typeof state.web3.status
   vi.spyOn(state, 'value').mockImplementation(() => undefined)
   return state
 }
@@ -24,7 +22,7 @@ const row = (id: string): Row => web3.rows.find((candidate) => candidate.id === 
 describe('the Web3 section has no control for the Ethereum light client', () => {
   it('keeps its servers, its switch and its state on the package page and the row, never in Settings', () => {
     const ids = web3.rows.map((candidate) => candidate.id)
-    for (const id of ['web3-light-client', 'web3-forced-off', 'web3-state', 'web3-eth-servers', 'web3-eth-rpcs', 'web3-eth-beacon', 'web3-restart']) expect(ids, id).not.toContain(id)
+    for (const id of ['web3-light-client', 'web3-forced-off', 'web3-state', 'web3-eth-servers', 'web3-eth-rpcs', 'web3-eth-beacon', 'web3-restart', 'web3-checkpoint', 'web3-about']) expect(ids, id).not.toContain(id)
   })
 })
 
@@ -156,7 +154,7 @@ describe('the IPFS rows', () => {
   it('shows the node\'s state only when main reports one, in the sentence main gives', () => {
     const candidate = row('web3-ipfs-node')
     expect(candidate.visible?.(withSource('node'))).toBe(false)
-    const state = withSource('node', { state: 'off', summary: '', checkpoint: '', about: '', endpoints: [], ipfsNode: { state: 'off', summary: 'Not in use: a proxy is configured.' } })
+    const state = withSource('node', { endpoints: [], ipfsNode: { state: 'off', summary: 'Not in use: a proxy is configured.' } })
     expect(candidate.visible?.(state)).toBe(true)
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
   })
@@ -236,10 +234,10 @@ describe('the Gnosis Chain server rows', () => {
     expect(help).toMatch(/not tried when yours fail/)
   })
 
-  it('sits under the Gnosis Chain light client\'s state, before the checkpoint', () => {
+  it('sits under the Gnosis Chain light client\'s state, before the servers the browser asks', () => {
     const ids = web3.rows.map((candidate) => candidate.id)
     expect(ids.indexOf('web3-gnosis-servers')).toBe(ids.indexOf('web3-gnosis-state') + 1)
     expect(ids.indexOf('web3-gnosis-beacon')).toBe(ids.indexOf('web3-gnosis-servers') + 2)
-    expect(ids.indexOf('web3-gnosis-beacon')).toBeLessThan(ids.indexOf('web3-checkpoint'))
+    expect(ids.indexOf('web3-gnosis-beacon')).toBeLessThan(ids.indexOf('web3-servers'))
   })
 })

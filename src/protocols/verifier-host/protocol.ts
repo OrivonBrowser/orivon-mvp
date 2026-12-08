@@ -153,10 +153,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
-  /** Undefined when the light client does not run: every `.eth` and `.og` name then fails closed. */
-  readonly lightClient: LightClientConfig | undefined
-  /** Why it does not run, in words for the error page. */
-  readonly lightClientOff?: string
   readonly gateways: readonly string[]
   /** The person's order of sources and what each does. Absent: the order a new profile starts with, with the public gateways On when there is no `ipfsNode` to read first. */
   readonly loadOrder?: readonly LoadRow[]
@@ -320,7 +316,6 @@ export type HostRequest =
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. `lane: 'page'`: the mount is for a page the person asked to open (the loader's first look at it), so an installed resolver is asked for room beside the lookups a page's own files cause; never with `latest`. */
   | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true, readonly lane?: 'page' } & HostLoadChoice)
-  | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. The reply names the file that was served and the type the source gave it, so a page of the browser's own can serve it as a site would. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
@@ -352,7 +347,6 @@ export type HostRequest =
 export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
-  status: LightClientState
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<ServedFile>
   'ipfs-folder': CodeReply<FolderEntries>
@@ -411,6 +405,7 @@ export type FromHost =
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
+  /** A light client's own report of its state, which the host turns into `gnosis-status` for Gnosis Chain's; main takes no other. */
   | { readonly type: 'status', readonly status: LightClientState }
   /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
   | { readonly type: 'gnosis-status', readonly status: LightClientState }

@@ -31,7 +31,7 @@ interface Rig {
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     fixtures: { [SITE]: { 'content.arw': `ar://${TXID}` } },
+    port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     fixtures: { [SITE]: { 'content.arw': `ar://${TXID}` } },
     loadOrder: [...DEFAULT_LOAD_ORDER, { id: ROW, mode: 'on' }],
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over

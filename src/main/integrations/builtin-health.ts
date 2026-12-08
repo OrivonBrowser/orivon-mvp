@@ -17,7 +17,7 @@ import { heldOffWords } from './held-node.js'
 import { UNREAD_SERVER_WORDS, serverUnread } from './unread-server.js'
 import { declarationIdOf } from '../../integrations/load-rows.js'
 import type { NymState } from '../route/nym-status.js'
-import type { LightClientView } from '../verifier/status-view.js'
+import type { LightClientReport } from '../verifier/status-view.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { isModelRowId } from '../standards/model-providers/connection.js'
 import type { RowCondition } from '../standards/model-providers/model-service.js'
@@ -29,7 +29,7 @@ export type HealthSettingKey = 'web3.nodeLightClient' | 'web3.nodeLightClientCar
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary' | 'gnosis'>, readonly forcedOff: () => boolean }
+  readonly lightClient: { readonly view: () => LightClientReport, readonly forcedOff: () => boolean }
   readonly nym: { readonly state: () => NymState }
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */

@@ -7,7 +7,7 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
-import type { LightClientView } from '../verifier/status-view.js'
+import type { LightClientReport } from '../verifier/status-view.js'
 
 export type NetworkId = 'ipfs' | 'swarm' | 'nym'
 export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running'
@@ -98,7 +98,7 @@ export interface NetworkFacts {
   readonly integrations: readonly IntegrationFacts[]
   /** What the Gnosis Chain light client's report reading needs (`gnosisReading`); it has no card. */
   readonly lightClient: {
-    readonly view: LightClientView
+    readonly view: LightClientReport
     /** The person's switch (`web3.nodeLightClient`). */
     readonly enabled: boolean
     /** The run was started with the light client forced off from outside: the switch cannot change it. */

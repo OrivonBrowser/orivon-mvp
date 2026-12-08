@@ -9,14 +9,14 @@ const B = 'http://192.168.1.20:8545'
 
 function source (): { source: EthServersSource, set: (values: EthServerValues) => void } {
   let values: EthServerValues = { choice: 'orivon', rpcs: '', beacon: '' }
-  const made = new EthServersSource()
+  const made = new EthServersSource(() => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' }))
   made.configure(() => effectiveEthServers(values))
   return { source: made, set: (next) => { values = next } }
 }
 
 describe('EthServersSource', () => {
   it('is Orivon\'s servers until it is told where to read', () => {
-    expect(new EthServersSource().current().executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    expect(new EthServersSource(() => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })).current().executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
   })
 
   it('reads the settings each time, so a change is seen at once', () => {
