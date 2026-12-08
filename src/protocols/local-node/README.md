@@ -144,26 +144,21 @@ code at a time). The Swarm node's is `orivon:node/chain` ([`../../packages/swarm
 the IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
 JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
-process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));
-main's side, which names the functions it will serve, caps the calls open at once, times each one and stops them all when the process goes, is
-[`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts). A node's thread waits on an import that has not
-answered (see the Swarm node's design notes), so each call is bounded.
+page that runs the Swarm node answers the import: [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts) makes each call of `GNOSIS_NET_0_1` on the package's own grant,
+so whichever provider answers that code answers the node (the Helios package by default), through
+[`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
+stops them all when the node goes. A node's thread waits on an import that has not answered (see the Swarm node's design notes), so each call is bounded.
+[`chain-source.ts`](chain-source.ts) is the same import for a node run as a process of its own, as the Swarm node's live test runs it: it posts `chain-call` on its
+parent port and waits for the `chain-reply` carrying the same `id`.
 
-**A node's call for the chain has a size.** What the node's process posts reaches main as a structured clone, copied whole into main's memory before any
-check can read it, and Electron puts no cap on one message that would stop that: in Electron 44.9.3 (Chromium 152) a utility process posted to main a string of
-320 MB, and byte arrays of 384, 512, 640 and 768 MB, and every one arrived whole (main's resident memory reached 2.4 GB at the last), and the typings of
-`postMessage` for both ends (`electron.d.ts`) name the structured clone algorithm and no limit. So the bound is applied where the message is made, and main's own
-check is a second line that keeps an oversized call from being used, not one that saves the memory. [`chain-limits.ts`](chain-limits.ts) holds the figures, all
-*provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need less (an `oversized` count in the report beside calls
-the node needed would settle it). An argument is at most 135,168 bytes (the 131,072 that a call's data or a raw transaction may hold, and 4,096 for the other fields of its
+**A node's call for the chain has a size.** The Swarm node is a program that hostile peers can steer, so what it asks of the chain is bounded before a call is made of it.
+[`chain-limits.ts`](chain-limits.ts) holds the figures, all *provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need
+less. An argument is at most 135,168 bytes (the 131,072 that a call's data or a raw transaction may hold, and 4,096 for the other fields of its
 object), all the arguments of one call at most 139,264, and the request text the node's import takes at most 266,240 characters (the largest datum written in hexadecimal,
 and the same room). A value is counted as `chainCallFits` counts it, a string by its characters and bytes by their length, and it stops at the first value that does not
 fit; a nest deeper than six, a list or an object of more than 64 entries, and a value no call carries (a cycle, a function, a big integer, a class instance) do not fit.
-In the process, [`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
+[`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
 addresses or 4 topics (the standard's bounds) before building the call, and [`chain-source.ts`](chain-source.ts) answers `invalid` to a call over the bound and posts nothing.
-In main, [`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) checks a `chain-call` before anything else is done with it: one over the bound is
-dropped, no answer goes back, the supervisor logs a message it drops by its type alone, and
-[`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) counts it as `oversized` under its function in the counts `orivon://report` carries.
 
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44's utility processes have without a flag. No other route is needed. The core modules
