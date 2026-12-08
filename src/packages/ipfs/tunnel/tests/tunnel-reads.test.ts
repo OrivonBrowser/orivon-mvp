@@ -9,6 +9,7 @@ import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.tes
 import { GATEWAYS, IPFS_DECLARATION } from '../../integration/declaration.js'
 import { ipfsManifest } from '../../manifest.js'
 import { IPFS_NODE_DECLARATION } from '../../node/declaration.js'
+import { IPFS_PINNING_DECLARATION } from '../../pinning/declaration.js'
 import { createReadFunctions } from '../../node/provided.js'
 import { createReads } from '../../node/read.js'
 import { IPFS_TUNNEL_DECLARATION, TUNNEL_CODE } from '../declaration.js'
@@ -56,7 +57,7 @@ describe('the declaration of the reads for a site on a tunnel', () => {
     const parsed = parseManifest(ipfsManifest(['node.js']))
     expect(parsed.ok, JSON.stringify(parsed)).toBe(true)
     if (!parsed.ok) return
-    expect(parsed.manifest.integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION, IPFS_TUNNEL_DECLARATION])
+    expect(parsed.manifest.integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION, IPFS_TUNNEL_DECLARATION, IPFS_PINNING_DECLARATION])
     expect(IPFS_NODE_DECLARATION).not.toHaveProperty('tunnelOnly')
   })
 })
