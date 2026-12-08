@@ -34,6 +34,8 @@ const BIG = 3 * MIB
 const STREAM = 1536 * 1024
 const DROPPED = ['strict-transport-security', 'alt-svc', 'clear-site-data', 'service-worker-allowed', 'refresh', 'link', 'x-powered-by', 'x-orivon-anything', 'set-cookie']
 const INVALID = 'Not a name or address Orivon can look up'
+/** The token a mount of a row that names no version puts at the end of its pages' entity tag. */
+const MOUNT_TOKEN = /#([A-Za-z0-9_-]{16})"$/
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -89,7 +91,7 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
       const h = headers.headers
       check(`the headers an answer may carry are sent (${JSON.stringify(h)})`, headers.status === 200 && h['content-language'] === 'it' && h['referrer-policy'] === 'no-referrer' && h['x-frame-options'] === 'SAMEORIGIN' && h['access-control-allow-origin'] === '*')
       check(`the ones it may not carry are not (${JSON.stringify(DROPPED.filter((name) => h[name] !== undefined))})`, DROPPED.every((name) => h[name] === undefined) && !(await view.evaluate(() => document.cookie)).includes('fixture=1'))
-      check(`what the core sets stays its own: nosniff, no check, the row and the identity of the mount as the entity tag (${JSON.stringify(h)})`, h['x-content-type-options'] === 'nosniff' && h['x-orivon-loaded-under'] === 'unchecked-https' && /^"p[0-9a-f]{12}\/fixproto:hello"$/.test(h.etag ?? '') && h['cache-control'] === 'no-cache')
+      check(`what the core sets stays its own: nosniff, no check, the row, the root and the token of the mount that read the page as the entity tag (${JSON.stringify(h)})`, h['x-content-type-options'] === 'nosniff' && h['x-orivon-loaded-under'] === 'unchecked-https' && /^"p[0-9a-f]{12}\/fixproto:hello#[A-Za-z0-9_-]{16}"$/.test(h.etag ?? '') && h['cache-control'] === 'no-cache')
       const policy = h['content-security-policy'] ?? ''
       check(`the answer's policy is sent beside the core's (${policy})`, policy.startsWith("treat-as-public-address; frame-ancestors 'self'") && policy.includes("img-src 'self'"))
       check('and its body is the page', headers.text === 'the headers this page was answered with')
@@ -184,6 +186,11 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
       const slow = await waitForTab(chrome, { address: 'fixproto://slow/' }, SLOW_MS * 2)
       check(`the page loads once the row has mounted (${JSON.stringify(slow.info)})`, slow.ok && (await shownPage(app, chrome, 'https://slow.fixproto.orivon/'))?.title === 'hello')
       check('and the loading screen goes', await waitFor(async () => !await overlayShown(running, 'loading-screen'), 20_000))
+      // The name that was slow is a second mount of the same row: its page has the tag of its own root and a token of its own, never the one `hello` carries.
+      const slowTag = (await probe(findViewShowing(app, chrome, 'https://slow.fixproto.orivon/') as Page, '/headers')).headers.etag ?? ''
+      const helloToken = MOUNT_TOKEN.exec(h.etag ?? '')?.[1]
+      const slowToken = MOUNT_TOKEN.exec(slowTag)?.[1]
+      check(`a page of a second mount of the row carries a token of its own (${JSON.stringify([h.etag, slowTag])})`, /^"p[0-9a-f]{12}\/fixproto:slow#/.test(slowTag) && helloToken !== undefined && slowToken !== undefined && slowToken !== helloToken)
 
       // ---- 9. the protocol removed: a page it served says that no integration serves the scheme ----
       await go('fixproto://hello/')

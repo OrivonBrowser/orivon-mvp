@@ -20,6 +20,15 @@ The rule looks at who closed the request, not at whether the body was complete:
 
 A cancelled file is counted apart (`PageFiles.cancelled`) rather than taken out of `asked`, because the counts of a load only grow: main drops a message in which one went down, as an older one arriving late. The words of the loading cover and the counts of a report leave cancelled files out of every number, so a reload reads as neither fetched nor failed.
 
+## A page's entity tag names the row, the identity and the state the mount read
+
+[`answer-headers.ts`](answer-headers.ts)'s `entityTagOf` makes the tag a row's page is kept under: `<row handle>/<identity>@<version>`, or `<row handle>/<identity>#<token>` for a row that names no version. A `304` is answered from the tag alone, before the row is asked, so everything that decides whether a kept page is still the page has to be in it.
+
+- **The row handle**, the handle of the row whose mount served the page. An identity is only text a row chose, so two rows (a copy of a row, or one that took another's identity on purpose) can give one, and a tag made from the identity alone would validate the first row's bytes under the second row after the person changed the scheme's row.
+- **The identity** is also what a score is filed under, so it stays the same while a name's content moves (a Swarm feed).
+- **The version** is the row's word for which state of the identity the mount read (a mount answer's `version`). Only the tag takes it, never the score, which stays filed under the identity.
+- **The token**, for a row that names no version: the host draws one for each mount, so a later mount is never answered `304` from the copy an earlier one served, whatever the row's identity. That costs the browser a fetch of the page after each mount (the host holds one for 2 minutes), never a page of the wrong version or files from two. A token two mounts shared would let one mount's cached page answer another mount's request. A version and a token take different separators (`@` and `#`), so a version that looks like a token is not taken for one.
+
 ## A cross-check's second source is mounted with no space of the page's
 
 The comparison mounts once the page has its response, and main stamps a mount for a page's space only while it has that page's load in flight (`src/main/verifier/mount-check.ts`), so a row an integration declares (the Swarm node) was denied a mount in the page's partition. The comparison hashes bytes and keeps nothing for the site, so it is mounted with no space (`mountCandidate` without a `partition`): the row is asked under a key made for that mount alone, and nothing is stamped, kept or told to the sender.
