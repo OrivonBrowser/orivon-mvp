@@ -18,6 +18,7 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'tcp.connect': 'Connect to computers',
   'tcp.listen.local': 'Accept connections from other programs on this device',
   'tcp.listen.network': 'Accept incoming connections',
+  'tcp.router': 'Open ports on your router to the internet',
   'udp.bind.local': 'Receive data from other programs on this device',
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',

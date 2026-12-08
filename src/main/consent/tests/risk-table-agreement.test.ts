@@ -23,7 +23,7 @@ const OTHER_PATTERNS: Pattern[][] = [[], ['8080'], ['8080', '9090'], ['https://e
 describe('the risk table and the wording of a grant', () => {
   const grants: Array<[CapabilityKind, Pattern[]]> = [
     ...CONNECT.flatMap((kind) => CONNECT_PATTERNS.map((patterns): [CapabilityKind, Pattern[]] => [kind, patterns])),
-    ...(['tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'secrets', 'trust.score', 'fetch', 'integrations.list', 'install.id', 'devices.hid'] as const)
+    ...(['tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'secrets', 'trust.score', 'fetch', 'integrations.list', 'install.id', 'devices.hid'] as const)
       .flatMap((kind) => OTHER_PATTERNS.map((patterns): [CapabilityKind, Pattern[]] => [kind, patterns]))
   ]
 

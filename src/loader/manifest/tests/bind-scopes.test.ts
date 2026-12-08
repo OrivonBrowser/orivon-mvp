@@ -113,3 +113,27 @@ describe('tcp.listen / udp.bind -- port ranges (ADR-0034)', () => {
     expect(parseManifest(ok).ok).toBe(true)
   })
 })
+
+describe('tcp.router -- the ports a holder may have opened on the router and dial from', () => {
+  const routerWith = (router: unknown): Record<string, unknown> =>
+    withCapabilities({ net: { tcp: { router } } })
+
+  it('takes port ranges in listen\'s grammar and carries them as declared', () => {
+    const result = parseManifest(routerWith(['49152-65151', '6881']))
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.manifest.capabilities.net?.tcp?.router).toEqual(['49152-65151', '6881'])
+  })
+
+  it.each([['*'], ['443:443'], ['80'], ['1023'], ['65536'], ['9000-8000'], [' 9000'], ['']])('refuses the pattern %j, as a listen port is refused', (pattern) => {
+    expect(parseManifest(routerWith([pattern])).ok).toBe(false)
+  })
+
+  it('refuses a router that is not a list, and an empty list as every optional list is', () => {
+    expect(parseManifest(routerWith('49152')).ok).toBe(false)
+    expect(parseManifest(routerWith([])).ok).toBe(false)
+  })
+
+  it('is declared with no listen and no connect', () => {
+    expect(parseManifest(routerWith(['49152-65151'])).ok).toBe(true)
+  })
+})

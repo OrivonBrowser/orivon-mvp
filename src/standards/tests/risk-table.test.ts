@@ -10,6 +10,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'tcp.connect': true,
   'tcp.listen.local': true,
   'tcp.listen.network': true,
+  'tcp.router': true,
   'udp.bind.local': true,
   'udp.bind.network': true,
   'udp.send': true,

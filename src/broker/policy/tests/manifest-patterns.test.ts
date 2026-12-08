@@ -217,3 +217,25 @@ describe('widenedKinds', () => {
     expect(widenedKinds({ fs: { quotaBytes: 20 } }, { fs: { quotaBytes: 10 } })).toEqual([])
   })
 })
+
+describe('the router ports a manifest declares (`net.tcp.router`)', () => {
+  const withRouter = (router: readonly string[]): Capabilities => ({ net: { tcp: { router } } })
+
+  it('is its own kind, with the declared ranges as its patterns, apart from listen\'s', () => {
+    expect(patternSetFromCapabilities({ net: { tcp: { listen: { network: ['49152-65151'] }, router: ['50000-50100'] } } })).toEqual({
+      'tcp.listen.network': ['49152-65151'],
+      'tcp.router': ['50000-50100']
+    })
+  })
+
+  it('reads as widening when an update newly declares it or declares a range the old one did not cover, and as narrowing otherwise', () => {
+    expect(widenedKinds({}, withRouter(['50000']))).toEqual(['tcp.router'])
+    expect(widenedKinds(withRouter(['50000']), withRouter(['49152-65151']))).toEqual(['tcp.router'])
+    expect(widenedKinds(withRouter(['49152-65151']), withRouter(['50000']))).toEqual([])
+    expect(widenedKinds(withRouter(['50000']), {})).toEqual([])
+  })
+
+  it('is not implied by a listen grant on the same ports', () => {
+    expect(widenedKinds({ net: { tcp: { listen: { network: ['50000'] } } } }, { net: { tcp: { listen: { network: ['50000'] }, router: ['50000'] } } })).toEqual(['tcp.router'])
+  })
+})
