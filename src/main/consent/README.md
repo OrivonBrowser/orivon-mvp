@@ -15,7 +15,7 @@ Web3 Score provider's Level 4, no provider warning, or a developer override), an
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
-running app. `ask-connect.ts` and `ask-connect-prompt.ts` are the question an integration's page puts when it connects to one address its declaration does not cover and says it may ask (`net.tcp.askConnect`): the order (one question at a time, one for an address, a No remembered for the run, the bounds) and the words and panel, drawn in the tab in front; a yes adds that one pattern to the integration's `tcp.connect`. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
+running app. ``ask-connect.ts` and `ask-connect-prompt.ts` are the question about one address an integration did not declare (DESIGN.md). `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
 a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
 question.
@@ -258,8 +258,7 @@ load recorded is the one the document that tab shows was served by, not the moun
 **The code-grant question is the same for every code, and the page learns nothing before the answer.** `code-grant-words.ts` draws a row
 for each group of the codes the site asked for, not yet answered (DESIGN.md: alike rows fold), with `Answered by <provider> (<where>) · Integration L<n> ·
 <who rated it>` or `No provider yet. You can choose one after allowing.`, and one generic row for a code no module describes, so a person
-sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. A row of a group in `SITE_CHANNEL_GROUPS` (the page reader's `read`) opens its detail with what the group can send out, in the install prompt's words, so the person sees that a site given it can send what it sees through the addresses it reads. A row is named by
-its position (`r0`, `r1`), never by its code, because a code may be 96 characters and a question cuts an id at 60. `code-grant-prompt.ts`
+sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. Rows of `SITE_CHANNEL_GROUPS` groups and the ids of rows: DESIGN.md. `code-grant-prompt.ts`
 answers only for a pressed button: Escape, a closed tab, an abort and the toolbar wait all end the question as `closed`, and nothing is
 recorded for them, so only a pressed Not now ends all asking for the visit. A group the question offered and an Allow or Only this time left switched off is declined for the visit too (the broker's `record`, for an answer recorded with `declineLeftOff`), and `code-grant-words.ts` draws no row for it, so the page's next `orivon.use` is not a second question about what the person just refused. `code-grant-request.ts` re-reads the plan when a question's
 turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it

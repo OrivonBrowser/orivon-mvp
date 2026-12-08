@@ -19,11 +19,6 @@ decision from the effect, and put the effect one level up.
 
 ## Design notes
 
-**[`ask-connect.ts`](ask-connect.ts) says when an integration that declares `askConnect` may be asked about an address, and what the question names.**
-It is the request itself and nothing wider: the host the page named and its one port, never a wildcard, a range or a reserved port, decided with no lookup for an address literal or
-`localhost` and only when no held pattern could name a name. `restoredConnectPatterns` is the one place a restored `tcp.connect` grant of an integration may exceed its declaration (the
-addresses added at use, bounded); `decideGrantRequest` stays strict, so `app.requestGrant` of a site never offers a pattern outside `connect`.
-
 **[`extension-host-patterns.ts`](extension-host-patterns.ts) is the one Chrome match-pattern
 matcher, shared rather than reimplemented.** `matchesHostPattern`/`matchesAnyHostPattern` gate
 `chrome.cookies`/`chrome.tabs`/`chrome.webNavigation` host access
