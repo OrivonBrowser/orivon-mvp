@@ -146,13 +146,15 @@ export interface BrowserTunnelTab {
 
 /**
  * What the Browser-wide panel of the tunnels popup shows: the tunnel the whole browser goes through (`via`, null while it is
- * not on one), whether the IPFS and Swarm nodes follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
+ * not on one), whether the nodes that run on this computer follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
  * could not be read, and every tab in every window that keeps a choice of its own whatever is set here.
  */
 export interface BrowserTunnel {
   readonly via: SiteTunnelKind | null
   readonly defaultKind: SiteTunnelKind
   readonly nodes: boolean
+  /** The names of the nodes that run on this computer, which the switch for `nodes` names; the panel has no such switch while none is installed. Absent: none. */
+  readonly nodeNames?: readonly string[]
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
   readonly unreadable: boolean

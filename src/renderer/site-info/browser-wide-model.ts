@@ -12,7 +12,6 @@ import type { NodesModel, PromptModel, TunnelLine, TunnelListModel, TunnelView }
 export type Panel = 'first' | 'browser'
 
 export const BROWSER_LABEL = 'Browser-wide'
-export const NODES_LABEL = 'Also use for IPFS and Swarm nodes'
 export const NODES_LINE = 'More private, but pages from these networks load more slowly.'
 export const BROWSER_PROMPT = 'You are setting this tunnel browser-wide, but some tabs will keep using their tab-specific tunnel.'
 export const BROWSER_FAILED = 'The tunnel could not be changed for the browser.'
@@ -62,11 +61,22 @@ export function asksBeforeBrowser (browser: BrowserTunnel, kind: SiteTunnelKind 
   return browser.tabs.length > 0 || (kind === 'integration' && browser.integration !== undefined)
 }
 
-function nodesFor (browser: BrowserTunnel, held: boolean): NodesModel {
+/** "A", "A and B", "A, B and C": the names read as a sentence. */
+function listed (names: readonly string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`
+}
+
+/** The label of the switch for the nodes that run on this computer, naming each: "Also use for Alpha and Beta nodes". */
+export const nodesLabel = (names: readonly string[]): string => `Also use for ${listed(names)} ${names.length === 1 ? 'node' : 'nodes'}`
+
+/** The switch for the nodes that run on this computer; none while no such node is installed, as it would switch nothing. */
+function nodesFor (browser: BrowserTunnel, held: boolean): NodesModel | null {
+  const names = browser.nodeNames ?? []
+  if (names.length === 0) return null
   // With no tunnel on browser-wide this cannot be turned on, as the nodes connect directly then; once saved on it can still be turned off,
   // because the nodes then refuse the websites that have a tunnel of their own.
   const idle = browser.via === null && !browser.nodes
-  return { label: NODES_LABEL, line: NODES_LINE, on: browser.nodes, disabled: held || browser.unreadable || idle }
+  return { label: nodesLabel(names), line: NODES_LINE, on: browser.nodes, disabled: held || browser.unreadable || idle }
 }
 
 /**

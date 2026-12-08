@@ -134,8 +134,5 @@
 [data-color='pink'] { --dot: #ec4899; }
 [data-color='teal'] { --dot: #14b8a6; }
 [data-color='gray'] { --dot: #9ca3af; }
-/* A history row's mark, when the address is a dweb one a plain letter would not explain. */
-[data-color='ipfs'] { --dot: #0d9488; }
-[data-color='ipns'] { --dot: #6366f1; }
-[data-color='ens'] { --dot: #7c3aed; }
-[data-color='og'] { --dot: #d97706; }
+/* A history row's mark, when the address is one a plain letter would not explain (a scheme an integration serves, a name a resolver answers): one tone for all. */
+[data-color='address'] { --dot: #6366f1; }

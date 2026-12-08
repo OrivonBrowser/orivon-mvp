@@ -7,7 +7,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { GROUP_OF_CODE, STANDARD_GROUPS } from '../../src/renderer/pages/integrations/standards-model.js'
+import { STANDARD_GROUPS, groupOfModule } from '../../src/renderer/pages/integrations/standards-model.js'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -32,7 +32,9 @@ afterAll(async () => {
 const OFFICIAL = OFFICIAL_MODULES.length
 const NARROW = { width: 700, height: 800 }
 const OFF = 'DATA_GATHERING_0_1'
-/** What each group card says, "Networks 9 of 9 on", read from the table the page draws its cards from (its own unit test holds it to the official modules); the code that is off is in the last group. */
+/** The section each official module falls in, by the rule the page draws its group cards with. */
+const GROUP_OF_CODE: Readonly<Record<string, string>> = Object.fromEntries(OFFICIAL_MODULES.map((module) => [module.code, groupOfModule(module)]))
+/** What each group card says, "Networks 8 of 8 on", read from those sections; the code that is off is in the last group. */
 const CARDS = STANDARD_GROUPS.map((name, at) => {
   const size = Object.values(GROUP_OF_CODE).filter((group) => group === name).length
   const joiner = at === 0 ? '' : at === STANDARD_GROUPS.length - 1 ? ' and ' : ', '

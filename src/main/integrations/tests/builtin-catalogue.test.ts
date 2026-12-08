@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseCatalogueFeed } from '../../../integrations/catalogue-feed.js'
 import { add } from '../../../integrations/registry-edit.js'
-import { catalogueSource, FEATURED_APPS, FEATURED_CATALOGUE_ID, featuredFeed } from '../builtins/catalogue.js'
+import { FEATURED_APPS } from '../../../packages/featured-apps.js'
+import { catalogueSource, FEATURED_CATALOGUE_ID, featuredFeed } from '../builtins/catalogue.js'
 
 const shipped = JSON.parse(readFileSync(new URL('../../../renderer/newtab/featured/featured.json', import.meta.url), 'utf8')) as Array<{ id: string, name: string, url: string }>
 

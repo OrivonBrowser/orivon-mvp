@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { standardPath } from '../path-model.js'
-import { DEFAULT_QUERY, GROUP_OF_CODE, OTHER_GROUP, STANDARD_GROUPS, ariaSortOf, decisionOf, groupOfCode, groupSummaries, heldWords, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
+import { DEFAULT_QUERY, OTHER_GROUP, STANDARD_GROUPS, ariaSortOf, decisionOf, groupOfModule, groupOfRow, groupSummaries, heldWords, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
 import type { StandardFact, StandardsQuery } from '../standards-model.js'
 import type { IntegrationRow, PackageCard, Snapshot } from '../types.js'
 
+/** The module facts main sends with the row of an official code. */
+function moduleOf (code: string): IntegrationRow['module'] {
+  const official = OFFICIAL_MODULES.find((module) => module.code === code)
+  if (official === undefined) return undefined
+  return { kind: official.kind, ...(official.nodeKind === undefined ? {} : { nodeKind: official.nodeKind }), ...(official.browserOnly === true ? { browserOnly: true as const } : {}), ...(official.coreAnswered === true ? { coreAnswered: true as const } : {}) }
+}
+
 function row (code: string, extra: Partial<IntegrationRow> = {}): IntegrationRow {
-  return { id: `builtin:std-${code}`, key: 'standard', type: 'standard', name: `Meaning of ${code}`, code, builtIn: true, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra }
+  const module = moduleOf(code)
+  return { id: `builtin:std-${code}`, ...(module === undefined ? {} : { module }), key: 'standard', type: 'standard', name: `Meaning of ${code}`, code, builtIn: true, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra }
 }
 
 const snapshot = (rows: IntegrationRow[]): Snapshot => ({ rows, groups: [], gaps: [] })
@@ -14,22 +22,47 @@ const facts = (rows: IntegrationRow[], cards: readonly PackageCard[] = []): Stan
 const codes = (list: readonly StandardFact[]): string[] => list.map((fact) => fact.code)
 const asked = (extra: Partial<StandardsQuery>): StandardsQuery => ({ ...DEFAULT_QUERY, ...extra })
 
-describe('the group of each code', () => {
-  it('names a group for every code the browser defines, so a new code fails here until it has a line', () => {
-    const missing = OFFICIAL_MODULES.map((module) => module.code).filter((code) => !Object.hasOwn(GROUP_OF_CODE, code))
-    expect(missing).toEqual([])
+/** The section each official code stood in before the sections were read from the modules. */
+const EARLIER_GROUP: Readonly<Record<string, string>> = {
+  BOLTZ_NET_0_1: 'Networks', BTC_0_1: 'Networks', BTC_NET_0_1: 'Networks', ETH_0_1: 'Networks', ETH_NET_0_1: 'Networks', GNOSIS_NET_0_1: 'Networks',
+  THORNODE_NET_0_1: 'Networks', SEPOLIA_NET_0_1: 'Networks', HOODI_NET_0_1: 'Networks',
+  NAMES_0_1: 'Names', NAMES_0_2: 'Names', NAMES_0_3: 'Names', NAMES_PAY_0_1: 'Names', NAMES_OWNER_0_1: 'Names', PROTOCOL_0_1: 'Names',
+  BTC_PRICE_0_1: 'Money', ETH_PRICE_0_1: 'Money', FACILITATOR_0_1: 'Money', PAY_0_1: 'Money', LINK_PAYMENT_0_1: 'Money',
+  ACCOUNT_0_1: 'Accounts', ADDRESS_LIST_0_1: 'Accounts', CRYPTO_ACCESS_0_1: 'Accounts', CRYPTO_RULES_0_1: 'Accounts', CRYPTO_RULES_0_2: 'Accounts', NOSTR_0_1: 'Accounts', PASSWORD_0_1: 'Accounts',
+  ETHFS_0_1: 'Storage', IPFS_0_1: 'Storage', IPFS_0_2: 'Storage', IPFS_0_3: 'Storage', SWARM_0_1: 'Storage', SWARM_0_2: 'Storage', SWARM_0_3: 'Storage',
+  DATA_GATHERING_0_1: 'Data and agents', INTEGRATION_LIST_0_1: 'Data and agents', LLM_0_1: 'Data and agents', WEB3_SCORE_0_1: 'Data and agents', WEB_FETCH_0_1: 'Data and agents', WIDGETS_0_1: 'Data and agents'
+}
+
+/** The codes whose module the rule places in another section than the one they stood in: two wallets among the Accounts, and the two codes the core answers among Data and agents. */
+const MOVED: Readonly<Record<string, string>> = { BTC_0_1: 'Accounts', ETH_0_1: 'Accounts', CRYPTO_ACCESS_0_1: 'Data and agents', PAY_0_1: 'Data and agents' }
+
+describe('the section of each code', () => {
+  it('is read from the module, and every official module but the four named keeps the section it stood in', () => {
+    const placed = Object.fromEntries(OFFICIAL_MODULES.map((module) => [module.code, groupOfModule(module)]))
+    expect(Object.keys(placed).sort()).toEqual(Object.keys(EARLIER_GROUP).sort())
+    expect(placed).toEqual({ ...EARLIER_GROUP, ...MOVED })
   })
 
-  it('lists no code the browser does not define, and only the six groups', () => {
-    const official = new Set(OFFICIAL_MODULES.map((module) => module.code))
-    expect(Object.keys(GROUP_OF_CODE).filter((code) => !official.has(code))).toEqual([])
-    expect(new Set(Object.values(GROUP_OF_CODE))).toEqual(new Set(STANDARD_GROUPS))
+  it('puts every official module in one of the six sections, and none in Other', () => {
+    const sections = new Set(OFFICIAL_MODULES.map((module) => groupOfModule(module)))
+    expect(sections).toEqual(new Set(STANDARD_GROUPS))
   })
 
-  it('puts a code the table does not list in Other, however it is spelled', () => {
-    expect(groupOfCode('TICK_0_1')).toBe(OTHER_GROUP)
-    expect(groupOfCode('constructor')).toBe(OTHER_GROUP)
-    expect(groupOfCode('ETH_NET_0_1')).toBe('Networks')
+  it('places a module by its kind, the kind of node it defines and who may ask for it', () => {
+    expect(groupOfModule({ kind: 'network-node', nodeKind: 'chain' })).toBe('Networks')
+    expect(groupOfModule({ kind: 'network-node', nodeKind: 'network' })).toBe('Storage')
+    expect(groupOfModule({ kind: 'network-node', nodeKind: 'price' })).toBe('Money')
+    expect(groupOfModule({ kind: 'network-node' })).toBe('Data and agents')
+    expect(groupOfModule({ kind: 'network-node', browserOnly: true })).toBe('Networks')
+    expect(groupOfModule({ kind: 'core', coreAnswered: true })).toBe('Data and agents')
+    expect(groupOfModule({ kind: 'core', browserOnly: true })).toBe('Accounts')
+    expect(groupOfModule({ kind: 'payment' })).toBe('Money')
+    expect(groupOfModule({ kind: 'a-kind-this-build-has-not-heard-of' })).toBe(OTHER_GROUP)
+  })
+
+  it('puts a row whose code no module of the browser defines in Other', () => {
+    expect(groupOfRow(row('TICK_0_1'))).toBe(OTHER_GROUP)
+    expect(groupOfRow(row('ETH_NET_0_1'))).toBe('Networks')
   })
 })
 
@@ -37,7 +70,7 @@ describe('the facts of a row', () => {
   it('are drawn from the row and the package that holds it', () => {
     const card = { name: 'orivon.components', title: 'Orivon Components', builtIn: true, verified: false, hasGui: false, members: [{ type: 'standard', name: 'x', entry: 'builtin:std-ETH_0_1' }] } as PackageCard
     const [fact] = facts([row('ETH_0_1')], [card])
-    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Networks', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.components', title: 'Orivon Components' } })
+    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Accounts', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.components', title: 'Orivon Components' } })
   })
 
   it('leave the package unknown until the packages are read, and for a row no package holds', () => {
@@ -67,8 +100,8 @@ describe('the facts of a row', () => {
   })
 
   it('stand in the natural order: by group, then by code as characters, with Other last', () => {
-    const list = facts([row('TICK_0_1'), row('WEB_FETCH_0_1'), row('WEB3_SCORE_0_1'), row('NAMES_0_2'), row('BTC_NET_0_1'), row('ETH_0_1')])
-    expect(codes(list)).toEqual(['BTC_NET_0_1', 'ETH_0_1', 'NAMES_0_2', 'WEB3_SCORE_0_1', 'WEB_FETCH_0_1', 'TICK_0_1'])
+    const list = facts([row('TICK_0_1'), row('WEB_FETCH_0_1'), row('WEB3_SCORE_0_1'), row('NAMES_0_2'), row('BTC_NET_0_1'), row('ETH_NET_0_1')])
+    expect(codes(list)).toEqual(['BTC_NET_0_1', 'ETH_NET_0_1', 'NAMES_0_2', 'WEB3_SCORE_0_1', 'WEB_FETCH_0_1', 'TICK_0_1'])
     expect(list.map((fact) => fact.at)).toEqual([0, 1, 2, 3, 4, 5])
   })
 })
@@ -129,7 +162,7 @@ describe('the sort', () => {
 })
 
 describe('the group cards', () => {
-  const list = facts([row('ETH_0_1'), row('BTC_0_1', { state: 'off' }), row('NAMES_0_1', { state: 'off', turnedOff: 'revoked' }), row('NAMES_0_2'), row('TICK_0_1')])
+  const list = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1', { state: 'off' }), row('NAMES_0_1', { state: 'off', turnedOff: 'revoked' }), row('NAMES_0_2'), row('TICK_0_1')])
 
   it('hold a card for each group that has a code, the six in their order and Other after them, none for an empty group', () => {
     expect(groupSummaries(list).map((summary) => summary.name)).toEqual(['Networks', 'Names', 'Other'])
@@ -141,7 +174,7 @@ describe('the group cards', () => {
 
   it('ask a switch for each code that is off, never for one Orivon turned off, and none when all are on', () => {
     const [networks, names, other] = groupSummaries(list)
-    expect(codes(networks?.turnable ?? [])).toEqual(['BTC_0_1'])
+    expect(codes(networks?.turnable ?? [])).toEqual(['BTC_NET_0_1'])
     expect(names?.turnable).toEqual([])
     expect(other?.turnable).toEqual([])
   })
@@ -164,19 +197,19 @@ describe('how it decides', () => {
 })
 
 describe('the code the PATH strip reads', () => {
-  const list = facts([row('ETH_0_1'), row('BTC_0_1'), row('NAMES_0_1', { state: 'off' }), row('NAMES_0_2', { state: 'off' })])
+  const list = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1'), row('NAMES_0_1', { state: 'off' }), row('NAMES_0_2', { state: 'off' })])
 
   it('is the first one the table shows while it is narrowed by words or a group', () => {
     const query = asked({ text: 'names_0_2' })
     expect(pathTarget(list, shownFacts(list, query), query)?.code).toBe('NAMES_0_2')
     const group = asked({ group: 'Networks', sort: 'code', dir: 'descending' })
-    expect(pathTarget(list, shownFacts(list, group), group)?.code).toBe('ETH_0_1')
+    expect(pathTarget(list, shownFacts(list, group), group)?.code).toBe('ETH_NET_0_1')
   })
 
   it('is the first code that is off when nothing narrows the table, else the first code', () => {
     expect(pathTarget(list, shownFacts(list, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('NAMES_0_1')
-    const allOn = facts([row('ETH_0_1'), row('BTC_0_1')])
-    expect(pathTarget(allOn, shownFacts(allOn, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('BTC_0_1')
+    const allOn = facts([row('ETH_NET_0_1'), row('BTC_NET_0_1')])
+    expect(pathTarget(allOn, shownFacts(allOn, DEFAULT_QUERY), DEFAULT_QUERY)?.code).toBe('BTC_NET_0_1')
   })
 
   it('falls back to the first code that is off when the words match nothing, and to nothing for an empty list', () => {

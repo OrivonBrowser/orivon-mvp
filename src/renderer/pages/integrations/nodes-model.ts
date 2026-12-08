@@ -24,7 +24,7 @@ export interface CodeLine {
   readonly mark: IntegrationRow | undefined
   /** `first`'s name, or why nothing answers. */
   readonly answer: string
-  /** The line as a screen reader says it: "Ether price, ETH_PRICE_0_1, answered by Chainlink prices". */
+  /** The line as a screen reader says it: "Alpha price, ALPHA_PRICE_0_1, answered by Beta prices". */
   readonly label: string
 }
 

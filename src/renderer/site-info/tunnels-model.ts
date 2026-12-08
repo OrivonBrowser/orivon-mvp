@@ -92,7 +92,7 @@ export interface TunnelRowModel {
   readonly settingsLink: string | null
 }
 
-/** The switch under the Browser-wide rows: whether the IPFS and Swarm nodes follow the tunnel too. */
+/** The switch under the Browser-wide rows: whether the nodes that run on this computer follow the tunnel too. */
 export interface NodesModel {
   readonly label: string
   readonly line: string

@@ -193,19 +193,19 @@ const RISK_WORDS: Readonly<Record<RiskLevel, string>> = { low: 'Low risk', mediu
 /** A step's risk in words, the sheet's own table: a test holds it equal to `riskWord` of the view main builds. */
 export const riskWordOf = (risk: RiskLevel): string => RISK_WORDS[risk]
 
-/** The words of a step's contract score, like the operation's: `Contract L3 (Attila)`, `Contract not rated`. */
+/** The words of a step's contract score, like the operation's: `Contract L3 (Alpha)`, `Contract not rated`. */
 export function stepScoreText (score: ConfirmView['operationScore']): string {
   if (score === 'not rated') return 'Contract not rated'
   return score.provider === undefined ? `Contract L${String(score.level)}` : `Contract L${String(score.level)} (${score.provider})`
 }
 
-/** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
+/** The words of the operation's score: `Operation L3 (Alpha)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {
   if (score === 'not rated') return 'Operation not rated'
   return score.provider === undefined ? `Operation L${String(score.level)}` : `Operation L${String(score.level)} (${score.provider})`
 }
 
-/** The asker's score beside the origin: `L4`, `L4 · Attila`, `Not rated`. */
+/** The asker's score beside the origin: `L4`, `L4 · Alpha`, `Not rated`. */
 export function askerScoreText (level: number | null, provider: string | undefined): string {
   if (level === null) return 'Not rated'
   return provider === undefined ? `L${String(level)}` : `L${String(level)} · ${provider}`
