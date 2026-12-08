@@ -9,8 +9,6 @@ import { declaresSocketKind } from '../declared-sockets.js'
 
 const FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'component-logic', 'files')
 
-const FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'component-logic', 'files')
-
 const MODULE = 'logic/component-logic.wasm'
 const GLUE = 'logic/component-logic.p2/component-logic.js'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

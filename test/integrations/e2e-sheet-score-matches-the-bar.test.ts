@@ -64,7 +64,7 @@ async function startProvider (judged: ReadonlyArray<{ readonly root: string, rea
   }
   const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
   for (const [bucket, entries] of byBucket) files.set(`/score/website/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'website', bucket, entries }))
-  if (ratesSources) for (const [path, body] of shippedSourceFiles(4)) files.set(path, body)
+  if (ratesSources) for (const [path, body] of await shippedSourceFiles(4)) files.set(path, body)
   return await listen((req, res) => {
     const body = files.get(req.url ?? '')
     if (body === undefined) res.writeHead(404).end()
