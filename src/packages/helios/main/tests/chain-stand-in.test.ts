@@ -193,7 +193,7 @@ describe('ETH_NET_0_1 over the light client', () => {
       const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => reply) })
       return await failure(createEthNetProvider(verifier, env).call('ETH_NET_0_1', fn, args, ctx))
     }
-    expect(provider.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1'])
+    expect(provider.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1', 'GNOSIS_NET_0_1'])
     expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
     expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused(`eth_getLogs: ${LOG_RANGE_TOO_WIDE} 1024 blocks`))).toBe('limit')
     expect(await answer('feeHistory', [1, 'pending'], refused('eth_feeHistory: the newest block is not valid'))).toBe('invalid')
