@@ -32,23 +32,23 @@ describe('the settings core reads of the node', () => {
     const seen: string[] = []
     const reset: string[] = []
     const calls: string[] = []
-    watchNodeSettings({ get: (key: string) => { seen.push(key); return 'held' }, reset: (key: string) => { reset.push(key) } } as never, { publishingChanged: () => calls.push('publishing'), portChanged: () => calls.push('port'), nodeChanged: (setting) => calls.push(setting) })
+    watchNodeSettings({ get: (key: string) => { seen.push(key); return 'held' }, reset: (key: string) => { reset.push(key) } } as never, { publishingChanged: () => calls.push('publishing'), nodeChanged: (setting) => calls.push(setting) })
     expect(seen).toEqual(['earlier.key'])
     expect(carried).toEqual(['held'])
     expect(reset).toEqual(['earlier.key'])
     expect(calls).toEqual([])
   })
 
-  it('applies a change the person makes in the package: a lookup service change reaches the node alone, a relay change the holds then the node, an announce change the holds, the router\'s port, then the node', () => {
+  it('applies a change the person makes in the package: a lookup service change reaches the node alone, a relay change the holds then the node, an announce change the holds then the node', () => {
     const { port, change } = portWith([])
     setNodeSettings(port)
     const calls: string[] = []
-    watchNodeSettings({ get: () => undefined, reset: () => {} } as never, { publishingChanged: () => calls.push('publishing'), portChanged: () => calls.push('port'), nodeChanged: (setting) => calls.push(setting) })
+    watchNodeSettings({ get: () => undefined, reset: () => {} } as never, { publishingChanged: () => calls.push('publishing'), nodeChanged: (setting) => calls.push(setting) })
     change('lookupService')
     expect(calls.splice(0)).toEqual(['lookupService'])
     change('relay')
     expect(calls.splice(0)).toEqual(['publishing', 'relay'])
     change('announce')
-    expect(calls.splice(0)).toEqual(['publishing', 'port', 'announce'])
+    expect(calls.splice(0)).toEqual(['publishing', 'announce'])
   })
 })

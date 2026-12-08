@@ -1,4 +1,5 @@
-// Decides when the IPFS node listens for peers and the router is asked to forward that port. A published site is dialled at this computer's own
+// Decides when the IPFS node listens for peers and the router is asked to forward that port. It runs in the node's page: the router is asked through the page's `router` (a `tcp.router`
+// grant the person made when adding the package), the node is started again through the page's lifecycle, and the options it returns are the ones the page starts the node with. A published site is dialled at this computer's own
 // address, so the node needs a way in from the internet, and that is something the person agrees to by saying yes to publishing, never before:
 //
 //   - The port is handed to a node start (`options`) only while the person has Open a port on, announcing is on, and either something is held (the
@@ -17,11 +18,22 @@
 // meets it through the router. It is handed over in the same options and under the same conditions as the first, and nothing listens on it.
 // Durable: the mapper, the node, the store and the clock come in.
 
-import { publishPortOptions, punchModeOptions, punchPortOptions } from '../../protocols/ipfs-node/protocol.js'
-import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
-import type { PortMapper } from '../network/port-mapper.js'
+import { publishPortOptions, punchModeOptions, punchPortOptions } from '../../../protocols/ipfs-node/protocol.js'
+import { SETTLE_MS } from '../../../protocols/ipfs-node/reach.js'
+import type { MappingState, PunchFailure } from '../../../protocols/ipfs-node/reach.js'
 import type { PunchPort } from './punch-port.js'
+
+/** What the machine asks of the person's router: the page's `router` member of the host behind a small state of its own. */
+export interface PortMapper {
+  /** Asks the router for `port` and resolves with what it said; rejects when the grant does not cover it. */
+  readonly open: (port: number) => Promise<MappingState>
+  /** Tells the router to let go of the port. Never rejects. */
+  readonly close: () => Promise<void>
+  /** Where the router stands: `off` while nothing is asked. */
+  readonly state: () => MappingState
+  /** Calls the listener at each change of the router's answer; the returned function stops it. */
+  readonly onChange: (listener: () => void) => () => void
+}
 
 /** The longest a yes waits for the router's answer before the node is started: a search ends by itself within twelve seconds, so this only guards a router that never reports. */
 export const ANSWER_WAIT_MS = 15_000
@@ -88,6 +100,8 @@ export interface PublishPort {
    * and its next start listens.
    */
   readonly punchFailed: (cause: PunchFailure) => boolean
+  /** Asks the router for the port as it is wanted now and waits for its answer, up to a search's time, so the options read next are the ones that answer asks for. Never rejects. */
+  readonly settle: () => Promise<void>
   /** The person said yes to publishing: the router is asked for the port and the node is started with it, when it is wanted. Resolves once the node has been asked to start. Never rejects. */
   readonly yes: () => Promise<void>
   /** The switch, the announcing setting or what is held changed: the router is asked for the port, or told to let go, as it is now wanted. The node is not started again: whoever changed the setting does that. Never rejects. */
@@ -232,7 +246,9 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       applied = wanted()
       startedAt = now()
       restarting = false
-      // A node that starts with the port is one the router must be forwarding it to.
+      // A node that starts with the port is one the router must be forwarding it to. A router that was asked for this port and answers `off` is one that is not asked (the browser follows a tunnel
+      // for this page, or the grant is not held): the node then has no port to listen on or dial from.
+      if (applied !== undefined && asked === applied && deps.mapper.state().state === 'off') applied = undefined
       if (applied === undefined) {
         appliedPunch = false
         letGoPunch()
@@ -258,6 +274,17 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     via: () => applied === undefined || deps.tunnel?.() === true ? 'none' : appliedPunch ? 'punch' : 'port',
+
+    settle: async () => {
+      try {
+        const open = wanted()
+        if (open === undefined) return
+        ask(open)
+        await waitForAnswer(open)
+      } catch (error) {
+        log(`[ipfs-publish-port] asking the router failed: ${error instanceof Error ? error.message : 'unknown'}`)
+      }
+    },
 
     yes: async () => {
       try {

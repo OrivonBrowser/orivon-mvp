@@ -31,6 +31,11 @@ import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
 import { startPageNode } from './start.js'
+import { createOpenPortChoice } from './open-port-choice.js'
+import { createPunchPort } from './punch-port.js'
+import { createPublishPort } from './publish-port.js'
+import { portStoreIn } from './publish-port-store.js'
+import { routerMapper } from './router-port.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
 
@@ -54,6 +59,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   }
 
   // The routing the component starts with is the person's switch as the host's values say it then; a switch turned while it runs starts it again.
+  const openChoice = createOpenPortChoice({ ask: async (path) => await fetch(path), storage: window.localStorage, log: (line) => { console.log(line) } })
   const routing = createRoutingChoice({ ask: async (path) => await fetch(path), log: (line) => { console.log(line) } })
 
   const lifecycle = createNodeLifecycle({
@@ -64,8 +70,24 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = await startSecretOf(options, host.secrets, cipher)
-      return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
+      // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
+      await openChoice.take()
+      await publishing.settle()
+      return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
+  })
+  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant at each start of the component and again when the router's answer changes, and the node's
+  // start options that follow from the answer. A start again goes through the lifecycle, which starts the component at the next connection.
+  const publishing = createPublishPort({
+    openPort: openChoice.on,
+    announcing: () => true,
+    held: () => true,
+    mapper: routerMapper({ router: host.router, log: (line) => { console.log(line) } }),
+    node: { restart: async () => { await lifecycle.whileStopped(async () => {}) }, ensure: async () => {}, recycle: () => { void lifecycle.whileStopped(async () => {}) }, state: () => ({ state: lifecycle.running() ? 'ready' : 'off' }) },
+    store: portStoreIn(window.localStorage),
+    punch: createPunchPort({ binds: () => true }),
+    canPunch: () => NODE_PINS.features.includes('punch'),
+    log: (line) => { console.log(line) }
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
@@ -81,7 +103,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
   }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
-  window.addEventListener('pagehide', () => { stopWatching(); void lifecycle.close() })
+  window.addEventListener('pagehide', () => { stopWatching(); void publishing.stop(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.

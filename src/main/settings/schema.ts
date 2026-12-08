@@ -127,7 +127,7 @@ const SPECS = {
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsPublishRelay': { kind: 'text', default: '', maxLength: MAX_RELAY_ADDRESS, check: isEmptyOrRelayAddress },
-  // Whether the router is asked to forward one TCP port to this computer while a site is published, so visitors can dial the IPFS node directly. On by default, because publishing is already the person's yes; off, only a relay they name can reach the site. The router's mapping is removed when publishing stops and when Orivon quits. Applied at once.
+  // An earlier version's switch for asking the router to forward a port, which the IPFS package holds now as its `tcp.router` grant. Nothing reads it but the package's carry, which lends the value the person set to the node's page once.
   'web3.ipfsOpenPort': { kind: 'bool', default: true },
   // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },

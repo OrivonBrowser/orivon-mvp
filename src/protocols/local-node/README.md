@@ -82,7 +82,7 @@ grants; a component's pass `node-net.ts` alone. The rules, each proved by a test
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup, 64 files | `limit`; a connection accepted past its limit is closed at once |
 
 **A dial from the chosen port opens nothing inbound, and a refusal costs the node no dial.** While a site is published the browser chooses one port from 49152 to 65535 for the
-session ([`../../main/verifier/punch-port.ts`](../../main/verifier/punch-port.ts): random, free by a trial bind, held until publishing stops) and hands it to the start
+session ([`../../packages/ipfs/node/punch-port.ts`](../../packages/ipfs/node/punch-port.ts): random within the package's `router` grant, held until publishing stops) and hands it to the start
 as the `punchPort` option, under the same conditions as the port the node listens on. The point is to leave from a port the router keeps, so that a peer who dials this
 computer at the same moment meets it (hole punching). The rule bites at the bind, where a refusal is an error a transport already handles: the WASI host asks the net about a
 TCP socket's bind to a port (`bindSource`, [`wasi-p2/tcp.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/tcp.ts) of `@orivon/shim`), the net accepts the chosen port on the IPv4 wildcard address and refuses the

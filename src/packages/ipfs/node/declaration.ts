@@ -34,6 +34,11 @@ export const NODE_ENDPOINT = `http://localhost:${String(NODE_API_PORT)}`
 export const NODE_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']
 export const NODE_RESOLVER_PORT = 53
 export const NODE_RESOLVER_PATTERNS: readonly string[] = NODE_RESOLVERS.map((address) => `${address}:${String(NODE_RESOLVER_PORT)}`)
+/**
+ * The ports the node may be reached on from the internet: it listens on one of them (`listen.network`) and asks the person's router to forward it (`router`), or dials from one to punch a hole
+ * when the router forwards none. The range is the private one, which no service is assigned; the page chooses one port once per profile (`publish-port.ts`).
+ */
+export const NODE_PUBLISH_PORTS = '49152-65151'
 /** The sockets the node may hold open at once, its peers' connections and the connections it accepts on its API port together. */
 export const NODE_SOCKETS = 300
 
@@ -50,7 +55,7 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   background: true,
   capabilities: {
     net: {
-      tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`, ...NODE_RESOLVER_PATTERNS], listen: { local: [String(NODE_API_PORT)] } },
+      tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`, ...NODE_RESOLVER_PATTERNS], listen: { local: [String(NODE_API_PORT)], network: [NODE_PUBLISH_PORTS] }, router: [NODE_PUBLISH_PORTS] },
       concurrentSockets: NODE_SOCKETS
     },
     secrets: {}

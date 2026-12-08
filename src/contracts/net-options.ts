@@ -12,6 +12,12 @@ export interface ConnectOptions {
   readonly host: string
   readonly port: number
   /**
+   * Dials from this local port instead of one the system picks, so a peer that dials the same port back meets the connection through a router that opened none
+   * (a hole punched). Needs a `tcp.router` pattern that covers it; no grant, or a port outside the patterns, rejects with `'denied'`, uniform like every
+   * other. A port another socket of the holder listens on or dials from is `'unavailable'`. A whole number from 1024 to 65535; anything else is `'invalid'`.
+   */
+  readonly localPort?: number
+  /**
    * Abandons the attempt, as destroying a connecting socket does under Node.
    * Aborting it before the call settles stops the dial, frees what it held
    * (the per-origin in-flight slot, a half-open connection the OS had

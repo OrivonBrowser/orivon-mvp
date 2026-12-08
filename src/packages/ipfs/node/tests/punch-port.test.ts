@@ -10,10 +10,10 @@ function sequence (...values: number[]): () => number {
 const portAt = (fraction: number): number => FIRST_PUNCH_PORT + Math.floor(fraction * PUNCH_PORTS)
 
 describe('the port a publishing node dials from', () => {
-  it('is chosen from 49152 to 65535, whichever end the random number falls on', () => {
+  it('is chosen from 49152 to 65151, the range of the router grant of the package, whichever end the random number falls on', () => {
     expect(createPunchPort({ binds: () => true, random: () => 0 }).hold([])).toBe(49_152)
-    expect(createPunchPort({ binds: () => true, random: () => 0.999999999 }).hold([])).toBe(65_535)
-    expect(FIRST_PUNCH_PORT + PUNCH_PORTS - 1).toBe(65_535)
+    expect(createPunchPort({ binds: () => true, random: () => 0.999999999 }).hold([])).toBe(65_151)
+    expect(FIRST_PUNCH_PORT + PUNCH_PORTS - 1).toBe(65_151)
   })
 
   it('is held: asked again it is the same port, with no new trial', () => {

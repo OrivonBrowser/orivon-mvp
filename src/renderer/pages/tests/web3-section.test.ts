@@ -159,29 +159,13 @@ describe('the IPFS rows', () => {
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
   })
 
-  it('is a switch for opening a port for published sites, on by default and shown while the node is in use', () => {
-    const candidate = row('web3-ipfs-open-port')
-    expect(candidate.label).toBe('Open a port for published sites')
-    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsOpenPort')
-    expect(candidate.visible?.(withSource('node'))).toBe(true)
-    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
-    const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-node') + 1)
-  })
-
-  it('says in the port switch\'s help that publishing was already the person\'s yes, what is asked of the router, and whose address is seen', () => {
-    const help = row('web3-ipfs-open-port').help ?? ''
-    expect(help).toMatch(/You already said yes to that when you published/)
-    expect(help).toMatch(/UPnP or NAT-PMP/)
-    expect(help).toMatch(/removed from the router when publishing stops and when Orivon quits/)
-    expect(help).toMatch(/public internet address/)
-    expect(help).toMatch(/Nothing is asked while all of Orivon's traffic goes through the tunnel/)
+  it('holds no switch for opening a port: the package asks the router under its own grant', () => {
+    expect(web3.rows.map((each) => each.id)).not.toContain('web3-ipfs-open-port')
   })
 
   it('comes after the node\'s state and before the Swarm rows', () => {
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-node') + 1)
-    expect(ids.indexOf('web3-ipfs-open-port')).toBeLessThan(ids.indexOf('web3-swarm-node'))
+    expect(ids.indexOf('web3-ipfs-node')).toBeLessThan(ids.indexOf('web3-swarm-node'))
     expect(ids, 'the Swarm node is switched in the load order and the toolbar, so Settings holds no switch for it').not.toContain('web3-swarm-enabled')
   })
 })

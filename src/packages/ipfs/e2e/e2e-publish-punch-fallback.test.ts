@@ -46,7 +46,7 @@ beforeEach(async () => {
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
       // A router that opens no port, a node whose answer about being reached counts at once, and a node whose start reads the options like the real one's.
-      ORIVON_TEST_IPFS_MAPPING: 'none',
+      ORIVON_TEST_ROUTER_MAPPING: 'none',
       ORIVON_TEST_IPFS_SETTLE_MS: '0',
       ORIVON_TEST_IPFS_STARTS: '1'
     }

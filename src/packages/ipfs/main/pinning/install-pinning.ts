@@ -27,6 +27,8 @@ export interface PinningInputs {
   /** The profile's folder, where the sealed connection is kept; without it, and in a private session, the connection lasts for the run. */
   readonly folder: string | undefined
   readonly isPrivate: boolean
+  /** The browser's earlier setting of opening a port on the router, lent once to the node's page; on when absent. */
+  readonly earlierOpenPort?: () => boolean
   readonly log?: (line: string) => void
 }
 

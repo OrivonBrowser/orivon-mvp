@@ -311,6 +311,13 @@ The two bind scopes, the fail-closed rule under a system proxy and the count of 
 has no budget, table or limit beside them. A listener's accepted connections and a datagram socket's packets travel on the port the host's main
 frame was handed for it, and the delivery stops and releases the socket if that frame is no longer the host's.
 
+**A port on the person's router.** A host that holds `net` also carries `router`, the member that asks the person's router to forward one port to this
+computer (`router.open(port)`, `router.close(port)`: `OrivonRouterPort` in `integration-host.ts`). It is bounded by one grant, `tcp.router`, whose patterns are
+port ranges and whose wording is "Open port N on your router to the internet": a port no held pattern covers is refused `denied`, the router's own answer is
+returned as it is (`mapped`, `none`, `not-public`, or `off` when the integration follows a tunnel), and a port stays open, its lease renewed, until the integration closes it,
+the grant is withdrawn or the host ends. It opens no socket: the holder listens on the port under `listen.network`. The same grant lets the holder dial from those ports
+(`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none.
+
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told

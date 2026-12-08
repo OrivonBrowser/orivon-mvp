@@ -4,26 +4,16 @@
 // read from the node unless the person chose public gateways; when no node is installed or the person turned it off, the page that asked fails with that reason and
 // offers a load through gateways, and Settings shows the same reason.
 //
-// Publishing is the part still the browser's: the setting readers and the router's port (`publish-port.ts`) live here until the publish groups move to the package.
-// The node the page runs is not given a relay, a published port or a punch port, so a site that asks to announce a folder meets a node that does not publish.
+// Publishing is the part still the browser's: the setting readers live here until the publish groups move to the package. The node's way in from the internet is the node page's own: it asks the
+// person's router for its port under its `tcp.router` grant, and what the announcer is told of that way is `ipfsRouterWay`.
 
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
-import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
 import { relayOptions } from '../../protocols/ipfs-node/relay.js'
-import manifest from '../../../resources/ipfs-node/ipfs-node.json'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { createPortMapper } from '../network/port-mapper.js'
-import type { PortMapper } from '../network/port-mapper.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
 import type { PortHolder } from './page-node.js'
-import { createPublishPort } from './publish-port.js'
-import { portStoreIn } from './publish-port-store.js'
-import type { PortStore } from './publish-port.js'
-import { bindsNow } from './loopback-port.js'
-import { createPunchPort } from './punch-port.js'
 import type { KeyStorage } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
 
@@ -36,9 +26,6 @@ let publishRelay: () => string = () => ''
 /** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
 let keepAnnounced: () => boolean = () => true
 
-/** Whether the person lets the router be asked to forward a port for a published site. Set once the settings are read; until then it is on, the setting's default. */
-let openPort: () => boolean = () => true
-
 /** Whether the person's IPFS node row is not Off, and whether the gateways row is On. Set once the settings are read; until then they are, the defaults. */
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
@@ -49,11 +36,10 @@ let rows: () => readonly IntegrationEntry[] = () => []
 /** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
 let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
 
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean }): void {
   if (options.portHolder !== undefined) portHolder = options.portHolder
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
-  if (options.openPort !== undefined) openPort = options.openPort
   if (options.entries !== undefined) rows = options.entries
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
@@ -78,55 +64,6 @@ export function ipfsNodeKeyStorage (): KeyStorage {
   return 'unused'
 }
 
-/** Where the port chosen for this profile is kept; none in a private session. Set once the profile is known. */
-let portStore: PortStore | undefined
-
-/** Takes the profile folder the chosen port is kept in, unless the session is private. */
-export function configureIpfsPublishPort (options: { folder: string | undefined }): void {
-  portStore = options.folder === undefined ? undefined : portStoreIn(options.folder)
-}
-
-/** A test build asks no router: the mapping is what the suite says, and the port it is for is the one asked. */
-function standInMapper (): PortMapper {
-  let current: MappingState = { state: 'off' }
-  const listeners = new Set<() => void>()
-  const set = (state: MappingState): void => { current = state; for (const listener of [...listeners]) listener() }
-  return {
-    open: async (port) => {
-      // The answer comes after the ask has returned, as a router's does: a listener that acts on it must find the start that asked already recorded.
-      set({ state: 'searching' })
-      await Promise.resolve()
-      const said = ethTestSeam()?.ipfsNode?.mapping ?? 'none'
-      set(said === 'mapped' ? { state: 'mapped', port } : { state: said })
-      return current
-    },
-    close: async () => { set({ state: 'off' }) },
-    state: () => current,
-    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-  }
-}
-
-let routerMapper: PortMapper | undefined
-const mapper = (): PortMapper => (routerMapper ??= ethTestSeam() !== undefined ? standInMapper() : createPortMapper({ tunnel: nodesRunThroughTunnel }))
-
-/**
- * Opens the port the node publishes through, once the person has said yes (`publish-port.ts`). The node is assigned below, so this reads it when
- * asked and not before.
- */
-export const publishPort = createPublishPort({
-  openPort: () => openPort(),
-  announcing: () => keepAnnounced(),
-  held: () => ipfsNode.held(),
-  mapper: { open: async (port) => await mapper().open(port), close: async () => { await mapper().close() }, state: () => mapper().state(), onChange: (listener) => mapper().onChange(listener) },
-  node: { restart: async () => await ipfsNode.restart(), ensure: async () => await ipfsNode.ensure(), recycle: () => { ipfsNode.recycle() }, state: () => ipfsNode.state() },
-  store: { read: () => portStore?.read(), write: (port) => { portStore?.write(port) } },
-  punch: createPunchPort({ binds: bindsNow }),
-  canPunch: () => (manifest as { features?: readonly string[] }).features?.includes('punch') === true,
-  tunnel: nodesRunThroughTunnel,
-  settleMs: () => ethTestSeam()?.ipfsNode?.settleMs ?? SETTLE_MS,
-  log: (line) => { console.log(line) }
-})
-
 export const ipfsNode = createPageNode({
   node: () => declaredNodeOf(rows(), NODE_CODE),
   disabled: () => ethTestSeam() !== undefined && ethTestSeam()?.ipfsNode === undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
@@ -139,9 +76,15 @@ export function ipfsNodeState (): IpfsNodeState {
   return ipfsNode.state()
 }
 
-/** Whether the router may be asked for a port, as the person's switch says. */
-export function ipfsOpenPort (): boolean {
-  return openPort()
+/**
+ * What the announcer is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and the browser does not see its answer,
+ * so the announcer reads a way that exists while the installed node is read from, a router that answers nothing of its own, and a port it has no number for. Provisional: the page's answer
+ * reaches the announcer once the announce flow runs in the package.
+ */
+export const ipfsRouterWay = {
+  opens: (): boolean => readFromNode() && declaredNodeOf(rows(), NODE_CODE) !== undefined,
+  yes: async (): Promise<void> => {},
+  reach: { mapping: (): { readonly state: 'off' } => ({ state: 'off' }), tunnel: nodesRunThroughTunnel, settled: (): boolean => true, port: (): undefined => undefined }
 }
 
 /** Whether the person has set a relay the node can publish through: what a page that asks to announce a site is told is missing when not. */

@@ -37,12 +37,11 @@ host does not trust the manifest for this. It reads `x-orivon-node-features` on 
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
 **Publishing is a feature of the build and needs a way to be reached.** There are three, and the person needs none of them set up first. The first is a port:
-`web3.ipfsOpenPort` is on by default, and once the person has said yes to publishing, main hands the kind the option `publishPort` (a whole number from 1024
-to 65535, chosen once per profile) and asks the router to forward it ([`../../main/network/`](../../main/network/README.md)). The second is
+the node's page holds a `tcp.router` grant, asks the router to forward one port at each start and hands the kind the option `publishPort` (a whole number from 1024 to 65535, chosen once per profile) ([`../../packages/ipfs/node/README.md`](../../packages/ipfs/node/README.md)). The second is
 the package's relay, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
 a way in only if the person chose it. The third is a hole punched in the router, for a router that maps no port: the node dials from one port the host chose (`punchPort`) and listens nowhere, and finds the introducers it needs among the public relays it
 meets, so the person names and pays nobody; it sends the agent string it always has. The order is the router's mapping, then punching, then listening: a node that says punching cannot work
-(`symmetric-nat` or `no-public-relay`) is started again to listen on `publishPort` with no `publishPunch`, as a build that cannot punch is, so a port forwarded by hand still serves ([`../../main/verifier/README.md`](../../main/verifier/README.md)). With no way at all, nothing is announced and a site that asks is told `unavailable`.
+(`symmetric-nat` or `no-public-relay`) is started again to listen on `publishPort` with no `publishPunch`, as a build that cannot punch is, so a port forwarded by hand still serves ([`../../packages/ipfs/node/README.md`](../../packages/ipfs/node/README.md)). With no way at all, nothing is announced and a site that asks is told `unavailable`.
 [`relay.ts`](relay.ts) checks the address by the node's own rules plus the host's (a public address, over TCP), because a node that refuses its
 arguments does not start and so does not read either. `nodeArguments` passes `--publish`, then `--p2p-port <port>` when the router mapped the port, or `--punch-port <port>` when it mapped none (main marks that start with the option `publishPunch`) and the build declares
 `punch`, and `--relay <address>` when there is a relay, only when the node advertises `publish` and `sealed-keys` among its features and there is at least one of the ways

@@ -134,6 +134,9 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                                     // internet if forwarded); a "network" grant
                                                     // also covers "local", so an app never needs
                                                     // both to get the wider reach
+        "router":  ["49152-65151"]                 // ports on the person's router the holder may ask to be opened
+                                                    // to the internet, and may dial from (`connect`'s `localPort`);
+                                                    // listen's port grammar; it opens nothing by itself
       },
       "udp": { "bind": { "network": ["6881-6889"] }, "send": ["*:*"] },
       "https": { "connect": ["*:*"] }   // TLS terminated by the broker (ADR-0017); "*:*" is
@@ -390,7 +393,8 @@ orivon.pay({ amount, accepts, reference?, deadline? }) // => Promise<PaymentHand
                                       //   person picks the route in the browser's sheet; handle.done => receipt)
 
 // --- net ---
-orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
+orivon.net.connect({ host, port, signal?, localPort? }) // => Promise<TcpSocket>
+                                          //   localPort: dial from this port; needs a `tcp.router` pattern that covers it, else 'denied'
                                           //   aborting `signal` before it settles abandons the
                                           //   dial and rejects 'closed' (ADR-0071); connectSecure too
 orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket>  TLS terminated
