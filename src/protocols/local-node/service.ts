@@ -1,6 +1,6 @@
 // A local node's work, apart from the process it runs in: the data directory,
 // the component, and the readiness reports. The kind says what is its own (its
-// arguments, its config files, how it is ready); entry.ts gives this the
+// arguments, its config files, how it is ready); a process gives this its
 // parent port, and a test gives it a directory and a recorder.
 
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
