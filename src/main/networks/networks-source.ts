@@ -10,7 +10,7 @@ import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
-import type { LightClientView } from '../verifier/status-view.js'
+import type { LightClientReport } from '../verifier/status-view.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import { nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
@@ -57,7 +57,7 @@ export interface NetworksEnv {
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
   readonly lightClient: {
-    readonly view: () => Pick<LightClientView, 'gnosis'>
+    readonly view: () => LightClientReport
     readonly forcedOff: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }

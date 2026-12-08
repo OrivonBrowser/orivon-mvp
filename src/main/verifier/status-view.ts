@@ -17,6 +17,9 @@ export interface LightClientView {
   readonly endpoints: ReadonlyArray<{ readonly label: string, readonly urls: readonly string[] }>
 }
 
+/** What the shell's readers of the node and client conditions take from the view: the light client's report. */
+export type LightClientReport = Pick<LightClientView, 'gnosis'>
+
 /** A head this old means a light client has stopped following the chain, whatever it last reported. */
 export const STALE_HEAD_MS = 5 * 60_000
 
