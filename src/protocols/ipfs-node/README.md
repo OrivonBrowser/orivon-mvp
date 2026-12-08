@@ -25,7 +25,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
 `add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
-announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback (the grants of its page's declaration, [`../../packages/ipfs/node/declaration.ts`](../../packages/ipfs/node/declaration.ts)).
+announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
 branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
@@ -80,7 +80,7 @@ announces and renews them again.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
 publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](../../packages/ipfs/node/config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
-listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. A page's net names no source port ([`../local-node/README.md`](../local-node/README.md)), so a dial leaves from a port the system picks whatever the node is told;
+listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. A page's net names no source port, so a dial leaves from a port the system picks whatever the node is told;
 `nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
