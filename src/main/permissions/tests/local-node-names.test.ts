@@ -7,12 +7,12 @@ const none = (): undefined => undefined
 const titles: Readonly<Record<string, string>> = { ALPHA_0_1: 'Alpha', BETA_0_1: 'Beta' }
 const titleOf = (code: string): string | undefined => titles[code]
 
-const node = (id: string, codes: readonly string[], local: boolean | undefined = true): Integration => ({ type: 'network-node', id, name: `${id} node`, codes, ...(local === undefined ? {} : { local }) }) as unknown as Integration
+const node = (id: string, codes: readonly string[], local: boolean | 'unsaid' = true): Integration => ({ type: 'network-node', id, name: `${id} node`, codes, ...(local === 'unsaid' ? {} : { local }) }) as unknown as Integration
 
 describe('the names of the nodes that run on this computer', () => {
   it('are none when no installed node says it runs here', () => {
     expect(localNodeNames(seeded(installed(node('far', ['ALPHA_0_1'], false), 'ALPHA_0_1')), none, titleOf)).toEqual([])
-    expect(localNodeNames(seeded(installed(node('far', ['ALPHA_0_1'], undefined), 'ALPHA_0_1')), none, titleOf)).toEqual([])
+    expect(localNodeNames(seeded(installed(node('far', ['ALPHA_0_1'], 'unsaid'), 'ALPHA_0_1')), none, titleOf)).toEqual([])
     expect(localNodeNames([], none, titleOf)).toEqual([])
   })
 
