@@ -22,7 +22,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { ipfsGatewayEnv, READER_HOST, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -255,7 +255,7 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
 
   beforeAll(async () => {
     ordinaryServer = await startOrdinary()
-    socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
+    socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { ...tunnelGatewayNames(gateway), 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
     running = await launchShell({}, (dir) => {
       writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
     })
@@ -273,6 +273,10 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
     expect(ordinary.result).toBe('page')
     expect(socks.requests.some((request) => request.destination === 'ordinary.test')).toBe(true)
     expect(facts.ordinarySessions['default']).toMatch(/^PROXY /)
+  })
+
+  it('the IPFS reader, which the control name is read through, asked its gateway through the tunnel', () => {
+    expect(socks.requests.some((request) => request.destination === READER_HOST), JSON.stringify(socks.requests.map((request) => request.destination))).toBe(true)
   })
 
   it('no root-dot name reaches the tunnel, in the net log or the tunnel\'s own record', () => {
