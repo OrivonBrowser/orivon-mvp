@@ -98,7 +98,8 @@ describe('lending what a packet says its page takes over', () => {
     const make = hostOfferOf(principal)!
     const offer = await make()
     await (offer as { imported: (said: { ok: false }) => Promise<void> }).imported({ ok: false })
-    expect(noted).toEqual([{ area: CARRY_AREA, code: 'page-did-not-import', summary: HELD_WORDS }])
+    // The fixture's page takes over two moves (two state files), and each reports the word it was told: once each.
+    expect(noted).toEqual([{ area: CARRY_AREA, code: 'page-did-not-import', summary: HELD_WORDS }, { area: CARRY_AREA, code: 'page-did-not-import', summary: HELD_WORDS }])
     expect(HELD_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
     expect(await make()).toMatchObject({ offered: { files: [{ path: 'earlier-data/blocks.db', size: 6 }, { path: 'settings/one.json', size: 7 }] } })
   })

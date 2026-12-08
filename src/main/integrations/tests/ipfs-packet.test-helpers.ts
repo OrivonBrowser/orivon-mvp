@@ -2,6 +2,7 @@
 // need real rows where an earlier build had two built-in ones.
 import { expect } from 'vitest'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
+import { IPFS_GUI } from '../../../packages/ipfs/gui/paths.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { IPFS_APP_ID } from '../../../packages/ipfs/node/declaration.js'
@@ -24,9 +25,9 @@ export function installIpfsPacket (service: Pick<IntegrationsService, 'install'>
   for (const input of [installed(IPFS_DECLARATION, 'ipfs', IPFS_PACKET_ORIGIN), ...rows]) expect(service.install(input).ok).toBe(true)
 }
 
-/** The package names of a build that pairs `orivon.ipfs` with the packet's origin, holding the record the first start keeps for it: with the packet's rows in the registry, they make the one card of the name. */
+/** The package names of a build that pairs `orivon.ipfs` with the packet's origin, holding the record the first start keeps for it (with the page its manifest names): with the packet's rows in the registry, they make the one card of the name. */
 export function ipfsPackageNames (): PackageNames {
   const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === IPFS_APP_ID && origin === IPFS_PACKET_ORIGIN })
-  expect(names.keep({ origin: IPFS_PACKET_ORIGIN, name: IPFS_APP_ID, title: 'IPFS' }, () => true)).toBeDefined()
+  expect(names.keep({ origin: IPFS_PACKET_ORIGIN, name: IPFS_APP_ID, title: 'IPFS', info: { gui: IPFS_GUI } }, () => true)).toBeDefined()
   return names
 }
