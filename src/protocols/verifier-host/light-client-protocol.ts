@@ -1,20 +1,10 @@
 // What the shell and the verifier host say of a light client: the config one is started with, the state it reports, and the bound
 // that belongs to Gnosis Chain's, which runs only while something reads the chain. `protocol.ts` re-exports it, so the host's whole
 // vocabulary stays one import.
-import type { PinnedFile } from '../local-node/protocol.js'
 import type { LightClientNetwork } from './chain-params.js'
 
 /** How long Gnosis Chain's light client keeps running after the last read of the chain: the Helios package's page stops it then. */
 export const GNOSIS_IDLE_MS = 5 * 60_000
-
-/**
- * The files of a light client's package: the directory they are in and the size and SHA-256 each must have. The host reads each file
- * once, hashes it and runs those bytes (`light-client/gnosis-build.ts`); a file that differs is refused, whatever is in the directory.
- */
-export interface ClientBuild {
-  readonly directory: string
-  readonly files: readonly PinnedFile[]
-}
 
 export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
@@ -24,8 +14,6 @@ export interface LightClientConfig {
   readonly checkpoint: string
   /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
   readonly network?: LightClientNetwork
-  /** Where the files of the client's package are, for a chain whose client is not the npm package (Gnosis Chain's). */
-  readonly build?: ClientBuild
   /**
    * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
    * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host

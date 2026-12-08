@@ -5,7 +5,6 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
-import type { LightClientView } from '../../verifier/status-view.js'
 import { integrationNotes } from '../../integrations/integration-problems.js'
 import { createNetworksSource, isNetworkId, switchSetting } from '../networks-source.js'
 import type { NetworksEnv, ProcessMetric } from '../networks-source.js'
@@ -38,22 +37,20 @@ interface Rig {
   readonly cardAsked: string[]
   /** What a switch that moves the row of an earlier id asked the registry for: the earlier id and the mode. */
   readonly rowAsked: Array<[string, 'on' | 'off']>
-  light: LightClientView
   ipfsState: LocalNodeState
   nymState: NymState
   metrics: ProcessMetric[]
-  forced: boolean
   /** Whether a proxy of the system's own applies now, which puts the nodes on the tunnel the whole browser is on whatever the nodes setting says. */
   proxied: boolean
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'web3.nodeLightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
+  const values: Record<string, unknown> = { 'network.nym.enabled': true, 'network.route.kind': 'nym' }
   const sets: Array<[string, unknown]> = []
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
   const orderListeners = new Set<() => void>()
-  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, cardAsked: [] as string[], rowAsked: [] as Array<[string, 'on' | 'off']>, light: { endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false, proxied: false }
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, cardAsked: [] as string[], rowAsked: [] as Array<[string, 'on' | 'off']>, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], proxied: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
@@ -76,7 +73,7 @@ function rig (): Rig {
       set: (key, value) => { sets.push([key, value]); values[key] = value; return { ok: true } },
       onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } }
     },
-    lightClient: { view: () => r.light, forcedOff: () => r.forced, onChange: subscribe(nodeListeners) },
+    lightClient: { onChange: subscribe(nodeListeners) },
     ipfs: { state: () => r.ipfsState, processInfo: () => ({ pid: undefined, startedAt: 4_500_000 }), onChange: subscribe(nodeListeners) },
     swarm: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
     nodesThroughTunnel: () => values['network.tunnel.everywhere'] === true && (values['network.tunnel.nodes'] === true || r.proxied),
@@ -127,8 +124,8 @@ describe('the view the popup is drawn from', () => {
 describe('the dot on a push', () => {
   it('is read from what the last change left, not built again by every push: the nodes are asked once until one changes', () => {
     const r = rig()
-    const viewed = vi.fn(() => r.light)
-    const source = createNetworksSource({ ...r.env, lightClient: { ...r.env.lightClient, view: viewed } })
+    const viewed = vi.fn(() => r.ipfsState)
+    const source = createNetworksSource({ ...r.env, ipfs: { ...r.env.ipfs, state: viewed } })
     expect(source.dot()).toBe('none')
     source.dot()
     source.dot()
@@ -392,7 +389,7 @@ describe('what wakes a listener', () => {
     r.emit.nodes()
     expect(heard).toHaveBeenCalledTimes(4)
     heard.mockClear()
-    r.emit.setting('web3.nodeLightClient')
+    r.emit.setting('network.tunnel.nodes')
     r.emit.setting('network.nym.enabled')
     r.emit.setting('toolbar.home')
     expect(heard).toHaveBeenCalledTimes(2)
@@ -402,7 +399,7 @@ describe('what wakes a listener', () => {
     stop()
     heard.mockClear()
     r.emit.nodes()
-    r.emit.setting('web3.nodeLightClient')
+    r.emit.setting('network.tunnel.nodes')
     r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
   })
@@ -518,7 +515,7 @@ describe('noting an integration that failed', () => {
     const asked = noter()
     const source = sourceOf()
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(4)
+    expect(source.states()).toHaveLength(3)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
   })
@@ -564,7 +561,7 @@ describe('noting what failed', () => {
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     const source = createNetworksSource(r.env)
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(4)
+    expect(source.states()).toHaveLength(3)
     expect(asked).toEqual([])
     r.ipfsState = { state: 'ready', peers: 0 }
     source.view()
@@ -626,16 +623,6 @@ describe('noting what failed', () => {
     for (const id of ['tor', '', 5, undefined, null, { id: 'ipfs' }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
   })
 
-  it('reads Gnosis Chain\'s light client as off while an earlier "off" is not carried, though the mirror of its row never ran and its own setting says on', () => {
-    const r = rig()
-    r.values['web3.lightClient'] = false
-    const gnosis = (): unknown => createNetworksSource(r.env).states().find((card) => card.id === 'gnosis')
-    expect(r.values['web3.nodeLightClient']).toBe(true)
-    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Off', tone: 'idle', on: false })
-    r.values['web3.nodeLightClientCarried'] = true
-    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Asleep', tone: 'idle', on: true })
-  })
-
   it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
@@ -643,8 +630,7 @@ describe('noting what failed', () => {
     expect(createNetworksSource(r.env).states()).toEqual([
       { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },
       { id: 'swarm', status: 'Off', tone: 'idle', on: false },
-      { id: 'nym', status: 'Asleep', tone: 'idle', on: true },
-      { id: 'gnosis', status: 'Asleep', tone: 'idle', on: true }
+      { id: 'nym', status: 'Asleep', tone: 'idle', on: true }
     ])
   })
 })

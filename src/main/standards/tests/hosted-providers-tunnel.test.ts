@@ -7,7 +7,7 @@ import { ORIGIN, OTHER_ORIGIN, installed, nodeDeclaration, profile, resolverDecl
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createGatherAnswerer } from '../../verifier/gather-answerer.js'
-import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
+import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import { ownRouteOnly } from '../hosted-providers.js'
 import { createIntegrationProvider } from '../integration-provider.js'
@@ -440,7 +440,7 @@ describe('a call the tunnel of its party cannot carry', () => {
       verifierRecordFetch: async (...ask: unknown[]) => { reads.push({ origin: ask[6], tunnel: undefined }); return { ok: true, bytes: new Uint8Array([1]), identity: 'x' } }
     }
     const env = { now: Date.now, partiesOf: made.standards.router.partiesOf, routedApp: () => false }
-    made.standards.providers.add(createGnosisNetProvider(verifier as never, env))
+    made.standards.providers.add(createEthNetProvider(verifier as never, env))
     made.standards.providers.add(createDataFetchProvider(verifier as never, env, async () => true), { core: true })
     const host = document()
     made.observers[0]?.(integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', host.adapter)
@@ -452,8 +452,8 @@ describe('a call the tunnel of its party cannot carry', () => {
 
   it('reads what a node asks of the browser\'s own provider on its own behalf on the route of the nodes setting, whatever profile its site has: a read is never made directly for a node the setting puts on a tunnel', async () => {
     const onNym: Routes = { bySetting: { [OTHER_ORIGIN]: 'nym' }, profiles: { [OTHER_ORIGIN]: 'direct' } }
-    const chain = await askedOfBuiltin(onNym, 'GNOSIS_NET_0_1', 'chainId', [])
-    expect(chain.reads, 'the Gnosis Chain read names the tunnel').toEqual([{ origin: OTHER_ORIGIN, tunnel: 'nym' }])
+    const chain = await askedOfBuiltin(onNym, 'ETH_NET_0_1', 'chainId', [])
+    expect(chain.reads, 'the chain read names the tunnel').toEqual([{ origin: OTHER_ORIGIN, tunnel: 'nym' }])
     expect(chain.answer).toMatchObject({ ok: true })
     const files = await askedOfBuiltin(onNym, 'DATA_GATHERING_0_1', 'fetch', ['arw', RECORD])
     expect(files.reads, 'a provider that cannot hold the call to the tunnel is not asked, so nothing is read from this computer').toEqual([])

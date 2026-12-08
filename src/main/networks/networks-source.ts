@@ -1,5 +1,5 @@
 // The Available networks popup's one door: gathers what the three nodes say (the IPFS
-// node, the Swarm node, the Nym tunnel) and what the light client reports, builds the view from it, notes a card or an integration that failed so a report can be about it,
+// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card or an integration that failed so a report can be about it,
 // and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
 // every source comes in.
 
@@ -10,13 +10,11 @@ import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
-import type { LightClientReport } from '../verifier/status-view.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
-import { nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
 import { integrationNotes } from '../integrations/integration-problems.js'
 import { problemOf } from './networks-problems.js'
-import { buildNetworksView, dotOf, gnosisReading } from './networks-view.js'
+import { buildNetworksView, dotOf } from './networks-view.js'
 import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
@@ -56,9 +54,8 @@ export interface NetworksEnv {
     readonly isHeld?: (key: NetworkSettingKey) => boolean
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
+  /** The verifier host's changes: a node's card follows what the host reads from it. */
   readonly lightClient: {
-    readonly view: () => LightClientReport
-    readonly forcedOff: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }
   readonly ipfs: LocalNodeSource
@@ -98,9 +95,9 @@ export interface NetworksEnv {
   readonly metrics: () => readonly ProcessMetric[]
 }
 
-export type NetworkSettingKey = 'web3.nodeLightClient' | 'web3.nodeLightClientCarried' | 'web3.lightClient' | 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
+export type NetworkSettingKey = 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
 
-const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.nodeLightClient', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
+const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
 /** What each process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
 const SERVICE_NAMES: Readonly<Record<'ipfs' | 'swarm' | 'nym', string>> = {
@@ -131,7 +128,7 @@ export interface NetworksSource {
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
-  /** Where each node stands, for a bug report: the word on its card, its tone and its switch, and Gnosis Chain's light client, which has no card. Nothing is measured and no problem is noted. */
+  /** Where each node stands, for a bug report: the word on its card, its tone and its switch, Nothing is measured and no problem is noted. */
   readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
@@ -188,7 +185,6 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     return {
       now: now(),
       integrations: env.integrations?.list() ?? [],
-      lightClient: { view: env.lightClient.view(), enabled: nodeSwitchRuns(env.settings), forcedOff: env.lightClient.forcedOff() },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: sources.node, gatewaysOn: sources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: rowIsOn(order, SWARM_ROW), ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
@@ -258,7 +254,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     },
     states: () => {
       const read = facts([])
-      return [...buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })), gnosisReading(read.lightClient)]
+      return buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on }))
     },
     reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {

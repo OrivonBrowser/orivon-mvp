@@ -1,12 +1,9 @@
 // The part of the integrations domain's dependencies that comes from the running browser: what an integration's own page
 // reads, and the nodes it can restart. Absent while the standards have not started, and the page then has no detail to show.
 import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
-import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
-import { GNOSIS_LIGHT_CLIENT_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
-import { restartLightClient } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { integrationHid } from '../sessions/integration-hid.js'
 import { detailFactsOf } from './detail-facts.js'
@@ -17,11 +14,11 @@ import { defaultHealth } from './page-rows.js'
 import { holdersFactsOf } from './standard-holders.js'
 import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
 
-/** What the packages read of the running browser: the names the sites hold, the protocols it serves and the pictures, each read when the page asks, as the install is published once the pages start. */
+/** What the packages read of the running browser: the names the sites hold, the pictures, each read when the page asks, as the install is published once the pages start. */
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
   return {
     names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [] },
-    protocols: BUILTIN_PROTOCOLS,
+    protocols: [],
     picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
     candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
     carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? [],
@@ -63,9 +60,7 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       serves: (entry) => ctx.integrationHealth?.serves(entry) ?? true,
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
-      restarts: new Map([
-        [GNOSIS_LIGHT_CLIENT_ID, async () => { await restartLightClient() }]
-      ]),
+      restarts: new Map(),
       clears: new Map([[AGENT_ROW_ID, async () => { await clearBuiltinAgentData(ctx) }]])
     })
   }

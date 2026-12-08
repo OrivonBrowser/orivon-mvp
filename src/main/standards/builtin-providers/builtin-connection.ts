@@ -4,14 +4,11 @@
 import type { ConnectionLevel, ConnectionLevels } from '../connection-levels.js'
 import { PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID } from '../../integrations/builtins/passwords.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from '../../wallet/builtins.js'
-import { GNOSIS_NET_PROVIDER_ID } from './gnosis-net.js'
 
 /** Who rates what the browser ships. */
 export const RATER = 'Orivon'
 
-export const BUILTIN_CONNECTION: Readonly<Record<string, ConnectionLevel>> = {
-  [GNOSIS_NET_PROVIDER_ID]: 2
-}
+export const BUILTIN_CONNECTION: Readonly<Record<string, ConnectionLevel>> = {}
 
 /** The provider that answers for each built-in row of the registry. */
 export const BUILTIN_ROW_PROVIDERS: Readonly<Record<string, string>> = {

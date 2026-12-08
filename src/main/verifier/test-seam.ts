@@ -54,17 +54,8 @@ export interface EthTestSeam {
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
-  /** Gnosis Chain's light client asks the real beacon servers for a checkpoint, as an ordinary build's does, so a suite can prove the fetch. */
-  readonly liveTestnetCheckpoints?: true
   /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
   readonly swarmStorage?: { readonly node: string, readonly rpc: string, readonly address: string }
-  /** The instant Gnosis Chain's light client and the fetch of its checkpoint read as the time, in ms, so answers recorded from the chain can be replayed. */
-  readonly gnosisClockMs?: number
-}
-
-/** Whether the beacon servers are asked for the checkpoint of Gnosis Chain's light client: always in an ordinary build, in a test build only when a suite opts in. */
-export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
-  return seam === undefined || seam.liveTestnetCheckpoints === true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -146,10 +137,9 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(mapping !== undefined && { mapping: mapping }), ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
-  const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...rpcs }
 }
 
 /**

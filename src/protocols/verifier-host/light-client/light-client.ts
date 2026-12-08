@@ -367,7 +367,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     try {
       await dropWrongChain()
       const checkpoint = await checkpointForAttempt()
-      const client = await makeClient({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint, ...(config.build !== undefined && { build: config.build }) })
+      const client = await makeClient({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint })
       if (stopped) {
         await client.destroy().catch(() => {})
         return

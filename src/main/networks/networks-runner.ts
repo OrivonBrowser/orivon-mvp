@@ -1,4 +1,4 @@
-// Wires the Available networks source to the live nodes: the verifier host's light client, the IPFS and Swarm nodes,
+// Wires the Available networks source to the live nodes: the verifier host's changes, the IPFS and Swarm nodes,
 // the Nym tunnel and Electron's process metrics, and tells diagnostics where to read the nodes' state for a report. The
 // decisions are networks-source.ts's and networks-view.ts's.
 
@@ -10,7 +10,7 @@ import { nodeCardSourcesOf } from '../verifier/host-config.js'
 import { ipfsNode } from '../verifier/ipfs-node.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
 import { swarmNode, swarmPlainKeyLeft } from '../verifier/swarm-node-subsystem.js'
-import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
+import { nodeTraffic, onVerifierChange } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
@@ -48,7 +48,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
     },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
-    lightClient: { view: verifierView, forcedOff: lightClientForcedOff, onChange: onVerifierChange },
+    lightClient: { onChange: onVerifierChange },
     ipfs: ipfsNode,
     swarm: swarmNode,
     swarmPlainKeyLeft,

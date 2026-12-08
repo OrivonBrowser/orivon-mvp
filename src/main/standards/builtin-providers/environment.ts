@@ -25,8 +25,6 @@ export interface BuiltinEnvironment {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
   readonly routedApp: (origin: string) => boolean
-  /** Whether the light client is switched off, by the person's setting or by a run started without it: the verifier host then answers every read `unavailable`. Absent, it is on. */
-  readonly lightClientOff?: () => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
   /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */

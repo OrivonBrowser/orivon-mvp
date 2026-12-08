@@ -1,15 +1,12 @@
 // Answers recorded from Gnosis Chain's real servers, and a server that gives them back. The beacon routes are keyed by their path and query, the JSON-RPC calls
 // by method and parameters, so the client is asked the same questions in a replay as in the recording and gets what the chain said then. Everything the replay was
 // asked is kept (`served`, `missed`), which is what lets a test say that a changed answer reached the client and what the client did with it.
-import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { WebFetch } from '../../src/protocols/verifier-host/egress.js'
-import type { ClientBuild } from '../../src/protocols/verifier-host/protocol.js'
-import manifest from '../../resources/gnosis-light-client/gnosis-light-client.json'
 
 /** One answer of a beacon server: the status, the two headers a light-client route carries, and the JSON body. */
 export interface RecordedResponse {
@@ -152,15 +149,3 @@ export async function serveReplay (current: () => GnosisReplay, createTlsServer?
 export async function loadAnswers (): Promise<RecordedAnswers> {
   return JSON.parse(await readFile(join(import.meta.dirname, '../fixtures/gnosis-chain/answers.json'), 'utf8')) as RecordedAnswers
 }
-
-/** Whether a run that finds no build of the light client fails (the gate and the release's checks set this) rather than skips the specs that need one. */
-export const BUILD_REQUIRED = process.env['ORIVON_REQUIRE_GNOSIS_BUILD'] === '1'
-
-/** The build of the light client: the folder `ORIVON_GNOSIS_LIGHT_CLIENT_DIR` names, else `resources/gnosis-light-client`, with the files the manifest pins. `undefined` when its two files are not there. */
-export function gnosisBuild (): ClientBuild | undefined {
-  const directory = process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] ?? resolve(import.meta.dirname, '../../resources/gnosis-light-client')
-  return ['index.js', 'index_bg.wasm'].every((file) => existsSync(join(directory, file))) ? { directory, files: manifest.files } : undefined
-}
-
-/** Said by the spec that fails when the build is required and absent. */
-export const NO_BUILD = 'the files of the Gnosis Chain light client are not in resources/gnosis-light-client or in ORIVON_GNOSIS_LIGHT_CLIENT_DIR: put the three files of the pinned build there (node scripts/build/fetch-local-nodes.mjs fetches them), or run without ORIVON_REQUIRE_GNOSIS_BUILD'
