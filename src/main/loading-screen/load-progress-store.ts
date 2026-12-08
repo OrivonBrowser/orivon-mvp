@@ -4,7 +4,7 @@
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
-import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, installedRowName, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
@@ -29,8 +29,6 @@ export type ListedRowIds = ReadonlySet<string>
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
 const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
-/** The address schemes the browser's own descriptors serve, as namespaces; the top-level domains of its own name resolvers and the schemes of its own protocol rows come from `ShippedRows`. */
-const SCHEME_NAMESPACES: readonly string[] = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes.map((scheme) => `${scheme}:`))
 const INSTALLED = 'installed'
 
 /** The names every surface gives the load-order rows a shipped declaration brings, which are what a step of a load through one says it was done by. */
@@ -44,7 +42,7 @@ function reportable (rows: ShippedRows, listed: ListedRowIds): { readonly by: Re
   const shipped = rows().filter((row) => row.builtIn || listed.has(row.id))
   return {
     by: new Set([...LOAD_ORDER_BY, ...shipped.flatMap((row) => [row.name, ...loadRowNamesOf(row)])]),
-    namespaces: new Set([...SCHEME_NAMESPACES, ...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key), ...shipped.filter((row) => row.type === 'protocol').map((row) => `${row.key}:`)])
+    namespaces: new Set([...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key), ...shipped.filter((row) => row.type === 'protocol').map((row) => `${row.key}:`)])
   }
 }
 
