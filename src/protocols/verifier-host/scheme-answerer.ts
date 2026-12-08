@@ -11,7 +11,7 @@ import type { MountedSite } from '../resolution/providers.js'
 import type { SlotClaim } from '../resolution/slots.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
-import { CallTurns, RowBusy } from './call-turns.js'
+import { BEHIND_READ_BYTES, CallTurns, RowBusy } from './call-turns.js'
 import { ProtocolCallFailed } from './protocol-asker.js'
 import type { ProtocolAsker } from './protocol-asker.js'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
@@ -133,10 +133,12 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
     // A call that finds its turn free starts inside `run`, before `queued` is set, and has waited for nothing.
     let queued = false
     try {
-      const turn = turns.run(claim.by.row, load.space, async () => {
+      const turn = turns.run(claim.by.row, load.space, async ({ givesWay }) => {
         expired.signal.throwIfAborted()
         const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
-        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, ...(load.origin === undefined || call.fn !== 'mount' ? {} : { origin: load.origin }), ...(load.unspaced === true && call.fn === 'mount' ? { unspaced: true as const } : {}), deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
+        // A read kept for later asks for less while a page of the space reads. The read's key at the site is the length it was made for, so what comes back is held and shared under that key, short as it is.
+        const sent = givesWay && call.fn === 'read' && call.length > BEHIND_READ_BYTES ? { ...call, length: BEHIND_READ_BYTES } : call
+        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call: sent, onBehalfOf: party, partition: load.key, ...(load.origin === undefined || call.fn !== 'mount' ? {} : { origin: load.origin }), ...(load.unspaced === true && call.fn === 'mount' ? { unspaced: true as const } : {}), deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
       }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]), waitsAs)
       queued = true
       return await turn
