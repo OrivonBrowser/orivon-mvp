@@ -17,7 +17,7 @@ import { eitherWords } from './profile-words.js'
 import type { SettingsState } from './state.js'
 import type { ClearOutcome } from './privacy-state.js'
 
-/** The name a name's records are asked for by: "name" alone while the profile holds no resolver, else the domains its resolvers resolve (".eth or .og name"). */
+/** The name a name's records are asked for by: "name" alone while the profile holds no resolver, else the domains its resolvers resolve (".alpha or .beta name"). */
 const nameWords = (domains: readonly string[]): string => domains.length === 0 ? 'name' : `${eitherWords(domains)} name`
 
 /** What the Cached files option says it removes, and what it leaves: a site published from this computer goes offline, and the addresses made for it stay. */

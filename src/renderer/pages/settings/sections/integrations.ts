@@ -33,7 +33,7 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   catalogue: ['catalogues', 'explore', 'suggestions'],
   search: ['search engine', 'engines', 'address bar'],
   dashboard: ['new tab', 'home', 'widgets'],
-  'link-scheme': ['links', 'link handlers', 'mailto', 'magnet', 'handlers'],
+  'link-scheme': ['links', 'link handlers', 'handlers'],
   protocol: ['protocols', 'address schemes', 'schemes', 'web3', 'addresses'],
   'ai-agent': ['ai', 'agent', 'assistant', 'llm', 'chat', 'intent', 'side panel', 'stop', 'switch'],
   models: ['model', 'llm', 'api key', 'claude', 'chatgpt', 'ollama', 'server', 'plan', 'tokens'],
@@ -53,6 +53,7 @@ function namesOf (id: string, state: SettingsState): readonly string[] {
   const { words } = state.profile
   if (id === 'loading') return [...words.loading.names, ...words.loading.records]
   if (id === 'standard') return [...words.codes, ...words.names['standard'] ?? []]
+  if (id === 'link-scheme') return [...words.schemes, ...words.names['link-scheme'] ?? []]
   return words.names[id] ?? []
 }
 

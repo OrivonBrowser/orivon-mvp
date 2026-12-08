@@ -7,7 +7,7 @@ import type { IntegrationRow, Snapshot } from '../integrations/types.js'
 // that name no service Orivon ships.
 
 const row = (id: string, type: string, name: string, key: string, extra: Partial<IntegrationRow> = {}): IntegrationRow => ({
-  id, key, type: type as IntegrationRow['type'], name, builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'ok' }, privateWindows: true, ...extra
+  id, key, type: type as IntegrationRow['type'], name, builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra
 })
 const snapshot = (rows: readonly IntegrationRow[]): Snapshot => ({ rows, groups: [], gaps: [] })
 
@@ -62,6 +62,12 @@ describe('the words of a profile', () => {
     expect(words.domains).toEqual(['.alpha', '.beta'])
   })
 
+  it('give the schemes the link handlers open', () => {
+    const group = { type: 'link-scheme', key: 'alpha', kind: 'additive', keepsDefault: false, heading: null, empty: false, servedBy: [], canGoBack: false, backWords: 'Back to built-in' } as const
+    const words = profileWordsOf({ rows: [], gaps: [], groups: [group, { ...group, key: 'beta' }, { ...group, type: 'tunnel', key: 'gamma' }] })
+    expect(words.schemes).toEqual(['alpha', 'beta'])
+  })
+
   it('give the codes the standards define', () => {
     const words = profileWordsOf(snapshot([row('s1', 'standard', 'Alpha standard', 'ALPHA_0_1', { code: 'ALPHA_0_1' }), row('s2', 'standard', 'No code', 'X')]))
     expect(words.codes).toEqual(['ALPHA_0_1'])
@@ -109,6 +115,15 @@ describe('the profile as the page holds it', () => {
     emit('integrations.changed')
     await vi.waitFor(() => { expect(state.words.names['tunnel']).toEqual(['Second']) })
     expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not tell the page of a read that leaves every word as it was', async () => {
+    const { bridge } = bridgeOf([snapshot([row('a', 'tunnel', 'First', 'k')]), snapshot([row('a', 'tunnel', 'First', 'k', { health: { status: 'failing', reason: 'x' } as never })])])
+    const changed = vi.fn()
+    const state = new ProfileState(bridge, changed)
+    await state.read()
+    await state.read()
+    expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the words it had when a read fails or answers with no list', async () => {

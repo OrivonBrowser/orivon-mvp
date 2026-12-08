@@ -17,11 +17,13 @@ export interface ProfileWords {
   readonly domains: readonly string[]
   /** The codes the profile's standards define. */
   readonly codes: readonly string[]
+  /** The schemes whose links the profile's link handlers open. */
+  readonly schemes: readonly string[]
   /** The sources of the load order that load sites, in the person's order: their names, and the record type of each that is On or asks first, each type once. */
   readonly loading: { readonly names: readonly string[], readonly records: readonly string[] }
 }
 
-export const NO_WORDS: ProfileWords = { names: {}, coins: [], domains: [], codes: [], loading: { names: [], records: [] } }
+export const NO_WORDS: ProfileWords = { names: {}, coins: [], domains: [], codes: [], schemes: [], loading: { names: [], records: [] } }
 
 const once = <T>(items: readonly T[]): T[] => [...new Set(items)]
 
@@ -40,6 +42,7 @@ export function profileWordsOf (snapshot: Snapshot): ProfileWords {
     coins: once(rows.filter((row) => row.type === 'crypto' && listed.has(row.key)).map((row) => row.name)),
     domains: once(rows.filter((row) => row.type === 'name-resolution' && row.key.startsWith('.')).map((row) => row.key)),
     codes: once(rows.filter((row) => row.type === 'standard' && row.code !== undefined).map((row) => row.code as string)),
+    schemes: once(snapshot.groups.filter((group) => group.type === 'link-scheme').map((group) => group.key)),
     loading: { names: once(sources.map((source) => source.name)), records: once(sources.filter((source) => source.mode !== 'off').map((source) => badgeOf(source)).filter((badge): badge is string => badge !== null)) }
   }
 }
@@ -56,7 +59,7 @@ export function eitherWords (items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1] as string}`
 }
 
-/** The profile's words as the page holds them: read once the page opens and again after each change of the registry, for as long as the page lives. A read that fails leaves what the page had. */
+/** The profile's words as the page holds them: read once the page opens and again after each change of the registry, for as long as the page lives, and the page redrawn only when a word changed. A read that fails leaves what the page had. */
 export class ProfileState {
   words: ProfileWords = NO_WORDS
   private reading = false
@@ -79,8 +82,12 @@ export class ProfileState {
       try {
         const list = await readList(this.bridge)
         if (list !== undefined) {
-          this.words = profileWordsOf(list)
-          this.changed()
+          const next = profileWordsOf(list)
+          // A change of the registry that leaves every word as it was (a health tick) redraws nothing.
+          if (JSON.stringify(next) !== JSON.stringify(this.words)) {
+            this.words = next
+            this.changed()
+          }
         }
       } catch {
         // The page keeps the words it had, and a change announced meanwhile is still read.

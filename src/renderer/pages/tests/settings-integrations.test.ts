@@ -88,13 +88,14 @@ describe('the words the places of the Integrations section are found by', () => 
   const ids = (query: string, state?: SettingsState): string[] => searchRows([integrations], query, shown, state).map((hit) => hit.row.id)
 
   it('include the names of the rows the profile holds of each type, and the person\'s own order for Loading', () => {
-    const state = stateWith({ names: { 'network-node': ['Alpha node'], 'name-resolution': ['Beta names'], tunnel: ['Gamma tunnel'] }, loading: { names: ['Delta source'], records: ['DELTA'] }, codes: ['EPSILON_0_1'] })
+    const state = stateWith({ names: { 'network-node': ['Alpha node'], 'name-resolution': ['Beta names'], tunnel: ['Gamma tunnel'] }, loading: { names: ['Delta source'], records: ['DELTA'] }, codes: ['EPSILON_0_1'], schemes: ['zeta'] })
     expect(ids('alpha node', state)).toContain('integrations-network-node')
     expect(ids('beta names', state)).toContain('integrations-name-resolution')
     expect(ids('gamma tunnel', state)).toContain('integrations-tunnel')
     expect(ids('delta source', state)).toContain('integrations-loading')
     expect(ids('delta', state)).toContain('integrations-loading')
     expect(ids('epsilon_0_1', state)).toContain('integrations-standard')
+    expect(ids('zeta', state)).toContain('integrations-link-scheme')
     expect(ids('alpha node')).not.toContain('integrations-network-node')
   })
 

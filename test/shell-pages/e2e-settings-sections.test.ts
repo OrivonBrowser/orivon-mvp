@@ -191,6 +191,30 @@ it('lists Integrations in the Privacy and owning group of the sidebar as one lin
   }
 }, TEST_TIMEOUT_MS)
 
+it('finds the Integrations places by the names of the rows the profile holds, and words Clear data with the domains its name resolvers resolve', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const page = await openSettings(app, chrome, '/privacy')
+    const search = page.locator('input.search')
+    // The places carry no service word of their own: a word such as a node's name finds one because the profile holds a row of that name, as it did when the words were written into the page.
+    const found = await waitFor(async () => {
+      await search.fill('')
+      await search.fill('ipfs')
+      const hits = await page.locator('button.hit').allTextContents()
+      return hits.some((text) => text.includes('Nodes')) && hits.some((text) => text.includes('Loading'))
+    }, 20_000)
+    expect(found).toBe(true)
+    await search.fill('')
+    const options = await page.locator('.clear-option').allTextContents()
+    const history = options.find((text) => text.startsWith('Browsing history')) ?? ''
+    expect(history).toMatch(/Clearing all time also forgets which network each .*name was last found on\./)
+    expect(history).not.toMatch(/undefined|\[object/)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 async function telemetryOn (home: string, ingestUrl: string): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
     appPath: '.',
