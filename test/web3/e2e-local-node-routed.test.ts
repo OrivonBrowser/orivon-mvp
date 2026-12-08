@@ -115,9 +115,15 @@ describe.skipIf(!fetched)('the IPFS node while the whole browser and the nodes a
       expect(namedLookups(run.nodeRequests()), `no name went to the tunnel from the node: ${shown(run.nodeRequests())}`).toEqual([])
       expect(run.nodeRequests().filter((request) => request.addressType === 'domain'), 'it dialled no name').toEqual([])
 
-      // The person turns the switch on: the node is stopped and started again with its lookup services, which it names.
+      // The person turns the switch on: the node is stopped and started again with its lookup services, which it names once an address asks it to look for content, so the address is asked again
+      // until the node, which starts again within a few seconds of the switch, has done so.
       await setLookupSwitch(run.app, run.chrome, true)
-      expect(await waitFor(() => namedLookups(run.nodeRequests()).length > 0, 120_000), `the node asked its lookup services after the switch was turned on: ${shown(run.nodeRequests())}`).toBe(true)
+      const until = Date.now() + 120_000
+      while (namedLookups(run.nodeRequests()).length === 0 && Date.now() < until) {
+        await clickAddressBarRetrying(run.chrome, `ipfs://${CID}/`)
+        await delay(10_000)
+      }
+      expect(namedLookups(run.nodeRequests()).length > 0, `the node asked its lookup services after the switch was turned on: ${shown(run.nodeRequests())}`).toBe(true)
       expect(run.nodeRequests().every((request) => request.addressType !== 'domain' || !LOOKED_UP.includes(request.destination)), 'the name itself is never dialled').toBe(true)
     }, 360_000)
   })
