@@ -1,8 +1,8 @@
 // The web3:// protocol the browser adds at its first start and a site that offers the same protocol are one thing to the browser: the packet's row is
 // an installed row like any other. A test site serves the exact files the packet is built from, under a manifest of its own that declares the same
 // integration, and is added beside the packet's row, which Keep leaves in use. Then the site's row is made the one in use, and the pages of the same
-// addresses, read from the same node, come back with the same status, headers and body (the ETag names the row that served it, so only what follows
-// that differs between rows), the list shows the two rows with the same controls and health in
+// addresses, read from the same node, come back with the same status, headers and body (the ETag names the row that served the page and the mount that
+// read it, so it is compared without its row handle and its mount's token, and each row's pages carry a token of the mount of that row), the list shows the two rows with the same controls and health in
 // the same states, and their pages tell the same sections and the same uses. The install question of the site's row asks for no server: the
 // declaration, like the packet's, holds no network kind.
 //   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
@@ -69,9 +69,13 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** What one read of each path of each contract came to, and what the page of an address with no contract says: everything the page could tell, the time of the answer apart. */
-async function pagesRead (running: ElectronApplication, chrome: Page): Promise<Record<string, unknown>> {
+/** The token a mount of a row that names no version puts at the end of its pages' entity tag. */
+const MOUNT_TOKEN = /#([A-Za-z0-9_-]{16})"$/
+
+/** What one read of each path of each contract came to, and what the page of an address with no contract says: everything the page could tell, the time of the answer, the row that served the entity tag and the token of its mount apart; and the token of each page that has a tag. */
+async function pagesRead (running: ElectronApplication, chrome: Page): Promise<{ read: Record<string, unknown>, tokens: Record<string, string | undefined> }> {
   const read: Record<string, unknown> = {}
+  const tokens: Record<string, string | undefined> = {}
   for (const [address, paths] of PATHS) {
     await clickAddressBarRetrying(chrome, `web3://${address}/`)
     expect(await waitFor(() => findViewShowing(running, chrome, `${originOf(address)}/`) !== undefined, 60_000)).toBe(true)
@@ -80,12 +84,14 @@ async function pagesRead (running: ElectronApplication, chrome: Page): Promise<R
     for (const path of paths) {
       const { url: _url, redirected: _redirected, headers, ...answer } = await probe(view, path)
       const { date: _date, etag, ...kept } = headers
-      read[`${address}${path}`] = { ...answer, headers: { ...kept, etag: etag?.replace(/^"[^/]*\//, '"') } }
+      const tag = etag?.replace(/^"[^/]*\//, '"')
+      if (tag !== undefined) tokens[`${address}${path}`] = MOUNT_TOKEN.exec(tag)?.[1]
+      read[`${address}${path}`] = { ...answer, headers: { ...kept, etag: tag?.replace(MOUNT_TOKEN, '"') } }
     }
   }
   await clickAddressBarRetrying(chrome, `web3://${EMPTY_ADDRESS}/`)
   read[`${EMPTY_ADDRESS}/`] = await shownPage(running, chrome, `${originOf(EMPTY_ADDRESS)}/`)
-  return read
+  return { read, tokens }
 }
 
 /** What a list row offers and says, apart from where it came from and the mark it carries. */
@@ -120,7 +126,7 @@ it('[app:web3-installed-copy-serves-as-the-packet-row] a site that offers the sa
 
     // ---- 1. the packet's row alone: the pages it serves, and how the list shows it ----
     check(`nothing is added, and the packet's row opens web3 (${JSON.stringify(added())})`, added().length === 0)
-    const packetPages = await pagesRead(running, chrome)
+    const { read: packetPages, tokens: packetTokens } = await pagesRead(running, chrome)
     const packetActive = await groupRows(1)
     const packetDetail = await detailOf(running, chrome, WEB3_ROW_ID)
     check(`its list row is the one in use and works (${JSON.stringify(packetActive)})`, packetActive.length === 1 && packetActive[0]?.badge === 1 && packetActive[0].health.startsWith('Working'))
@@ -151,10 +157,14 @@ it('[app:web3-installed-copy-serves-as-the-packet-row] a site that offers the sa
     check(`the site's row is in use (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'on']]), 20_000))
 
     // ---- 4. the same addresses, read from the same node, through the site's row ----
-    const twinPages = await pagesRead(running, chrome)
+    const { read: twinPages, tokens: twinTokens } = await pagesRead(running, chrome)
     const live = await seam<readonly string[]>(running, 'live')
     check(`the site's host is the one that answered (${JSON.stringify(live)})`, live.includes(integrationPrincipal(ORIGIN, WEB3_DECLARATION.id) ?? ''))
     for (const key of Object.keys(packetPages)) check(`${key}: the same status, headers and body (${JSON.stringify(packetPages[key]).slice(0, 160)})`, JSON.stringify(twinPages[key]) === JSON.stringify(packetPages[key]), JSON.stringify([packetPages[key], twinPages[key]]))
+    // The tag names the mount that read the page, and the two rows are two mounts: every tagged page carries a token under each row, and no token is the same under both.
+    const tagged = Object.keys(packetTokens)
+    check(`every tagged page carries a mount token under both rows (${tagged.length} pages)`, tagged.length > 0 && Object.keys(twinTokens).length === tagged.length && tagged.every((key) => packetTokens[key] !== undefined && twinTokens[key] !== undefined), JSON.stringify([packetTokens, twinTokens]))
+    check('and the two rows, being two mounts, give no page the same token', tagged.every((key) => packetTokens[key] !== twinTokens[key]), JSON.stringify([packetTokens, twinTokens]))
 
     // ---- 5. the list shows each in each state the same way, and the pages of the two tell the same ----
     const swapped = await groupRows(2)
