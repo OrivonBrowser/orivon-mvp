@@ -6,4 +6,16 @@ Why the code here has its shape. Read it only when changing one of these decisio
 
 **[`integration-host-world.ts`](integration-host-world.ts) carries a thrown function's words out beside its code.** A function of an integration that throws is answered with the code it threw (`'unavailable'` for any other) and, when the thrown value is a text or an `Error`, its message, cut at 2,048 characters in the page's own world; [`integration-host-surface.ts`](integration-host-surface.ts) cleans it again (control characters and runs of white space become one space) and posts it as the `detail` of the failed reply. Main writes it to the debugging log for a folder loaded for testing only ([`../main/integration-host/DESIGN.md`](../main/integration-host/DESIGN.md) says why) and never hands it to the asker, which reads `unavailable` as before. A message that is missing, is no text or cannot be read (a getter that throws) is left out, and the call is answered as it always was, so a bad message can never leave a call waiting for its deadline.
 
+**`mark-face.ts` draws into a span of its own, never into the element.** A page can register `orivon-mark` as a custom element
+before the preload runs and read a closed root attached to the element through `ElementInternals.shadowRoot`, and a
+declarative closed root the page seeded is adopted by `attachShadow` without an error. The watcher makes a `<span>` inside the
+element, attaches the closed root to it, and checks on every scan that the span is still the element's child and carries the
+attribute the guard sheet names, drawing a fresh one when the page moved or removed it.
+The shared mark sheet is a constructable one the root adopts, never a `<style>` element in it: a page whose policy allows no inline
+style refuses the element, and the marks would come out as default buttons. Nothing in the root's `:host` rule varies
+with the result: `getComputedStyle` of the host returns every `:host` declaration, and the result is the grant's to give. The
+guard sheet is user-origin `!important` and lists properties, never a `:has()` rule, because a `:has()` on ancestors would rewrite
+the page's own layout. A page can still hide, cover or distort a mark through an ancestor, which is why a real mark is the one a
+trusted press opens a card for.
+
 **Wrapped natives keep their platform face.** `display-capture.ts` leaves `toString`, `name` and the descriptor of `getDisplayMedia` as the platform has them; `webgpu-ask.ts` installs nothing where `GPU` is undefined (an insecure context) or in a subframe; `permission-query.ts` wraps no service worker and no subframe.
