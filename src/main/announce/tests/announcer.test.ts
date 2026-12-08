@@ -373,11 +373,12 @@ describe('published', () => {
 })
 
 describe('published before the person has said yes', () => {
-  it('lists every folder as held here and announced nowhere while the node is not started to publish, never unavailable, and asks it for no key', async () => {
+  it('lists every folder as held here and announced nowhere while the node is not started to publish, never unavailable, with the names its keys point at', async () => {
     const { announcer, sent, state, stats, lines } = setup({ relay: false, port: true })
     state.idle = true
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
-    expect(sent.map(({ op }) => op.op)).toEqual(['provided'])
+    state.keys[SITE] = [{ label: 'site', name: NAME, cid: CID, sequence: 3, published: 1_800_000_000_000 }]
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [NAME], pin: { state: 'none' } }] })
+    expect(sent.map(({ op }) => op.op)).toEqual(['provided', 'keys'])
     expect(stats.reading().lists).toMatchObject({ idle: 1, listed: 0, unavailable: 0 })
     expect(lines).toContain('[ipfs-announce] list: idle')
   })
@@ -405,11 +406,13 @@ describe('published before the person has said yes', () => {
     expect(stats.reading().lists).toMatchObject({ idle: 0, unavailable: 1 })
   })
 
-  it('still refuses to name or announce, in the plain words of unavailable, while the node is not started to publish', async () => {
-    const { announcer, state } = setup({ relay: false, port: true })
+  it('makes and lists a key while the node is not started to publish, since the node keeps its keys on every start, and says nothing is announced', async () => {
+    const { announcer, state, sent } = setup({ relay: false, port: true })
     state.idle = true
-    expect((await rejection(announcer.keyCreate(callOf(), 'site'))).code).toBe('unavailable')
-    expect((await rejection(announcer.namePublish(callOf(), 'site', CID))).code).toBe('unavailable')
+    expect(await announcer.keyCreate(callOf(), 'second')).toEqual({ label: 'second', name: NAME })
+    expect(await announcer.keys(callOf())).toHaveLength(2)
+    expect(await announcer.peerAddresses(callOf())).toEqual({ peer: '', addresses: [] })
+    expect(sent.map(({ op }) => op.op)).toEqual(['key-create', 'keys', 'provided'])
   })
 })
 
@@ -444,15 +447,15 @@ describe('addresses', () => {
     state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }, { cid: OTHER, announced: null }]
     state.keys[SITE] = [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }]
     state.keys[OTHER_SITE] = [{ label: 'other', name: 'k51qzi5uqu5dh1111111111111111111111111111111111111111111', cid: null, sequence: null, published: null }]
-    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
+    expect(await announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
   })
 
   it('does not list a folder that is kept but not announced, and asks the node nothing about announcing while no relay is set', async () => {
     const { announcer, state, sent } = setup()
     state.pins[SITE] = [CID]
-    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(await announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`])
     const without = setup({ relay: false })
-    expect(await without.announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(await without.announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`])
     expect(without.sent.map((item) => item.op.op)).toEqual(['keys'])
     expect(sent.map((item) => item.op.op)).toEqual(['keys', 'provided'])
   })
@@ -460,7 +463,7 @@ describe('addresses', () => {
   it('answers unavailable when the node cannot say', async () => {
     const { announcer, state } = setup()
     state.nodeFailure = 'unavailable'
-    expect((await rejection(announcer.addresses(callOf()))).code).toBe('unavailable')
+    expect((await rejection(announcer.publishedAddresses(callOf()))).code).toBe('unavailable')
   })
 })
 
@@ -477,14 +480,21 @@ describe('keyCreate', () => {
     expect(stats.reading().keys).toMatchObject({ paused: 1, made: 0 })
   })
 
-  it('refuses a label that is none as invalid, before anything is sent, and says a relay is needed when none is set', async () => {
+  it('refuses a label that is none as invalid, before anything is sent', async () => {
     const { announcer, sent } = setup()
     for (const label of ['', 'a b', 'x'.repeat(65), '../up']) expect((await rejection(announcer.keyCreate(callOf(), label))).code).toBe('invalid')
     expect(sent).toEqual([])
+  })
+
+  it('makes the key with no relay and no port to be reached through, since a node answers it before it was started to publish: only the switch stops it', async () => {
     const without = setup({ relay: false })
-    const error = await rejection(without.announcer.keyCreate(callOf(), 'site'))
-    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
-    expect(without.sent).toEqual([])
+    expect(without.state.portOpens).toBe(false)
+    expect(await without.announcer.keyCreate(callOf(), 'site2')).toEqual({ label: 'site2', name: NAME })
+    expect(without.sent.map(({ op }) => op.op)).toEqual(['key-create'])
+    expect(without.stats.reading().keys).toMatchObject({ made: 1, 'no-way': 0 })
+    const paused = setup({ relay: false, announcing: false })
+    expect(await rejection(paused.announcer.keyCreate(callOf(), 'site2'))).toMatchObject({ code: 'unavailable', message: PAUSED_WORDS })
+    expect(paused.sent).toEqual([])
   })
 })
 
@@ -513,10 +523,51 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
     }
   })
 
-  it('answers unavailable in words that name the relay when none is set, and names nothing', async () => {
-    const { announcer, sent } = setup({ relay: false })
+  it('answers unavailable in words that name the relay for a folder that is not announced when no way to be reached is set, scans and asks nothing, and names nothing', async () => {
+    const { announcer, sent, events, stats } = setup({ relay: false })
     expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
-    expect(sent).toEqual([])
+    expect(sent.some(({ op }) => op.op === 'name-publish')).toBe(false)
+    expect(events).not.toContain('check')
+    expect(events).not.toContain('ask')
+    expect(stats.reading().names).toMatchObject({ 'no-way': 1, ok: 0 })
+  })
+
+  it('names a folder that is already announced with no way to be reached set, as it asks nothing of the person and starts nothing', async () => {
+    const { announcer, state, events } = setup({ relay: false })
+    state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
+    expect(events).not.toContain('check')
+    expect(events).not.toContain('ask')
+  })
+
+  it('tells how far the put of the name got when the node says, with the peers it had then, and nothing of it when the node does not', async () => {
+    const { announcer, state } = setup({ relay: false })
+    state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
+    state.publishPut = 'pending'
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 0, put: 'pending' })
+    state.publishPut = 'done'
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2, put: 'done' })
+  })
+
+  it('names a folder the node says nothing of announcing, as a node that was not started to announce does: it is not announced yet, so the check and the yes come first', async () => {
+    const { announcer, state, events, asked } = setup()
+    state.idle = true
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
+    expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'open-port', 'node:name-publish'])
+    expect(asked).toHaveLength(1)
+    const declined = setup()
+    declined.state.idle = true
+    declined.state.answer = { response: NOT_NOW, clicked: true }
+    expect(await declined.announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'declined' })
+    expect(declined.sent.some(({ op }) => op.op === 'name-publish')).toBe(false)
+  })
+
+  it('is unavailable, and asks the person nothing, when the node does not answer what it announces', async () => {
+    const { announcer, state, events } = setup()
+    state.providedFails = true
+    expect((await rejection(announcer.namePublish(callOf(), 'site', CID))).code).toBe('unavailable')
+    expect(events).not.toContain('ask')
   })
 
   it('names nothing while announcing is switched off, in the words of that', async () => {

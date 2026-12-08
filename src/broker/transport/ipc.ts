@@ -39,6 +39,7 @@ import { dispatchPay } from './dispatch/pay.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
+import { dispatchIntegrations } from './dispatch/integrations.js'
 import { dispatchUse } from './dispatch/use.js'
 import { reusedIdKind, reusedIdRefusal } from './dispatch/use-stream.js'
 import { dispatchCompat } from './dispatch/compat.js'
@@ -94,6 +95,7 @@ async function dispatch (
     case 'app.nextOpenUrl':
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
+    case 'app.clientId':
       // The caller re-reads `event.sender` live, whenever the dialog calls it (./sender-caller.ts).
       return await dispatchApp(broker, origin, method, payload, requestGrantCtx, senderCaller(event, windowForSender), abandoned)
     case 'fs.readFile':
@@ -149,6 +151,9 @@ async function dispatch (
     case 'trust.websiteScore':
     case 'trust.mark':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+    case 'integrations.installed':
+    case 'integrations.install':
+      return await dispatchIntegrations(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     case 'use.request':
     case 'use.call':
     case 'use.stream':

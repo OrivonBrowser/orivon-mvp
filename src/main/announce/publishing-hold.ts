@@ -37,6 +37,8 @@ export interface PublishingHoldDeps {
   readonly awaken?: () => Promise<void>
   /** Whether the person keeps published sites announced. */
   readonly switchOn: () => boolean
+  /** How many names sites keep put again: the node renews them only while it runs, so it is held for them. */
+  readonly keptNames?: () => number
   /** Whether the person has named a relay. */
   readonly relaySet: () => boolean
   /** Whether the router may be asked for a port. With neither a relay nor a port the node announces nothing and there is nothing to hold it for. */
@@ -96,8 +98,8 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
   let again = false
   let recordWarned = false
 
-  /** Announcing can happen: the person keeps sites announced and visitors have a way to reach this computer. */
-  const possible = (): boolean => deps.switchOn() && (deps.relaySet() || deps.portOpens?.() === true)
+  /** The node has something to do: the person keeps sites announced and either visitors have a way to reach this computer or a site keeps a name put again, which reaches out and needs no way in. */
+  const possible = (): boolean => deps.switchOn() && (deps.relaySet() || deps.portOpens?.() === true || (deps.keptNames?.() ?? 0) > 0)
   const blocked = (): boolean => record?.read().blocked === true
 
   function setHeld (value: boolean): void {
@@ -126,7 +128,7 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
     }
     if (said === undefined) return
     last = restated(said)
-    const keeps = last.roots + last.names > 0
+    const keeps = last.roots + last.names + (deps.keptNames?.() ?? 0) > 0
     setHeld(keeps)
     remember(keeps)
   }

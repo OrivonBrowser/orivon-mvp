@@ -88,6 +88,14 @@ export function embeddedPackages (id: string, root: string): string[] {
   })
 }
 
+/**
+ * Adds the folder of a package a build carries without loading it as a module: a file its own plugin read from the
+ * folder and embedded as text or bytes (the built-in agent's curated set). The folder is the one under `node_modules/`.
+ */
+export function noteEmbeddedPackage (dir: string): void {
+  bundled.add(slashed(dir))
+}
+
 /** The name a package.json gives as the author, without the email and the address after it. */
 function authorOf (author: unknown): string {
   const named = typeof author === 'string' ? author : typeof author === 'object' && author !== null ? (author as { name?: unknown }).name : undefined

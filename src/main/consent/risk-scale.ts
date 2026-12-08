@@ -8,6 +8,9 @@ const MEDIUM_FROM = 4
 const HIGH_FROM = 7
 const SEVERE_FROM = 10
 
+/** The levels in rising order: a row that stands for several groups is shown at the highest of them. */
+export const RISK_ORDER: Readonly<Record<RiskLevel, number>> = { low: 0, medium: 1, high: 2, severe: 3 }
+
 /** The risk a softened high level is carried at: the top of medium, so whatever reads it as a number reads amber. */
 export const SOFTENED_RISK = 6
 

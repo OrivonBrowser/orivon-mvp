@@ -12,7 +12,8 @@ behind it is [`outbound-requests.md`](outbound-requests.md), and an Italian vers
 > - Telemetry is **your choice**: a window asks as you enter, with two equal buttons, and Settings has
 >   a switch. Off means nothing is measured and nothing is sent.
 > - It counts **time**: how long the browser is in use, and how long on Web3, Web2.5 and other
->   sites. It names a site only when the site is a public Web3 or Web2.5 one.
+>   sites. It names a site only when the site is a public Web3 or Web2.5 one. For integration
+>   packages you added through a Featured site, it also counts which are installed and on how many days each was used.
 > - It sends **no page addresses, no search text, no history, and your IP address is never written
 >   to disk**.
 > - It goes to **our own server** (`telemetry.orivonstack.com`), run by us, with no analytics
@@ -30,24 +31,25 @@ natural person, the owner of the project. Write to privacy@orivonstack.com for a
 
 ## What telemetry sends
 
-Two messages leave: when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and once more at the start of a month to close the previous month's totals. One more message leaves when you ask us to delete your data.
+Two messages leave: when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and once more at the start of a month to close the previous month's totals. A third, the packages report, leaves with them only when you have added an integration package through a site that Orivon lists as Featured. One more message leaves when you ask us to delete your data.
 Settings > Privacy shows the literal text of each before and after it is sent.
 
 | Field | Message | What it is |
 |---|---|---|
 | `schema` | all | The version of the message layout, a number |
-| `installId` | usage report, site report, erase request | An identifier for this computer, 32 characters. It comes from the operating system's machine ID run through a one-way hash, so it cannot be turned back into the machine ID. It is the same for every profile of the browser on this computer, and for a build run from source and an installed one. It is made only after you turn telemetry on. The site report carries it too, so that reports a program forged can be told from yours |
-| `stream` | usage report, site report | A random value made once for each browser profile. Two profiles open at the same time are each counted, and added up as one computer by the install ID, so they are not two people |
+| `installId` | usage report, site report, packages report, erase request | An identifier for this computer, 32 characters. It comes from the operating system's machine ID run through a one-way hash, so it cannot be turned back into the machine ID. It is the same for every profile of the browser on this computer, and for a build run from source and an installed one. It is made only after you turn telemetry on. The site report carries it too, so that reports a program forged can be told from yours |
+| `stream` | usage report, site report, packages report | A random value made once for each browser profile. Two profiles open at the same time are each counted, and added up as one computer by the install ID, so they are not two people |
 | `country` | usage report | The country of your computer's time zone, as a two-letter code such as `IT` or `US`, worked out on your computer from the time zone setting; `unknown` when the time zone names no country, such as `UTC`. It is the time zone's country, not proof of where you are, and it is never taken from your IP address |
 | `flavour` | usage report | If you installed Orivon from an installer named for an app, which app (for example `freetube`); otherwise `null`. Nothing else about the installer is sent: not its file name, not where it came from |
-| `version` | usage report, site report | The version of Orivon Browser |
-| `period` | usage report, site report | The month, such as `2026-10`. The message is a total for the month so far, sent again with a larger total on later days |
+| `version` | usage report, site report, packages report | The version of Orivon Browser |
+| `period` | usage report, site report, packages report | The month, such as `2026-10`. The message is a total for the month so far, sent again with a larger total on later days |
 | `activeSec` | usage report | Seconds in the month you were using the browser: the window focused and you active |
 | `backgroundSec` | usage report | Seconds in the month the browser was running without you using it |
 | `classes.web3` | usage report | Of the active seconds, those on Web3 sites (fully verified, no server that can change what you get) |
 | `classes.web25` | usage report | Of the active seconds, those on Web2.5 sites (partly verified) |
 | `classes.web2` | usage report | Of the active seconds, those on ordinary Web2 sites. A total only; no site is named |
 | `sites` | site report | For each Web3 or Web2.5 site that has a public name, the active seconds in the month |
+| `packages` | packages report | For each integration package you added through a site that Orivon lists as Featured, whether it is still installed and on how many days of the month it was used so far |
 
 How `sites` is written. Each key is `web3:<name>` or `web25:<name>`, such as `web3:vitalik.eth`
 or `web25:app.example.org`, and its value is a number of seconds. `<name>` is sent only when it is
@@ -58,12 +60,24 @@ by its form, not looked up: a Web2.5 site at an internal name under a public dom
 `intranet.example.com`, would be named. Ordinary Web2 sites are never
 written down, even on your computer: they exist only inside the `classes.web2` total.
 
+How `packages` is written. Each key is the name of a package, such as `org.example.tool`, and its value says `installed` (true or false) and `daysUsed`
+(a number of days). Only a package you added when a page of an app in Orivon's own Featured row asked Orivon to add it, and you pressed Add on the window Orivon showed, is named: a package you
+added any other way (by typing its address, with Add from a site, or one that comes with Orivon) is never named, nor kept for this. A package is used on a day (UTC) when one of its integrations
+answered a call Orivon asked of it, or when its package page was opened; a day counts once however often that happens, and a package with no integration that is ever asked a call counts only by
+its page. A package you remove stays in that month's report as not installed.
+
 What stays out, said plainly. No page addresses, no paths, no search text, no page titles, no
 bookmarks, no passwords, no file names, no list of the order or the times of your visits, no
 advertising identifier. The site report does name public Web3 and Web2.5 sites and the seconds
 spent on each over a month; it is the closest thing to browsing information we send. It is sent under your install ID, so
 the sites you spend time on are linked to that ID for the month and the month after, and then
 kept only as per-site totals with no ID, as the next section says.
+
+A site you allow can get an id for this computer. While telemetry is on, a site that asks for it and that you allow (the row
+"Recognise this computer on this site") can get an id for this computer on that site alone, made from your install ID with a one-way keyed
+hash. It is different for every site, the same in every profile on this computer, and the site cannot work out your install ID from it. Our
+server, which receives your install ID, can make the same id, to confirm that an id belongs to an install that sends usage statistics. With
+telemetry off, no site gets one.
 
 Sent when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and at the start of a month once more to close the previous month's totals. Nothing is sent from a development build, from a private window, or
 when `ORIVON_TELEMETRY=off` is set. Nothing is sent before you choose. The browser ignores
@@ -102,6 +116,9 @@ us to delete them.
 - **Site reports**: a list of sites with seconds, with your install ID, kept for the month, then,
   one month after the month closes, folded into totals per site for all users together, and the
   individual reports deleted. Until then each row carries your install ID; afterwards no ID.
+- **Packages reports**: a list of packages with whether each is installed and how many days of the month it was used, with your install ID, kept for the month, then, one month after the month
+  closes, folded into totals per package for all users together, and the individual reports deleted. Until then each row carries your install ID; afterwards no ID. A package's counts are shown only
+  when at least five installs stand behind them.
 - **Reports that look forged**: site seconds that a usage report does not account for are not
   counted. An install ID found sending forged reports is deleted and refused for 12 months, then
   taken off the list. Our legitimate interest in accurate statistics, Article 6(1)(f), is the
@@ -123,10 +140,10 @@ stores and for how long.
 
 ## Your rights
 
-- **See what is sent.** Settings > Privacy shows both messages and a list of what has been sent.
+- **See what is sent.** Settings > Privacy shows each message and a list of what has been sent.
 - **Access** the rows we hold: write to privacy@orivonstack.com with the install ID shown in Settings.
-- **Erase.** Press **Delete my data** in Settings: it asks the server to delete every usage row
-  and every site report for your install ID, turns telemetry off, and says whether it worked. You
+- **Erase.** Press **Delete my data** in Settings: it asks the server to delete every usage row,
+  every site report and every packages report for your install ID, turns telemetry off, and says whether it worked. You
   can also write to privacy@orivonstack.com with your install ID. Per-site totals already folded
   together for all users carry no ID, so yours cannot be found among them.
 - **Withdraw consent** at any time in Settings.
@@ -266,6 +283,8 @@ from which we receive nothing. Each one below is in [`outbound-requests.md`](out
 | Read a web page for a website you opened or an integration you installed | The website at the address the website you opened or the integration asked for, and the websites its redirects lead to (at most five), each one you were asked about | To give the website you opened, or the integration, the text of a page it needs, such as an assistant you asked a question that depends on a page. Performing what you asked, Article 6(1)(b), and only after you allowed it to read web pages and said Allow to that website for it: the question shows the address in full. What the website you opened or the integration reads, it can send out in the addresses it asks for. The website sees the address asked for (the website, the path and the query), your network address (the tunnel's exit while the whole browser is on a tunnel) and the time; it sees no cookie of yours, nothing you are signed in to and nothing of the caller. The caller sees the page as text, up to 2 MiB read and 100,000 characters kept. An address that is not https, that names this computer, a home or office network or any address Orivon refuses to connect an app to, or that a name leads to, is refused before a request is made, and so is a redirect to one; a read through a proxy on your computer or network is refused too, unless "Look up site addresses in Orivon, not in your proxy" is on, when Orivon looks the name up itself, through the proxy and with your Secure DNS provider, checks the address, and asks the proxy to connect to that address and never for the name. If the website you opened is not a Web3site, the question says so in stronger words, that its code is whatever its server sends, and asks you to press twice. An extension is never offered this | Say no when asked, take the website's use away in its information, switch the integration off or remove it in Integrations, or clear the website's data in Settings, which forgets your answer |
 | Announce a folder a site kept on this computer, and give it a name | The peers of the public IPFS network that the IPFS node on this computer reaches, your own router (to open one port), and the relay you set in Settings > Web3 under Relay for publishing your sites, if you set one | To make a folder you chose to publish reachable by anyone who has its address. Performing what you asked, Article 6(1)(b), and only after the folder passed the check for secrets, photo positions and source maps and you pressed Publish on a sheet that names the site and the folder and says it cannot be taken back; with neither the router's port nor a relay as a way to be reached, nothing is announced. Before the node announces, Orivon asks your router, on your local network, to forward one port to this computer (UPnP and NAT-PMP), and removes it when nothing is published and when Orivon quits; the sheet you press Publish on says that visitors and the network will see this computer's public internet address. What leaves is the folder's content identifier, which says this computer holds it and how to reach it (at this computer's address, or through your relay), and, when the site names the folder, a signed record that points a name at it. Both are sent again while the node runs, the first every 12 hours and the name every 4. The peers, and the relay if you set one, see your network address (the tunnel's exit while the node follows a tunnel); visitors dial this computer at its public address when the router's port is the way. Every site you publish from this browser is announced under one node identity, so they can be linked to each other, and a relay you set sees the traffic of every visitor who comes through it. To stay reachable the IPFS node keeps running in the background while a site is published, also with no tab open, and starts when Orivon starts if it held something the last time; that costs about 180 MiB received in a day for one site, mostly the hourly refresh of its routing table. A private window holds nothing. Copies other people fetch stay with them | Press Not now, turn off Open a port for published sites in Settings under Web3 and clear the relay, turn off Keep published sites announced in Settings under Web3 (it stops the announcing, the re-sending and the background running, and forgets nothing), or stop announcing the folder from the site that announced it |
 | Ask your pinning service to keep a folder a site published | The pinning service you connected on the IPFS package page (Integrations): its API address and, if you gave one, its gateway address | To keep a copy of a folder you published reachable while this computer is off. Performing what you asked, Article 6(1)(b), and only after the folder was announced and you pressed Publish on a sheet that names the service and says you pay it. What leaves is the folder's content identifier, the addresses the service can fetch it from, a short name made from the identifier and the token you gave, in the header of the request; later a request for the state of the copy, and, when you stop announcing the folder or delete the site, a request to remove the copy; when you gave the gateway, one read of the folder's first block from it, with no token. The service sees your network address and can read the folder | Forget the service on the IPFS package page, stop announcing the folder, delete the site (which asks the service to remove its copy) or revoke the token at the service |
+| Keep findable a name a site read | The peers of the public IPFS network that the IPFS node on this computer reaches, and the relay you set in Settings > Web3, if you set one | To keep a name a site read from vanishing about two days after the computer that published it went off. Our legitimate interest, Article 6(1)(f), in the sites you use staying reachable. What leaves is the signed record of the name, exactly as the name's key signed it and as Orivon checked it, put again every 12 hours while the node runs and the record is valid, for at most eight names of one site and twenty-four in all; Orivon signs nothing of its own. The peers see your network address and that this computer holds a record of that name. Only a node that keeps records somebody else signed does it, and never for a read through a tunnel whose sites the node may not serve | Turn off Keep the names pages read findable on the IPFS package page (Integrations), which lets go of every name at once |
+| Read, for a site you allowed, a block, who holds a content, or the record of a name | The IPFS node on this computer, and through it the peers of the public IPFS network | To answer a site you allowed to read through IPFS, which asked for one block of content, for the peers that hold a content, or for the signed record of a name. Performing what you asked, Article 6(1)(b). The peers the node asks see which content identifier or name was asked for, and your network address; never the site that asked. Every block is checked against its hash and every record against its name's signature. A lookup of who holds a content runs for one site at a time and for at most 30 seconds | Do not allow the site to read through IPFS, or choose public gateways in Settings > Web3, which these reads never use |
 | Check which integrations Orivon has turned off | The servers that prove and serve a `.eth` name (the Ethereum and IPFS servers above) | To stop an integration that was found to be harmful from running in your browser. Our legitimate interest, Article 6(1)(f), in keeping you safe; on by default. It asks for one file that is the same for everyone, once a day, and sends nothing about you or the sites you visit. A private window asks for nothing | Switch the light client off in Settings > Web3 (then the list the browser came with stays in force) |
 | Fetch the block lists of the Web3 Score providers | Each provider you have on in Integrations, under Scores (by default one chosen by Orivon, at an ENS name) | To cancel the trackers, ads and known-bad scripts a provider lists when a page asks for them. Legitimate interest, Article 6(1)(f); on by default for a provider that publishes a list. The file is the same for everyone and is matched on your computer, so the request names no page and no site; the provider sees your address and that your browser keeps its list. Asked after the browser starts and then about once a day | Turn "Use its block list" off on the provider's row in Integrations, under Scores, or turn the provider off |
 | Look up the address of each site you open | Quad9 (`dns.quad9.net`) by default, or the provider you pick in Settings > Privacy | So the network you are on cannot see or change the lookups. Legitimate interest, Article 6(1)(f), in the connection being private and intact; on by default. Quad9 learns the name of every site you open, never the page, and has its own privacy policy. If Quad9 cannot be reached, the lookup goes to this computer's own DNS. A site you send through a tunnel is looked up at the tunnel's far end instead | Choose Off or another provider in Settings > Privacy |

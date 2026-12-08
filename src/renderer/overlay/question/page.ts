@@ -5,18 +5,13 @@
 // button; a guarded button looks disabled for the guard's length.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
+import { AGAIN_LABEL, arrivalHint, createArrival } from '../arrival.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
-import { createArrival } from './arrival.js'
-import { amountControl, factLines, heldBy, linkRow, optionList, riskChip, scoreBadge, titleIcon, type AmountControl, type OptionList } from './rows.js'
+import { factLines } from '../../pages/shared/fact-lines.js'
+import { amountControl, heldBy, linkRow, optionList, riskChip, scoreBadge, titleIcon, type AmountControl, type OptionList } from './rows.js'
 import { displayOrder, isPageQuestion, isQuestionView, isRoom, primaryIndex } from './view.js'
 import './question.css'
-
-/** What a double-press button says once it has been pressed and waits for the second press. */
-const AGAIN_LABEL = 'Press again'
-
-/** What a press on a double-press button that is not armed is answered with. */
-const HINT = 'Move the pointer off the button and back onto it (or Tab away and back), then press it twice.'
 
 export const questionPage: OverlayPage = {
   mount (content, overlay: Overlay) {
@@ -110,7 +105,7 @@ export const questionPage: OverlayPage = {
         showHint('')
         showDoubleNote(note)
       }
-      if (kind === 'hint') showHint(HINT)
+      if (kind === 'hint') showHint(arrivalHint(true))
       if (kind === 'redraw') {
         // The same question with words or a list that changed while it was open: drawn again as at a show, and the guard starts over with it.
         const { view } = event as { view?: unknown }
@@ -281,7 +276,7 @@ export const questionPage: OverlayPage = {
           h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
           titleRow(view, page),
           view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
-          factLines(view.facts),
+          factLines(view.facts, 'q'),
           view.link === undefined ? undefined : linkRow(view.link, () => { if (!root.classList.contains('arming')) void overlay.request({ type: 'link', id: view.id }) }),
           choiceRows(view),
           options !== undefined && view.optionsLabel !== undefined && h('p', { className: 'q-options-label' }, view.optionsLabel),

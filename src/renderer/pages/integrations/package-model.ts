@@ -14,6 +14,9 @@ export const ALL_PACKAGES_PATH = pathFor({ view: 'packages' })
 /** The place of one package's Info page. */
 export const infoPathOf = (name: string): string => pathFor({ view: 'package', name })
 
+/** The Orivon Store's address: where the index sends a person who wants more than the shelf holds. */
+export const STORE_ADDRESS = 'ipfs://store.orivon.eth'
+
 /** The address of a package's own page, which main serves. */
 export const guiAddressOf = (name: string): string => `orivon://integrations/GUI/${encodeURIComponent(name)}`
 

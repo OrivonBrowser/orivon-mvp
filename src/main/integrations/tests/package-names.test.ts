@@ -179,6 +179,32 @@ describe('the names of the packages a profile holds', () => {
   })
 })
 
+describe('the page that asked for a package', () => {
+  const ASKED: PackageRecord = { ...PRICES, askedBy: 'https://store.example', version: '1.2.0' }
+
+  it('is kept with the record, and read again at the next start', () => {
+    const userData = folder()
+    expect(createPackageNames({ userData, log: () => {} }).keep(ASKED, LIVE)).toBeDefined()
+    expect(createPackageNames({ userData, log: () => {} }).of(PRICES.origin)).toEqual(ASKED)
+  })
+
+  it('is absent from a record no page asked for', () => {
+    const names = createPackageNames({ userData: folder(), log: () => {} })
+    names.keep(PRICES, LIVE)
+    expect(Object.keys(names.of(PRICES.origin) ?? {})).toEqual(['origin', 'name', 'title'])
+  })
+
+  it('makes a file unusable when the origin is not one, or the version is empty or too long, since the record would be forgotten', () => {
+    for (const bad of [{ askedBy: 'not an origin' }, { askedBy: 'https://store.example/path' }, { askedBy: 4 }, { version: '' }, { version: 'v'.repeat(65) }, { version: 4 }]) {
+      const userData = folder()
+      mkdirSync(join(userData, 'integrations'), { recursive: true })
+      writeFileSync(fileOf(userData), JSON.stringify({ version: 1, packages: [{ ...PRICES, ...bad }] }))
+      const names = createPackageNames({ userData, log: () => {} })
+      expect(names.usable(), JSON.stringify(bad)).toBe(false)
+    }
+  })
+})
+
 describe('who holds a package name', () => {
   const rows = seeded(
     installed(nodeDeclaration('prices', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', 'https://prices.example'),

@@ -8,10 +8,10 @@ const NO_WORDS = ['declined', 'dismissed']
 
 const moduleOf = (code: string) => OFFICIAL_MODULES.find((module) => module.code === code)
 
-/** Each `code function field value` of the results of the official modules whose enum holds one of `words`. */
+/** Each `code function field value` of the results of the official modules the agent has tools for whose enum holds one of `words`: a code it cannot call never hands it an answer to read. */
 function holding (words: readonly string[]): string[] {
   const found: string[] = []
-  for (const module of OFFICIAL_MODULES) {
+  for (const module of OFFICIAL_MODULES.filter((candidate) => TOOL_CODES.includes(candidate.code))) {
     for (const [fn, spec] of Object.entries(module.functions)) {
       if (spec.result.kind !== 'object') continue
       for (const [field, shape] of Object.entries(spec.result.fields)) {

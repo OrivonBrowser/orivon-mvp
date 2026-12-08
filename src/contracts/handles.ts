@@ -421,9 +421,8 @@ export interface DirectoryHandle extends Handle {
 }
 
 /**
- * A named identity the user has connected to this origin. No
- * readable/writable: it is not a byte channel, only revocable and
- * origin-scoped like every other capability.
+ * A named identity the user has connected to this origin. No readable/writable:
+ * it is not a byte channel, only revocable and origin-scoped like every other capability.
  *
  * NO RAW-BYTES SIGNING ORACLE. Binding contract rule: signEvent takes and
  * returns a structured event OBJECT, and the broker performs the

@@ -106,3 +106,54 @@ describe('the place of an own send, through the shell\'s own places', () => {
     expect(place.stillOn()).toBe(false)
   })
 })
+
+describe('the score a sheet names for the site that asks, through the shell\'s own windows', () => {
+  const URL_OF_SITE = `${SITE}/cart`
+
+  /** The slice of a trust `web3Score` reads: a page this browser observed at Level 2 and a provider rated, as `judged` says. */
+  const trustOf = (shown: { level: number, judgedBy?: string, status?: string }): unknown => ({
+    levelOverride: undefined,
+    level: { level: 2 },
+    displayedLevel: shown.level,
+    displayedDelivery: 3,
+    deliveryOverride: undefined,
+    judgedShown: shown.judgedBy !== undefined,
+    judged: shown.judgedBy === undefined ? { status: shown.status ?? 'no-score' } : { status: 'judged', provider: { name: shown.judgedBy, address: 'http://provider.test/score' } },
+    homePending: false,
+    mix: { providers: [], warnings: [], disagreeing: [], pendingFirst: false, unlock: shown.judgedBy !== undefined && shown.level === 4 },
+    ddoc: { status: 'verified' },
+    look: undefined,
+    markPending: false,
+    sourceCap: undefined,
+    cappedBySource: false,
+    server: undefined
+  })
+
+  const placesFor = (trust: unknown, url = URL_OF_SITE): ReturnType<typeof shellPlaces> => shellPlaces({
+    findTab: () => ({ window: { tabs: { getState: () => ({ tabs: [{ id: 9, url }] }) }, siteTrustFor: async () => trust }, tabId: 9 }) as never
+  })
+
+  it('names the level the address bar shows and the provider that gave it, never the level this browser observed beside that provider', async () => {
+    const score = await placesFor(trustOf({ level: 4, judgedBy: 'Fixture provider' })).siteScore({}, SITE)
+    expect(score).toEqual({ level: 4, provider: 'Fixture provider' })
+  })
+
+  it('reads a site no provider judged as not rated, with no provider beside a level it did not give', async () => {
+    expect(await placesFor(trustOf({ level: 2 })).siteScore({}, SITE)).toEqual({ level: null })
+    expect(await placesFor(trustOf({ level: 2, status: 'off' })).siteScore({}, SITE)).toEqual({ level: null })
+  })
+
+  it('asks for the trust as the tab that asked shows its document, the way the address bar asks for the tab in front', async () => {
+    const asked: Array<[string, number | undefined]> = []
+    const places = shellPlaces({
+      findTab: () => ({ window: { tabs: { getState: () => ({ tabs: [{ id: 9, url: URL_OF_SITE }] }) }, siteTrustFor: async (url: string, id?: number) => { asked.push([url, id]); return trustOf({ level: 4, judgedBy: 'Fixture provider' }) } }, tabId: 9 }) as never
+    })
+    await places.siteScore({ id: 31 }, SITE)
+    expect(asked).toEqual([[URL_OF_SITE, 31]])
+  })
+
+  it('reads a score that is not known in time, or for another origin, as not rated', async () => {
+    expect(await placesFor(null).siteScore({}, SITE)).toEqual({ level: null })
+    expect(await placesFor(trustOf({ level: 4, judgedBy: 'Fixture provider' }), 'https://other.example/').siteScore({}, SITE)).toEqual({ level: null })
+  })
+})

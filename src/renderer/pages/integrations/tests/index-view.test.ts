@@ -13,6 +13,8 @@ class Node {
   readonly style = { setProperty: (_name: string, _value: string): void => {}, width: '', left: '' }
   className = ''
   href = ''
+  target = ''
+  rel = ''
   title = ''
   textContent = ''
   hidden = false
@@ -164,10 +166,22 @@ describe('the shelf of the index', () => {
     expect(event.preventDefault).toHaveBeenCalledTimes(2)
   })
 
+  it('ends the shelf with a link to the Orivon Store that opens in a tab of its own, after See all packages', async () => {
+    const { root, navigate } = draw(snapshot, await feedOf())
+    const links = root.all('pwo-seeall')[0]?.nodes().filter((node) => node.tag === 'a') ?? []
+    expect(links.map((link) => link.text())).toEqual(['See all packages', 'Find more in Orivon Store'])
+    const store = links[1]
+    expect([store?.href, store?.target, store?.rel]).toEqual(['ipfs://store.orivon.eth', '_blank', 'noopener noreferrer'])
+    expect(store?.dataset['focus']).toBe('shelf:store')
+    expect(store?.listeners['click']).toBeUndefined()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   it('says the packages are not available when main cannot say, and draws no shelf', () => {
     const { root } = draw(snapshot)
     expect(root.all('pwo-cap')).toHaveLength(0)
     expect(root.all('pwo-packages')[0]?.text()).toContain('Packages are not available here.')
+    expect(root.all('pwo-store')).toHaveLength(0)
   })
 
   it('previews the providers of a type on its tile, and none on Health', async () => {

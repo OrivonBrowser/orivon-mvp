@@ -74,12 +74,12 @@ it('filters by what is typed and by a group, sorts by the head pressed, and move
     expect(await page.locator('.std-input').inputValue()).toBe('')
 
     await card(page, 'Storage').locator('.std-gb').click()
-    expect(await waitFor(async () => (await codes(page)).join() === 'ETHFS_0_1,IPFS_0_1,IPFS_0_2,SWARM_0_1,SWARM_0_2')).toBe(true)
+    expect(await waitFor(async () => (await codes(page)).join() === 'ETHFS_0_1,IPFS_0_1,IPFS_0_2,IPFS_0_3,SWARM_0_1,SWARM_0_2,SWARM_0_3')).toBe(true)
     expect(await card(page, 'Storage').locator('.std-gb').getAttribute('aria-pressed')).toBe('true')
 
     await page.locator('.std-sh', { hasText: /^Standard$/ }).click()
     await page.locator('.std-sh', { hasText: /^Standard$/ }).click()
-    expect(await waitFor(async () => (await codes(page)).join() === 'SWARM_0_2,SWARM_0_1,IPFS_0_2,IPFS_0_1,ETHFS_0_1')).toBe(true)
+    expect(await waitFor(async () => (await codes(page)).join() === 'SWARM_0_3,SWARM_0_2,SWARM_0_1,IPFS_0_3,IPFS_0_2,IPFS_0_1,ETHFS_0_1')).toBe(true)
     expect(await page.locator('.std-hd[aria-sort]').evaluateAll((heads) => heads.map((head) => head.getAttribute('aria-sort')))).toEqual(['none', 'descending', 'none', 'none', 'none', 'none'])
     expect(await page.locator('.std-hint').textContent()).toBe('Sorted by Standard, descending. A group name filters the table.')
   } finally {

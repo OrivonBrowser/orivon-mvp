@@ -2,8 +2,9 @@
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
-import { activityIcon, agentIcon, bookOpenIcon, folderIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
-import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, protocolIcon, shieldTickIcon } from '../shared/integration-icons.js'
+import { activityIcon, folderIcon } from '../shared/icons.js'
+import { cpuIcon, libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
+import { TYPE_ICONS } from '../shared/type-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { schemeCount } from './link-schemes-model.js'
 import { UNPACKED_LABEL } from './unpacked-words.js'
@@ -69,32 +70,32 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'library', label: 'Libraries', blurb: LIBRARIES_BLURB }
 ]
 
-const typeLine = (type: IntegrationType, icon: IndexItem['icon']): IndexItem => {
+const typeLine = (type: IntegrationType): IndexItem => {
   const info = TYPES.find((each) => each.type === type) as TypeInfo
-  return { id: type, label: info.label, place: { view: 'type', type }, icon, count: (snapshot) => countOf(snapshot, type) }
+  return { id: type, label: info.label, place: { view: 'type', type }, icon: TYPE_ICONS[type], count: (snapshot) => countOf(snapshot, type) }
 }
 
 /** One per row of the index, top to bottom; 'separator' ends a group. */
 export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
-  typeLine('network-node', networkTreeIcon),
-  typeLine('name-resolution', atSignIcon),
+  typeLine('network-node'),
+  typeLine('name-resolution'),
   { id: 'loading', label: 'Loading', place: { view: 'loading' }, icon: listOrderedIcon },
-  typeLine('web3-score', shieldTickIcon),
-  typeLine('tunnel', tunnelIcon),
-  typeLine('catalogue', bookOpenIcon),
-  typeLine('search', searchGlassIcon),
-  typeLine('dashboard', layoutDashboardIcon),
+  typeLine('web3-score'),
+  typeLine('tunnel'),
+  typeLine('catalogue'),
+  typeLine('search'),
+  typeLine('dashboard'),
   // What a person chooses for is a scheme, and each has several built-in rows, so the line counts schemes.
-  { ...typeLine('link-scheme', linkIcon), count: schemeCount },
-  typeLine('protocol', protocolIcon),
-  typeLine('ai-agent', agentIcon),
+  { ...typeLine('link-scheme'), count: schemeCount },
+  typeLine('protocol'),
+  typeLine('ai-agent'),
   { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
-  typeLine('payment', creditCardIcon),
-  typeLine('standard', badgeCheckIcon),
-  typeLine('account', keyRoundIcon),
-  typeLine('crypto', coinsIcon),
-  typeLine('address-list', bookUserIcon),
-  typeLine('extension', puzzleIcon),
+  typeLine('payment'),
+  typeLine('standard'),
+  typeLine('account'),
+  typeLine('crypto'),
+  typeLine('address-list'),
+  typeLine('extension'),
   // Its rows are the copies the store holds, not the registry's, so the line carries no count.
   { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' }, icon: libraryIcon },
   // Always listed: the view is where the switch that turns the feature on lives. Its count is the folders loaded, shown only while the switch is on.

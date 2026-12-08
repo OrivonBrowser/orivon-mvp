@@ -59,8 +59,7 @@ describe('the loader\'s renames over an app file, on a system that refuses to re
   it('commitStaged lands after two refusals', async () => {
     const { storage, home } = await freshStorage()
     await storage.writeAsset(ORIGIN, '/index.html', utf8('build A'))
-    const area = await storage.beginStaging(ORIGIN)
-    const writer = await storage.openStaged(ORIGIN, area)
+    const writer = await storage.openStaged(ORIGIN, await storage.beginStaging(ORIGIN))
     await writer.write(utf8('build B'))
     await writer.close()
     onWindows(2)
@@ -85,7 +84,8 @@ describe('the loader\'s renames over an app file, on a system that refuses to re
     const { storage, home } = await freshStorage()
     await mkdir(join(home, 'apps'), { recursive: true })
     onWindows(0)
-    await expect(storage.commitStaged(ORIGIN, `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}/${'1'.repeat(8)}-1111-1111-1111-${'1'.repeat(12)}`, '/index.html')).rejects.toMatchObject({ code: 'ENOENT' })
+    const unissued = `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`
+    await expect(storage.commitStaged(ORIGIN, `${unissued}/${unissued}`, '/index.html')).rejects.toMatchObject({ code: 'ENOENT' })
     expect(held.attempts).toBe(1)
   })
 })

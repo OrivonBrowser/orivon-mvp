@@ -44,6 +44,19 @@ describe('what the report says of announcing', () => {
     expect(lines.every((line) => /^\[ipfs-announce\] [a-z]+: [a-z-]+$/.test(line))).toBe(true)
   })
 
+  it('counts each put of a record a site handed in under its own word, and the names kept as two counts', () => {
+    const lines: string[] = []
+    let kept = { names: 0, sites: 0 }
+    const counted = new AnnounceStats((line) => { lines.push(line) }, () => true, undefined, () => kept)
+    expect(Object.keys(counted.reading().puts)).toEqual(['done', 'pending', 'stale', 'unkept', 'not-kept', 'invalid', 'limit', 'unavailable', 'no-way', 'paused', 'stopped'])
+    counted.put('done')
+    counted.put('stale')
+    counted.put('paused')
+    kept = { names: 3, sites: 2 }
+    expect(counted.reading()).toMatchObject({ puts: { done: 1, stale: 1, paused: 1, pending: 0 }, kept: { names: 3, sites: 2 } })
+    expect(lines).toEqual(['[ipfs-announce] put: done', '[ipfs-announce] put: stale', '[ipfs-announce] put: paused'])
+  })
+
   it('reads whether a relay is set at the time of the reading', () => {
     const { stats: counted, set } = stats(false)
     expect(counted.reading().relaySet).toBe(false)

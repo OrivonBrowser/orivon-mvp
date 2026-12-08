@@ -28,6 +28,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
+const NET_CONTRACT_FILE = 'src/contracts/manifest-net.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
@@ -77,11 +78,11 @@ const INTEGRATION_INTERFACES = {
 export const PARITY_MAP = [
   { interfaceName: 'Manifest', loaderFile: 'src/loader/manifest/manifest.ts', arrayName: 'MANIFEST_KEYS' },
   { interfaceName: 'Capabilities', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CAPABILITIES_KEYS' },
-  { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS' },
-  { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS' },
-  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS' },
-  { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS' },
-  { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS' },
+  { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
   { interfaceName: 'IdCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'ID_CAPABILITY_KEYS' },
   { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
@@ -97,6 +98,8 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'TRUST_CAPABILITY_KEYS' },
   // FetchCapability declares zero fields too (presence alone, as SecretsCapability), and stays a row for the same reason.
   { interfaceName: 'FetchCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'FETCH_CAPABILITY_KEYS' },
+  { interfaceName: 'IntegrationsCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INTEGRATIONS_CAPABILITY_KEYS' },
+  { interfaceName: 'InstallCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INSTALL_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },

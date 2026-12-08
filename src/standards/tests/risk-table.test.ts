@@ -25,6 +25,8 @@ const KINDS: Record<CapabilityKind, true> = {
   secrets: true,
   'trust.score': true,
   fetch: true,
+  'integrations.list': true,
+  'install.id': true,
   'devices.hid': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]
@@ -60,6 +62,15 @@ describe('capabilityRisk', () => {
   it('rates reading any address at the risk of the web read standard code, whatever the grant names', () => {
     expect(capabilityRisk('fetch', [])).toBe(5)
     expect(capabilityRisk('fetch', ['*'])).toBe(5)
+  })
+
+  it('rates the reads of the browser\'s own facts, the installed list and the id for a site, medium whatever they name', () => {
+    for (const kind of ['integrations.list', 'install.id'] as const) {
+      for (const patterns of [[], ['*'], ['example.com:443']]) {
+        expect(capabilityRisk(kind, patterns), kind).toBe(5)
+        expect(isBroadRisk(capabilityRisk(kind, patterns)), kind).toBe(false)
+      }
+    }
   })
 
   it('raises a connect grant with the breadth of what it names', () => {

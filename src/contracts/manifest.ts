@@ -18,19 +18,13 @@ import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
 import type { Integration, IntegrationWidget } from './integrations.js'
 import type { StandardCode } from './standards.js'
+import type { NetCapability, Pattern } from './manifest-net.js'
+
+// The network declarations live in their own file, because this one is at the source-size limit.
+export type { NetCapability, TcpCapability, UdpCapability, BindScopes, HttpsCapability, Pattern } from './manifest-net.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
-
-/**
- * A host:port pattern such as `"*:*"` or `"api.example.com:443"`, or a port
- * range such as `"6881-6889"`.
- *
- * Patterns are matched against RESOLVED ADDRESSES, never against the hostname
- * the app supplied (security-model.md T12 -- a correct glob matcher fed a
- * hostname is still fully defeated by DNS rebinding).
- */
-export type Pattern = string
 
 /**
  * Whether this app's code copes with holding only part of the capabilities it
@@ -220,6 +214,10 @@ export interface Capabilities {
   readonly trust?: TrustCapability
   /** Read any address the way a tab loads it, with `orivon.fetch` (`fetch.ts`). Presence-only, like `secrets`: `"fetch": {}`. */
   readonly fetch?: FetchCapability
+  /** Which packages and integrations are installed in this browser (`OrivonIntegrations`, `installed.ts`). `list: true` is the only value the loader accepts, like `trust`. */
+  readonly integrations?: IntegrationsCapability
+  /** This computer's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
+  readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
@@ -230,140 +228,6 @@ export interface Capabilities {
    * against a strict grammar before it touches any other code (T23).
    */
   readonly protocols?: readonly string[]
-}
-
-export interface NetCapability {
-  readonly tcp?: TcpCapability
-  readonly udp?: UdpCapability
-  readonly https?: HttpsCapability
-  /**
-   * How many sockets this app may hold open at once -- TcpSocket, UdpSocket
-   * and accepted connections combined, the same total `LIMITS.concurrentSockets`
-   * bounds. A TLS-terminated socket from `net.connectSecure` counts here too:
-   * it is the same handle shape, the same read/write credit windows, and the
-   * same OS socket underneath -- ADR-0017 changes who does the handshake, not
-   * what the socket costs.
-   *
-   * DECLARED BY THE APP, SHOWN AT GRANT TIME, ENFORCED BY THE BROKER, exactly
-   * as `FsCapability.quotaBytes` already is (owner decision, 2026-09-06). The
-   * number a person approves is the app's own stated need rather than a hidden
-   * platform default, and it is the honest one to show, because this is also
-   * what bounds the memory an app can pin: every open socket carries a read
-   * and a write credit window (`readWindowBytes` + `writeWindowBytes`), so the
-   * socket count IS the memory ceiling.
-   *
-   * Omitted means `LIMITS.defaultConcurrentSockets`, deliberately modest --
-   * an ordinary app never reaches it, and anything that genuinely needs more
-   * (a P2P app talking to a swarm) has to say so, which is the point: the
-   * heavy case is always a number the user was shown. Declaring MORE than
-   * `LIMITS.concurrentSockets` is not a manifest error; the broker enforces
-   * the lower of the two, so the platform ceiling always wins.
-   */
-  readonly concurrentSockets?: number
-}
-
-export interface TcpCapability {
-  /**
-   * host:port patterns. `"*:*"` is permitted and is what a P2P app genuinely
-   * needs -- DHT and peer exchange reach arbitrary hosts. The grant prompt
-   * must say so in plain words ("connect to any computer on the internet"),
-   * not hide it behind a pattern string. Understating it would be exactly the
-   * dishonesty ADR-0006 exists to prevent.
-   *
-   * Matched against the RESOLVED address, same as every pattern in this
-   * interface (T12) -- unaffected by `HttpsCapability` below, which is a
-   * separate grant with a different, and differently justified, matching
-   * rule.
-   */
-  readonly connect?: readonly Pattern[]
-  /**
-   * Port ranges to accept inbound connections on, split by who may reach
-   * them (ADR-0034). See `BindScopes`.
-   */
-  readonly listen?: BindScopes
-}
-
-export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
-  readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
-  readonly send?: readonly Pattern[]
-}
-
-/**
- * ADR-0034. Two separately declared and granted ways to accept inbound
- * traffic on a port, because the two claims are materially different: one
- * program on this device asking to be reachable by other programs on this
- * SAME device reads nothing like a program asking to be reachable by every
- * device on the network, and the internet if the port is forwarded. A
- * manifest declaring `network` also covers `local` -- the broader grant
- * subsumes the narrower one, so an app never needs both to get the wider
- * reach.
- *
- * At least one of the two must be present; an empty `BindScopes` is
- * rejected as the same ambiguity every other optional list in this file
- * rejects it as. Each list follows `TcpCapability.connect`'s existing port
- * rules: `"*"` is REJECTED, a declared range is required, and privileged
- * ports below 1024 are denied outright at every tier.
- */
-export interface BindScopes {
-  /**
-   * Reachable only by other programs on this same computer -- other
-   * Orivon apps included, since nothing here is scoped to one app's own
-   * processes. Never reachable from the local network or the internet,
-   * whatever the port is forwarded to.
-   */
-  readonly local?: readonly Pattern[]
-  /**
-   * Reachable from every device on the local network, and from the
-   * internet if the port is forwarded. The distinct, more serious prompt
-   * (capability-api.md's open item A9, point 1) names this reach in
-   * plain words, the same way `tcp.connect: ["*:*"]` must.
-   */
-  readonly network?: readonly Pattern[]
-}
-
-/**
- * TLS terminated on the trusted side (ADR-0017): the broker performs the
- * handshake, certificate chain validation and hostname verification, using
- * the encryption stack already in the shipped runtime -- no new dependency
- * (Rule 8 unaffected). `net.connectSecure` hands the app back a
- * `SecureTcpSocket`: `net.connect`'s `TcpSocket` shape, carrying plaintext
- * bytes, plus what the handshake established (./handles.js).
- *
- * A SEPARATE GRANT FROM `TcpCapability`, deliberately -- `net.tcp.connect`'s
- * raw path is unaffected by this capability's existence. Two apps that both
- * declare network access can present very differently to the person
- * granting it: "connect to any computer on the internet" (raw TCP) reads as
- * a materially different, scarier claim than "reach any HTTPS website"
- * (this capability), and collapsing them into one grant would either
- * understate the first or overstate the second.
- */
-export interface HttpsCapability {
-  /**
-   * host:port patterns, same syntax as `TcpCapability.connect` -- including
-   * `"*:*"` for unlimited HTTPS, which a manifest may legitimately declare
-   * (ADR-0017). **The prompt must render this breadth as visibly as
-   * `tcp.connect: ["*:*"]` already must** (`open-questions.md` A100): the
-   * widest permission in the system must not look identical to a narrow
-   * one just because its name sounds tamer.
-   *
-   * MATCHED AGAINST THE HOSTNAME THE APP ASKED FOR, not the resolved
-   * address -- the one deliberate departure from every other pattern list
-   * in this file, and it is safe rather than a regression of T12.
-   * `tcp.connect` matches on the resolved address because nothing else ties
-   * a hostname to who actually answered; here, the broker's own certificate
-   * and hostname verification already does that binding cryptographically
-   * -- an attacker who controls DNS still cannot present a certificate a
-   * trusted root signed for that hostname. Matching on the verified
-   * hostname is what lets the grant prompt name the real site the app is
-   * talking to (ADR-0017's "the trusted side sees the real hostname, so a
-   * grant can name it directly").
-   */
-  readonly connect?: readonly Pattern[]
 }
 
 export interface FsCapability {
@@ -441,6 +305,8 @@ export interface ClipboardCapability {
 export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
 
 /**
  * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the declaration, as `SecretsCapability` above,
@@ -495,5 +361,7 @@ export type CapabilityKind =
   | 'trust.score'
   /** `orivon.fetch` (`fetch.ts`). Carries no patterns: it reads any address. */
   | 'fetch'
+  | 'integrations.list'
+  | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'

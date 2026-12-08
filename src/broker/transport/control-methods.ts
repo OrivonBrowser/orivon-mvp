@@ -15,7 +15,7 @@
  * the correct reuse, not a second mechanism).
  */
 export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.clientId' | 'fs.readFile' | 'fs.writeFile'
   | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
@@ -28,6 +28,7 @@ export type ControlMethod =
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore' | 'trust.mark'
+  | 'integrations.installed' | 'integrations.install'
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
   | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
@@ -45,7 +46,7 @@ export function mayCarryNoBudget (method: string): boolean {
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
-    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
+    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.clientId' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
     method === 'fs.rm' || method === 'fs.rename' ||
@@ -65,6 +66,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
     method === 'trust.websiteScore' || method === 'trust.mark' ||
+    method === 'integrations.installed' || method === 'integrations.install' ||
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
     method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln'

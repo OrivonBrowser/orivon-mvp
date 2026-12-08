@@ -161,3 +161,6 @@ or an engine Orivon turned off, can still leave a mode with none on: main then s
 High or Severe group. A group the integration cannot do without is labelled Required; one its type could not be given, Off, with no switch main would refuse;
 a turned-off integration shows each group and no switch. A switch sends `setUseGroup` for that group alone, and the page reads the integration
 again after main answers, so a refused switch goes back. A code's chosen provider is under 'Chosen for this integration' (`chosen.ts`).
+
+**A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
+`remove` refuses it, so no one can lock themselves out of the ecosystem from this page.

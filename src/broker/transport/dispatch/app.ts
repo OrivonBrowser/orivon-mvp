@@ -8,7 +8,7 @@ import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import type { CapabilityRequest } from '../../../contracts/index.js'
 import { isAppRequestGrantParams, isAppSchemeParams } from '../ipc-validation.js'
-import type { ControlMethod, RequestGrantCaller, RequestGrantCtx, SchemeCtx } from '../ipc-validation.js'
+import type { BrowserReadsCtx, ControlMethod, RequestGrantCaller, RequestGrantCtx, SchemeCtx } from '../ipc-validation.js'
 
 /** The `app.*` slice of `ControlMethod` -- derived, not retyped, so a new app method added to control-methods.ts's union reaches this switch's exhaustiveness check automatically. */
 export type AppControlMethod = Extract<ControlMethod, `app.${string}`>
@@ -27,7 +27,7 @@ export async function dispatchApp (
   origin: string,
   method: AppControlMethod,
   payload: unknown,
-  requestGrantCtx: (RequestGrantCtx & SchemeCtx) | undefined,
+  requestGrantCtx: (RequestGrantCtx & SchemeCtx & BrowserReadsCtx) | undefined,
   caller: RequestGrantCaller,
   abandoned?: AbortSignal
 ): Promise<unknown> {
@@ -61,6 +61,12 @@ export async function dispatchApp (
     case 'app.isSchemeHandler': {
       if (!isAppSchemeParams(payload)) throw fail('invalid', 'app.isSchemeHandler requires { scheme: string }')
       return await schemeHostFor(broker, origin, requestGrantCtx, payload.scheme).isHandler(origin, payload.scheme)
+    }
+    // The grant is checked before the lookup runs, so a site that never held `install.id` learns nothing from the call, not even whether usage statistics are on.
+    case 'app.clientId': {
+      if (!broker.app.heldSync(origin, 'install.id')) throw fail('denied', 'install.id is not granted to this origin')
+      if (requestGrantCtx?.clientId === undefined) throw fail('internal', 'clientId is not available -- the shell has not wired the install id')
+      return await requestGrantCtx.clientId(origin)
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ../ipc.ts's own

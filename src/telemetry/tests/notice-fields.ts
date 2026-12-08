@@ -1,7 +1,7 @@
 // Reading the fields a payload sends and the fields a notice lists, for the drift tests that compare them.
 
-/** Dotted paths of every key, going into objects but treating each key in `leaves` (a map of site names, a block the notice describes in prose) as one field. */
-export function fieldPaths (value: unknown, leaves: readonly string[] = ['sites'], prefix = ''): string[] {
+/** Dotted paths of every key, going into objects but treating each key in `leaves` (a map of site or package names, a block the notice describes in prose) as one field. */
+export function fieldPaths (value: unknown, leaves: readonly string[] = ['sites', 'packages'], prefix = ''): string[] {
   if (typeof value !== 'object' || value === null) return []
   return Object.entries(value).flatMap(([key, inner]) => {
     const path = prefix === '' ? key : `${prefix}.${key}`

@@ -14,7 +14,7 @@ import type { StandardsService } from '../standards/standards-service.js'
 import type { AnswererLine, CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'
 
 /** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
-const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1'])
+const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3', 'SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3', 'ETHFS_0_1'])
 
 /** Whether `moduleCode` reaches a store of files: what a site's write through it leaves behind is kept for the site, and Delete has to find it. */
 export const isStorageModule = (moduleCode: string): boolean => STORAGE_MODULES.has(moduleCode)

@@ -4,7 +4,7 @@
 import { createSocketPort } from '../ports/socket.js'
 import type { PortLike } from '../ports/socket.js'
 import type { MainWorldSocketBridge } from './main-world-bridges.js'
-import type { SecureHandshake } from '../../contracts/index.js'
+import type { AcceptedHandshake, SecureHandshake } from '../../contracts/index.js'
 
 /**
  * What `net.connect`'s reply actually carries -- deliberately NOT imported from
@@ -18,8 +18,8 @@ export interface SocketDescriptor {
   readonly remotePort: number
   readonly localAddress: string
   readonly localPort: number
-  /** net.connectSecure's reply only. */
-  readonly tls?: SecureHandshake
+  /** net.connectSecure's reply, or a `net.listenSecure` connection's handshake. */
+  readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
 /** The three operations on a socket the broker holds: one request to the channel the socket's page speaks on. */

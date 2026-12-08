@@ -103,7 +103,9 @@ describe('the official modules', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
       ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
       ['IPFS_0_2', { kind: 'builtin', id: 'ipfs-store' }],
+      ['IPFS_0_3', { kind: 'builtin', id: 'ipfs-store' }],
       ['SWARM_0_2', { kind: 'builtin', id: 'swarm-publish' }],
+      ['SWARM_0_3', { kind: 'builtin', id: 'swarm-publish' }],
       ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
       ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
       ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]

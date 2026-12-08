@@ -161,28 +161,30 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     const [, surface] = exposeInMainWorld.mock.calls[0] as [string, Record<string, unknown>]
     type AnyCall = (...args: unknown[]) => Promise<unknown>
     interface FallbackSurface {
-      app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall }
+      app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, clientId: AnyCall }
       site: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, isSchemeHandler: AnyCall }
       fs: { readFile: AnyCall, writeFile: AnyCall, mkdir: AnyCall, readdir: AnyCall, stat: AnyCall, rm: AnyCall, rename: AnyCall, open: AnyCall, userSelected: AnyCall }
       id: { publicKey: AnyCall, sign: AnyCall, requestIdentity: AnyCall }
       secrets: { available: AnyCall, encrypt: AnyCall, decrypt: AnyCall }
       trust: { websiteScore: AnyCall, mark: AnyCall }
+      integrations: { installed: AnyCall, install: AnyCall }
       net: { lookup: AnyCall }
       use: AnyCall
       pay: AnyCall
       fetch: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, site, fs, id, secrets, trust, net, use, pay, fetch, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, fetch, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
-      app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }),
+      app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }), app.clientId(),
       site.manifest(), site.grants(), site.requestGrant({ capability: 'net' }), site.isSchemeHandler('web+x'),
       fs.readFile('/a'), fs.writeFile('/a', new Uint8Array()), fs.mkdir('/a'), fs.readdir('/a'),
       fs.stat('/a'), fs.rm('/a'), fs.rename('/a', '/b'), fs.open('/a', 'r'), fs.userSelected(),
       id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }), id.requestIdentity({ kind: 'nostr' }),
       secrets.available(), secrets.encrypt(new Uint8Array()), secrets.decrypt(new Uint8Array()),
       trust.websiteScore('ipfs://bafy'), trust.mark('ipfs://bafy'),
+      integrations.installed(), integrations.install({ address: 'ipfs://bafy', sha256: 'sha256:00' }),
       net.lookup({ hostname: 'x.example' }),
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
       pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),

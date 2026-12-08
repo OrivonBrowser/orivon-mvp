@@ -15,7 +15,7 @@ import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/h
 import type { Fetch } from '../../gateways/gateways.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { PinTurns } from '../ipfs-keep.js'
-import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -149,13 +149,36 @@ describe('pinning on the node', () => {
     expect(gone.reason).not.toBe(NOT_ON_NETWORK_WORDS)
   })
 
-  it('says a pin the node ran out of time fetching is content it could not fetch, and any other status is not', async () => {
-    const timedOut = await started({ features: 'add,pin', intercept: answering(504, 'pinning took longer than 60 s', /^\/orivon\/pin\//) })
+  it('says a pin the node ended with no block landing, or ran out of time fetching, is content it could not fetch, and any other status is not', async () => {
+    const stalled = await started({ features: 'add,pin', intercept: answering(504, '3 blocks fetched, could not fetch block bafkreiabc and 2 more (no provider has this block)', /^\/orivon\/pin\//) })
+    expect(failure(await pin(stalled.host, await added(stalled.host)))).toMatchObject({ failure: 'unavailable', reason: NOT_ON_NETWORK_WORDS })
+    const nobody = await started({ features: 'add,pin', intercept: answering(404, 'no provider', /^\/orivon\/pin\//) })
+    expect(failure(await pin(nobody.host, await added(nobody.host)))).toMatchObject({ failure: 'not-found', reason: NOT_ON_NETWORK_WORDS })
+    const timedOut = await started({ features: 'add,pin', intercept: answering(504, 'pinning took longer than 600 s', /^\/orivon\/pin\//) })
     expect(failure(await pin(timedOut.host, await added(timedOut.host)))).toMatchObject({ failure: 'unavailable', reason: NOT_ON_NETWORK_WORDS })
     const busy = await started({ features: 'add,pin', intercept: answering(503, 'busy', /^\/orivon\/pin\//) })
     const refused = failure(await pin(busy.host, await added(busy.host)))
     expect(refused).toMatchObject({ failure: 'unavailable' })
     expect(refused.reason).not.toBe(NOT_ON_NETWORK_WORDS)
+  })
+
+  it.each([
+    [500, 'the node could not fetch block bafkreiabc: the store failed', NODE_FAULT_WORDS],
+    [429, 'another pin is running', NODE_BUSY_WORDS],
+    [400, 'bafkreiabc is hashed with multihash code 0xb220, and this node reads and pins blocks hashed with sha2-256 only', CANNOT_KEEP_WORDS]
+  ])('tells a pin the node answered %i in the words of that answer, none of them those of content the network lacks, and as words a page may be told', async (status, detail, words) => {
+    const { host } = await started({ features: 'add,pin', intercept: answering(status, detail, /^\/orivon\/pin\//) })
+    const refused = failure(await pin(host, await added(host)))
+    expect(refused).toEqual({ ok: false, failure: 'unavailable', reason: words })
+    expect(refused.reason).not.toBe(NOT_ON_NETWORK_WORDS)
+    expect(keepWordsOf(refused.reason)).toBe(words)
+  })
+
+  it('does not give the words of a pin to a pin the node was asked to let go of', async () => {
+    const { host } = await started({ features: 'add,pin', intercept: answering(500, 'the store failed', /^\/orivon\/pin\//) })
+    const refused = failure(await pin(host, await added(host), true))
+    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('500') })
+    expect(keepWordsOf(refused.reason)).toBeUndefined()
   })
 
   it('refuses a CID that is not base32 CIDv1 and a partition that is a website\'s', async () => {

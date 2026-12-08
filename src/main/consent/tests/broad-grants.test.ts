@@ -45,6 +45,8 @@ describe('isBroadGrant', () => {
     ['fs', []],
     ['trust.score', []],
     ['fetch', []],
+    ['integrations.list', []],
+    ['install.id', []],
     ['media.screen', []]
   ] as const)('does not count the narrow grant %s %j', (capability, patterns) => {
     expect(isBroadGrant(capability, patterns)).toBe(false)
@@ -54,7 +56,7 @@ describe('isBroadGrant', () => {
 describe('isBroadGrant reads the risk table', () => {
   it('is the table\'s broad risk, for every kind and a spread of patterns, and also the two media kinds a held grant opens unasked', () => {
     const openedUnasked = new Set<string>(['media.camera', 'media.microphone'])
-    const kinds = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read', 'secrets', 'trust.score', 'fetch', 'devices.hid'] as const
+    const kinds = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read', 'secrets', 'trust.score', 'fetch', 'integrations.list', 'install.id', 'devices.hid'] as const
     for (const kind of kinds) {
       for (const patterns of [[], ['*:*'], ['example.com:443'], ['192.168.1.5:22'], ['8080'], ['vendor=2c97']]) {
         expect(isBroadGrant(kind, patterns), `${kind} ${JSON.stringify(patterns)}`).toBe(openedUnasked.has(kind) || isBroadRisk(capabilityRisk(kind, patterns)))

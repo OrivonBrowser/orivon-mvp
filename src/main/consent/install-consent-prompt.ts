@@ -6,6 +6,7 @@ import type { DailyBudget, ThroughBudget } from '../../broker/grants/code-grant-
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import type { CapabilityKind } from '../../contracts/index.js'
 import type { FactsOf } from './code-grant-words.js'
+import { pairsOf } from './code-row-pairs.js'
 import { budgetOf, throughFigureOf } from './daily-budget.js'
 import { GRANT_ALL, describeInstallPanel, installConsentQuestion } from './install-consent-panel.js'
 import type { InstallChoice, InstallConsentPrompt } from './install-consent.js'
@@ -57,19 +58,22 @@ export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_S
       if (content.codeRows.length === 0) return capabilitiesOn
       const groups = new Map<string, { left: string[], budgets: Record<string, DailyBudget>, through: Record<string, ThroughBudget> }>()
       for (const row of on(content.codeRows, (candidate) => candidate.choice.id)) {
-        const held = groups.get(row.code) ?? { left: [], budgets: {}, through: {} }
-        held.left.push(row.group)
-        // A row of a metered group carries the number the panel settled for it, which has to be a budget; one that is not refuses the whole answer.
-        // A row that stands for what the site may use through an integration carries it as a figure, never as the row's own budget.
-        if (row.choice.amount !== undefined && row.through === undefined) {
-          const budget = budgetOf(answer.amounts, row.choice.id)
-          if (budget !== undefined) held.budgets[row.group] = budget
+        // A row that stands for several groups answers each of them the same way. A row with a number of its own stands for one, so the number is that group's.
+        for (const { code, group } of pairsOf(row)) {
+          const held = groups.get(code) ?? { left: [], budgets: {}, through: {} }
+          held.left.push(group)
+          // A row of a metered group carries the number the panel settled for it, which has to be a budget; one that is not refuses the whole answer.
+          // A row that stands for what the site may use through an integration carries it as a figure, never as the row's own budget.
+          if (row.choice.amount !== undefined && row.through === undefined) {
+            const budget = budgetOf(answer.amounts, row.choice.id)
+            if (budget !== undefined) held.budgets[group] = budget
+          }
+          if (row.choice.amount !== undefined && row.through !== undefined) {
+            const figure = throughFigureOf(answer.amounts, row.choice.id)
+            if (figure !== undefined) held.through[group] = { ...row.through, dailyBudget: figure }
+          }
+          groups.set(code, held)
         }
-        if (row.choice.amount !== undefined && row.through !== undefined) {
-          const figure = throughFigureOf(answer.amounts, row.choice.id)
-          if (figure !== undefined) held.through[row.group] = { ...row.through, dailyBudget: figure }
-        }
-        groups.set(row.code, held)
       }
       const codesOn: CodeGrantAnswer['groups'] = [...groups].map(([code, { left, budgets, through }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }), ...(Object.keys(through).length === 0 ? {} : { through }) }))
       const choice: InstallChoice = { capabilities: capabilitiesOn, codes: codesOn }

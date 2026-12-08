@@ -1,6 +1,6 @@
-// SWARM_0_2's publish group answered by the browser itself, for the site that asked: a folder it keeps, uploaded from this computer to the Swarm
+// SWARM_0_2's and SWARM_0_3's publish group answered by the browser itself, for the site that asked: a folder it keeps, uploaded from this computer to the Swarm
 // node after the check before publishing and the person's yes, and the feeds that give it a lasting address, signed by a key only this browser holds.
-// It is registered as a core provider, so the router asks it and no installed integration, whichever integrations declare SWARM_0_2: the order of
+// It is registered as a core provider, so the router asks it and no installed integration, whichever integrations declare SWARM_0_2 or SWARM_0_3: the order of
 // those checks is the browser's own business (`../../swarm-publish/`), and a provider that skipped them would upload what the person never saw.
 
 import { fail } from '../../../broker/errors.js'
@@ -15,10 +15,10 @@ export function createSwarmPublishProvider (publisher: SwarmPublisher, env: Buil
     id: SWARM_PUBLISH_PROVIDER_ID,
     name: "Orivon's Swarm publishing",
     where: 'this computer',
-    codes: ['SWARM_0_2'],
-    groups: { SWARM_0_2: ['publish'] },
+    codes: ['SWARM_0_2', 'SWARM_0_3'],
+    groups: { SWARM_0_2: ['publish'], SWARM_0_3: ['publish'] },
     async call (code, fn, args, context) {
-      if (code !== 'SWARM_0_2') throw fail('unavailable', 'no provider can answer this call now')
+      if (code !== 'SWARM_0_2' && code !== 'SWARM_0_3') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
       const call = { caller: parties.caller, origin: routeOriginOf(parties), sender: parties.sender, ms: msLeft(env, context), signal: context.signal }
       switch (fn) {

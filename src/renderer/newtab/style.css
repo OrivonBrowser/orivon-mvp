@@ -99,8 +99,9 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* Wide enough for the shipped Featured apps to share one row: six 96px tiles and five 12px gaps are 636px, inside the 672px left after the padding. */
 .dashboard {
-  max-width: 640px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 96px 24px 64px;
   display: flex;

@@ -51,7 +51,7 @@ describe('repartitionBeforeCommit', () => {
     const event = fire(name)
     expect(event.preventDefault).toHaveBeenCalled()
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
   })
 
   describe('the referrer of the navigation it stops', () => {
@@ -63,7 +63,7 @@ describe('repartitionBeforeCommit', () => {
       rig().fire('will-navigate', { initiator: top })
       await new Promise((resolve) => setImmediate(resolve))
       expect(referrerOfInitiator).toHaveBeenCalledWith(expect.anything(), 'https://a.eth/page', 'https://app.eth/')
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, { url: 'https://a.eth/page', policy: 'default' })
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, { url: 'https://a.eth/page', policy: 'default' }, true)
     })
 
     it('works the referrer out after the event, not inside it', () => {
@@ -81,7 +81,7 @@ describe('repartitionBeforeCommit', () => {
       rig().fire('will-navigate', extra)
       await new Promise((resolve) => setImmediate(resolve))
       expect(referrerOfInitiator).toHaveBeenCalledWith(expect.anything(), undefined, 'https://app.eth/')
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
     })
 
     it('sends none with a redirect, whose response may have set a policy of its own', async () => {
@@ -108,7 +108,7 @@ describe('repartitionBeforeCommit', () => {
     expect(event.preventDefault).toHaveBeenCalled()
     expect(partitionChanged).toHaveBeenCalledWith('https://app.eth/', undefined, undefined)
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
   })
 
   it('leaves a navigation that stays in the tab\'s partition, or leaves for the open web', () => {
@@ -131,7 +131,7 @@ describe('repartitionBeforeCommit', () => {
       expect(event.preventDefault).toHaveBeenCalled()
       expect(startedWithoutBody).toHaveBeenCalledWith(expect.anything(), 'https://a.eth/page', 'https://app.eth/')
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:profile', false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:profile', false, undefined, true)
     })
 
     it.each([
@@ -163,7 +163,7 @@ describe('repartitionBeforeCommit', () => {
       referrerOfInitiator.mockReturnValue({ url: 'https://a.eth/page', policy: 'default' })
       rig().fire('will-navigate', { initiator: top })
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', undefined, false, { url: 'https://a.eth/page', policy: 'default' })
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', undefined, false, { url: 'https://a.eth/page', policy: 'default' }, true)
     })
 
     it('leaves a view that already carries the flag, and a move to a plain website, to run', () => {
@@ -184,7 +184,7 @@ describe('repartitionBeforeCommit', () => {
       const event = fire(name, { url: 'https://news.example/' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', undefined, false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', undefined, false, undefined, true)
     })
 
     it('leaves it to run when the session sends the address as the shared one would', () => {
@@ -216,14 +216,14 @@ describe('repartitionBeforeCommit', () => {
       const event = rig(dashboard).fire(name, { url: 'https://away.eth/index.html' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined, false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined, false, undefined, true)
     })
 
     it('moves to the partition of an app the link leads to', async () => {
       partitionChanged.mockReturnValue({ to: 'persist:app-1' })
       expect(rig(dashboard).fire('will-navigate').preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
     })
 
     it('leaves a link that stays in the session of the dashboard', () => {
@@ -255,7 +255,7 @@ describe('repartitionBeforeCommit', () => {
     const event = rig({ isDashboardTab: true }).fire('will-redirect', { url: 'https://cid.ipfs.orivon/' })
     expect(event.preventDefault).toHaveBeenCalled()
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://cid.ipfs.orivon/', 'persist:direct-profile', false, undefined)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://cid.ipfs.orivon/', 'persist:direct-profile', false, undefined, true)
   })
 
   describe('a tab with a tunnel choice', () => {
@@ -272,7 +272,7 @@ describe('repartitionBeforeCommit', () => {
       const event = fire('will-navigate', { url: 'https://news.example/' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', 'persist:tunnel-profile', false, undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', 'persist:tunnel-profile', false, undefined, true)
     })
 
     it('still leaves an internal page alone', () => {

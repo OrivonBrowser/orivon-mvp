@@ -28,3 +28,10 @@ describe('the drawn mark\'s box', () => {
     expect(pixels(row, 'gap') + pixels(spacer, 'width'), 'what a mark with no warning ends in').toBe(warning)
   })
 })
+
+describe('the sheet a drawn mark adopts', () => {
+  it('has no @import and no url(): a constructable sheet ignores an @import, so a rule that needed one would silently go unapplied', () => {
+    const bare = `${marksCss}\n${FACE_CSS}`.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(bare).not.toMatch(/@import|url\(/)
+  })
+})

@@ -93,6 +93,8 @@ const KITCHEN_SINK: FullManifest = {
     media: { camera: true, microphone: true, screen: true },
     trust: { score: true },
     fetch: {},
+    integrations: { list: true },
+    install: { id: true },
     devices: { hid: [{ vendorId: 0x2c97, productId: 0x4011, usagePage: 0xffa0, usage: 1 }] }
   }
 }

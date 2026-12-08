@@ -104,9 +104,23 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   }
 }
 
-/** Resolves once `page` shows a document the shell answered, or is gone. */
+/** The origin an address shows, as the URL parser spells it, as `pagesOfOrigin` reads it; undefined for a blank page or an address with none. */
+function originShown (address: string): string | undefined {
+  try {
+    const { origin } = new URL(address)
+    return origin === 'null' ? undefined : origin
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Resolves once `page` shows a document the shell answered, or is gone: destroyed, or no longer showing the origin it showed. A first
+ * visit that gives the tab the app's own view leaves the page it was sent in from kept on a blank page, which never shows the shell's document.
+ */
 async function becameOwnDocument (page: WebContents): Promise<void> {
-  const own = (): boolean => page.isDestroyed() || documentAnsweredByShell(page)
+  const showed = originShown(page.getURL())
+  const own = (): boolean => page.isDestroyed() || documentAnsweredByShell(page) || originShown(page.getURL()) !== showed
   if (own()) return
   await new Promise<void>((resolve) => {
     const check = (): void => { if (own()) { page.removeListener('did-navigate', check); page.removeListener('destroyed', check); resolve() } }

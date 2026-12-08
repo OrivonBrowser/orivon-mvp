@@ -192,8 +192,14 @@ describe('the IPFS node in the view', () => {
     expect(view.endpoints).toContainEqual({ label: 'IPFS gateways', urls: ['https://gw'] })
   })
 
+  it('says how many names the node keeps findable beside its state, and none when it is not in use', () => {
+    const shown = lightClientView(facts({ ipfsNode: { state: { state: 'ready', peers: 2 }, lookupService: true, keptNames: 3 } }), NOW)
+    expect(shown.ipfsNode).toMatchObject({ state: 'ready', keptNames: 3 })
+    expect(lightClientView(facts({}), NOW).ipfsNode).toBeUndefined()
+  })
+
   it('lists the node, and the gateways only as what is used while the node cannot run, while IPFS is read from the node', () => {
-    const view = lightClientView(facts({ ipfsNode: { state: { state: 'off' }, lookupService: true }, endpoints: { ...ENDPOINTS, ipfsNodeEndpoints: ['http://127.0.0.1:20123'] } }), NOW)
+    const view = lightClientView(facts({ ipfsNode: { state: { state: 'off' }, lookupService: true, keptNames: 0 }, endpoints: { ...ENDPOINTS, ipfsNodeEndpoints: ['http://127.0.0.1:20123'] } }), NOW)
     expect(view.endpoints).toContainEqual({ label: 'IPFS node, on this computer', urls: ['http://127.0.0.1:20123'] })
     expect(view.endpoints).toContainEqual({ label: 'IPFS gateways, only for a site you load through them', urls: ['https://gw'] })
     expect(view.endpoints.map((group) => group.label)).not.toContain('IPFS gateways')

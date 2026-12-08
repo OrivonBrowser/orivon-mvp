@@ -242,9 +242,10 @@ it('keeps the welcome page as it is, and "Enter Orivon" opens the telemetry popu
     expect(await intro.getAttribute('.consent-card', 'role')).toBe('dialog')
     expect(await intro.textContent('#consent-lead')).toContain('keeps your history on your computer')
     expect(await intro.locator('.consent-promises li').allTextContents()).toEqual(['No page addresses, searches or history', 'Your IP address is never kept', 'Never sold, never used for ads', 'Change your mind any time in Settings'])
-    expect(await intro.locator('.consent-details li').count()).toBe(4)
+    expect(await intro.locator('.consent-details li').count()).toBe(5)
     expect(await intro.locator('.consent-details li').nth(1).textContent()).toContain('Web2 sites are never named. They travel in a separate report under the same ID, so a forged report can be told apart.')
-    expect(await intro.locator('.consent-details li').nth(2).textContent()).toContain('your country, from your time zone')
+    expect(await intro.locator('.consent-details li').nth(2).textContent()).toContain('A package you added any other way is never named.')
+    expect(await intro.locator('.consent-details li').nth(3).textContent()).toContain('your country, from your time zone')
 
     const [acceptBox, denyBox] = await Promise.all(['#telemetry-accept', '#telemetry-deny'].map(async (selector) => await intro.locator(selector).boundingBox()))
     expect(acceptBox?.width).toBe(denyBox?.width)
