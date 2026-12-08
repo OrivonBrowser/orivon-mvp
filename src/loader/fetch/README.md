@@ -60,7 +60,7 @@ read (`PageReads.began`): a read of the download that starts before it holds a c
 a large file's blocks in parallel the page's own files then wait for it; once the page has read, the reads of the
 download give way to its own. It stops waiting when the app's serving ends (`endLive`), when the caller leaves, or after
 `PAGE_FIRST_READ_MS`, since a page that has not read by then is not coming. One app's page never holds another app's
-download: each origin has its own. Two and the quiet time are *provisional*: measurements of real apps would settle them. An ordinary host is
+download: each origin has its own. Two, the quiet time and `PAGE_FIRST_READ_MS` are *provisional*: measurements of real apps would settle them. An ordinary host is
 downloaded from as always, and no mark is sent to it. The report's `the download of ... beside its page took` line says
 how long each took.
 
