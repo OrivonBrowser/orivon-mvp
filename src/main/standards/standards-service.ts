@@ -11,7 +11,7 @@ import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
 import { liveRegistry, type LiveRegistry } from './live-registry.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
-import type { AskSpentSite } from './router-types.js'
+import type { AskConfirmEachCall, AskSpentSite } from './router-types.js'
 
 /** The provider whose turn a stand-in takes: its id, or a choice among the providers the person's order holds for the code (the last that serves a namespace, say); none chosen leaves it unasked. */
 export type InPlaceOf = string | ((rows: readonly CodeProvider[]) => CodeProvider | undefined)
@@ -91,6 +91,8 @@ export interface StandardsService {
   budgetsFrom (source: (() => UseBudgets | undefined) | undefined): void
   /** Where the router puts a site's metered call that was refused for a figure the site has spent, asked at each call; until this is called such a call is refused at once. */
   askSpentFrom (source: (() => AskSpentSite | undefined) | undefined): void
+  /** Where the router puts a call of a function a group marks `confirmEachCall` to the person, asked at each call; until this is called such a call is refused `unavailable`. */
+  confirmEachCallFrom (source: (() => AskConfirmEachCall | undefined) | undefined): void
   /** Tells the router whether a call that missed a provider paid by subscription may go on to one paid per request. The router asks at each call; until this is called, it may not. */
   allowPerRequestFallback (allowed: (() => boolean) | undefined): void
   /** Tells the router which parties' chains follow no offchain lookup (`StandardRouterOptions.followsNoOffchain`). The router asks at each call; until this is called, none does. */
@@ -197,9 +199,10 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let budgets: (() => UseBudgets | undefined) | undefined
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
+  let confirmer: (() => AskConfirmEachCall | undefined) | undefined
   let noOffchain: ((party: string) => boolean) | undefined
   let lookupNote: ((ending: NameLookupEnding) => void) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, noteLookup: () => lookupNote, say: (line) => { console.warn(line) } })
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), confirmEach: () => confirmer?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, noteLookup: () => lookupNote, say: (line) => { console.warn(line) } })
   return {
     registry,
     view: registry.view,
@@ -212,6 +215,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     observe: (outcomes) => { watching = outcomes },
     budgetsFrom: (source) => { budgets = source },
     askSpentFrom: (source) => { spentAsker = source },
+    confirmEachCallFrom: (source) => { confirmer = source },
     allowPerRequestFallback: (allowed) => { perRequest = allowed },
     followNoOffchain: (judge) => { noOffchain = judge },
     countLookups: (note) => { lookupNote = note }

@@ -351,6 +351,10 @@ rated" otherwise).
   no declared keys serves every key.
 - **Core-answered.** A code or group the module marks `coreAnswered` is asked of the providers the browser
   registered as its own, and of no one else, however the person ordered the others.
+- **Confirm each call.** A call of a function a group's `confirmEachCall` lists is put to the person once the router has admitted it and some provider could answer it, and before any
+  provider is asked, for every caller but the browser's own code. The router waits for the answer as long as the call has and as long as its asker waits; a No or a closed question refuses
+  the call `'denied'`, content the check could not read refuses it `'unavailable'`, and with nothing installed to ask the call is refused `'unavailable'`. A group the core answers itself is not
+  put to the person by the router. `src/main/standards/confirm-each-call/` is the question.
 - **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
   `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
   code calls through a separate door, `callInternal`, which takes a principal on the internal list, the

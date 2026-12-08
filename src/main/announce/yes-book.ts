@@ -8,8 +8,11 @@
 /** The most yes answers held at once; the oldest goes first. */
 export const MAX_YES_ANSWERS = 256
 
-/** The network a yes was given for. `swarm-own` is Swarm through the node the person named: a yes given for the browser's own node is not one for theirs. */
-export type YesNetwork = 'ipfs' | 'swarm' | 'swarm-own'
+/**
+ * The network a yes was given for. `swarm-own` is Swarm through the node the person named: a yes given for the browser's own node is not one for theirs.
+ * `standard:<module code>:<group>` is a yes to a call of a group its standard marks `confirmEachCall`: for that standard and group alone.
+ */
+export type YesNetwork = 'ipfs' | 'swarm' | 'swarm-own' | `standard:${string}`
 
 interface Kept {
   /** The retirements the caller's partitions had when the yes was given. */
