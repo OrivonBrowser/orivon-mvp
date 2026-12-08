@@ -148,14 +148,59 @@ describe('the node while the switch is turned', () => {
     stop()
   })
 
-  it('is left alone when the switch cannot be read: a failed ask is no change', async () => {
-    const lend = host(LOOKUP_ON)
-    let down = false
-    const choice = createRoutingChoice({ ask: async (path) => { if (down) throw new TypeError('down'); return await lend.ask(path) } })
+  it('is started again without the lookup services when the switch cannot be read, whatever way it fails, and its next start reads the switch again', async () => {
+    const failures: Array<[string, ValuesFetch]> = [
+      ['a request that fails', async () => { throw new TypeError('down') }],
+      ['an answer that is not 200', async () => await lent(LOOKUP_ON, 500)('')],
+      ['a values body that is not json', async () => ({ status: 200, json: async () => { throw new SyntaxError('not json') } })]
+    ]
+    for (const [name, fail] of failures) {
+      const lend = host(LOOKUP_ON)
+      let down = false
+      const lines: string[] = []
+      const choice = createRoutingChoice({ ask: async (path) => down ? await fail(path) : await lend.ask(path), log: (line) => { lines.push(line) } })
+      const running = node()
+      let taken: Readonly<Record<string, string>> | undefined
+      running.restart = async () => { running.restarts += 1; taken = await choice.take() }
+      expect(routingModeOf(await choice.take()), name).toBe('auto')
+      const stop = choice.watch(running)
+      await settle()
+      expect(running.restarts, `${name}: nothing failed yet`).toBe(0)
+      down = true
+      await settle()
+      expect(running.restarts, name).toBe(1)
+      expect(routingModeOf(taken ?? {}), `${name}: the restart takes the routing that asks no lookup service`).toBe('light-dht')
+      expect(lines, name).toContain('[ipfs-node] the lookup-service switch could not be read, so the node starts again asking the IPFS network only')
+      await settle()
+      await settle()
+      expect(running.restarts, `${name}: one restart for one failure, the node is on light-dht now`).toBe(1)
+      down = false
+      await settle()
+      expect(running.restarts, `${name}: a switch that reads on again is a change from light-dht`).toBe(2)
+      expect(routingModeOf(taken ?? {}), name).toBe('auto')
+      stop()
+    }
+  })
+
+  it('leaves a node that started without the lookup services alone when the switch cannot be read', async () => {
+    for (const fail of [async () => { throw new TypeError('down') }, lent(LOOKUP_ON, 500)] as ValuesFetch[]) {
+      const lend = host(LOOKUP_OFF)
+      let down = false
+      const choice = createRoutingChoice({ ask: async (path) => down ? await fail(path) : await lend.ask(path) })
+      const running = node()
+      expect(routingModeOf(await choice.take())).toBe('light-dht')
+      const stop = choice.watch(running)
+      down = true
+      await settle()
+      await settle()
+      expect(running.restarts).toBe(0)
+      stop()
+    }
+    // A node whose start could not read the switch is on light-dht as well, and a failed look leaves it there.
+    const unread = createRoutingChoice({ ask: async () => { throw new TypeError('down') } })
     const running = node()
-    await choice.take()
-    const stop = choice.watch(running)
-    down = true
+    expect(routingModeOf(await unread.take())).toBe('light-dht')
+    const stop = unread.watch(running)
     await settle()
     await settle()
     expect(running.restarts).toBe(0)

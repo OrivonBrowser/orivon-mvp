@@ -5,8 +5,8 @@
 // one that lacks a block; then the shell imports a folder a page sends in chunks and opens an ipns:// DNSLink site with the node as its source. The node's files are the ones
 // the build pins, or the directory ORIVON_IPFS_NODE_DIR names (a build not yet published). Needs `npm run build` first, and the network (the add, pin and read-back tests need
 // none: what they read comes from the node's own store).
-// *Provisional*: the page starts the node asking the network only (`light-dht`), as a start that names no routing choice does, because the person's choice of a lookup service is
-// a setting that has not moved to the package's page; the run that asks for the lookup service, and must find the block through it, lands with that setting.
+// The page starts the node on the person's lookup-service switch (`../node/routing-choice.ts`): with it on, the default, the node asks delegated-ipfs.dev and cid.contact beside the IPFS
+// network, and with it off, or unreadable, it asks the IPFS network alone (`light-dht`). These runs leave the switch at its default.
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
