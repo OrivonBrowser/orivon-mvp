@@ -79,13 +79,15 @@ describe('the scripts the build makes from the source', () => {
   })
 })
 
-/** What the browser's offline host gives a page: the members a node's page uses, a storage that holds nothing and a `fetch` of no network at all. */
+/** What the browser's offline host gives a page: the members a node's page uses (`refusal`, `limit` and `unavailable` make the errors the browser reads by their codes), a storage that holds nothing and a `fetch` of no network at all. */
 function providedBy (script: string): Map<string, IntegrationImplementation> {
   const provided = new Map<string, IntegrationImplementation>()
   const orivonIntegration = {
     version: 0,
     provide: (code: string, implementation: IntegrationImplementation) => { provided.set(code, implementation) },
-    refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' })
+    refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' }),
+    limit: (reason: string) => Object.assign(new Error(reason), { code: 'limit' }),
+    unavailable: (words: unknown) => Object.assign(new Error(typeof words === 'string' ? words : ''), { code: 'unavailable' })
   }
   const window = { orivonIntegration, localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, addEventListener: () => undefined }
   new Function('window', script)(window)
