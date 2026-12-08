@@ -85,9 +85,25 @@ describe('the level of a typed address whose reader refused a file as failing it
     expect(levelOf(protocolNameEvidence(mount(verified, MET, [hop]), page, NOW, false).content)).toBe(2)
   })
 
-  it('takes nothing of a failed check of a mount for a document another row served, which the mount\'s row did not read', () => {
+  it('keeps the failed check of a mount for a document another row served, since the page\'s other files may still come from the mount', () => {
     const other = provenanceOfDocument(mount(verified, FAILED), { row: 'pold000000001', name: 'Mynet reader from https://old.example' })
-    expect(other.ddoc).toEqual(UNCHECKED)
-    expect(levelOf(protocolNameEvidence(other, page, NOW, false).content)).toBe(2)
+    expect(other.ddoc).toEqual(FAILED)
+    expect(other.servedFrom).toEqual({ source: 'pold000000001', checks: 'unchecked' })
+    expect(levelOf(protocolNameEvidence(other, page, NOW, false).content)).toBe(1)
+  })
+
+  it('names the integration whose responses failed their check, the mount\'s, not the one that served the document', () => {
+    const other = provenanceOfDocument(mount(verified, FAILED), { row: 'pold000000001', name: 'Mynet reader from https://old.example' })
+    const evidence = protocolNameEvidence(other, { ...page, integration: 'Mynet reader from https://old.example', mountedBy: 'Mynet reader' }, NOW, false)
+    expect(evidence.rows.find(row => row.term === 'Refused')?.value).toBe('1 response(s) from Mynet reader failed their check and were not used')
+    expect(evidence.rows.find(row => row.term === 'Served by')?.value).toBe('Mynet reader from https://old.example')
+  })
+
+  it('carries no word of a verified or met check of a mount to a document another row served', () => {
+    for (const ddoc of [MET, UNCHECKED]) {
+      const other = provenanceOfDocument(mount(verified, ddoc), { row: 'pold000000001', name: 'Mynet reader from https://old.example' })
+      expect(other.ddoc).toEqual(UNCHECKED)
+      expect(levelOf(protocolNameEvidence(other, page, NOW, false).content)).toBe(2)
+    }
   })
 })
