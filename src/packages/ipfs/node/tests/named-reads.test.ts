@@ -52,6 +52,6 @@ describe('the reads of names, blocks and providers', () => {
     const { named, mount } = reads()
     mount.mockResolvedValue({ pointers: [{ step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}` }], root: { kind: 'ipfs', cid: CID } })
     expect(await named.resolve(SPACE, KEY)).toEqual({ ok: true, cid: CID, sequence: 7 })
-    expect(mount.mock.calls[0]?.[3]).toBe(SPACE)
+    expect((mount.mock.calls[0] as unknown[])[3]).toBe(SPACE)
   })
 })

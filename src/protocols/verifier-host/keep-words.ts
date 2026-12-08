@@ -24,9 +24,9 @@ export const SPACE_FULL_WORDS = 'the space this computer keeps for sites is full
 export const NOT_ON_NETWORK_WORDS = 'the IPFS node could not fetch that content from the network in time to keep it: add its bytes to the node, or try again'
 
 /** What the node can do that a request may need, as the words of its health answer name it. */
-export type NodeFeature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys'
+export type NodeFeature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys' | 'ipns-lifetime' | 'ipns-put' | 'ipns-put-once' | 'ipns-put-background' | 'addresses' | 'providers' | 'ipns-not-found-checked' | 'ipns-publish-background'
 
-const FEATURE_VERBS: Readonly<Record<NodeFeature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed' }
+const FEATURE_VERBS: Readonly<Record<NodeFeature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed', 'ipns-lifetime': 'make a name valid longer than its default', 'ipns-put': 'keep a record somebody else signed', 'ipns-put-once': 'put a record once and keep nothing', 'ipns-put-background': 'answer a put before it has finished', addresses: 'say where it can be dialled', providers: 'look up who provides content', 'ipns-not-found-checked': 'say that a name has no record', 'ipns-publish-background': 'answer a publish before it has finished' }
 
 /** The header of the node's health answer that names what it can do. */
 export const NODE_FEATURES_HEADER = 'x-orivon-node-features'

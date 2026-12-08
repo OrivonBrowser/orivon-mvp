@@ -94,7 +94,7 @@ describe('feedGet of the node page', () => {
   it('reads the file of the newest update of a feed through a mount that has no space, so nothing is kept for the read', async () => {
     const mount = feed(['name', 'swarm-feed'])
     expect(await feedGetWith(mount)(context, 'ab'.repeat(32), 'note.txt')).toEqual(new Uint8Array([1, 2, 3]))
-    expect(mount.mock.calls[0]?.[3]).toBeUndefined()
+    expect((mount.mock.calls[0] as unknown[])[3]).toBeUndefined()
   })
 
   it('refuses a reference that is not the manifest of a feed, and a path that leaves the content', async () => {
