@@ -3,7 +3,7 @@ import type { InstalledRows } from '../../../protocols/resolution/load-order.js'
 import type { PointerStep, SourceFailure } from '../../../protocols/resolution/records.js'
 import { shortDnslinkValue } from '../../../protocols/resolution/pointer-text.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { protocolNameEvidence } from '../protocol-evidence.js'
+import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
 
 // A typed DNS name loads as one of the DNSLink values it publishes, so its evidence says which value loaded and which were passed over first, in the words a name's evidence uses (`Record`, `Tried first`).
 // A typed address that is no DNS name keeps the evidence it had.
@@ -49,6 +49,14 @@ describe('the evidence of a typed DNS name', () => {
     const evidence = protocolNameEvidence(mount([valueStep(SECOND, 'ipfs')], { source: ROW, checks: 'unchecked', failed: [{ ...passedOver, failure: 'unverifiable', sourceFault: true }] }), page, NOW, false, true, INSTALLED)
     expect(row(evidence, 'Tried first')).toBe('IPFS Mynet reader sent data that failed its check')
     expect(evidence.loadedFrom?.faulty).toEqual(evidence.loadedFrom?.failed)
+  })
+
+  it('says it as well when the integration that served the document is not the row that read the values', () => {
+    const read = mount([valueStep(SECOND, 'ipfs')], { source: 'https://gateways.example#ipfs@ipfs', checks: 'unchecked', record: 'ipfs', failed: [passedOver] })
+    const shown = provenanceOfDocument(read, { row: 'pclaim000001', name: 'Mynet reader' })
+    expect(shown.servedFrom).toEqual({ source: 'pclaim000001', checks: 'unchecked', failed: [passedOver] })
+    expect(row(protocolNameEvidence(shown, page, NOW, false, true, INSTALLED), 'Tried first')).toContain(passedOver.message)
+    expect(row(protocolNameEvidence(shown, page, NOW, false, true, INSTALLED), 'Loaded from')).toBe('Mynet reader · not checked')
   })
 
   it('shows no level for the address, as any typed address shows none', () => {

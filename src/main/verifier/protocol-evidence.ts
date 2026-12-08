@@ -28,12 +28,14 @@ function identityOf (provenance: SiteProvenance): string | undefined {
 /**
  * What a mount says, read for a document an integration served: the mount's own when that integration made it, and for a document another row served (the scheme
  * is served by a different row now) the document's integration, with none of the mount's identity and none of its check, since the mount belongs to the row that made it. A check the mount failed is kept: a page
- * any of whose files failed its check is never shown above Level 1, and the document's other files may still come from the mount.
+ * any of whose files failed its check is never shown above Level 1, and the document's other files may still come from the mount. The sources the mount's walk passed over (`ServedFrom.failed`) are kept too, as they check
+ * nothing: a typed DNS name's evidence says which of its values were tried first, and the walk of a name reads them through rows that are never the one that served its document.
  */
 export function provenanceOfDocument (mount: SiteProvenance, document: ServingIntegration | undefined): SiteProvenance {
   if (document === undefined || document.row === (mount.servedFrom?.source ?? mount.source?.id)) return mount
   const { root: _theMountsOwn, ...rest } = mount
-  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked' }, ddoc: mount.ddoc.status === 'failed' ? mount.ddoc : { status: 'unchecked', refusals: [] } }
+  const passedOver = mount.servedFrom?.failed
+  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked', ...(passedOver === undefined ? {} : { failed: passedOver }) }, ddoc: mount.ddoc.status === 'failed' ? mount.ddoc : { status: 'unchecked', refusals: [] } }
 }
 
 /** Whether the address is a DNS name loaded as one of the DNSLink values it publishes: its first hop holds the value, so the walk tried the name's values in turn and the person is told which loaded. */
