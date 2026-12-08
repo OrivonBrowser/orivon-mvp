@@ -19,6 +19,8 @@ export interface NameRow {
   readonly state: NameRowState
   /** On the engine row of a namespace the router keeps closed because the name resolver the build lists for it is not added yet: why, in words (`closed-namespace.ts` says them on a page). The row is off, so no name under the namespace opens, and none reaches DNS; absent when the person placed the engine row above the resolver's row, which opens the namespace. */
   readonly closed?: string
+  /** On a closed engine row: a resolver for the namespace is still being added, so a name under it waits for that install to end (within the deadline of the load or call that asked) instead of being refused at once. Absent once every install for it was refused or given up, in a private window, and when the row is not closed. */
+  readonly waits?: true
   /** The row cannot answer with an address (it provides no names code that lets a resolver do so, or the host's own resolvers answer for it), so an address answer is never put to it. Absent: it may have. */
   readonly noAddress?: true
 }

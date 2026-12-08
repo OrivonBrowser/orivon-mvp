@@ -2,7 +2,8 @@
 // namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. A domain found for a
 // proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. A namespace a resolver the build
 // lists and does not hold as added (`pending-resolvers.ts`) is closed: its engine row is off and says why (`NameRow.closed`), so a name under it opens nowhere and never reaches DNS, before the
-// resolver is added or after it is given up, unless the person placed the engine row above the resolver's row. A group of its own holds that row when no group of the registry names the namespace; when
+// resolver is added or after it is given up, unless the person placed the engine row above the resolver's row. While a resolver is being added the row also says so (`NameRow.waits`), and a name under it
+// waits for the install in the verifier host instead of being refused. A group of its own holds that row when no group of the registry names the namespace; when
 // one does (another resolver for it was added), that group's own engine row is the closed one, so a second resolver, on or off, never hands the names it does not hold to DNS. The router is the one place that
 // says which path a host takes.
 
@@ -86,10 +87,13 @@ function closedWhyOf (packets: readonly PendingPacket[]): string {
 /** Whether the person placed the engine row above the resolvers' rows of a closed namespace, which opens it to the engine path. */
 const placedFirst = (packets: readonly PendingPacket[]): boolean => packets.some(({ engineFirst }) => engineFirst === true)
 
+/** What a closed engine row says of waiting: a name under the namespace waits while any resolver for it is being added. One refused, given up, unreadable or private says nothing, so a name under it is refused at once. */
+const waitsFor = (packets: readonly PendingPacket[]): { readonly waits?: true } => packets.some(({ state }) => state === 'installing') ? { waits: true } : {}
+
 /** The engine row of a closed namespace no registry group names: off and saying why, or on and saying nothing once the person placed it above the resolvers' rows. */
 function closedEngineRow (namespace: string, packets: readonly PendingPacket[]): NameRow {
   const id = pendingRowId(namespace)
-  return placedFirst(packets) ? { kind: 'engine', id, state: 'on' } : { kind: 'engine', id, state: 'off', closed: closedWhyOf(packets) }
+  return placedFirst(packets) ? { kind: 'engine', id, state: 'on' } : { kind: 'engine', id, state: 'off', closed: closedWhyOf(packets), ...waitsFor(packets) }
 }
 
 /**
@@ -132,7 +136,7 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
   }
   const shut = (key: string, row: NameRow): NameRow => {
     const packets = row.kind === 'engine' ? closedIn(key) : undefined
-    return packets === undefined ? row : { ...row, state: 'off', closed: closedWhyOf(packets) }
+    return packets === undefined ? row : { ...row, state: 'off', closed: closedWhyOf(packets), ...waitsFor(packets) }
   }
   return [
     ...[...keyed].map(([key, rows]) => ({ key, rows: rows.sort((a, b) => a.order - b.order).map(({ row }) => shut(key, row)) })),

@@ -40,7 +40,8 @@ function closedWhyOf (value: unknown): string | undefined {
 function engineOf (found: Given): NameEngineEntry | undefined {
   if (typeof found['namespace'] !== 'string' || !NAMESPACE.test(found['namespace'])) return undefined
   if (found['state'] !== undefined && found['state'] !== 'on' && found['state'] !== 'off') return undefined
-  if (found['closed'] !== undefined) return { namespace: found['namespace'], kind: 'engine', state: 'off', closed: closedWhyOf(found['closed']) ?? CLOSED_WITHOUT_WORDS }
+  // Only the word `true` on a closed row makes a name wait: anything else is a refusal, which is what a name under a closed namespace gets without the word.
+  if (found['closed'] !== undefined) return { namespace: found['namespace'], kind: 'engine', state: 'off', closed: closedWhyOf(found['closed']) ?? CLOSED_WITHOUT_WORDS, ...found['waits'] === true ? { waits: true as const } : {} }
   return { namespace: found['namespace'], kind: 'engine', ...(found['state'] === undefined ? {} : { state: found['state'] }) }
 }
 

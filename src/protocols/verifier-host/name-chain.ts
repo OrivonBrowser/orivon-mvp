@@ -28,7 +28,7 @@ export type AskRow = (name: string, signal: AbortSignal, report: StepReport | un
  */
 export type ChainRow =
   | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true, readonly handle?: string, readonly standIn?: true }
-  | { readonly kind: 'engine', readonly state: 'on' | 'off', readonly closed?: string }
+  | { readonly kind: 'engine', readonly state: 'on' | 'off', readonly closed?: string, readonly waits?: true }
 
 /** Where a chain ended. `stop` carries the error a page is made from. `row`: the handle of the row whose records ended it. */
 export type ChainEnd =
@@ -97,6 +97,12 @@ export const isChainAvailable = (rows: readonly ChainRow[]): boolean => reachabl
 
 /** Why the group's names are held while no row of it is available, when the cause is that a name resolver the build lists for the namespace is not added yet. */
 export const chainClosedWhy = (rows: readonly ChainRow[]): string | undefined => isChainAvailable(rows) ? undefined : closedWhyOf(rows)
+
+/**
+ * Whether the group's names wait: no row is available, and its closed engine row says an install for the namespace is under way. A name then waits for the rows to change
+ * (`name-chains.ts`) and is asked of them once one is available; with nothing to wait for, a name under the group is refused at once, in the words of `chainClosedWhy`.
+ */
+export const chainWaits = (rows: readonly ChainRow[]): boolean => !isChainAvailable(rows) && rows.some((row) => row.kind === 'engine' && row.closed !== undefined && row.waits === true)
 
 /**
  * What the loading screen calls the step that walks the rows: each row that is asked by its name, consecutive installed ones by one name (the kind, when

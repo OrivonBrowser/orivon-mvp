@@ -486,6 +486,18 @@ describe('a namespace closed because the resolver the build lists for it is not 
     expect(names.entries()).toEqual([CLOSED, { namespace: '.eth', kind: 'engine', state: 'off', closed: 'a reason' }])
   })
 
+  it('keeps that a closed namespace waits for an install under way only when the row is closed and the word is exactly true, so any other word is a refusal', () => {
+    const waiting = { ...CLOSED, closed: 'it is being added now' }
+    const names = createIntegrationNames([{ ...waiting, waits: true }, { ...waiting, namespace: '.eth', waits: 'true' }, { ...waiting, namespace: '.og', waits: 1 }, { namespace: '.sol', kind: 'engine', waits: true }, { ...waiting, namespace: '.xyz', waits: false }] as unknown as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([
+      { ...waiting, waits: true },
+      { ...waiting, namespace: '.eth' },
+      { ...waiting, namespace: '.og' },
+      { namespace: '.sol', kind: 'engine' },
+      { ...waiting, namespace: '.xyz' }
+    ])
+  })
+
   it('keeps the namespace closed when the reason sent cannot be shown, saying only that, so the group is never emptied into the group of every other name', () => {
     const names = createIntegrationNames([
       { ...CLOSED, closed: 'line\nbreak' },

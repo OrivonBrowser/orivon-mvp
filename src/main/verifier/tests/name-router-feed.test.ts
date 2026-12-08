@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { NameRouter } from '../../../protocols/name-router.js'
-import type { NameGroup } from '../../../protocols/name-router.js'
+import type { NameGroup, NameRow } from '../../../protocols/name-router.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { followNameRouter, nameGroupsOf } from '../name-router-feed.js'
@@ -256,7 +256,7 @@ describe('the namespaces of the resolvers a build is still adding', () => {
       expect(router.answeredBy(host, undefined), `${host} asks no row`).toEqual([])
     }
     expect(router.pathOf('shop.example.com'), 'every other name keeps its path').toBe('engine')
-    expect(nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth')]).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'it is being added now' }])
+    expect(nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth')]).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'it is being added now', waits: true }])
   })
 
   it('open as the registry says once the resolver is added, and when the list ends, and `*` is never closed', () => {
@@ -330,7 +330,25 @@ describe('the namespaces of the resolvers a build is still adding', () => {
       waiting('.eth', { origin: 'https://other.example', state: 'refused', reason: 'its install was refused: node-not-started' }),
       waiting('.eth', { origin: 'https://third.example', reason: 'it is being added now' })
     ]).find((group) => group.key === '.eth')?.rows
-    expect(rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'its install was refused: node-not-started; it is being added now' }])
+    expect(rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'its install was refused: node-not-started; it is being added now', waits: true }])
+  })
+
+  it('tell a name under a closed namespace to wait only while an install for it is under way: a refused, given up, unreadable or private one is refused at once', () => {
+    const feed = source(seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth')))
+    const engine = (packets: PendingPacket[], namespace = '.eth'): NameRow | undefined => nameGroupsOf(source(seeded(engineRowOf('*'))), new Set(), () => {}, [], packets).find((group) => group.key === namespace)?.rows.find((row) => row.kind === 'engine')
+    expect(engine([waiting('.eth')])).toMatchObject({ state: 'off', closed: 'it is being added now', waits: true })
+    for (const state of ['refused', 'given-up', 'unreadable', 'private'] as const) {
+      const row = engine([waiting('.eth', { state, reason: 'its install was refused: node-not-started' })])
+      expect(row, state).toMatchObject({ state: 'off', closed: 'its install was refused: node-not-started' })
+      expect(row, state).not.toHaveProperty('waits')
+    }
+    expect(engine([waiting('.eth', { state: 'refused' }), waiting('.eth', { origin: 'https://second.example' })]), 'one of two installs still under way').toHaveProperty('waits', true)
+    expect(engine([waiting('.eth', { engineFirst: true })]), 'the engine row placed above the resolver opens it').toEqual({ kind: 'engine', id: pendingRowId('.eth'), state: 'on' })
+    // A second resolver's group has its own engine row shut the same way.
+    const second = nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth')]).find((group) => group.key === '.eth')?.rows.find((row) => row.kind === 'engine')
+    expect(second).toMatchObject({ state: 'off', closed: 'it is being added now', waits: true })
+    const refused = nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth', { state: 'refused' })]).find((group) => group.key === '.eth')?.rows.find((row) => row.kind === 'engine')
+    expect(refused).not.toHaveProperty('waits')
   })
 
   it('cut a reason to what a page line takes, and give one for a resolver that gave none', () => {

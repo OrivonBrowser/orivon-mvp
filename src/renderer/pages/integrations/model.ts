@@ -212,11 +212,11 @@ export const FORGET_FOUND_WORDS = 'Forget'
 export const forgetFoundWords = (row: Pick<IntegrationRow, 'key'>, carrier: FoundCarrier): string =>
   `Forget ${row.key}: it is found again the next time a name under it opens through ${foundVia(carrier)}`
 
-/** The line under a name resolver the build lists that is not added: where it stands and why, and that names under its namespace open nowhere meanwhile. */
+/** The line under a name resolver the build lists that is not added: where it stands and why, and that names under its namespace wait for it while it is being added and open nowhere otherwise. */
 export function pendingResolverWords (pending: Extract<RowPending, { kind: 'resolver' }>, key: string): string {
   const lead = pending.state === 'installing' ? 'Being added now' : `Not added: ${pending.reason}`
   const later = pending.state === 'private' ? 'A normal window adds it.' : pending.state === 'installing' ? '' : pending.state === 'unreadable' ? 'It counts as added again once that list can be used.' : 'Orivon tries again each time it starts.'
-  return [lead + '.', later, `Names under ${key} open nowhere meanwhile.`].filter((part) => part !== '').join(' ')
+  return [lead + '.', later, pending.state === 'installing' ? `Names under ${key} wait for it.` : `Names under ${key} open nowhere meanwhile.`].filter((part) => part !== '').join(' ')
 }
 
 /** The line under the Orivon row of a closed namespace: off while it is below the resolver, and what placing it above does. */

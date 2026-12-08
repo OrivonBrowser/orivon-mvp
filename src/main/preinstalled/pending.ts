@@ -178,7 +178,7 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
 
 /** How each state that keeps a namespace closed is said in a report, and what the browser does next. */
 const STANDING: Readonly<Record<Exclude<PendingState, 'private'>, { readonly words: string, readonly next: string }>> = {
-  installing: { words: 'being added', next: 'It is added once its install ends; a start the browser stopped is counted, and tried again at the next start.' },
+  installing: { words: 'being added', next: 'A name opened meanwhile waits for it, within the deadline of its load, and is answered once it is added. A start the browser stopped is counted, and tried again at the next start.' },
   refused: { words: 'refused', next: 'A name resolver the browser carries is tried again, with every check, until its tries are spent, and each time it starts after that.' },
   'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.' },
   unreadable: { words: 'not counted as added', next: 'It counts as added again once the list of integrations this profile added can be used; the files that cannot are named in Integrations.' }

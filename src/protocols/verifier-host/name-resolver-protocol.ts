@@ -55,6 +55,8 @@ export interface NameEngineEntry {
   readonly state?: 'on' | 'off'
   /** Why the namespace is closed: the name resolver the build lists for it is not added yet (`NameRow.closed`). A closed row is off whatever its `state` says, and a name under the namespace ends in the words of `closed-namespace.ts`. */
   readonly closed?: string
+  /** Only with `closed`: a resolver for the namespace is still being added, so a name under it waits for that install to end, within the deadline of the load or call that asked, and is then asked of the rows as any name is. Absent: refused at once with the words of `closed`. */
+  readonly waits?: true
 }
 
 /** A row of a namespace's group in the person's order: the entries of one namespace, in the order given, are its group. */

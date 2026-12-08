@@ -12,7 +12,7 @@ import { ResolutionError, mostSpecificFailure } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { spellHost } from './host-spelling.js'
-import { chainClosedWhy, chainTitle, isChainAvailable, outcomeOf, walkChain } from './name-chain.js'
+import { chainClosedWhy, chainTitle, chainWaits, isChainAvailable, outcomeOf, walkChain } from './name-chain.js'
 import type { AskRow, ChainEnd, ChainRow } from './name-chain.js'
 import { INSTALLED_RESOLVER_ID, createRowAsker } from './integration-resolver.js'
 import type { IntegrationNames } from './integration-names.js'
@@ -207,10 +207,53 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     const ownRow = (state: NameRowState, handle?: string): ChainRow => ({ kind: 'integration', state, name: own.map((resolver) => resolver.title ?? resolver.id).join(', then '), own: true, ask: askOwn(own, namespace), ...(handle === undefined ? {} : { handle }) })
     if (group === 'own') return [ownRow('on')]
     return group.map((entry): ChainRow => {
-      if (isEngineEntry(entry)) return { kind: 'engine', state: entry.closed === undefined ? entry.state ?? 'on' : 'off', ...(entry.closed === undefined ? {} : { closed: entry.closed }) }
+      if (isEngineEntry(entry)) return { kind: 'engine', state: entry.closed === undefined ? entry.state ?? 'on' : 'off', ...(entry.closed === undefined ? {} : { closed: entry.closed, ...entry.waits === true ? { waits: true as const } : {} }) }
       const state = entry.state ?? 'on'
       return entry.own === true ? ownRow(state, entry.handle) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry), handle: entry.handle, ...(entry.standIn === true ? { standIn: true as const } : {}) }
     })
+  }
+
+  /** Settles after the next change of the rows, or when `signal` ends: what a name waiting for a resolver being added is woken by. */
+  const nextChange = async (signal: AbortSignal): Promise<void> => {
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) {
+        resolve()
+        return
+      }
+      const woken = (): void => {
+        stop()
+        signal.removeEventListener('abort', woken)
+        resolve()
+      }
+      const stop = names.onChange(woken)
+      signal.addEventListener('abort', woken, { once: true })
+    })
+  }
+
+  /**
+   * For a namespace whose names wait for a resolver being added: the wait for the next change of the rows (or the end of `signal`), after which the caller looks at the rows again.
+   * Undefined for any other namespace, and for one whose install was refused or given up: its names are refused with its reason. The check and the wait for the change are one
+   * step, so a change cannot fall between them.
+   */
+  const awaitOpening = (namespace: Namespace, signal: AbortSignal): Promise<void> | undefined => chainWaits(rowsOf(namespace)) ? nextChange(signal) : undefined
+
+  /**
+   * Holds a question about a name whose namespace waits for a resolver being added until the rows change so that one can be asked or its install ends refused, within the walk's own
+   * budget and the question's own signal. The host's log says, by namespace and never by name, that a question waited and how long.
+   */
+  async function holdWhileAdding (namespace: Namespace, signal: AbortSignal | undefined): Promise<void> {
+    if (!chainWaits(rowsOf(namespace))) return
+    const began = Date.now()
+    const limit = deadlineSignal(signal ?? new AbortController().signal, route.budgetMs())
+    try {
+      for (let holding = awaitOpening(namespace, limit.signal); holding !== undefined && !limit.signal.aborted; holding = awaitOpening(namespace, limit.signal)) {
+        // Looked at again at each change of the rows, until one can be asked or the wait has nothing left to wait for.
+        await holding
+      }
+    } finally {
+      limit.dispose()
+      route.log(`[names] a question about a ${namespace} name waited ${String(Date.now() - began)} ms for its name resolver to be added`)
+    }
   }
 
   /**
@@ -259,6 +302,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       answeredByRow: (records) => answeredRow.get(records),
       available: () => isChainAvailable(rowsOf(namespace)),
       closed: () => chainClosedWhy(rowsOf(namespace)),
+      awaitsOpening: (signal) => awaitOpening(namespace, signal),
       async resolve (name, signal = new AbortController().signal, report, options): Promise<NameRecord[]> {
         const end = await endOf(name, namespace, signal, report, options)
         switch (end.kind) {
@@ -372,6 +416,8 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       if (spelled.namespace === `.${ADDRESS_SUFFIX}`) return { kind: 'content' }
       // No group names the domain and none stands for every other name: the router sends such a host to the engine.
       if (rowsOf(spelled.namespace).length === 0) return { kind: 'engine' }
+      signal?.throwIfAborted()
+      await holdWhileAdding(spelled.namespace, signal)
       signal?.throwIfAborted()
       const walk = walkFor(spelled.name, spelled.namespace, host)
       walk.waiting += 1

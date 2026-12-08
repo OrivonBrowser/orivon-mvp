@@ -48,6 +48,11 @@ export interface NameResolver {
    * words a page says (`closed-namespace.ts`). The registry then says so, and never that no resolver is on. Absent, or undefined: the namespace is not closed.
    */
   closed?: () => string | undefined
+  /**
+   * For a namespace `closed` holds for only while a name resolver for it is being added: the wait for the rows of its group to change, or for `signal` to end, after which the registry looks at
+   * the namespace again. Undefined, at once, for a namespace that is not closed or whose resolver was refused or given up: a name under it is refused with `closed`'s words. Absent: undefined.
+   */
+  awaitsOpening?: (signal: AbortSignal) => Promise<void> | undefined
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
   answeredBy?: (records: readonly NameRecord[]) => string
   /** The handle main gave the row of the person's order whose records `resolve` returned, for a resolver made of the rows of a group. Absent: none, or no row was behind the answer. */

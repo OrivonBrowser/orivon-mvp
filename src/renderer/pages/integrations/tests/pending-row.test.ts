@@ -16,7 +16,7 @@ describe('the words of a name resolver that is not added', () => {
   })
 
   it('say it is being added now, without a promise to try again', () => {
-    expect(pendingResolverWords({ kind: 'resolver', state: 'installing', reason: 'it is being added now', canTryAgain: false }, '.eth')).toBe('Being added now. Names under .eth open nowhere meanwhile.')
+    expect(pendingResolverWords({ kind: 'resolver', state: 'installing', reason: 'it is being added now', canTryAgain: false }, '.eth')).toBe('Being added now. Names under .eth wait for it.')
   })
 
   it('say a private window adds nothing, and that a normal window adds it', () => {
