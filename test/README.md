@@ -14,7 +14,9 @@ capabilities its manifest declares.
 
 ## Layout
 
-A spec goes in the folder of the area it proves. A helper used by one area lives in that area; one used by
+A spec goes in the folder of the area it proves. A spec here proves a promise of the browser to any integration,
+with the fixture integrations of `apps/` and never a built-in package by name; what one package does is proven by
+the specs in that package's own `src/packages/<package>/e2e/` folder, which import this harness. A helper used by one area lives in that area; one used by
 more goes in `support/`. A new area is a new folder and a new row here; `npm run check:test-paths` fails a
 spec left at the top of `test/` and a folder with no row. File names keep their `e2e-` prefix.
 A spec and its tests are named after the behaviour they prove; the app that inspired one is named only
@@ -48,7 +50,7 @@ takes; CI uses them to run only the specs a pull request can reach, in parallel 
 ([`scripts/ci/README.md`](../scripts/ci/README.md)). A new `src/` directory needs a rule in the map
 (`npm run check:impact-map`).
 
-`vitest.e2e.config.ts` selects every `test/**/*.test.ts` except `apps/`; CI, `npm run test:e2e` and the
+`vitest.e2e.config.ts` selects every `test/**/*.test.ts` except `apps/`, and every `src/packages/*/e2e/**/*.test.ts`; CI, `npm run test:e2e` and the
 scripts cite it by that path.
 
 ## Keys a spec presses and reads

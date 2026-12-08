@@ -55,6 +55,11 @@ describe('checkTestPaths', () => {
     expect(run(files).dangling).toEqual([{ file: 'src/m/README.md', line: 1, token: '../test/a/x.test.ts' }])
   })
 
+  it('reads a ../ import written `.js` as the `.ts` file it names, and flags it when neither exists', () => {
+    const files = { 'test/support/h.ts': 'x', 'src/packages/p/e2e/e2e-a.test.ts': "import '../../../../test/support/h.js'\nimport '../../../../test/support/gone.js'" }
+    expect(run(files).dangling).toEqual([{ file: 'src/packages/p/e2e/e2e-a.test.ts', line: 2, token: '../../../../test/support/gone.js' }])
+  })
+
   it('accepts a folder, and a glob that matches something, and flags one that matches nothing', () => {
     const files = { 'test/a/x.test.ts': 'x', 'docs/a.md': 'test/a and test/**/*.test.ts and test/a/e2e-*.test.ts and test/zzz/*.ts' }
     expect(run(files).dangling.map((d) => d.token)).toEqual(['test/a/e2e-*.test.ts', 'test/zzz/*.ts'])

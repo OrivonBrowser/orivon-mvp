@@ -43,8 +43,8 @@ const SCANNED_EXT = /\.(ts|tsx|mjs|js)$/
 const NOT_COVERED = /^not covered:\s*\S/
 /** A row that holds on one system only says so in its behaviour: ``Holds on `linux` only``. */
 const PLATFORM_ONLY = /\bHolds on `([a-z0-9]+)` only\b/
-/** An e2e spec: `e2e-*.test.ts` in any folder under test/ except the served apps in test/apps/. */
-const E2E_SPEC = /^test\/(?!apps\/)(?:[^/]+\/)*e2e-[^/]+\.test\.ts$/
+/** An e2e spec: `e2e-*.test.ts` in any folder under test/ except the served apps in test/apps/, or in a package's `e2e/` folder. */
+const E2E_SPEC = /^(?:test\/(?!apps\/)|src\/packages\/[^/]+\/e2e\/)(?:[^/]+\/)*e2e-[^/]+\.test\.ts$/
 
 /**
  * @typedef {{ id: string, behaviour: string, apps: string, ports: string, provenBy: string,

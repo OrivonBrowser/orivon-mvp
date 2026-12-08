@@ -25,7 +25,11 @@ const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'optionalDependenc
 export const TARGET_SECONDS = 240
 export const MAX_SHARDS = 10
 
-/** Every spec the e2e config runs, as repo-relative posix paths: `*.test.ts` under `test/` except `test/apps/`. */
+/** Where a package's own e2e specs live: `src/packages/<package>/e2e/`. */
+export const PACKAGES = 'src/packages'
+const PACKAGE_SPEC = /^src\/packages\/([^/]+)\/e2e\//
+
+/** Every spec the e2e config runs, as repo-relative posix paths: `*.test.ts` under `test/` except `test/apps/`, and under each package's `e2e/` folder. */
 export function listSpecs (root) {
   const out = []
   const walk = (rel) => {
@@ -35,11 +39,15 @@ export function listSpecs (root) {
     }
   }
   walk('test')
+  const packages = existsSync(join(root, PACKAGES)) ? readdirSync(join(root, PACKAGES), { withFileTypes: true }) : []
+  for (const entry of packages) if (entry.isDirectory() && existsSync(join(root, PACKAGES, entry.name, 'e2e'))) walk(`${PACKAGES}/${entry.name}/e2e`)
   return out.sort()
 }
 
-/** The area folder a spec lives in (`test/<area>/...`), or '' for a spec at the top of `test/`. */
+/** The area a spec belongs to: its folder under `test/` (`test/<area>/...`), `packages/<package>` for a package's own spec, or '' for a spec at the top of `test/`. */
 export function areaOf (spec) {
+  const own = PACKAGE_SPEC.exec(spec)
+  if (own !== null) return `packages/${own[1]}`
   const parts = spec.split('/')
   return parts.length > 2 ? parts[1] : ''
 }

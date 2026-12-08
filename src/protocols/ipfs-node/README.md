@@ -157,4 +157,4 @@ it. What stays shared is the node's short-lived provider and peer caches and its
 for minutes, as a gateway's edge cache is.
 
 **Test seams.** `ORIVON_IPFS_NODE_LIVE=1` runs the real node, including an add, a pin and a read-back after a restart
-([`test/web3/e2e-ipfs-node-live.test.ts`](../../../test/web3/e2e-ipfs-node-live.test.ts), never in CI).
+([`src/packages/ipfs/e2e/e2e-ipfs-node-live.test.ts`](../../../src/packages/ipfs/e2e/e2e-ipfs-node-live.test.ts), never in CI).

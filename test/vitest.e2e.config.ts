@@ -5,7 +5,8 @@ import { shimEsbuild, shimTypeScript } from '../scripts/build/shim-package.js'
 // The e2e suites launch a real Electron binary, so vitest.config.ts's
 // `include` keeps them out of the unit suite. `vitest run <path>` does not
 // bypass `include`, so selecting them takes this second config. `test/apps/**`
-// is excluded: those are the apps the suites serve, not suites.
+// is excluded: those are the apps the suites serve, not suites. A package's
+// own suites live in its `e2e/` folder (test/README.md section Layout).
 //
 // Run with: npx vitest run --config test/vitest.e2e.config.ts
 export default defineConfig({
@@ -14,7 +15,7 @@ export default defineConfig({
   esbuild: shimEsbuild,
   test: {
     environment: 'node',
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'src/packages/*/e2e/**/*.test.ts'],
     exclude: ['node_modules', 'out', 'dist', 'test/apps/**'],
     // The default reporter swallows a passing test's console.log, and a run
     // must report what it observed without anyone passing a flag.

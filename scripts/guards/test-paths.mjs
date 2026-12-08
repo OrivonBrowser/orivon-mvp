@@ -85,7 +85,8 @@ export function checkTestPaths (root, files, read = (file) => { try { return rea
     if (text === null) continue
     for (const { token, prefix, line } of findTokens(text)) {
       const target = prefix === '' ? token : posix.normalize(posix.join(dirname(file), prefix, token))
-      const resolved = token.includes('*') ? [...paths].some((path) => globToRegExp(prefix === '' ? token : target).test(path)) : paths.has(target)
+      // A TypeScript import names a `.ts` file as `.js`: a package's own spec imports the harness that way.
+      const resolved = token.includes('*') ? [...paths].some((path) => globToRegExp(prefix === '' ? token : target).test(path)) : paths.has(target) || (prefix !== '' && target.endsWith('.js') && paths.has(target.replace(/\.js$/, '.ts')))
       if (!resolved) dangling.push({ file, line, token: `${prefix}${token}` })
     }
   }

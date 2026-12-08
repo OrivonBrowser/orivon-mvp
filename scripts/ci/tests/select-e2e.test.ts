@@ -42,6 +42,16 @@ describe('areas', () => {
     expect(areaOf('test/e2e-loose.test.ts')).toBe('')
     expect(areasOf(SPECS)).toContain('library')
   })
+
+  it('gives a spec in the e2e folder of a package the area of that package, which a rule that names it selects', () => {
+    const own = 'src/packages/ipfs/e2e/e2e-node.test.ts'
+    expect(areaOf(own)).toBe('packages/ipfs')
+    expect(areaOf('src/packages/ipfs/e2e/nested/e2e-deep.test.ts')).toBe('packages/ipfs')
+    const map = { ...MAP, rules: [...MAP.rules, { prefix: 'src/packages/ipfs', run: ['packages/ipfs'] }] }
+    const picked = selectImpacted({ map, changed: ['src/packages/ipfs/main/index.ts'], specs: [...SPECS, own], catalogue: [] })
+    expect(picked.files).toEqual([own])
+    expect(picked.areas).toEqual(['packages/ipfs'])
+  })
 })
 
 describe('tokensFor', () => {

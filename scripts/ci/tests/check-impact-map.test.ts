@@ -29,6 +29,15 @@ describe('checkImpactMap', () => {
     expect(problems).toContain('src/main/newthing/ has no rule')
   })
 
+  it('takes the specs in the e2e folder of a package as an area, and fails a package whose rule does not run them', () => {
+    const own = 'src/packages/ipfs/e2e/e2e-node.test.ts'
+    const over = { specs: [...SPECS, own], tracked: [...TRACKED, own] }
+    const rules = [...GOOD.rules, { prefix: 'src/packages/ipfs', run: ['packages/ipfs'] }]
+    expect(checkImpactMap(input({ ...GOOD, rules }, over) as never)).toEqual([])
+    const silent = [...GOOD.rules, { prefix: 'src/packages/ipfs', run: ['tabs'] }]
+    expect(checkImpactMap(input({ ...GOOD, rules: silent }, over) as never).join('\n')).toContain('src/packages/ipfs/e2e/ holds specs its rule')
+  })
+
   it('fails an area folder with no rule for edits to its specs', () => {
     const rules = GOOD.rules.filter((rule) => rule.prefix !== 'test/sites')
     expect(checkImpactMap(input({ ...GOOD, rules }) as never).join('\n')).toContain('test/sites/ has no rule')

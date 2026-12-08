@@ -1,0 +1,197 @@
+// A site's first publish on a profile that has never said yes to announcing, from a real page in the real shell, against a fixture that stands in
+// for the IPFS node Orivon runs and a second fixture node that stands for a peer. Until the person's first yes the node runs only to add and keep
+// content: it was not started to announce. The page that keeps a folder, asks what is announced, and then asks to announce it is told what is true
+// at each step: the list is empty or says the folder is held here and announced nowhere, never `unavailable`; a keep raises no question; the
+// announce raises the question, and goes through once the node publishes. When the browser cannot do what the page asked, the page reads why.
+//
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-announce-first-yes.test.ts
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import type { AnnouncingReading } from '../../../main/announce/stats.js'
+import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
+import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
+import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
+import type { AppServer, CodeRun, StepOutcome } from '../../../../test/integrations/code-support.js'
+
+const CODE = 'IPFS_0_2'
+const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
+const CHUNK = 60_000
+const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>' }
+/** What a node started to keep and not to announce advertises, and what it advertises once it is started to publish. */
+const READ_MODE = 'add,pin,car'
+const PUBLISH_MODE = 'add,pin,car,provide,ipns,sealed-keys'
+
+let app: ElectronApplication
+let chrome: Page
+let node: Awaited<ReturnType<typeof startFixtureGateway>>
+let peer: Awaited<ReturnType<typeof startFixtureGateway>>
+let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
+const servers: AppServer[] = []
+
+beforeAll(async () => {
+  const network = createFixtureNetwork()
+  node = await startNamedGateway({}, { features: READ_MODE, network })
+  peer = await startNamedGateway({}, { network })
+  publicGateway = await startNamedGateway({})
+  // No relay and no profile seeded: the router's port is the way to be reached, as on a profile nobody has touched.
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ...ipfsGatewayEnv(publicGateway),
+      ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
+      ORIVON_TEST_IPFS_MAPPING: 'none',
+      ORIVON_TEST_IPFS_SETTLE_MS: '0'
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  await stubNativeDialogs(app)
+  expect(await verifierListening(app)).toBe(true)
+}, 120_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await Promise.all([node.close(), peer.close(), publicGateway.close()])
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** The settings of the node's package, which the spec names as the browser once did: the relay and whether published sites stay announced. */
+const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
+
+const setSetting = async (key: string, value: unknown): Promise<void> => {
+  const setting = NODE_SETTING[key]
+  if (setting === undefined) {
+    // Whether the router opens a port for published sites is still the browser's own setting.
+    await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
+    return
+  }
+  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+}
+
+async function reading (): Promise<AnnouncingReading> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAnnouncer: { stats: { reading: () => unknown } } }).__orivonDevAnnouncer.stats.reading()) as AnnouncingReading
+}
+
+const listed = (before: AnnouncingReading, after: AnnouncingReading, outcome: string): number => (after.lists[outcome] ?? 0) - (before.lists[outcome] ?? 0)
+
+const stepOf = (run: CodeRun): StepOutcome => run.steps[0] as StepOutcome
+
+/** One call of the page's handle, with nothing in front of the person. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
+  return stepOf(await runCode(site, view, CODE, [{ fn, args }]))
+}
+
+/** What the page is told, in its code and its words, by one call of its handle that fails: or `answered` when it does not. */
+async function toldBy (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<{ code: string, message: string } | 'answered'> {
+  return await pageCall(site, view, async (name: string, given: unknown[]): Promise<{ code: string, message: string } | 'answered'> => {
+    const orivon = (window as unknown as { orivon: { use: (code: string) => Promise<Record<string, (...args: unknown[]) => Promise<unknown>> | null> } }).orivon
+    const handle = await orivon.use('IPFS_0_2')
+    const call = handle?.[name]
+    if (call === undefined) return { code: 'absent', message: '' }
+    try {
+      await call(...given)
+      return 'answered'
+    } catch (error) {
+      const { code, message } = error as { code: string, message: string }
+      return { code, message }
+    }
+  }, fn, args)
+}
+
+/** A site that keeps `files` in its own space as a folder, and the content id it was answered. */
+async function keeps (site: AppServer, view: Page, files: Record<string, string | Uint8Array>): Promise<string> {
+  const dag = await buildDag(files)
+  const car = carOfDag(dag)
+  const chunks: Uint8Array[] = []
+  for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
+  const id = `folder-${dag.root.toString().slice(-8)}`
+  const run = await runCode(site, view, CODE, [
+    { fn: 'importBegin', args: [id, car.length] },
+    ...chunks.map((chunk) => ({ fn: 'importChunk', args: [id, bytesOf(chunk)] })),
+    { fn: 'importEnd', args: [id] }
+  ])
+  expect(run.steps.at(-1)).toMatchObject({ ok: true, value: { cid: dag.root.toString() } })
+  return dag.root.toString()
+}
+
+/** The peer's answer for the root block of `cid`: 200 once a node announced it, 404 until then. */
+async function peerHas (cid: string): Promise<boolean> {
+  return (await fetch(`${peer.url}/ipfs/${cid}?format=raw`)).status === 200
+}
+
+it('[app:ipfs-code-published-lists-before-the-first-yes] lists what the site keeps as held here and announced nowhere, with no question, while the node has not been started to publish, and announces after the person\'s yes', async () => {
+  const start = await reading()
+  const opened = await openSite(app, chrome, 'first-yes', [{ code: CODE, groups: GROUPS }])
+  servers.push(opened.site)
+  const { site, view } = opened
+
+  // Nothing kept: the list is empty, and what the page learns is that nobody can reach this computer yet.
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, sites: [] } })
+
+  // A keep is a keep: the node adds, pins and lists without being started to announce, and nothing is asked of the person.
+  const cid = await keeps(site, view, GOOD)
+  expect(await callOnce(site, view, 'pin', [cid])).toMatchObject({ ok: true, value: { cid } })
+  expect(await callOnce(site, view, 'published')).toMatchObject({
+    ok: true, value: { relay: 'none', reachable: false, sites: [{ cid, held: 'this-computer', announced: 'no', names: [] }] }
+  })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(cid)).toBe(false)
+  const before = await reading()
+  expect(listed(start, before, 'idle')).toBeGreaterThanOrEqual(2)
+  expect(listed(start, before, 'unavailable')).toBe(0)
+
+  // The announce is where the person is asked. The node is started to publish by that yes: the fixture advertises it from then on.
+  const asking = callOnce(site, view, 'provide', [cid])
+  const said = await readQuestion(await waitQuestion(app))
+  expect(said.title).toBe('Publish this site?')
+  node.setFeatures(PUBLISH_MODE)
+  await answerQuestion(app, 'Publish')
+  expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  expect(await peerHas(cid)).toBe(true)
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: true, sites: [{ cid, held: 'this-computer', announced: 'yes' }] } })
+  const after = await reading()
+  expect(listed(before, after, 'listed')).toBeGreaterThanOrEqual(1)
+  expect(listed(before, after, 'idle')).toBe(0)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words why an announce is refused when announcing is switched off or nothing can reach this computer, and nothing of the node it cannot name', async () => {
+  node.setFeatures(PUBLISH_MODE)
+  const opened = await openSite(app, chrome, 'says-why', [{ code: CODE, groups: GROUPS }])
+  servers.push(opened.site)
+  const { site, view } = opened
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>says why</title>' })
+
+  await setSetting('web3.ipfsKeepAnnounced', false)
+  try {
+    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: PAUSED_WORDS })
+    expect(await toldBy(site, view, 'keyCreate', ['says-why'])).toEqual({ code: 'unavailable', message: PAUSED_WORDS })
+  } finally {
+    await setSetting('web3.ipfsKeepAnnounced', true)
+  }
+
+  await setSetting('web3.ipfsOpenPort', false)
+  await setSetting('web3.ipfsPublishRelay', '')
+  try {
+    expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: NO_WAY_WORDS })
+  } finally {
+    await setSetting('web3.ipfsOpenPort', true)
+  }
+
+  // A node that cannot fetch what a page asked it to keep fails a write, and a write that fails is told `timeout` with the browser's words, never the node's: what was sent may have left and no other provider is handed it (docs/architecture/integration-hosting.md).
+  const absent = (await buildDag({ 'index.html': '<!doctype html><title>nobody has this</title>' })).root.toString()
+  expect(await toldBy(site, view, 'pin', [absent])).toEqual({ code: 'timeout', message: 'the call took too long' })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(cid)).toBe(false)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)

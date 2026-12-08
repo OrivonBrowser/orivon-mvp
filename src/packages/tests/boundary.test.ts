@@ -17,7 +17,7 @@ const IMPORT = /(?:^|[\s;{}(])(?:import|export)\s*(?:type\s+)?(?:[^'"`;]*?\s+fro
 function sourcesIn (dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'node_modules' ? [] : sourcesIn(full)
+    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'e2e' || entry.name === 'node_modules' ? [] : sourcesIn(full)
     return /\.(?:ts|tsx|mts)$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [full] : []
   })
 }
