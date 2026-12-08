@@ -12,6 +12,8 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { onTheFlyCryptoSiteFiles, ONTHEFLY_CRYPTO_CODE, ONTHEFLY_CRYPTO_PATH } from '../apps/integrations/onthefly-crypto/site.mjs'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
@@ -59,14 +61,16 @@ const grantsOf = (dir: string): Array<{ principal: string, origin: string, accou
   existsSync(grantsFile(dir)) ? (JSON.parse(readFileSync(grantsFile(dir), 'utf8')) as { grants?: Array<{ principal: string, origin: string, account: { label: string } }> }).grants ?? [] : []
 
 /**
- * The rows of the registry a private window runs only when the person allowed them there: the standard that defines the coin, an Account when one is installed, and the
- * name resolver that opens the sites' names (a private window adds nothing of its own, so a `.eth` name opens there only through the resolver the person allowed). Every row of an id.
+ * The rows of the registry a private window runs only when the person allowed them there: the standard that defines the coin, an Account when one is installed, the
+ * name resolver that opens the sites' names and the IPFS package's reader that reads their files (a private window adds nothing of its own, so a `.eth` name opens there
+ * only through the resolver the person allowed, and its files are read only through the reader the person allowed). Every row of an integration, as the switch sets them: the rows
+ * of its id and those it brings under an id of its own (`<id>@<record>.<row>`, the rows of "Load sites from").
  */
 function allowInPrivate (profile: string, ...rows: readonly string[]): void {
   const file = join(profile, 'integrations', 'installed.json')
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
   for (const wanted of rows) {
-    const held = record.entries.filter((entry) => entry.id === wanted)
+    const held = record.entries.filter((entry) => entry.id === wanted || entry.id.startsWith(`${wanted}@`))
     expect(held.length, `${wanted} is installed in the profile`).toBeGreaterThan(0)
     for (const row of held) row.privateWindows = true
   }
@@ -75,6 +79,7 @@ function allowInPrivate (profile: string, ...rows: readonly string[]): void {
 
 const STANDARD_ROW = `${ORIGIN}#token-standard`
 const NAMES_ROW = packetRowId(ENS_PACKET, 'ens')
+const IPFS_ROW = packetRowId(IPFS_PACKET, IPFS_DECLARATION_ID)
 const KEYS_ROW = `${KEYS_ORIGIN}#keys`
 
 it('[app:integration-on-the-fly-account] asks "Account (specific)" the first time a site\'s own integration wants the account, confirms each signature, refuses a coin of Orivon\'s own, and forgets with Delete', async () => {
@@ -280,7 +285,7 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
       if (installed.outcome !== 'installed') throw new Error(`the standard was not installed: ${JSON.stringify(installed)}`)
       const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowInPrivate(kept, NAMES_ROW, STANDARD_ROW)
+      allowInPrivate(kept, NAMES_ROW, IPFS_ROW, STANDARD_ROW)
 
       app = await launchPhase(rig, { names: { [SITE]: 'site' }, owners: ownedByPublisher(SITE), reuse: kept, args: ['--orivon-private'] })
       const running = app
@@ -348,7 +353,7 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
       }
       const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowInPrivate(kept, NAMES_ROW, STANDARD_ROW, KEYS_ROW)
+      allowInPrivate(kept, NAMES_ROW, IPFS_ROW, STANDARD_ROW, KEYS_ROW)
 
       for (const session of [1, 2]) {
         app = await launch({ reuse: kept, args: ['--orivon-private'] })

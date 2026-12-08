@@ -15,6 +15,8 @@ import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import { installedRows, packetRowId } from '../support/preinstalled-packets.js'
 import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
 import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { readCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -75,13 +77,19 @@ async function serveList (initial: string): Promise<FixtureServer & { body: stri
 }
 
 const ENS_ROW = packetRowId(ENS_PACKET, ENS_DECLARATION_ID)
+const IPFS_ROW = packetRowId(IPFS_PACKET, IPFS_DECLARATION_ID)
 const installedFileOf = (dir: string): string => join(dir, 'integrations', 'installed.json')
-const holdsEnsRow = (dir: string): boolean => existsSync(installedFileOf(dir)) && (JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string }> }).entries.some((entry) => entry.id === ENS_ROW)
+/** Whether the entry is a row of the integration `row`: its own id, or an id it brings of its own (`<id>@<record>.<row>`, the rows of "Load sites from"), as the switch 'Allow in private windows' sets them together. */
+const ofRow = (entry: { id: string }, row: string): boolean => entry.id === row || entry.id.startsWith(`${row}@`)
+const holdsRows = (dir: string, ...rows: readonly string[]): boolean => existsSync(installedFileOf(dir)) && rows.every((row) => (JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string }> }).entries.some((entry) => ofRow(entry, row)))
 
-/** Turns 'Allow in private windows' on for the resolver of the names under `.eth` in a profile that is not running, as the person does it in a normal window: a private window reads no name without it. */
-function allowEnsInPrivate (dir: string): void {
+/**
+ * Turns 'Allow in private windows' on for the resolver of the names under `.eth` and the IPFS package's reader that reads their files, in a profile that is not running, as the person does it
+ * in a normal window: a private window reads no name and no file without them.
+ */
+function allowInPrivate (dir: string, ...rows: readonly string[]): void {
   const record = JSON.parse(readFileSync(installedFileOf(dir), 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
-  for (const entry of record.entries) if (entry.id === ENS_ROW) entry.privateWindows = true
+  for (const entry of record.entries) if (rows.some((row) => ofRow(entry, row))) entry.privateWindows = true
   writeFileSync(installedFileOf(dir), JSON.stringify(record))
 }
 
@@ -422,14 +430,14 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
         site: await withDeclaredTree(onTheFlySiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
       }, {})
-      // A private session adds no packet, and the name of a site is read by a packet's resolver that a private window uses only when it is allowed there: the profile it runs on is one a
-      // normal session started first, with that resolver allowed and the prices node switched off so that nothing answers the price code until the site's own feed does.
+      // A private session adds no packet, and the name of a site is read by a packet's resolver and its files by a packet's reader, which a private window uses only when they are allowed there: the profile it
+      // runs on is one a normal session started first, with that resolver and that reader allowed and the prices node switched off so that nothing answers the price code until the site's own feed does.
       const normal = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' } })
       await leavePricesUnprovided(normal)
       const kept = profileOf(normal)
-      expect(await waitFor(async () => holdsEnsRow(kept), 90_000), 'the first start added the resolver of the .eth names').toBe(true)
+      expect(await waitFor(async () => holdsRows(kept, ENS_ROW, IPFS_ROW), 90_000), 'the first start added the resolver of the .eth names and the reader of IPFS').toBe(true)
       await closeElectron(normal, { keepProfile: true })
-      allowEnsInPrivate(kept)
+      allowInPrivate(kept, ENS_ROW, IPFS_ROW)
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, reuse: kept, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
