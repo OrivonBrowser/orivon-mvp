@@ -75,8 +75,9 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       // ---- 4. the Integrations page lists it under Protocols, with the scheme it opens ----
       const page = await openIntegrations(app, chrome)
       check('the index has a row for Protocols', await indexRow(page, 'Protocols').count() === 1)
-      // The protocols the browser's packets offer (web3://, eth://) are rows of the list besides this one.
-      const protocolCount = String(readInstalledEntries(userData).filter((entry) => entry.type === 'protocol').length)
+      // The protocols the browser's packages offer (ipfs://, bzz://, web3://, eth://) are rows of the list besides this one. The index counts integrations, one for each id however many
+      // keys it answers (`countOf`, src/renderer/pages/integrations/model.ts): a protocol that serves two schemes holds two entries and is one integration.
+      const protocolCount = String(new Set(readInstalledEntries(userData).filter((entry) => entry.type === 'protocol').map((entry) => entry.id)).size)
       check(`which counts them all (${protocolCount})`, await waitFor(async () => (await indexCount(page, 'Protocols').catch(() => '')) === protocolCount, 20_000))
       await openFromIndex(page, 'Protocols')
       check('the list names the scheme the row opens', await waitFor(async () => await page.locator('h3.group-head', { hasText: 'fixproto:// addresses' }).isVisible().catch(() => false), 20_000))
