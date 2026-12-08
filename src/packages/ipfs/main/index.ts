@@ -42,7 +42,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   // The node's own settings are the package's: core reads them through the hook this fills, and the package's reader is told the lookup-service switch, which decides whether it asks a name service for an IPNS record.
   const nodeSettings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
   publishInstalledNodeSettings(ctx, nodeSettings)
-  lendLookupService(originOf(IPFS_PACKET), nodeSettings)
+  lendLookupService(originOf(IPFS_PACKET), nodeSettings, inputs.earlierOpenPort)
   return pinning
 }
 

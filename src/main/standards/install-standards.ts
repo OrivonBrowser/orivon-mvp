@@ -80,6 +80,8 @@ export interface InstallStandardsInputs {
   readonly publishRelaySet?: () => boolean
   /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
   readonly publishPort?: PortWay
+  /** The browser's earlier setting of opening a port on the router: lent once to the IPFS package's node page. */
+  readonly earlierOpenPort?: () => boolean
   /** Whether the person keeps published sites announced; without it they are. */
   readonly announcing?: () => boolean
   /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
@@ -107,7 +109,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -142,7 +144,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
   keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
+  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(earlierOpenPort !== undefined && { earlierOpenPort }) })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })

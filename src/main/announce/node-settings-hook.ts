@@ -54,10 +54,9 @@ export function clearNodeSettings (): void {
   current = NONE
 }
 
-/** What a change of a setting starts in core: the holds of the published sites, the router's port, and the node itself. */
+/** What a change of a setting starts in core: the holds of the published sites and the node itself. */
 export interface NodeSettingEffects {
   readonly publishingChanged: () => void
-  readonly portChanged: () => void
   readonly nodeChanged: (setting: NodeSetting) => void
 }
 
@@ -69,7 +68,6 @@ export function watchNodeSettings (settings: { readonly get: (key: SettingKey) =
   current.carryEarlier({ get: (key) => settings.get(key as SettingKey), reset: (key) => { settings.reset(key as SettingKey) } })
   current.onChange((setting) => {
     if (setting !== 'lookupService') effects.publishingChanged()
-    if (setting === 'announce') effects.portChanged()
     effects.nodeChanged(setting)
   })
 }

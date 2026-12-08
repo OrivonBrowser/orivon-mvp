@@ -1,9 +1,9 @@
 // What the publish port's tests share: a router the test answers by hand, a node that counts what it is asked, and a clock the test advances.
 
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
-import type { PortMapper } from '../../network/port-mapper.js'
+import type { MappingState } from '../../../../protocols/ipfs-node/reach.js'
+import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import type { PublishPortDeps } from '../publish-port.js'
-import { createPunchPort } from '../punch-port.js'
+import { PUNCH_PORTS, createPunchPort } from '../punch-port.js'
 
 export const LISTEN = 49_152 + 8000
 export const PUNCH = 52_000
@@ -40,7 +40,7 @@ export function world (over: Partial<PublishPortDeps> = {}): { deps: PublishPort
     mapper: r.mapper,
     node: { restart: async () => { node.restarts += 1; node.state = 'ready' }, ensure: async () => { node.ensures += 1 }, recycle: () => { node.recycles += 1 }, state: () => ({ state: node.state }) },
     store: { read: () => LISTEN, write: () => {} },
-    punch: createPunchPort({ binds: () => true, random: () => (PUNCH - 49_152) / 16_384 }),
+    punch: createPunchPort({ binds: () => true, random: () => (PUNCH - 49_152) / PUNCH_PORTS }),
     canPunch: () => settings.punches,
     tunnel: () => settings.tunnel,
     random: () => 0.5,

@@ -11,6 +11,7 @@ import type { Offered } from '../../../../integrations/host-offer-wire.js'
 import { IPFS_DECLARATION_ID } from '../../integration/declaration.js'
 import { IPFS_NODE_DECLARATION_ID } from '../../node/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../../lookup-service-offer.js'
+import { ROUTER_PORT_OFF, ROUTER_PORT_ON, ROUTER_PORT_VALUE } from '../../router-port-offer.js'
 
 /** The settings this reads: only whether the node may ask a lookup service. */
 export interface LookupSwitchSource {
@@ -20,9 +21,12 @@ export interface LookupSwitchSource {
 /** The switch as the text a page reads it as: the package's word for on or off. */
 const switchText = (settings: LookupSwitchSource): Readonly<Record<string, string>> => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF })
 
-/** The values of the node's host: the switch as it reads at each ask, for as long as the node's page runs. */
-export function lookupServiceValues (settings: LookupSwitchSource): OfferValues {
-  return () => switchText(settings)
+/** The person's earlier choice of opening a port on the router, as the browser's setting holds it; the node's page keeps it once, at its first start (`../../node/open-port-choice.ts`). */
+export type EarlierOpenPort = () => boolean
+
+/** The values of the node's host: the switch as it reads at each ask, for as long as the node's page runs, and the earlier choice of opening a port. */
+export function lookupServiceValues (settings: LookupSwitchSource, earlierOpenPort: EarlierOpenPort = () => true): OfferValues {
+  return () => ({ ...switchText(settings), [ROUTER_PORT_VALUE]: earlierOpenPort() ? ROUTER_PORT_ON : ROUTER_PORT_OFF })
 }
 
 /** The offer of a reader's host that starts now: no file, and the switch as it reads at each answer. */
@@ -40,9 +44,9 @@ export function lookupServiceOffer (settings: LookupSwitchSource): OfferMaker {
  * Lends the reader and the node of the package installed under `origin` the switch. A principal that cannot be made lends nothing: the reader then reads the switch as off, and the node starts on
  * the routing that asks the IPFS network alone.
  */
-export function lendLookupService (origin: string, settings: LookupSwitchSource): void {
+export function lendLookupService (origin: string, settings: LookupSwitchSource, earlierOpenPort?: EarlierOpenPort): void {
   const reader = integrationPrincipal(origin, IPFS_DECLARATION_ID)
   if (reader !== null) lendHostOffer(reader, lookupServiceOffer(settings))
   const node = integrationPrincipal(origin, IPFS_NODE_DECLARATION_ID)
-  if (node !== null) lendHostValues(node, lookupServiceValues(settings))
+  if (node !== null) lendHostValues(node, lookupServiceValues(settings, earlierOpenPort))
 }

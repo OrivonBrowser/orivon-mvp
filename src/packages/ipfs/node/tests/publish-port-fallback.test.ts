@@ -2,7 +2,7 @@
 // cause, for the rest of the run, and never in a way that sends the node back and forth between the two.
 
 import { describe, expect, it } from 'vitest'
-import { PUNCH_FAILURES } from '../../../protocols/ipfs-node/reach.js'
+import { PUNCH_FAILURES } from '../../../../protocols/ipfs-node/reach.js'
 import { createPublishPort } from '../publish-port.js'
 import { LISTEN, LISTENING, PUNCHING, world } from './publish-port-rig.test-helpers.js'
 

@@ -3,9 +3,9 @@
 // sends to it with a reset, and a packet reaches the node only after the node itself sent to that visitor from it. Durable: the trial bind and the
 // random source come in.
 
-/** The private range, which no service is assigned and a router keeps a port in when it maps a connection from it. */
+/** The private range, which no service is assigned and a router keeps a port in when it maps a connection from it; it ends where the package's `router` grant ends (`declaration.ts`), since a dial from a port is made under that grant. */
 export const FIRST_PUNCH_PORT = 49_152
-export const PUNCH_PORTS = 16_384
+export const PUNCH_PORTS = 16_000
 /** How many random ports are tried before there is none to hold. */
 const TRIES = 64
 

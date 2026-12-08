@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
-import type { PortMapper } from '../../network/port-mapper.js'
+import type { MappingState } from '../../../../protocols/ipfs-node/reach.js'
+import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import { YES_GRACE_MS, createPublishPort } from '../publish-port.js'
 import type { PublishPortDeps } from '../publish-port.js'
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
-import type { PortMapper } from '../../network/port-mapper.js'
+import type { MappingState } from '../../../../protocols/ipfs-node/reach.js'
+import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import { YES_GRACE_MS, createPublishPort } from '../publish-port.js'
 import type { PublishPortDeps } from '../publish-port.js'
-import { createPunchPort } from '../punch-port.js'
+import { PUNCH_PORTS, createPunchPort } from '../punch-port.js'
 
 const LISTEN = 49_152 + 8000
 const PUNCH = 52_000
@@ -26,7 +26,7 @@ function world (over: { binds?: (port: number) => boolean, random?: () => number
     mapper: mapper(),
     node: { restart: async () => { node.state = 'ready' }, ensure: async () => {}, recycle: () => { node.recycles += 1 }, state: () => ({ state: node.state }) },
     store: { read: () => LISTEN, write: () => {} },
-    punch: createPunchPort({ binds: (port) => { tried.push(port); return over.binds?.(port) ?? true }, random: over.random ?? (() => (PUNCH - 49_152) / 16_384) }),
+    punch: createPunchPort({ binds: (port) => { tried.push(port); return over.binds?.(port) ?? true }, random: over.random ?? (() => (PUNCH - 49_152) / PUNCH_PORTS) }),
     random: () => 0.5,
     now: () => clock.now,
     setTimer: (run, ms) => { const timer = { at: clock.now + ms, run }; timers.push(timer); return timer },
@@ -131,7 +131,7 @@ describe('the port a publishing node dials from, with the port it listens on', (
   })
 
   it('is never the port the node listens on, even when the random number lands on it', () => {
-    const w = world({ random: (() => { const fractions = [(LISTEN - 49_152) / 16_384, (PUNCH - 49_152) / 16_384]; let at = 0; return () => fractions[Math.min(at++, 1)] ?? 0 })() })
+    const w = world({ random: (() => { const fractions = [(LISTEN - 49_152) / PUNCH_PORTS, (PUNCH - 49_152) / PUNCH_PORTS]; let at = 0; return () => fractions[Math.min(at++, 1)] ?? 0 })() })
     w.settings.held = true
     expect(createPublishPort(w.deps).options()).toEqual({ publishPort: String(LISTEN), punchPort: String(PUNCH) })
     expect(w.tried).toEqual([PUNCH])

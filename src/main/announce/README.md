@@ -26,7 +26,7 @@ Announcing cannot be taken back, so the order of the checks is the design.
 `provide(cid)` does these, in this order, and the call ends at the first that says no:
 
 1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (its announce switch). A way is the
-   router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (its relay, no default). With neither the call is
+   router's port (the IPFS package's `tcp.router` grant) or a relay the person named (its relay, no default). With neither the call is
    `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
    instead, and announcing is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
@@ -39,8 +39,7 @@ Announcing cannot be taken back, so the order of the checks is the design.
    be reachable, whose address visitors and the network will see (this computer's, when the router's port is a way, and the relay's, to the visitors who come through
    it; when the build can punch, the sheet adds that a hole is punched in a router that opens no port), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. The yes is also what opens the router's port: after it, and before the node announces, the router is asked for the port and the node is
-   started with it (`onYes`; `../verifier/publish-port.ts`). A Not now, a folder the check holds back and a folder the site does not keep open nothing; a name of a folder
+   twice; `unprovide` forgets it, so announcing again is a new question. The node's page asks the router for its port itself, at each start of the node (`../../packages/ipfs/node/publish-port.ts`); `onYes` has nothing left to open. A Not now, a folder the check holds back and a folder the site does not keep open nothing; a name of a folder
    not yet announced is asked the same way, so it opens the port too. Publish anyway on the check's own sheet is not that yes: the check's sheet
    serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
    follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
