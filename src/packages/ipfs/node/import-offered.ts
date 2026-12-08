@@ -10,9 +10,14 @@ import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_REA
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
 import { refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../integrations/offer-wait.js'
+import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY } from '../earlier-node.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
+/** Where an offered file goes in the node's storage: the offer lists the repository's files under the folder the profile kept them in, and the storage holds them at its own root. */
+const storagePath = (path: string): string => path.startsWith(`${EARLIER_NODE_FOLDER}/`) ? path.slice(EARLIER_NODE_FOLDER.length + 1) : path
+/** Where an offered text is kept: the key's secret is the one the page reads as `KEY_SECRET_NAME`. */
+const keptName = (name: string): string => name === EARLIER_NODE_KEY ? KEY_SECRET_NAME : name
 /** Present in the storage while a copy runs, so a copy a quit cut short is redone and storage the node wrote is never written over. */
 export const IMPORTING_MARK = '.importing'
 
@@ -55,9 +60,10 @@ async function remove (fs: WasiFs, path: string): Promise<void> {
 async function copy (deps: ImportDeps, file: OfferedFile): Promise<number> {
   const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`)
   if (!response.ok || response.body === null) throw new Error(`the earlier node's ${String(response.status)}`)
-  const parent = parentOf(file.path)
+  const target = storagePath(file.path)
+  const parent = parentOf(target)
   if (parent !== '') await deps.fs.mkdir(parent, { recursive: true })
-  const handle = await deps.fs.open(file.path, 'w')
+  const handle = await deps.fs.open(target, 'w')
   let position = 0
   try {
     const reader = response.body.getReader()
@@ -71,7 +77,7 @@ async function copy (deps: ImportDeps, file: OfferedFile): Promise<number> {
   } finally {
     await handle.close()
   }
-  return (await deps.fs.stat(file.path)).size
+  return (await deps.fs.stat(target)).size
 }
 
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
@@ -90,8 +96,8 @@ const topOf = (path: string): string => path.includes('/') ? path.slice(0, path.
  * the attempt's own: its files and the folders the copy made for them both go, or the next start would find the storage holding something and refuse to carry into it.
  */
 async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
-  for (const file of offered.files) await remove(deps.fs, topOf(file.path)).catch(() => undefined)
-  for (const name of Object.keys(offered.values)) deps.forget(name)
+  for (const file of offered.files) await remove(deps.fs, topOf(storagePath(file.path))).catch(() => undefined)
+  for (const name of Object.keys(offered.values)) deps.forget(keptName(name))
   await remove(deps.fs, IMPORTING_MARK).catch(() => undefined)
 }
 
@@ -139,7 +145,7 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     await (await deps.fs.open(IMPORTING_MARK, 'w')).close()
     const held: OfferedFile[] = []
     for (const file of sealed.files) held.push({ path: file.path, size: await copy(deps, file) })
-    for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
+    for (const [name, value] of Object.entries(sealed.values)) deps.keep(keptName(name), value)
     await remove(deps.fs, IMPORTING_MARK)
     if (await say(deps, { ok: true, files: held })) return 'imported'
     await undo(deps, sealed)
