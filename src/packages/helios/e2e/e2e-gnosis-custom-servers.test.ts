@@ -1,15 +1,13 @@
-// The person chooses their own Gnosis Chain servers in Settings > Web3, and the light client asks them in place of Orivon's: the choice shows the
-// two lists, a bad address is refused in the row with the validator's words, the addresses the person adds are saved, and a read of the chain by
-// a page makes the client ask the fixtures at the paths that hold a key, never one of Orivon's Gnosis servers (their names are all pointed at a
-// listener that counts the connections made to it). The key shows nowhere (the list, the log, a bug report's preview), the state row says which
-// servers failed and that Orivon's are not asked instead, the report carries the choice and how many servers, and choosing Orivon's servers again
-// asks Orivon's and not the fixtures. The Ethereum choice is left alone throughout.
+// The person chooses their own Gnosis Chain servers on the Helios package's page (`orivon://integrations/GUI/orivon.helios`), and the light client asks them in place of Orivon's: the choice
+// opens the two fields, a bad address is refused in the page's words and saves nothing, the addresses the person gives are saved and the page says what it asks with the keys hidden, and a
+// read of the chain by a page makes the client ask the fixtures at the paths that hold a key, never one of Orivon's Gnosis servers (their names are all dialled, through the seam of the
+// integrations' own sockets, at a listener that counts the connections made to it). The key shows nowhere (the page, the log, the process output, a bug report's preview), the read fails closed
+// while the person's servers give no checkpoint, and choosing Orivon's servers again asks Orivon's and not the fixtures. The Ethereum choice is left alone throughout.
 //
-// The client itself is the build the manifest pins (resources/gnosis-light-client, put there by `node scripts/build/fetch-local-nodes.mjs`, or the folder
-// ORIVON_GNOSIS_LIGHT_CLIENT_DIR names). A run without it still checks the rows, the refusal, the saved settings and the state row's words
-// about the missing files, and that nothing is asked of any server; the requests the client makes need the build.
+// The client itself is the build the manifest pins (resources/gnosis-light-client, put there by `node scripts/build/fetch-local-nodes.mjs`, or the folder ORIVON_GNOSIS_LIGHT_CLIENT_DIR names).
+// A run without it still checks the form, the refusal, the saved choice and that nothing is asked of any server; the requests the client makes need the build.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-custom-servers.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-gnosis-custom-servers.test.ts
 import { createServer as createHttpServer } from 'node:http'
 import type { Server as HttpServer, ServerResponse } from 'node:http'
 import { createServer } from 'node:net'
@@ -22,13 +20,13 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, mainOutput, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import manifest from '../../../../resources/gnosis-light-client/gnosis-light-client.json'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { openSite } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
+import { openHeliosPage, savedChoice, shownWords } from './helios-page-support.js'
 
 const KEY = 'FAKE-KEY-0123456789abcdef'
 const MASK = '••••'
@@ -101,11 +99,11 @@ beforeAll(async () => {
   counter = await startCounter()
   execution = await startExecutionFixture()
   beacon = await startBeaconFixture()
+  // The integrations' sockets dial the declared name `host:443`; the seam makes each name of Orivon's Gnosis servers reach the counter, and a name no pattern names is refused before it is asked.
+  // The person's servers are loopback addresses, which the seam leaves alone.
   const names = hostsOf([...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis])
-  const rules = `${names.map((name) => `MAP ${name} 127.0.0.1:${String(counter.port)}`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
-  // The later `--host-resolver-rules` is the one in force: the names of Orivon's Gnosis servers lead to the counter, every other name to nowhere.
-  // The launch names fixtures (the packets' provider answers), so it is a test build, whose Gnosis client asks no beacon server for a checkpoint unless a suite opts in: this one proves what is asked.
-  const launched = await launchShell({ args: [`--host-resolver-rules=${rules}`], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1', ...(process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] === undefined ? {} : { ORIVON_GNOSIS_LIGHT_CLIENT_DIR: BUILD_DIR }) } })
+  const standIn = Object.fromEntries(names.map((name) => [`${name}:443`, counter.port]))
+  const launched = await launchShell({ args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_SERVERS: JSON.stringify(standIn), ...(process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] === undefined ? {} : { ORIVON_GNOSIS_LIGHT_CLIENT_DIR: BUILD_DIR }) } })
   app = launched.app
   chrome = launched.chrome
 }, 120_000)
@@ -117,25 +115,6 @@ afterAll(async () => {
   await new Promise<void>((resolve) => { counter.server.close(() => { resolve() }) })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-const row = (settings: Page, id: string): ReturnType<Page['locator']> => settings.locator(`#row-${id}`)
-
-async function listed (settings: Page, id: string): Promise<string> {
-  return ((await row(settings, id).locator('.host-list-item').allTextContents()).join(' '))
-}
-
-/** Types `address` into a list's field and presses Add. */
-async function add (settings: Page, id: string, address: string): Promise<void> {
-  await row(settings, id).locator('input.host-list-field').fill(address)
-  await row(settings, id).locator('button', { hasText: 'Add' }).click()
-}
-
-async function savedSettings (): Promise<Record<string, unknown>> {
-  const profile = profileDirOf(app)
-  if (profile === undefined) return {}
-  const file = JSON.parse(await readFile(join(profile, 'settings.json'), 'utf8').catch(() => '{}')) as { values?: Record<string, unknown> }
-  return file.values ?? {}
-}
 
 async function logText (): Promise<string> {
   const profile = profileDirOf(app)
@@ -150,14 +129,13 @@ async function reportPreview (): Promise<string> {
   await page.waitForSelector('#report-what')
   await page.fill('#report-what', 'Gnosis Chain does not follow my own servers')
   let preview = ''
-  await waitFor(async () => { preview = (await page?.locator('#report-preview').textContent()) ?? ''; return preview.includes('web3.gnosisServers') }, 20_000)
+  await waitFor(async () => { preview = (await page?.locator('#report-preview').textContent()) ?? ''; return preview.length > 0 }, 20_000)
   return preview
 }
 
 /**
- * Starts one read of the chain from a page that holds the code, opened in a tab of its own so that it is the tab in front (a page in a tab
- * behind another is not run), and says how the read stood after five seconds. The read starts the light client and waits for it to sync, which
- * it never does against a server that gives no checkpoint, so the page's call is left to end on its own.
+ * Starts one read of the chain from a page that holds the code, opened in a tab of its own so that it is the tab in front (a page in a tab behind another is not run), and says how the read
+ * stood after five seconds. The read starts the light client, which fails to start against a server that gives no checkpoint, so the page's call is left to end on its own.
  */
 async function readChain (): Promise<string> {
   await runCommand(chrome, 'tab.new')
@@ -175,100 +153,84 @@ async function readChain (): Promise<string> {
   }, CODE)
 }
 
-it(`the person's own Gnosis Chain servers are chosen in Settings and are the ones the light client asks (${hasBuild ? 'with the build' : 'no build in this run'})`, async () => {
-  const masked = `127.0.0.1:${String(execution.port)}/${MASK}`
-  const beaconMasked = `127.0.0.1:${String(beacon.port)}/${MASK}`
+it(`the person's own Gnosis Chain servers are chosen on the Helios page and are the ones the light client asks (${hasBuild ? 'with the build' : 'no build in this run'})`, async () => {
+  const masked = `http://127.0.0.1:${String(execution.port)}/${MASK}`
+  const beaconMasked = `http://127.0.0.1:${String(beacon.port)}/${MASK}`
 
-  // The choice is there from the start, with no list under it, and Ethereum's rows are not touched by it.
-  const settings = await openSettings(app, chrome, '/web3')
-  await settings.waitForSelector('#row-web3-gnosis-servers')
-  expect(await row(settings, 'web3-gnosis-servers').locator('select option').allTextContents()).toEqual(["Orivon's servers", 'Your own servers'])
-  expect(await row(settings, 'web3-gnosis-servers').locator('select').inputValue()).toBe('orivon')
-  expect(await row(settings, 'web3-gnosis-rpcs').count(), 'the list shows while Orivon\'s servers are chosen').toBe(0)
-  expect(await row(settings, 'web3-gnosis-beacon').count()).toBe(0)
-  expect(await row(settings, 'web3-gnosis-servers').textContent()).toMatch(/still checked on this computer/)
+  // The choice is there from the start, with no field under it, and Ethereum's form is not touched by it.
+  const page = await openHeliosPage(app, 'gnosis')
+  expect(await page.locator('input[name="gnosis-choice"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(['orivon', 'custom'])
+  expect(await page.locator('input[name="gnosis-choice"][value="orivon"]').isChecked()).toBe(true)
+  expect(await page.locator('#gnosis-own').isHidden(), 'the fields show while Orivon\'s servers are chosen').toBe(true)
+  expect(await page.locator('#gnosis-saved').textContent()).toBe('')
 
-  // Your own servers: both lists appear, Ethereum's do not.
-  await row(settings, 'web3-gnosis-servers').locator('select').selectOption('custom')
-  await settings.waitForSelector('#row-web3-gnosis-rpcs')
-  await settings.waitForSelector('#row-web3-gnosis-beacon')
-  expect(await row(settings, 'web3-eth-rpcs').count()).toBe(0)
-  expect(await row(settings, 'web3-eth-beacon').count()).toBe(0)
-  expect(await waitFor(async () => (await savedSettings())['web3.gnosisServers'] === 'custom')).toBe(true)
+  // Your own servers: both fields appear, Ethereum's do not.
+  await page.locator('input[name="gnosis-choice"][value="custom"]').check()
+  await page.waitForSelector('#gnosis-own', { state: 'visible' })
+  expect(await page.locator('#ethereum-own').isHidden(), 'Gnosis Chain\'s choice opened Ethereum\'s fields').toBe(true)
 
-  // A bad address is refused in the row, in the validator's words, and nothing is saved.
-  await add(settings, 'web3-gnosis-rpcs', 'ftp://gnosis.example/key')
-  expect(await waitFor(async () => (await row(settings, 'web3-gnosis-rpcs').locator('.problem').textContent()) === REFUSED_SCHEME)).toBe(true)
-  await add(settings, 'web3-gnosis-beacon', 'http://127.0.0.1:5052/beacon?key=1')
-  expect(await waitFor(async () => (await row(settings, 'web3-gnosis-beacon').locator('.problem').textContent()) === REFUSED_QUERY)).toBe(true)
-  expect(await listed(settings, 'web3-gnosis-rpcs')).toBe('')
-  expect(await listed(settings, 'web3-gnosis-beacon')).toBe('')
-  const refused = await savedSettings()
-  expect(refused['web3.gnosisRpcs'] ?? '', 'a refused address was saved').toBe('')
-  expect(refused['web3.gnosisBeacon'] ?? '').toBe('')
+  // A bad address is refused on the page, in the validator's words, and nothing is saved.
+  await page.locator('#gnosis-rpcs').fill('ftp://gnosis.example/key')
+  await page.locator('#gnosis-servers button[type="submit"]').click()
+  expect(await waitFor(async () => (await page.locator('#gnosis-problem').textContent()) === REFUSED_SCHEME)).toBe(true)
+  await page.locator('#gnosis-rpcs').fill('')
+  await page.locator('#gnosis-beacon').fill('http://127.0.0.1:5052/beacon?key=1')
+  await page.locator('#gnosis-servers button[type="submit"]').click()
+  expect(await waitFor(async () => (await page.locator('#gnosis-problem').textContent()) === REFUSED_QUERY)).toBe(true)
+  expect(await savedChoice(page, 'gnosis'), 'a refused address was saved').toBeNull()
+  expect(await page.locator('#gnosis-saved').textContent()).toBe('')
 
-  // The fixtures' addresses are accepted, listed with their keys hidden, and saved.
-  await add(settings, 'web3-gnosis-rpcs', execution.address)
-  expect(await waitFor(async () => (await listed(settings, 'web3-gnosis-rpcs')).includes(masked), 15_000)).toBe(true)
-  await add(settings, 'web3-gnosis-beacon', beacon.address)
-  expect(await waitFor(async () => (await listed(settings, 'web3-gnosis-beacon')).includes(beaconMasked), 15_000)).toBe(true)
-  expect((await row(settings, 'web3-gnosis-rpcs').textContent()) ?? '').not.toContain(KEY)
-  expect((await row(settings, 'web3-gnosis-beacon').textContent()) ?? '').not.toContain(KEY)
-  expect(await waitFor(async () => { const saved = await savedSettings(); return saved['web3.gnosisRpcs'] === execution.address && saved['web3.gnosisBeacon'] === beacon.address })).toBe(true)
-  expect((await savedSettings())['web3.ethServers'], 'Ethereum\'s choice moved with Gnosis Chain\'s').not.toBe('custom')
+  // The fixtures' addresses are accepted, the page says what it asks with the keys hidden, and the choice is saved whole.
+  await page.locator('#gnosis-rpcs').fill(execution.address)
+  await page.locator('#gnosis-beacon').fill(beacon.address)
+  await page.locator('#gnosis-servers button[type="submit"]').click()
+  let saved = ''
+  expect(await waitFor(async () => { saved = (await page.locator('#gnosis-saved').textContent()) ?? ''; return saved === `Asking: ${masked}, ${beaconMasked}` }, 15_000), `the page says it asks: ${saved}`).toBe(true)
+  expect(await shownWords(page), 'a key shows on the page').not.toContain(KEY)
+  expect(await page.locator('#gnosis-problem').textContent()).toBe('')
+  expect(JSON.parse(await savedChoice(page, 'gnosis') ?? 'null')).toEqual({ choice: 'custom', rpcs: execution.address, beacon: beacon.address, pending: [] })
+  expect(await savedChoice(page, 'ethereum'), 'Ethereum\'s choice moved with Gnosis Chain\'s').toBeNull()
   expect([execution.paths, beacon.paths], 'a server was asked before anything read the chain').toEqual([[], []])
 
   // A page reads the chain: with the build the client starts and asks the person's servers at the paths that hold the key, and fails closed.
   const reading = await readChain()
-  const state = '#row-web3-gnosis-state .value'
   if (hasBuild) {
     const asked = await waitFor(() => execution.paths.length > 0 && beacon.paths.length > 0, 60_000)
-    const said = (await settings.locator(state).textContent().catch(() => null)) ?? 'no state row'
-    const lines = (await logText()).split('\n').filter((line) => /gnosis|verifier/i.test(line)).slice(-8).join('\n')
-    expect(asked, `the read: ${reading}; the fixtures were asked ${JSON.stringify([execution.paths, beacon.paths])}; the state row says ${said}; the log says\n${lines}`).toBe(true)
+    const lines = (await logText()).split('\n').filter((line) => /gnosis|helios/i.test(line)).slice(-8).join('\n')
+    expect(asked, `the read: ${reading}; the fixtures were asked ${JSON.stringify([execution.paths, beacon.paths])}; the log says\n${lines}`).toBe(true)
     expect(execution.paths.every((path) => path === `/v3/${KEY}`) && execution.methods.includes('eth_chainId'), execution.paths.join(',')).toBe(true)
     expect(beacon.paths.every((path) => path.startsWith(`/beacon/${KEY}/eth/v1/beacon/`)), beacon.paths.join(',')).toBe(true)
-    let shown = ''
-    expect(await waitFor(async () => { shown = (await settings.locator(state).textContent()) ?? ''; return /^Failed: /.test(shown) && /Orivon's servers are not asked instead/.test(shown) }, 60_000), `the state row says ${shown}`).toBe(true)
-    expect(shown).toMatch(/Check the servers you set in Settings > Web3, or choose Orivon's servers there\./)
-    expect(shown).not.toContain(KEY)
-    const lined = await waitFor(async () => (await logText()).includes(`Gnosis light client asks your own servers: http://${masked}`), 20_000)
-    expect(lined, 'the main log says which servers the Gnosis client asks, masked').toBe(true)
-    expect(await logText()).toContain(`beacon http://${beaconMasked}`)
+    expect(reading, 'the read was answered although the servers give no checkpoint').not.toMatch(/^answered/)
   } else {
-    // An absent folder reads "is missing"; one that holds the files of another pin reads "is not the one this build pins".
-    let shown = ''
-    expect(await waitFor(async () => { shown = (await settings.locator(state).textContent()) ?? ''; return /^Failed: .*file index\.js (is missing|is not the one this build pins)/.test(shown) }, 30_000), `the state row says ${shown}`).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
     expect([execution.paths, beacon.paths], 'a server was asked with no client to ask it').toEqual([[], []])
-    expect(await logText()).not.toContain('Gnosis light client asks your own servers')
   }
+  // Orivon's servers are not asked in place of the person's, whatever the person's servers answer.
   expect(counter.connections, 'a connection reached the servers Orivon asks for Gnosis Chain').toEqual([])
   const log = await logText()
   expect(log, 'current.log holds a key').not.toContain(KEY)
+  expect(log, 'current.log holds an address of the servers').not.toContain(execution.address)
   expect(mainOutput(app), 'the main process output holds a key').not.toContain(KEY)
 
-  // A bug report says the choice and how many servers, never an address.
+  // A bug report holds no address and no key.
   const preview = await reportPreview()
-  expect(preview).toContain('"web3.gnosisServers": "custom"')
-  expect(preview.replace(/\s+/g, '')).toContain('"ownServers":{"ethereum":{"execution":0,"beacon":0},"gnosis":{"execution":1,"beacon":1}}')
-  expect(preview).not.toContain('web3.gnosisRpcs')
-  expect(preview).not.toContain('web3.gnosisBeacon')
   expect(preview).not.toContain(KEY)
-  if (hasBuild) expect(preview, 'the report\'s log has the masked line about the servers').toContain('Gnosis light client asks your own servers')
+  expect(preview).not.toContain(execution.address)
+  expect(preview).not.toContain(beacon.address)
 
-  // Back to Orivon's servers: the host starts afresh, Orivon's are asked and the fixtures are not.
-  await openSettings(app, chrome, '/web3')
+  // Back to Orivon's servers: the client is started afresh, Orivon's are asked and the fixtures are not.
+  const again = await openHeliosPage(app, 'gnosis')
   const before = [execution.paths.length, beacon.paths.length]
-  await row(settings, 'web3-gnosis-servers').locator('select').selectOption('orivon')
-  expect(await waitFor(async () => (await row(settings, 'web3-gnosis-rpcs').count()) === 0)).toBe(true)
-  // The default is not written: the choice is Orivon's again when the saved one is gone.
-  expect(await waitFor(async () => (await savedSettings())['web3.gnosisServers'] === undefined)).toBe(true)
+  await again.locator('input[name="gnosis-choice"][value="orivon"]').check()
+  await again.locator('#gnosis-servers button[type="submit"]').click()
+  expect(await waitFor(async () => ((await again.locator('#gnosis-saved').textContent()) ?? '') === '')).toBe(true)
+  expect(await waitFor(async () => (JSON.parse(await savedChoice(again, 'gnosis') ?? 'null') as { choice?: string } | null)?.choice === 'orivon')).toBe(true)
   if (hasBuild) {
     await readChain()
     expect(await waitFor(() => counter.connections.length > 0, 60_000), 'Orivon\'s Gnosis servers were not asked after the choice went back').toBe(true)
   }
   await delay(ABSENCE_SETTLE_MS)
   expect([execution.paths.length, beacon.paths.length], 'the fixtures were asked after the choice went back').toEqual(before)
-  expect((await savedSettings())['web3.gnosisRpcs'], 'the addresses stay saved while Orivon\'s servers are chosen').toBe(execution.address)
+  // The addresses stay in the page's fields while Orivon's servers are chosen, so choosing the person's again needs no retyping.
+  expect(JSON.parse(await savedChoice(again, 'gnosis') ?? 'null')).toMatchObject({ choice: 'orivon', rpcs: execution.address, beacon: beacon.address })
 }, QA_TEST_TIMEOUT_MS * 4)
