@@ -81,11 +81,12 @@ function idAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: Conte
   }
 }
 
-/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id or a key, a DNS name's published value, or a file named by its own pointer. */
+/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id (an Arweave transaction id too) or a key, a DNS name's published value, or a file named by its own pointer. */
 export function recordAddressOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordAddress | undefined {
   const { pointer } = record
   if ('cid' in pointer) return idAddress(record, pointer, pointer.cid, true)
   if ('key' in pointer) return idAddress(record, pointer, pointer.key, true)
+  if (pointer.kind === 'arweave') return idAddress(record, pointer, pointer.id, true)
   if (pointer.kind === 'dnslink') {
     const id = pointer.target === undefined ? undefined : publishedId(pointer.target)
     return id === undefined ? undefined : idAddress(record, pointer, id, false)
