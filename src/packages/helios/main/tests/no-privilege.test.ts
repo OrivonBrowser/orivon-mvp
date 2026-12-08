@@ -15,7 +15,7 @@ const BUILTINS = 'src/main/integrations/builtins/'
 const LISTS_THE_PACKETS = 'src/packages/preinstalled.ts'
 
 const NAMES_THE_ROW = /builtin:helios|builtin-ethereum|\bHELIOS_(?:ID|PACKET|NAME|ADDRESS|ORIGIN|DECLARATION\w*)\b|packages\/helios|helios\.orivon\.eth|orivon\.helios/
-const HELIOS: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: /(?!)/, aboutType: /provides:\s*\[[^\]]*(?:ETH|SEPOLIA|HOODI)_NET_0_|provides\.includes\(['"](?:ETH|SEPOLIA|HOODI)_NET_0_/ }
+const HELIOS: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: /(?!)/, aboutType: /provides:\s*\[[^\]]*(?:ETH|SEPOLIA|HOODI|GNOSIS)_NET_0_|provides\.includes\(['"](?:ETH|SEPOLIA|HOODI|GNOSIS)_NET_0_/ }
 
 const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text, HELIOS, wholeFile)
 

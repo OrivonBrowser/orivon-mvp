@@ -78,8 +78,8 @@ describe('the packages this build ships', () => {
   it('gather the Gnosis node in Default nodes (the Bitcoin and prices nodes are rows of the packet that holds that name), the other services keeping a package each, and hold no search engine, which a site\'s package does', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     expect(rows.filter((row) => row.type === 'search')).toEqual([])
-    expect(of('builtin:gnosis-light-client')).toBe('orivon.nodes')
-    expect([...new Set(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes').map((row) => row.id))]).toEqual(['builtin:gnosis-light-client'])
+    expect(of('builtin:gnosis-light-client')).toBeUndefined()
+    expect(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes')).toEqual([])
     expect(of('builtin:thorchain')).toBe('orivon.thorchain')
     expect(of('builtin:ethfs')).toBe('orivon.ethfs')
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()

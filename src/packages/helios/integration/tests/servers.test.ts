@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
-import { CARRY_KEY, ORIVON_SERVERS, SETTINGS_KEY, ServersWaiting, effectiveServers, holdsSettings, parseSettings, readCarryNote, readSettings, sameServers, saveSettings } from '../servers.js'
+import { CARRY_KEY, GNOSIS_SETTINGS_KEY, ORIVON_SERVERS, SETTINGS_KEY, isOrivonsChoice, settingsKeyOf, ServersWaiting, effectiveServers, holdsSettings, parseSettings, readCarryNote, readSettings, sameServers, saveSettings } from '../servers.js'
 import { addressProblem, isReached, isThisComputer, settingsProblem } from '../server-checks.js'
 
 function memory (): Pick<Storage, 'getItem' | 'setItem'> & { readonly values: Map<string, string> } {
@@ -106,5 +106,24 @@ describe('what the package reaches', () => {
     expect(settingsProblem(['a', 'b', 'c', 'd', 'e'].map((name) => `https://${name}.example.com`).join('\n'), '')).toMatch(/At most 4/)
     expect(settingsProblem('nonsense', '')).toMatch(/not an address/)
     expect(settingsProblem('', 'https://beacon.example.com/?key=1')).toMatch(/\?/)
+  })
+})
+
+describe('the choice of each chain', () => {
+  it('keeps Ethereum\'s and Gnosis Chain\'s choices apart: a save for one is never read for the other', () => {
+    const storage = memory()
+    saveSettings(storage, own, 'gnosis')
+    expect([...storage.values.keys()]).toEqual([GNOSIS_SETTINGS_KEY])
+    expect(readSettings(storage, 'gnosis')).toEqual(own)
+    expect(readSettings(storage)).toEqual(ORIVON_SERVERS)
+    expect(holdsSettings(storage)).toBe(false)
+    expect(holdsSettings(storage, 'gnosis')).toBe(true)
+    expect(settingsKeyOf('ethereum')).toBe(SETTINGS_KEY)
+  })
+
+  it('takes Orivon\'s servers and nothing waiting for no choice at all', () => {
+    expect(isOrivonsChoice(ORIVON_SERVERS)).toBe(true)
+    expect(isOrivonsChoice(own)).toBe(false)
+    expect(isOrivonsChoice({ ...ORIVON_SERVERS, pending: ['execution'] })).toBe(false)
   })
 })

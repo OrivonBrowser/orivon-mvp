@@ -3,13 +3,13 @@ import { clearHostOffers, hostOfferOf } from '../../../../main/integration-host/
 import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
-import { SETTINGS_VALUE } from '../../integration/carry.js'
+import { GNOSIS_VALUE, SETTINGS_VALUE } from '../../integration/carry.js'
 import { HELIOS_DECLARATION_ID } from '../../integration/declaration.js'
 import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from '../index.js'
 import type { HeliosInputs } from '../index.js'
 import type { EarlierKey, SwitchRow } from '../carry.js'
 
-const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false }
+const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '', 'web3.nodeLightClient': true, 'web3.lightClient': true, 'web3.lightClientCarried': false }
 const ORIGIN = originOf(HELIOS_PACKET)
 const PRINCIPAL = integrationPrincipal(ORIGIN, HELIOS_DECLARATION_ID) as string
 
@@ -88,13 +88,26 @@ describe('the earlier server settings, lent to the package\'s page', () => {
     const offer = await offerOf() as HostOffer
     expect(resets).toEqual([])
     await offer.imported({ ok: true, files: [] })
-    expect(resets).toEqual(['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon'])
+    expect(resets).toEqual(['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon', 'web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon'])
     expect(values['web3.ethRpcs']).toBe('')
     expect(said).toHaveLength(1)
     expect(said[0]).toContain('1 servers, 0 not carried')
     expect(said[0]).not.toContain('example.com')
     expect(refused).toEqual([])
     expect(await offerOf()).toBeUndefined()
+  })
+
+  it('offers Gnosis Chain\'s servers as a text of their own, names the ones it cannot reach by their masked form, and forgets all six settings once the page holds them', async () => {
+    const { values, resets, said } = install({ 'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': 'https://rpc.gnosischain.com/key\nhttp://192.168.1.20:8545' })
+    const offer = await offerOf() as HostOffer
+    expect(JSON.parse(offer.offered.values[GNOSIS_VALUE] as string)).toEqual({ choice: 'custom', rpcs: 'https://rpc.gnosischain.com/key', beacon: '', pending: [] })
+    expect(settingsOf(offer)).toMatchObject({ choice: 'orivon', rpcs: '', beacon: '' })
+    expect(settingsOf(offer).skipped).toHaveLength(1)
+    await offer.imported({ ok: true, files: [] })
+    expect(resets).toEqual(['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon', 'web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon'])
+    expect(values['web3.gnosisServers']).toBe('orivon')
+    expect(said[0]).toContain('1 servers, 1 not carried')
+    expect(said[0]).not.toContain('gnosischain.com')
   })
 
   it('names the partial carry in the report, with a reason and no address', async () => {
@@ -147,6 +160,13 @@ describe('the earlier switch', () => {
     expect(values['web3.lightClient']).toBe(false)
     expect(values['web3.lightClientCarried']).toBe(true)
     expect(said).toEqual(['[orivon][helios] the earlier switch was carried: the package starts off'])
+  })
+
+  it('switches the rows off when only Gnosis Chain\'s earlier switch was off: one row answers both chains', () => {
+    const { switched, values } = install({ 'web3.nodeLightClient': false })
+    expect(switched).toEqual([ROW.id])
+    expect(values['web3.lightClientCarried']).toBe(true)
+    expect(values['web3.nodeLightClient']).toBe(false)
   })
 
   it('leaves the rows on when the earlier switch was on', () => {

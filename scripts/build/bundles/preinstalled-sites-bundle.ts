@@ -125,7 +125,7 @@ function filesOf (root: string, listing: PacketListing, content: PacketContent):
     try {
       return [path, new Uint8Array(readFileSync(resolve(root, source)))] as const
     } catch (error) {
-      throw new Error(`${listing.name}: ${source} cannot be read (${error instanceof Error ? error.message : String(error)}); node scripts/build/fetch-bundled-extensions.mjs fetches the files a package carries that the repository does not hold`)
+      throw new Error(`${listing.name}: ${source} cannot be read (${error instanceof Error ? error.message : String(error)}); node scripts/build/fetch-bundled-extensions.mjs and node scripts/build/fetch-local-nodes.mjs fetch the files a package carries that the repository does not hold`)
     }
   }))
 }

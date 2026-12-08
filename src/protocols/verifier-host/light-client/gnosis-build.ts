@@ -23,7 +23,7 @@ export function glueModuleUrl (source: Buffer): string {
 /** The Helios client of the package, as its glue exports it: methods named in snake case, each taking and giving what Helios's TypeScript wrapper hands it. */
 type Client = Readonly<Record<string, (...args: unknown[]) => unknown>>
 
-interface Glue {
+export interface Glue {
   readonly initSync: (input: { readonly module: WebAssembly.Module }) => unknown
   readonly EthereumClient: new (executionRpc: string, verifiableApi: undefined, consensusRpc: string, network: string, checkpoint: string, dbType: string) => Client
 }
@@ -111,7 +111,7 @@ export class GnosisProvider implements Helios {
   }
 }
 
-function glueOf (namespace: unknown): Glue {
+export function glueOf (namespace: unknown): Glue {
   const found = namespace as Partial<Record<keyof Glue, unknown>>
   if (typeof found.initSync !== 'function' || typeof found.EthereumClient !== 'function') throw new PinMismatch(`${GNOSIS_GLUE} does not export initSync and EthereumClient`)
   return namespace as Glue
@@ -130,9 +130,12 @@ export async function loadGnosisBuild (build: ClientBuild, seams: GnosisSeams = 
   const importGlue = seams.importGlue ?? (async (source: Buffer) => await import(/* @vite-ignore */ glueModuleUrl(source)) as unknown)
   const module = glueOf(await importGlue(glue))
   module.initSync({ module: await compile(wasm) })
-  return {
-    start: (options) => new GnosisProvider(new module.EthereumClient(options.executionRpc, undefined, options.consensusRpc, 'gnosis', options.checkpoint, 'config'))
-  }
+  return { start: (options) => startGnosisClient(module, options) }
+}
+
+/** The client of the glue `module` (already given its compiled WebAssembly), over the two servers and the checkpoint of `options`. */
+export function startGnosisClient (module: Glue, options: ClientOptions): Helios {
+  return new GnosisProvider(new module.EthereumClient(options.executionRpc, undefined, options.consensusRpc, 'gnosis', options.checkpoint, 'config'))
 }
 
 /**

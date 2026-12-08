@@ -10,6 +10,7 @@ import { withTimeout } from '../../resolution/timing.js'
 import { CHAIN_PARAMS } from '../chain-params.js'
 import type { WebFetch } from '../egress.js'
 import { CLIENT_FACTORIES } from './client-factories.js'
+import type { ClientFactory } from './client-factories.js'
 import type { Helios } from './client-factories.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
 import { checkChain, wrongChainText } from './chain-check.js'
@@ -125,13 +126,13 @@ export type CheckpointRenewal = () => Promise<string | undefined>
  * `renewal`, for a client whose servers bootstrap only a checkpoint finalized minutes ago (a test network's), is asked for the checkpoint
  * at each start and each retry, so a retry begins from one the servers still hold; without it the config's checkpoint is used every time.
  */
-export function startHeliosLightClient (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | ClientLane = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE, renewal?: CheckpointRenewal): LightClient {
+export function startHeliosLightClient (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | ClientLane = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE, renewal?: CheckpointRenewal, factory?: ClientFactory): LightClient {
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')
   const network = config.network ?? 'mainnet'
   const chain = CHAIN_PARAMS[network]
-  const makeClient = CLIENT_FACTORIES[network]
+  const makeClient = factory ?? CLIENT_FACTORIES[network]
   if (makeClient === undefined) throw new Error(`this build has no light client for ${chain.name}`)
   installTimerScope()
   installHeliosClock()

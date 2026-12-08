@@ -19,7 +19,7 @@ afterEach(() => {
 
 /** A profile whose light clients were switched off, with the rows the registry holds right now, as the boot wires it. */
 function boot (held: { loaded?: boolean } = {}) {
-  const values: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': false, 'web3.lightClientCarried': false }
+  const values: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '', 'web3.nodeLightClient': true, 'web3.lightClient': false, 'web3.lightClientCarried': false }
   const rows: SwitchRow[] = []
   const switched: string[] = []
   const state = { loaded: held.loaded ?? true }

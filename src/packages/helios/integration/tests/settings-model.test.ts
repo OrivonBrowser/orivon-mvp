@@ -61,7 +61,7 @@ describe('what saving the form does', () => {
 
 describe('the package\'s page', () => {
   it('holds the form, the carry\'s place and the one script, and the choices in the words of the settings', () => {
-    for (const piece of ['id="servers"', 'id="carry"', 'id="rpcs"', 'id="beacon"', 'name="choice" value="custom"', "Orivon's servers", 'Your own servers', 'Up to four addresses', 'Optional. Helios starts from a recent checkpoint']) expect(HELIOS_ABOUT_PAGE).toContain(piece)
+    for (const piece of ['id="carry"', 'id="ethereum-servers"', 'id="ethereum-rpcs"', 'id="ethereum-beacon"', 'name="ethereum-choice" value="custom"', 'id="gnosis-servers"', 'id="gnosis-rpcs"', 'id="gnosis-beacon"', 'name="gnosis-choice" value="custom"', 'Orivon\'s Gnosis Chain servers', "Orivon's servers", 'Your own servers', 'Up to four addresses', 'Optional. Helios starts from a recent checkpoint']) expect(HELIOS_ABOUT_PAGE).toContain(piece)
     expect(HELIOS_ABOUT_PAGE).toContain(`<script src="${HELIOS_GUI_SCRIPT_PATH}"></script>`)
     expect(HELIOS_ABOUT_PAGE).not.toMatch(/<script>/)
   })

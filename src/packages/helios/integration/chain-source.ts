@@ -7,11 +7,14 @@ import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { startHeliosLightClient } from '../../../protocols/verifier-host/light-client/light-client.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../../../protocols/verifier-host/pace.js'
+import { GNOSIS_IDLE_MS, NO_CHECKPOINT } from '../../../protocols/verifier-host/protocol.js'
 import type { FromHost, LightClientConfig, LightClientState } from '../../../protocols/verifier-host/protocol.js'
+import type { ClientFactory } from '../../../protocols/verifier-host/light-client/client-factories.js'
 import type { LightClient } from '../../../protocols/verifier-host/service.js'
 import { createCcipRequest } from './ccip.js'
 import { SERVERS, checkpointsOf } from './checkpoints.js'
-import type { CheckpointReading, CheckpointStore, EthereumNetwork } from './checkpoints.js'
+import type { CheckpointReading, CheckpointStore, HeliosNetwork, NetworkServers } from './checkpoints.js'
+import { gnosisCheckpoints } from './gnosis-checkpoints.js'
 import { ServersWaiting } from './servers.js'
 import type { ServersInUse } from './servers.js'
 
@@ -19,14 +22,22 @@ import type { ServersInUse } from './servers.js'
 export const IDLE_MS = 10 * 60_000
 /** The longest wait between two tries of a test network's client that failed to start: its consensus server bootstraps a checkpoint for about a minute in every epoch. */
 const TESTNET_RETRY_MS = 30_000
+/**
+ * Gnosis Chain's client asks a server every five second slot for as long as it runs, so it is stopped after `GNOSIS_IDLE_MS` without a read, sooner than Ethereum's. The first read waits for it to
+ * sync within the read's own deadline, for at most `GNOSIS_SYNC_WAIT_MS` (the checkpoint is fetched first, then the sync takes a few seconds); a start that fails answers the waiting read with its
+ * reason at once, and the tries go on behind it.
+ */
+const GNOSIS_SYNC_WAIT_MS = 20_000
 
 export interface ChainSourceDeps {
-  readonly network: EthereumNetwork
+  readonly network: HeliosNetwork
   /** The page's `fetch`, as the browser gave it, before the light client puts its own in front. */
   readonly fetch: WebFetch
   readonly store: CheckpointStore
   readonly now?: () => number
   readonly idleMs?: number
+  /** Makes the clients of a chain whose build is not the one the verifier's light client knows: Gnosis Chain's, loaded from the package's own files (`gnosis-build.ts`). */
+  readonly factory?: ClientFactory
   /** Starts a client; the verifier's, unless a test stands one in. */
   readonly start?: typeof startHeliosLightClient
   /**
@@ -46,12 +57,20 @@ export type ChainSource = EthSource & { readonly release: () => void, readonly c
 export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const { network, fetch, store } = deps
   const now = deps.now ?? Date.now
-  const idleMs = deps.idleMs ?? IDLE_MS
+  const gnosis = network === 'gnosis'
+  const idleMs = deps.idleMs ?? (gnosis ? GNOSIS_IDLE_MS : IDLE_MS)
   const start = deps.start ?? startHeliosLightClient
   /** The servers the running client was started with; the checkpoint's voices follow them. */
   let chosen: ServersInUse | undefined
-  const checkpoints = checkpointsOf({ network, fetch, store, now, servers: () => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true }), ...(deps.test === undefined ? {} : { test: deps.test }) })
-  const pace = network === 'mainnet' ? DIRECT_LIGHT_CLIENT_PACE : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
+  const serversNow = (): NetworkServers & { readonly sole?: boolean } => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true })
+  const checkpoints = network === 'gnosis'
+    ? gnosisCheckpoints({ fetch, now, servers: serversNow })
+    : checkpointsOf({ network, fetch, store, now, servers: serversNow, ...(deps.test === undefined ? {} : { test: deps.test }) })
+  const pace = network === 'mainnet'
+    ? DIRECT_LIGHT_CLIENT_PACE
+    : gnosis
+      ? { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS, releaseOnFailure: true }
+      : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
 
   let running: Promise<LightClient> | undefined
   let state: LightClientState = { state: 'starting' }
@@ -78,7 +97,8 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         throw error instanceof ServersWaiting ? new ResolutionError('unavailable', error.message) : error
       }
       const using = chosen ?? SERVERS[network]
-      const checkpoint = await checkpoints.start()
+      // Gnosis Chain's client is given no checkpoint of the release's: it asks for one at each start and each retry (`renew`), and fails closed when none can be had.
+      const checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
       const own = chosen?.own
       const config: LightClientConfig = {
         executionRpcs: using.executionRpcs,
@@ -87,7 +107,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
         ...(network === 'mainnet' ? {} : { network })
       }
-      return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew())
+      return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
     })()
     try {
       return await running
@@ -127,7 +147,8 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     provider: through((client) => client.provider),
     servers: through((client) => client.serverReads),
     status: () => state,
-    ccipRequest: createCcipRequest(fetch),
+    // Gnosis Chain follows no offchain lookup: a call is told not to follow one (`ccipRead` false), and answers its revert data.
+    ccipRequest: gnosis ? async () => { throw new ResolutionError('unavailable', 'Gnosis Chain follows no offchain lookup') } : createCcipRequest(fetch),
     by: 'helios',
     release,
     checkpointReading: checkpoints.reading

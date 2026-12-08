@@ -11,13 +11,23 @@ export const HELIOS_VERSION = '1.0.0'
 export const HELIOS_APP_ID = 'orivon.helios'
 /** The name the person reads on the package's card and on its row. */
 export const HELIOS_NAME = 'Helios'
-export const HELIOS_SUMMARY = 'The light client that reads Ethereum for the browser and checks what it answers.'
+export const HELIOS_SUMMARY = 'The light clients that read Ethereum and Gnosis Chain for the browser and check what they answer.'
 
-/** The codes the node answers: Ethereum's, and the two test networks' (`browserOnly`: only the browser's own wallet and payments ask them). */
+/** The codes the node answers: Ethereum's, the two test networks' (`browserOnly`: only the browser's own wallet and payments ask them) and Gnosis Chain's. */
 export const ETHEREUM_CODE = 'ETH_NET_0_1'
 export const SEPOLIA_CODE = 'SEPOLIA_NET_0_1'
 export const HOODI_CODE = 'HOODI_NET_0_1'
-export const HELIOS_CODES = [ETHEREUM_CODE, SEPOLIA_CODE, HOODI_CODE] as const
+/** Gnosis Chain's: answered by Orivon's own build of Helios, started by the first read; the Swarm node reads its chain through it. */
+export const GNOSIS_CODE = 'GNOSIS_NET_0_1'
+export const HELIOS_CODES = [ETHEREUM_CODE, SEPOLIA_CODE, HOODI_CODE, GNOSIS_CODE] as const
+
+/**
+ * Where Gnosis Chain's two files are served and the packet lists them: the folder is named for the frames of the glue (`GNOSIS_FRAME` in `clock.ts`, which a unit holds equal), which is how a read of the time
+ * is told to be that build's. The files are Orivon's own build of Helios, fetched into `resources/gnosis-light-client/` by `scripts/build/fetch-local-nodes.mjs` and carried by the packet as they are.
+ */
+export const GNOSIS_FOLDER = '/orivon-helios-gnosis'
+export const GNOSIS_GLUE_PATH = `${GNOSIS_FOLDER}/index.js`
+export const GNOSIS_WASM_PATH = `${GNOSIS_FOLDER}/index_bg.wasm`
 
 export const HELIOS_DECLARATION_ID = 'helios'
 export const HELIOS_ENTRY = 'helios.html'

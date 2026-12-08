@@ -49,14 +49,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     gui: true
   },
   single('builtin:nym', 'orivon.nym', 'Nym'),
-  {
-    name: 'orivon.nodes',
-    title: 'Default nodes',
-    summary: 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.',
-    mark: 'orivon',
-    // The Bitcoin and prices nodes are rows of the packet that holds this name; the table keeps the rows core still describes under it.
-    rows: ['builtin:gnosis-light-client']
-  },
   // The protocol integration and its Load sites from row are rows of the packet that holds this name; the table keeps the node row core still describes under it.
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs'] },
   // The THORNode node is a row of the packet that holds this name; the table keeps the facilitator row core still describes under it.

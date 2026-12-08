@@ -12,7 +12,7 @@ export const NODES_VERSION = '1.0.0'
 export const NODES_APP_ID = 'orivon.nodes'
 /** The title the package's card carries, and the line under it. */
 export const NODES_NAME = 'Default nodes'
-export const NODES_SUMMARY = 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.'
+export const NODES_SUMMARY = 'The nodes the browser reads Bitcoin and Chainlink prices from.'
 
 /** The code the Bitcoin node answers. */
 export const BITCOIN_CODE = 'BTC_NET_0_1'

@@ -38,7 +38,6 @@ import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } f
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
-import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
@@ -149,9 +148,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, keeps, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
   seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env)]) {
-    standards.providers.add(provider)
-  }
+  standards.providers.add(createWeb3ScoreProvider(websiteScore, env))
   // A test build's suite may stand a node of its own first among the rows of the codes it lists.
   const fixtureNode = fixtureNodeProvider(env)
   if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })

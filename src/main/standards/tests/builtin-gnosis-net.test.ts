@@ -6,7 +6,6 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { BUILTIN_CONNECTION, BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
-import { GNOSIS_LIGHT_CLIENT_ID } from '../../integrations/builtins/network-nodes.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -177,8 +176,8 @@ describe('GNOSIS_NET_0_1 over the Gnosis Chain light client', () => {
     expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
-  it('is rated by Orivon like the Ethereum light client, and stands behind the registry row of Gnosis Chain\'s client', () => {
+  it('is rated by Orivon like the Ethereum light client, and no row of the registry stands behind it', () => {
     expect(BUILTIN_CONNECTION[GNOSIS_NET_PROVIDER_ID]).toBe(2)
-    expect(BUILTIN_ROW_PROVIDERS[GNOSIS_LIGHT_CLIENT_ID]).toBe(GNOSIS_NET_PROVIDER_ID)
+    expect(Object.values(BUILTIN_ROW_PROVIDERS)).not.toContain(GNOSIS_NET_PROVIDER_ID)
   })
 })

@@ -1,22 +1,25 @@
 // The functions of one Ethereum code (`ETH_NET_0_1`, or a test network's), over the source that answers its reads. Each function says which JSON-RPC method it asks and how the reply
 // becomes what the module declares (`NET_FUNCTIONS`, shared with the browser's own provider), and the source is the light client: an answer it checked is said proven beside the
 // answer, never inside it, and the router hands that to a caller that asked for proof. A failure is told the way the module reads it: a refusal the page makes (`invalid`, which ends
-// the router's walk), a range or a count that is too large (`limit`, which the install's tests of the code ask for), or a throw, which is `unavailable` for a read and `timeout` for the send.
+// the router's walk), a range or a count that is too large (`limit`, from `host.limit`: an error that only carries the code reads to the asker as any other failure), or a throw, which is `unavailable` for a read and `timeout` for the send.
 import type { IntegrationCallContext, IntegrationFunction, IntegrationImplementation, OrivonIntegrationHost } from '../../../contracts/index.js'
 import { UNPROVEN_HISTORY, NET_FUNCTIONS, outcomeOf } from '../../../main/standards/builtin-providers/eth-answers.js'
 import type { EthFailure } from '../../../main/standards/builtin-providers/eth-answers.js'
 import { answerEthRpc } from '../../../protocols/verifier-host/eth-rpc.js'
 import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
 import type { HostRequest } from '../../../protocols/verifier-host/protocol.js'
-import type { EthereumNetwork } from './checkpoints.js'
+import type { HeliosNetwork } from './checkpoints.js'
 
 type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
 
+/** The functions of `GNOSIS_NET_0_1`: the ones of `ETH_NET_0_1` it declares, nothing else is asked. */
+export const GNOSIS_FUNCTIONS: ReadonlySet<string> = new Set(['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'call', 'getLogs', 'getTransactionReceipt', 'sendRawTransaction'])
+
 export interface ChainDeps {
-  readonly host: Pick<OrivonIntegrationHost, 'refusal' | 'unavailable'>
+  readonly host: Pick<OrivonIntegrationHost, 'refusal' | 'limit' | 'unavailable'>
   readonly source: EthSource
-  /** A test network; absent is Ethereum's own. */
-  readonly network?: Exclude<EthereumNetwork, 'mainnet'>
+  /** A test network, or Gnosis Chain; absent is Ethereum's own. */
+  readonly network?: Exclude<HeliosNetwork, 'mainnet'>
   readonly now?: () => number
 }
 
@@ -37,6 +40,7 @@ function reporting (source: EthSource, progress: IntegrationCallContext['progres
 export function createChainImplementation (deps: ChainDeps): IntegrationImplementation {
   const { host, source } = deps
   const now = deps.now ?? Date.now
+  const gnosis = deps.network === 'gnosis'
 
   /**
    * The failure as the page tells it. A `limit` carries its own code: a node's install tests it with a log range that is too wide, and a call the browser routes
@@ -44,13 +48,13 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
    */
   const refused = ({ code, words }: EthFailure): Error => {
     if (code === 'invalid') return host.refusal(words ?? 'the request was refused')
-    if (code === 'limit') return Object.assign(new Error(words ?? 'the request asks for more than the light client answers at once'), { code: 'limit' })
+    if (code === 'limit') return host.limit(words ?? 'the request asks for more than the light client answers at once')
     if (words !== undefined) return host.unavailable(words)
     return new Error(code === 'timeout' ? 'the call took too long' : 'no provider can answer this call now')
   }
 
   const answer = async (fn: string, args: readonly unknown[], context: IntegrationCallContext): Promise<unknown> => {
-    const read = NET_FUNCTIONS[fn]
+    const read = gnosis && !GNOSIS_FUNCTIONS.has(fn) ? undefined : NET_FUNCTIONS[fn]
     if (read === undefined) throw new Error('no provider can answer this call now')
     // A transaction no network takes is refused here, before a client is started: the install's tests of the code run with no network.
     if (fn === 'sendRawTransaction' && !isTransactionEnvelope(args[0])) throw host.refusal('these bytes are not a signed transaction')
@@ -65,7 +69,8 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
       method: asked.method,
       params: asked.params,
       ...(deps.network === undefined ? {} : { network: deps.network }),
-      ...(asked.ccipRead === false ? { ccipRead: false } : {}),
+      // Gnosis Chain follows no offchain lookup: a call is told not to, and its revert data is the answer.
+      ...(asked.ccipRead === false || (gnosis && fn === 'call') ? { ccipRead: false } : {}),
       ...(Number.isFinite(context.deadlineAt) ? { deadlineMs: Math.max(0, context.deadlineAt - now()) } : {}),
       // Older history is answered by the servers only for a caller that asked `'with'`: one that did not, or that asked `'only'`, is answered by what the client proves.
       ...(context.proof === 'with' && UNPROVEN_HISTORY.has(fn) ? { unprovenHistory: true as const } : {})
@@ -75,7 +80,7 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
     if (reply.ok && reply.answeredBy.proven) context.prove(reply.answeredBy.block)
     let outcome: ReturnType<typeof outcomeOf>
     try {
-      outcome = outcomeOf(fn, reply)
+      outcome = outcomeOf(fn, reply, gnosis ? 'gnosis' : 'ethereum')
     } catch (error) {
       throw isInvalid(error) ? host.refusal('the answer does not have the declared shape') : error
     }
@@ -83,5 +88,5 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
     throw refused(outcome.failure)
   }
 
-  return Object.fromEntries(Object.keys(NET_FUNCTIONS).map((fn): [string, IntegrationFunction] => [fn, async (context, ...args) => await answer(fn, args, context)]))
+  return Object.fromEntries(Object.keys(NET_FUNCTIONS).filter((fn) => !gnosis || GNOSIS_FUNCTIONS.has(fn)).map((fn): [string, IntegrationFunction] => [fn, async (context, ...args) => await answer(fn, args, context)]))
 }

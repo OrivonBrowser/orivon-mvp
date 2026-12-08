@@ -42,8 +42,8 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 4).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 3).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.ethfs'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -80,10 +80,8 @@ describe('the built-in packages', () => {
     expect(list.filter((each) => each.members.some((member) => member.type === 'search'))).toEqual([])
   })
 
-  it('make one package of the nodes the table still holds under Default nodes (Gnosis; the Bitcoin and prices nodes belong to a packet), leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
-    const nodes = named(list, 'orivon.nodes')
-    expect(nodes?.title).toBe('Default nodes')
-    expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:gnosis-light-client'])
+  it('hold no package of Default nodes (the Bitcoin, prices and Gnosis Chain nodes belong to packets), leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
+    expect(named(list, 'orivon.nodes')).toBeUndefined()
     expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
     expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
   })
@@ -103,9 +101,9 @@ describe('the built-in packages', () => {
 })
 
 describe('a package the build carries as a packet', () => {
-  const NODES = 'https://nodes.orivon.eth'
+  const NODES = 'https://thorchain.orivon.eth'
   const FRESH = 'https://fresh.orivon.eth'
-  const paired = (name: string, origin: string): boolean => (name === 'orivon.nodes' && origin === NODES) || (name === 'orivon.fresh' && origin === FRESH)
+  const paired = (name: string, origin: string): boolean => (name === 'orivon.thorchain' && origin === NODES) || (name === 'orivon.fresh' && origin === FRESH)
   const cards = (service: IntegrationsService, records: readonly PackageRecord[]): readonly PackageDetail[] => {
     const names = createPackageNames({ userData: undefined, paired })
     for (const record of records) expect(names.keep(record, () => true)).toBeDefined()
@@ -115,15 +113,15 @@ describe('a package the build carries as a packet', () => {
   it('is one card with a name the table of built-in rows still holds: the packet\'s title, summary and origin over the members of both, at the built-in\'s place', () => {
     const service = open()
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
-    const list = cards(service, [{ origin: NODES, name: 'orivon.nodes', title: 'Nodes', info: { summary: 'Served by the site' } }])
-    const held = list.filter((each) => each.name === 'orivon.nodes')
+    const list = cards(service, [{ origin: NODES, name: 'orivon.thorchain', title: 'Nodes', info: { summary: 'Served by the site' } }])
+    const held = list.filter((each) => each.name === 'orivon.thorchain')
     expect(held).toHaveLength(1)
-    expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, site: 'nodes.orivon.eth', verified: true, summary: 'Served by the site' })
+    expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, site: 'thorchain.orivon.eth', verified: true, summary: 'Served by the site' })
     const ids = held[0]?.members.flatMap((member) => member.entry ?? []) ?? []
     expect(ids).toContain(`${NODES}#feed`)
     expect(ids.filter((id) => id.startsWith('builtin:')).length).toBeGreaterThan(0)
     expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeLessThan(ids.indexOf(`${NODES}#feed`))
-    expect(list.map((each) => each.name).indexOf('orivon.nodes')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') - 1)
+    expect(list.map((each) => each.name).indexOf('orivon.thorchain')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') + 1)
     expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
   })
 
@@ -157,13 +155,6 @@ describe('a package the build carries as a packet', () => {
     expect(held[0]?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
   })
 
-  it('keeps the table\'s summary and mark where the packet gives none', () => {
-    const service = open()
-    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
-    const held = cards(service, [{ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }]).find((each) => each.name === 'orivon.nodes')
-    expect(held?.summary).toBe('The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.')
-    expect(held?.mark).toBe('orivon')
-  })
 
   it('is a card of its own, after the built-ins, with a name no line of the table holds, and shows as verified', () => {
     const service = open()
@@ -178,14 +169,14 @@ describe('a package the build carries as a packet', () => {
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', DESK)
     const names = createPackageNames({ userData: undefined, paired })
-    expect(names.keep({ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }, () => true)).toBeDefined()
+    expect(names.keep({ origin: NODES, name: 'orivon.thorchain', title: 'Nodes' }, () => true)).toBeDefined()
     // A site's own claim to a name under the prefix is kept as a record, and the list does not pair it.
     names.keep({ origin: PRICES, name: 'orivon.prices', title: 'Prices' }, () => true)
     const input = { entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin: string) => isListedOrigin(names, origin) }
     const list = packagesOf(input)
-    expect(list.filter((each) => each.carried === true).map((each) => each.name)).toEqual(['orivon.nodes'])
-    expect(list.find((each) => each.name === 'orivon.nodes')).toMatchObject({ builtIn: false, origin: NODES, carried: true })
-    expect(toCard(list.find((each) => each.name === 'orivon.nodes') as PackageDetail)).toHaveProperty('carried', true)
+    expect(list.filter((each) => each.carried === true).map((each) => each.name)).toEqual(['orivon.thorchain'])
+    expect(list.find((each) => each.name === 'orivon.thorchain')).toMatchObject({ builtIn: false, origin: NODES, carried: true })
+    expect(toCard(list.find((each) => each.name === 'orivon.thorchain') as PackageDetail)).toHaveProperty('carried', true)
     expect(list.find((each) => each.origin === DESK)?.carried).toBeUndefined()
     // The card of a built-in is the table's, not a packet's: it is not carried.
     expect(list.filter((each) => each.builtIn).every((each) => each.carried === undefined)).toBe(true)
@@ -195,14 +186,14 @@ describe('a package the build carries as a packet', () => {
     const service = open()
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
     const names = createPackageNames({ userData: undefined, paired })
-    expect(names.keep({ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }, () => true)).toBeDefined()
+    expect(names.keep({ origin: NODES, name: 'orivon.thorchain', title: 'Nodes' }, () => true)).toBeDefined()
     const unknown = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, carried: (origin) => isListedOrigin(undefined, origin) })
     expect(unknown.some((each) => each.carried !== undefined)).toBe(false)
     expect(packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).some((each) => each.carried !== undefined)).toBe(false)
   })
 
   describe('whose origin holds nothing', () => {
-    const listed = [{ name: 'orivon.nodes', origin: NODES, title: 'Nodes' }, { name: 'orivon.fresh', origin: FRESH, title: 'Fresh' }]
+    const listed = [{ name: 'orivon.thorchain', origin: NODES, title: 'Nodes' }, { name: 'orivon.fresh', origin: FRESH, title: 'Fresh' }]
     const names = (): PackageNames => createPackageNames({ userData: undefined, paired, listed: () => listed })
 
     it('stays a card of the shelf, carried and with no member, after the packages that hold something, from the list alone: no record is read', () => {
@@ -215,13 +206,6 @@ describe('a package the build carries as a packet', () => {
       expect(list.slice(-2).map((each) => each.origin)).toEqual([PRICES, FRESH])
     })
 
-    it('is the same card of a name the table holds, joined with its rows, when the packet holds nothing', () => {
-      const service = open()
-      const held = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed }).filter((each) => each.name === 'orivon.nodes')
-      expect(held).toHaveLength(1)
-      expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, carried: true })
-      expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(['builtin:gnosis-light-client'])
-    })
 
     it('is no second card for a package whose origin holds a row, or whose name another card has, and is none while the list is not given', () => {
       const service = open()
@@ -231,7 +215,7 @@ describe('a package the build carries as a packet', () => {
       const list = packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS, listed, carried: (origin) => isListedOrigin(kept, origin) })
       expect(list.filter((each) => each.name === 'orivon.fresh')).toHaveLength(1)
       expect(list.find((each) => each.name === 'orivon.fresh')?.members).toHaveLength(1)
-      expect(packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS }).some((each) => each.name === 'orivon.nodes' && !each.builtIn)).toBe(false)
+      expect(packagesOf({ entries: service.entries(), names: kept, protocols: BUILTIN_PROTOCOLS }).some((each) => each.name === 'orivon.thorchain' && !each.builtIn)).toBe(false)
     })
 
     it('reads its title as the site when the build embedded none', () => {
@@ -245,7 +229,7 @@ describe('a package the build carries as a packet', () => {
     const service = open()
     install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
     const list = over(service)
-    expect(list.filter((each) => each.name === 'orivon.nodes').every((each) => each.builtIn)).toBe(true)
+    expect(list.filter((each) => each.name === 'orivon.thorchain').every((each) => each.builtIn)).toBe(true)
   })
 })
 

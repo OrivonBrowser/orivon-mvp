@@ -15,7 +15,6 @@ export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   ens: new URL('../../assets/integrations/ens.svg', import.meta.url).href,
   ethereum: new URL('../../assets/integrations/ethereum.svg', import.meta.url).href,
   gemini: new URL('../../assets/integrations/gemini.png', import.meta.url).href,
-  gnosis: new URL('../../assets/integrations/gnosis.png', import.meta.url).href,
   ipfs: new URL('../../assets/integrations/ipfs.svg', import.meta.url).href,
   ledger: new URL('../../assets/integrations/ledger.png', import.meta.url).href,
   nostr: new URL('../../assets/integrations/nostr.png', import.meta.url).href,

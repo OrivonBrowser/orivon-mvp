@@ -4,7 +4,7 @@
 an Add of the same files writes (`../../main/preinstalled/`). The site declares two `network-node` integrations: `bitcoin` (`BTC_NET_0_1`, the reads of an address, a transaction and the fees, and the broadcast, from mempool.space and
 blockstream.info) and `prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`, the dollars of a Chainlink feed read through the person's Ethereum node, stored as one row for each code). Each hosts a hidden page that provides its codes, declared as any installed
 network node declares itself, so the rows are `https://nodes.orivon.eth#bitcoin` and `#prices`, removable and off in a private window until the person allows them, and each host starts from the copy the profile pinned. The package is named
-`orivon.nodes` (its manifest's `id`), and Gnosis Chain's light client, a row core still describes under that name, is on the same card ([`../README.md`](../README.md) says what a package is).
+`orivon.nodes` (its manifest's `id`) ([`../README.md`](../README.md) says what a package is).
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
