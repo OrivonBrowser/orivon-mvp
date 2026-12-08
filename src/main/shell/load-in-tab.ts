@@ -1,6 +1,7 @@
 // Where an address goes when a tab is told to open it: in the view the tab has, or in a view of
 // the session the address needs. Shared by the address bar and a link followed inside a tab.
 import { repartitionView } from './tab-parking.js'
+import { referrerOfShownDocument } from './page-referrer-policy.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import { startNavigation } from './leave-page-prompt.js'
 import { listOf } from './tab-history.js'
@@ -16,7 +17,9 @@ export function repartitionForTarget (id: string, record: TabRecord, target: str
   if (swap === undefined && !appTabFlagChanged(target, record.view, record.host.broker)) return false
   // swap.to can itself be undefined (PartitionSwap's own doc) -- ??
   // would wrongly read that as "no swap" and keep the old partition.
-  repartitionView(id, record, target, swap !== undefined ? stepTarget(record, swap.to, step) : record.partition, step)
+  // An address the page shown is at is loaded again, as a reload does, so it keeps the referrer it had; any other address is a new load of the person's, with none. A step goes back to a page the view no longer holds.
+  const referrer = step ? undefined : referrerOfShownDocument(record.view.webContents, target)
+  repartitionView(id, record, target, swap !== undefined ? stepTarget(record, swap.to, step) : record.partition, step, referrer, !step)
   return true
 }
 
