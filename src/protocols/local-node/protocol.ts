@@ -1,5 +1,4 @@
-// What the shell and a local node run as a process of its own say to each other over
-// its parent port. Plain data only: it is structured-cloned.
+// What the shell and a local node say to each other: the shapes of a node's start, its reports and its calls for the chain. Plain data only.
 
 /** A file the build pins: its exact size and sha256, compiled into the app from the manifest. */
 export interface PinnedFile {
@@ -78,15 +77,6 @@ export type ChainAnswer = (fn: string, args: readonly unknown[], signal: AbortSi
  * contract with a log in nearly every block is refused in words that ask for a narrower one, within 3 s. *Provisional*: the node's own scan of the history, run against the light client, would settle it.
  */
 export const CHAIN_CALL_TIMEOUT_MS = 20_000
-
-export type ToNode =
-  | { readonly type: 'start', readonly config: LocalNodeConfig }
-  /** The answer to a `chain-call`, with the same `id`. */
-  | ({ readonly type: 'chain-reply', readonly id: number } & ChainResult)
-  /** The answer to a `route-ask`: where the route is now, or why there is none. */
-  | { readonly type: 'route', readonly id: number, readonly endpoint?: RouteEndpoint, readonly refusal?: string }
-  /** The route the node was given is gone (the tunnel's process restarted): ask again before the next connection. */
-  | { readonly type: 'route-reset' }
 
 /** `port`: the API port was taken, so the next start needs another. */
 export type FailureStage = 'artifact' | 'compile' | 'start' | 'run' | 'port'

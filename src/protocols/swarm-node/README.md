@@ -220,8 +220,7 @@ those it refused, counted by reason, the purchases of storage counted by how eac
 `not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
 
-**Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
-([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI). With
-`ORIVON_SWARM_NODE_DIR` naming a build that has the chain import, it also starts that node under Node with JSPI, a chain
-endpoint that does not resolve and an answerer that reads from one public Gnosis RPC (`ORIVON_SWARM_NODE_CHAIN_RPC`), and holds
-one chain call for five seconds, or for each figure of `ORIVON_SWARM_NODE_HOLDS_MS` (0 is a control), reading the peers every second.
+**Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network
+([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-live.test.ts), never in CI), and
+`ORIVON_SWARM_CHAIN_LIVE=1` reads the node's `/chainstate` through the browser's Gnosis Chain light client
+([`e2e-swarm-node-chain-state-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-chain-state-live.test.ts)). `ORIVON_SWARM_NODE_DIR` names a build of the node that is not yet pinned.

@@ -4,37 +4,26 @@
 everything it is handed, for every kind of node. A node serves an HTTP API on a loopback port; the protocol that
 uses it reads from that endpoint and verifies what it reads, so nothing here is trusted for content. A node runs as
 an installed integration's page, which holds its API's port and loads these pieces from its own bundle; the browser
-neither starts nor stops it ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)). [`service.ts`](service.ts) is the same start
-for a node run as a process of its own (the Swarm node's live test runs it so), with a directory of files in place of a
-bundle, and the sections below about a start config, a routed node and a taken port describe that start. [`component.ts`](component.ts)
-loads jco's output from a directory through [`component-source.ts`](component-source.ts) (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
-network and files the component reaches ([`node-net-policy.ts`](node-net-policy.ts) holds its limits, [`node-dns.ts`](node-dns.ts) finds a name's addresses; [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and a node run as a process say to
+neither starts nor stops it ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)). [`component-source.ts`](component-source.ts)
+loads jco's output from bytes a page has already checked (each file is read through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net-policy.ts`](node-net-policy.ts) holds the limits of the sockets
+a page gives a component, [`node-dns.ts`](node-dns.ts) finds a name's addresses, [`node-net.ts`](node-net.ts) and [`node-route.ts`](node-route.ts) are the confined network a component is given when the shell, not a page, hands it its sockets and a tunnel carries them, and [`protocol.ts`](protocol.ts) is what the shell and a node say to
 each other, and the state a node is read as. The shell's side is [`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts)
 (the shape the shell reaches a node by) and its neighbours.
 
-**What a kind supplies.** A `NodeKind` ([`kind.ts`](kind.ts)) and nothing else. A kind lives in its own folder
-(the IPFS and Swarm nodes' pages build theirs; this folder lists none):
+**What a kind supplies.** A `NodeIdentity` ([`kind.ts`](kind.ts)) and nothing else here: the rest of a kind (its arguments, its config files, how it tells that it is ready) lives in its own
+package, which builds them in its node's page.
 
 ```ts
 interface NodeIdentity {
-  readonly name: string // the resources folder and the manifest's name (resources/<name>/<name>.json), and the key the kind is found by
+  readonly name: string // the resources folder and the manifest's name (resources/<name>/<name>.json), and the key a kind is found by
   readonly noun: string // how a sentence names it after "the": 'Swarm node'
-}
-
-interface NodeKind extends NodeIdentity {
-  arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
-  sourcePort?: (config: LocalNodeConfig) => number | undefined // the one port, beyond the API port's loopback listener, the node may dial from for this start; a kind that never meets a peer by dialling at the same moment has none
-  prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void> // the files it reads from its data directory, for this run's port, and the key main's secret opens
-  watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
-  imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>> // what the component imports beyond WASI 0.2; absent, it gets WASI alone
 }
 ```
 
 Both nodes are an installed integration's page now, and their arguments are built by the pages ([`config.ts`](../../packages/ipfs/node/config.ts),
 [`config.ts`](../../packages/swarm/node/config.ts)). What the person chose that a kind turns into arguments travels in the start config's
 `options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (a key's
-password) travels in the same message as `secret`, which main makes or unseals at each start from the system's
-secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
+password) travels in the same message as `secret`, which the node's page makes or unseals at each start through the browser's secrets: it reaches the node's arguments and goes nowhere else, so it is never in the data directory in plain text, in
 an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
@@ -62,10 +51,10 @@ kind's folder, so a kind's code cannot leak into the shared host.
 
 ## Design notes
 
-**A node that cannot be set up says why at once.** `startNode` ([`service.ts`](service.ts)) posts `failed` for any throw before the component
-runs: the data directory, the files and network handed to the component, the load. Main then marks the node failed, a Swarm page names the
+**A node that cannot be set up says why at once.** A page's start posts `failed` for any throw before the component
+runs: the data directory, the files and network handed to the component, the load. The shell then marks the node failed, a Swarm page names the
 reason, and IPFS reads from its gateways without waiting for a node that will never answer. Guest paths in the WASI host are POSIX on every
-platform (`@orivon/shim`'s README), whatever the host process's own `path` is.
+platform (`@orivon/shim`'s README), whatever the host's own `path` is.
 
 **A node holds no grant, so the seam is the whole defence.** An app's sockets pass the broker's
 grants; a component's pass `node-net.ts` alone. The rules, each proved by a test in `tests/node-net.test.ts`:
@@ -73,7 +62,7 @@ grants; a component's pass `node-net.ts` alone. The rules, each proved by a test
 | Call | Allowed | Everything else |
 |---|---|---|
 | `connect` | A public unicast address, or a name whose answers are all public: the name is resolved once (over DNS-over-HTTPS first, `node-dns.ts`) and the checked literals are dialled. A name with one non-public answer is refused whole. A host that is neither a literal nor a plain DNS name (a scoped IPv6 address) is refused. Ports 1 to 65535 | `denied`, with nothing dialled: loopback, LAN, link-local, carrier-grade NAT, multicast, reserved, unspecified, IPv4-mapped forms of these |
-| `bind` of a TCP socket to a port (`SocketNet.bindSource`) | The port the browser chose for this publishing session (the `punchPort` option, `NodeKind.sourcePort`), on the IPv4 wildcard address, while the start publishes through a port it listens on and not through a tunnel: the socket may then connect from it. A bind to any other port is taken as it always was: a listen decides it, and a connect after it leaves from a port the system picks | The chosen port bound on IPv6, or to a single address (loopback too): refused at the bind with `access-denied`, so a transport that tries a port first and goes without it when the bind fails dials from a port the system picks |
+| `bind` of a TCP socket to a port (`SocketNet.bindSource`) | The port the browser chose for this publishing session (the `punchPort` option, the kind's `sourcePort`), on the IPv4 wildcard address, while the start publishes through a port it listens on and not through a tunnel: the socket may then connect from it. A bind to any other port is taken as it always was: a listen decides it, and a connect after it leaves from a port the system picks | The chosen port bound on IPv6, or to a single address (loopback too): refused at the bind with `access-denied`, so a transport that tries a port first and goes without it when the bind fails dials from a port the system picks |
 | `connect` from a given port | The same port, asked again here (the net is the whole defence), on the IPv4 wildcard address, to a public address or a name whose answers all are, counted among the same 300 sockets. A name that also has IPv6 answers is dialled at its IPv4 ones. A system answer that the port is in use reaches the program as `address-in-use`, and one that the address is not available as `address-not-bindable` | `denied`, with nothing dialled and no place taken: any other port (0 included), any port when none was chosen, a source address named (the wildcard too), an IPv6 address or a name with no IPv4 answer, a chosen port that is the API port or the port the node listens on for peers |
 | `listen` | Loopback, on the API port or on a port the system picks; and, for a start that publishes through the router's port, every interface on that one port (`publishPort` of the hooks, from the kind's `listenPort`) | `denied`. Any other `network` listen is refused so the WASI host asks again as `local`: the node's peer-to-peer listen ends up on loopback, which a light node does not need more than |
 | `udpBind` | An ephemeral port, loopback or every interface (a reply from a public resolver cannot reach a socket bound to loopback) | A fixed port is `denied` |
@@ -119,10 +108,7 @@ ASSOCIATE: the only datagram socket in the process is the SOCKS5 client's own, b
 the tunnel carries (a CONNECT to the endpoint's name, its certificate checked for that name; the connection is kept for the
 next query), and there is no system resolver to fall back to: a name the endpoints cannot answer stays unresolved. The API
 listener stays on loopback, as for a direct node. A routed node whose process has no way to ask for a route gets no network.
-[`route-source.ts`](route-source.ts) is how the process learns where the tunnel is: it posts `route-ask` on its parent port and main answers with
-the tunnel's port, the secret the tunnel's host made for its start and the node's own user name (never an argument or a log line); the answer is kept until main says
-`route-reset` (the tunnel's process restarted on another port) or the proxy refuses a connection outright, and a refusal from
-main (the tunnel cannot run) is not kept. The sign-in is a user name of the node's own, so Nym gives the node a mixnet client
+The route's address, the secret the tunnel's host made for its start and the node's own user name are handed to the net by the one that starts it and are never an argument or a log line. The sign-in is a user name of the node's own, so Nym gives the node a mixnet client
 and an exit of its own (ADR-0086). With the person's own SOCKS5 address as the tunnel the same path works, minus what that
 address lacks: Tor's SOCKS5 has no UDP ASSOCIATE, so a routed node there has no datagrams and the Swarm node cannot resolve `/dnsaddr` bootnode names
 by UDP; everything else (streams, names by DNS-over-HTTPS, the IPFS node's resolver, which speaks TCP) goes through it.
@@ -131,25 +117,14 @@ A website that has its tunnel on by itself, with the browser-wide setting off, r
 never through a node: the node is one process for the whole browser, so it cannot be direct for the pages that are not tunnelled
 and tunnelled for this one (*provisional*; a node per tunnel identity would settle it).
 
-**The files are confined by the real path.** `node-fs.ts` rejects `..` as a path segment (a name such as `..cache` is an ordinary name), absolute paths, NUL, and the names Windows reserves for devices (`CON`, `NUL`, `COM1`, `LPT1` and the rest, any extension, any case) on every system, so the policy is the same everywhere; then
-resolves the real path of the file or of its deepest existing ancestor and requires it to stay inside
-the real directory, so a symlink cannot lead out. A dangling symlink is refused too, since opening it
-for writing would create what it points at. A check followed by an open leaves a window for a link
-swapped in between; nothing the component can do makes a link, and a local process able to is
-already inside the profile.
-
-**A kind may give its component one import of the browser, and only that kind gets it.** `imports` hands the glue what the world imports
-beyond WASI 0.2, by interface name, from what the host can ask of the browser (`BrowserAsks`: today the chain, as one function of a standard
-code at a time). The Swarm node's is `orivon:node/chain` ([`../../packages/swarm/node/chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
-the IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
+**The Swarm node's component has one import of the browser, and only it gets it.** The world imports, beyond WASI 0.2, `orivon:node/chain` ([`../../packages/swarm/node/chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit)): the chain, as one function of a standard
+code at a time. The IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
 JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
 page that runs the Swarm node answers the import: [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts) makes each call of `GNOSIS_NET_0_1` on the package's own grant,
 so whichever provider answers that code answers the node (the Helios package by default), through
 [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
 stops them all when the node goes. A node's thread waits on an import that has not answered (see the Swarm node's design notes), so each call is bounded.
-[`chain-source.ts`](chain-source.ts) is the same import for a node run as a process of its own, as the Swarm node's live test runs it: it posts `chain-call` on its
-parent port and waits for the `chain-reply` carrying the same `id`.
 
 **A node's call for the chain has a size.** The Swarm node is a program that hostile peers can steer, so what it asks of the chain is bounded before a call is made of it.
 [`chain-limits.ts`](chain-limits.ts) holds the figures, all *provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need
@@ -158,7 +133,7 @@ object), all the arguments of one call at most 139,264, and the request text the
 and the same room). A value is counted as `chainCallFits` counts it, a string by its characters and bytes by their length, and it stops at the first value that does not
 fit; a nest deeper than six, a list or an object of more than 64 entries, and a value no call carries (a cycle, a function, a big integer, a class instance) do not fit.
 [`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
-addresses or 4 topics (the standard's bounds) before building the call, and [`chain-source.ts`](chain-source.ts) answers `invalid` to a call over the bound and posts nothing.
+addresses or 4 topics (the standard's bounds) before building the call.
 
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44 has without a flag. No other route is needed. The core modules
@@ -167,13 +142,11 @@ near 270 MB.
 
 **A node's port is the integration's declared port.** The page that runs a node holds that loopback port from its own start
 (`page-node.ts` reads the declaration and who listens), so a port another principal holds is a node that cannot run, which the
-shell reads as failed. A start in a process of its own (`service.ts`) that cannot bind its port says so (`failed`, stage `port`).
+shell reads as failed. A start that cannot bind its port says so (`failed`, stage `port`).
 
-**A node runs only bytes it hashed itself.** A page checks its bundle's files against the pinned hashes, and a process started by
-`service.ts` is handed the pins in its config (main checks the directory first, as an early refusal). The loader reads each file once
-(`readPinned`), hashes those bytes, and uses those same bytes: the glue is imported from a `data:` URL made of
-them (a file in a directory with no `package.json` would make Node guess its module type and warn on
-stderr), and each core module is compiled from them. A name that is not pinned is refused, so a file changed
+**A node runs only bytes it hashed itself.** A page checks its bundle's files against the pinned hashes, and the loader reads each file once
+(`readPinned`, or the page's checked reader), hashes those bytes, and uses those same bytes: the glue is imported from the page's own origin, which serves the file
+only from the bundle it verified (a `data:` URL where the host admits one), and each core module is compiled from them. A name that is not pinned is refused, so a file changed
 after main's check, or a core module the glue names that was never pinned, never runs. The bytes that run are
 the pinned bytes plus one fixed edit: jco's glue calls a debug log twice per import call (hundreds of sites),
 and the log reads `process.env` each time, which in Node is a native lookup. Unless `JCO_DEBUG` is set, the

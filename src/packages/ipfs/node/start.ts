@@ -1,6 +1,5 @@
-// Starts the IPFS node's component in the page: the arguments, the files and the network the component is handed, and the load. The page-side counterpart of
-// `local-node/service.ts`'s `startNode`: the same WASI wiring and the same reasons for failing, on the page's own files and the broker's sockets, with nothing
-// reached by a path of this computer. The component runs on the page's own thread: its waits on a socket or a file suspend through JSPI.
+// Starts the IPFS node's component in the page: the arguments, the files and the network the component is handed, and the load. On the page's own files and the broker's sockets, with nothing
+// reached by a path of this computer, and every reason for failing said at once. The component runs on the page's own thread: its waits on a socket or a file suspend through JSPI.
 
 import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'

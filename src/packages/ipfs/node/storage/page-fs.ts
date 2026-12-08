@@ -1,4 +1,4 @@
-// The node's files as the WASI host's `WasiFs`, over a `FileBackend`: the page-side counterpart of `local-node/node-fs.ts`. A path arrives relative to the node's
+// The node's files as the WASI host's `WasiFs`, over a `FileBackend`. A path arrives relative to the node's
 // directory (`.` is the directory itself); one that climbs out by `..`, is absolute, holds a NUL or names a device is refused, on every system, so the policy is the
 // same as the utility process's. There is no host path to escape: the backend holds only what the node wrote.
 
