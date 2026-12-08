@@ -38,7 +38,7 @@ export interface CodeView {
 export interface ConfirmedCall {
   /** The code of the module that defines the function. */
   readonly moduleCode: string
-  /** The module's title, "IPFS". */
+  /** The module's title, as the sheet names the standard. */
   readonly title: string
   readonly group: string
   readonly words: string
