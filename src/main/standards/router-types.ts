@@ -41,7 +41,7 @@ export interface ProviderContext {
    * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
-  /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
+  /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one, or a `read` of a mount made for a row with a server: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
   readonly row?: CallRow
   /** Where a provider that answers in a host of its own says which host it asked (`CallContext.hostAsked`); never set on a call made inside another. */
   readonly hostAsked?: CallContext['hostAsked']

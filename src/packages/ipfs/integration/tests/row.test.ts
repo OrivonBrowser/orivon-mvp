@@ -108,11 +108,22 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     gw.missing.delete(GATEWAY)
     gw.missing.add(NODE)
     for (const key of dag.blocks.keys()) gw.tamper(key)
+    // The root block is read before the mount is taken, so a gateway that lies about it ends the mount, and the walk goes on to the next row.
+    const answer = await row.mount(contextOf({ id: 'r2', own: GATEWAYS_ROW }), 'ipfs', CID, '')
+    expect(answer).toMatchObject({ mountId: null, problem: 'unverifiable' })
+  })
+
+  it('reads the root block of a mount before taking it for every row, so a row whose server answers nothing in the time the walk gives it hands the walk on, and takes the mount only once the root is served', async () => {
+    const { row, gw } = rowOver()
+    gw.missing.delete(GATEWAY)
+    gw.missing.add(NODE)
+    const asked = gw.requests.length
     const answer = await row.mount(contextOf({ id: 'r2', own: GATEWAYS_ROW }), 'ipfs', CID, '') as { mountId: string, problem: null }
     expect(answer.problem).toBe(null)
-    const read = await row.read(contextOf(), answer.mountId, '/', '', 0, 100) as { status: number, bytes: Uint8Array, problem: string }
-    expect(read).toMatchObject({ status: 502, problem: 'unverifiable' })
-    expect(read.bytes).toHaveLength(0)
+    expect(gw.requests.length, 'the root block was asked for at the mount').toBeGreaterThan(asked)
+    const dead = rowOver()
+    dead.gw.missing.add(GATEWAY)
+    expect(await dead.row.mount(contextOf({ id: 'r2', own: GATEWAYS_ROW }), 'ipfs', CID, '')).toMatchObject({ mountId: null, problem: 'unavailable' })
   })
 
   it('redirects a folder without an index to its slash form and lists it under a policy that loads nothing', async () => {
@@ -250,6 +261,49 @@ describe('the IPFS row for a row another integration brought with a server', () 
     expect(paths.length).toBeGreaterThan(0)
     expect(paths.every((path) => path.startsWith('/ipfs/'))).toBe(true)
     expect(gw.requests.every((url) => url.startsWith(`${ORIGIN}/`))).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  /** A context whose row has a server reached through a fetch that lasts as long as its call, as the browser's does: once `end` is called every request is refused as closed. */
+  function callBoundContext (gw: ReturnType<typeof fakeGateways>, paths: string[]) {
+    let open = true
+    const fetch = async (path: string, init?: { readonly headers?: Readonly<Record<string, string>> }): Promise<Response> => {
+      if (!open) throw Object.assign(new Error('the call ended'), { code: 'closed' })
+      paths.push(path)
+      return await gw.fetch(`${ORIGIN}${path}`, { headers: init?.headers ?? {}, signal: new AbortController().signal })
+    }
+    return { end: () => { open = false }, context: contextOf({ id: 'https://x.example#gw@ipfs', endpoint: { name: 'Gateway Co', origin: ORIGIN, fetch } }) }
+  }
+
+  it('reads a mount through the fetch of the read that asks, since the fetch of the call that made the mount ends with it', async () => {
+    const { row } = rowOver()
+    const gw = fakeGateways(dag.blocks)
+    const paths: string[] = []
+    const mounting = callBoundContext(gw, paths)
+    const mounted = await row.mount(mounting.context, 'ipfs', CID, 'partition-a') as { mountId: string, problem: null }
+    expect(mounted.problem).toBeNull()
+    mounting.end()
+    const reading = callBoundContext(gw, paths)
+    const first = await row.read(reading.context, mounted.mountId, '/', '', 0, 64) as { status: number, bytes: Uint8Array }
+    expect(first.status).toBe(200)
+    expect(text(first.bytes)).toBe('<h1>site</h1>')
+    reading.end()
+    const second = await row.read(callBoundContext(gw, paths).context, mounted.mountId, '/app.js', '', 0, 64) as { status: number, bytes: Uint8Array }
+    expect(text(second.bytes)).toBe('run()')
+    expect(paths.every((path) => path.startsWith('/ipfs/'))).toBe(true)
+  })
+
+  it('reads nothing for a read that carries no server, or the server of another origin than the mount\'s, and never through the call that ended', async () => {
+    const { row, seen } = rowOver()
+    const gw = fakeGateways(dag.blocks)
+    const paths: string[] = []
+    const mounting = callBoundContext(gw, paths)
+    const mounted = await row.mount(mounting.context, 'ipfs', CID, 'partition-a') as { mountId: string }
+    mounting.end()
+    await expect(row.read(contextOf(), mounted.mountId, '/', '', 0, 64)).rejects.toMatchObject({ failure: 'unavailable' })
+    const elsewhere = contextOf({ id: 'https://x.example#gw@ipfs', endpoint: { name: 'Gateway Co', origin: 'https://elsewhere.example', fetch: async (path) => { paths.push(`elsewhere${path}`); return await gw.fetch(`https://elsewhere.example${path}`, { headers: {}, signal: new AbortController().signal }) } } })
+    await expect(row.read(elsewhere, mounted.mountId, '/', '', 0, 64)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(paths.filter((path) => path.startsWith('elsewhere'))).toEqual([])
     expect(seen).toEqual([])
   })
 

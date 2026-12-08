@@ -3,10 +3,11 @@
 //   - the Loading view lists the row, which the person moves below the IPFS gateways, with the IPFS badge, the name its declaration gave,
 //     a note that says it is verified and which server sees what is opened, and On;
 //   - a name whose IPNS key the gateways do not serve loads from the installed source, and the site info names that source as the one that
-//     loaded it and the gateways as tried first;
+//     loaded it (the key's content is its word, so not checked against the name) and the gateways as tried first;
 //   - a block the installed source changed is refused and its bytes never reach the page;
 //   - with the row set to Off a name only that server serves does not load, and the server is not asked at all;
-//   - a name whose content id the gateways row never answers for loads from the installed source once the gateways row's share of the time is up.
+//   - a name whose content id the gateways row never answers for loads from the installed source once the gateways row's share of the time is up, and the
+//     site info names that source (loaded from it, not checked by it: a server another integration brought says nothing of the identity it read) and the gateways as tried first.
 // The sources are fixtures: the gateways row is a plain gateway on loopback that serves none of the keys, and the installed source is a TLS
 // gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key).
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -135,7 +136,8 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       check('the page runs at the name\'s own origin', view !== undefined && await evaluateRetrying(view, () => location.origin) === 'https://mirrored.eth')
       const info = await readSiteInfo(app, chrome)
       const brought = `IPFS ${SOURCE_NAME}`
-      check(`the site info names the installed source as the one that loaded the page, verified (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`${brought} · verified`))
+      // A name that leads to an IPNS key is the reader's word for the key's content, and no check of the bytes against what the name holds: the installed source is named, and the page is not called verified.
+      check(`the site info names the installed source as the one that loaded the page, not checked against the name (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`${brought} · not checked`))
       check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${IPFS_WORDS.gateways.name} could not load it`))
 
       // A block the installed source changed is refused.
@@ -190,7 +192,8 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
       check('pinned.eth loads from the installed source', loaded)
       check('the gateways row was asked first and never answered', stalled.requests.length > 0, JSON.stringify(stalled.requests))
       const info = await readSiteInfo(app, chrome)
-      check(`the site info names the installed source as the one that loaded the page (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`IPFS ${SOURCE_NAME} · verified`))
+      // The identity a row another integration brought reports is not taken as a check (`scheme-claims.ts`): the page is shown loaded from it, not checked by it, and the files are still checked against the content the name points to.
+      check(`the site info names the installed source as the one that loaded the page (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`IPFS ${SOURCE_NAME} · not checked`) && info.includes('Every file shown was checked against the content this name points to'))
     } finally {
       if (running !== undefined) await closeElectronApp(running)
       await mirror.close()

@@ -109,7 +109,7 @@ export interface InboundCall {
   /** What the caller asked of the proof of the answer, when it asked: sent to the integration as `IntegrationCallContext.proof`, and with it only. */
   readonly proof?: ProofAsk
   /**
-   * The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: sent to the integration as `IntegrationCallContext.row`, and with it only. What crosses to the document is data
+   * The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one, or a `read` of a mount made for a row with a server: sent to the integration as `IntegrationCallContext.row`, and with it only. What crosses to the document is data
    * (`rowAskOf`); the `fetch` of an endpoint row stays here and answers the document's `row-fetch` while the call is in flight.
    */
   readonly row?: CallRow

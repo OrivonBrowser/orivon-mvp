@@ -40,7 +40,7 @@ export interface ProtocolAnswererDeps extends MountCheckDeps {
    * integration of the live scope `scope` names when `handle` is that scope's; undefined for any other.
    */
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined, key: CallKey) => string | undefined
-  /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
+  /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, and on a `read` of a mount made for a row with a server, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string, key: CallKey, call: RowCall) => CallRow | undefined
   /**
    * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, and of the route of the host that answers the mount: its instance on a tunnel, or none for its
@@ -63,6 +63,10 @@ export interface ProtocolAnswerer {
 
 interface Bound {
   readonly generation: number
+  /** The handle of the row the mount was made for: a read of it is answered for that row alone, so the server a read is carried to is the one the mount was made through. */
+  readonly row: string
+  /** Whether that row brought a server of another integration's, which a read of the mount is carried to through a fetch of its own. */
+  readonly server: boolean
   /** The space the row was handed for the mount, which the browser retires as a whole. */
   readonly space: string
   readonly partition: string
@@ -100,7 +104,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     const held = table.get(id)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
     if (held !== undefined && held.generation === value.generation) {
-      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route) return false
+      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route || held.row !== value.row) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(id)
       table.set(id, held.scope !== value.scope ? value : held)
@@ -133,6 +137,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       const { call: asked, scheme } = message
       let args: readonly unknown[]
       let hostAsked: InternalCallOptions['hostAsked']
+      /** Whether the mount a read is for was made for a row with a server of another integration's. */
+      let readsServer = false
       /** The space a mount is made in, for the table of what the browser still holds. */
       let mountedIn = message.partition
       if (asked.fn === 'canonical') {
@@ -148,8 +154,9 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.row !== message.row || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
+        readsServer = held.server
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
       const space = `${provider}\n${message.partition}`
@@ -164,15 +171,17 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        // Only the two calls that name an address serve a row; a read serves the mount a call of one made. A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`):
-        // it stays in this process, and the integration's channel carries the document only the server's name and origin.
-        const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, key, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
+        // The two calls that name an address serve a row. A read of a mount carries the row only when the row has a server of another integration's: the fetch of that server lasts as long as the call that carries it,
+        // so a read has its own, made for its route and its signal, and the mount's ends with the mount's call. A read of any other row serves the mount a call of one made and is told no row.
+        // A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`): it stays in this process, and the integration's channel carries the document only the server's name and origin.
+        const served = asked.fn === 'read' && !readsServer ? undefined : rowOf?.(message.row, scheme, key, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
+        const row = asked.fn === 'read' && served?.endpoint === undefined ? undefined : served
         // A call on a route is given the time the host waits for it, which the route's pace stretched (`deadlineMs`, at most the longest a call may take); a direct call keeps the function's own deadline.
         const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route, deadlineMs: message.deadlineMs }), ...(hostAsked === undefined ? {} : { hostAsked }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, row: message.row, server: row?.endpoint !== undefined, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

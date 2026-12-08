@@ -1,6 +1,7 @@
 // What main answers the verifier host about the row of an address scheme: only while the row is the active, unrevoked one of that scheme in this registry,
 // as the verifier on behalf of the load, and a mount id only to the provider, host generation, scheme and profile space it was minted for.
 import { describe, expect, it } from 'vitest'
+import type { CallRow } from '../../../contracts/index.js'
 import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
 import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS, MAX_PARTITION_PROTOCOL_CALLS } from '../protocol-answerer.js'
 
@@ -11,7 +12,7 @@ const PRINCIPAL = 'integration:https://fix.example#fix'
 
 interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly tunnel: string | undefined, readonly row: unknown, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
 
-function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }), rowOf?: (handle: string, scheme: string) => { readonly id: string, readonly own?: string } | undefined) {
+function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }), rowOf?: (handle: string, scheme: string) => CallRow | undefined) {
   const seen: Seen[] = []
   const rows = new Map<string, string>([[`${HANDLE}\nfixproto`, PRINCIPAL]])
   /** The integrations of the live scopes, by handle, scheme and token. */
@@ -85,6 +86,36 @@ describe('answering the verifier host about the row of an address scheme', () =>
     const claim = harness()
     await claim.answerer.answer(mount(), 1)
     expect(claim.seen[0]?.row).toBeUndefined()
+  })
+
+  it('carries the row of a mount to the reads of it when the row has a server, each read with the server\'s fetch of its own, and answers a read that names another row of the provider nothing', async () => {
+    const SERVER = 'p0123456789ac'
+    const OTHER = 'p0123456789ad'
+    const fetchOf = (name: string): NonNullable<CallRow['endpoint']>['fetch'] => async () => new Response(name)
+    let reads = 0
+    const withServer = (handle: string): CallRow | undefined => handle === SERVER ? { id: 'https://server.example#mirror', endpoint: { name: 'Mirror', origin: 'https://mirror.example', fetch: fetchOf(`call ${String(++reads)}`) } } : handle === OTHER ? { id: 'https://other.example#own', own: 'other' } : undefined
+    const { answerer, seen, rows } = harness(undefined, withServer)
+    rows.set(`${SERVER}\nfixproto`, PRINCIPAL)
+    rows.set(`${OTHER}\nfixproto`, PRINCIPAL)
+    await answerer.answer(mount({ row: SERVER }), 1)
+    await answerer.answer(read({ row: SERVER }), 1)
+    await answerer.answer(read({ row: SERVER, id: 3 }), 1)
+    const carried = seen.map((call) => call.row as CallRow | undefined)
+    expect(carried.map((row) => row?.id)).toEqual(['https://server.example#mirror', 'https://server.example#mirror', 'https://server.example#mirror'])
+    const answers = await Promise.all(carried.map(async (row) => await (await row?.endpoint?.fetch('/x'))?.text()))
+    expect(answers, 'each call has the fetch made for it').toEqual(['call 1', 'call 2', 'call 3'])
+    // A read that names another row of the same provider is not a read of this mount, and reaches nobody.
+    expect(await answerer.answer(read({ row: OTHER, id: 4 }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(3)
+  })
+
+  it('tells a read of a mount no row when its row has no server, or has none by the time of the read', async () => {
+    let served: CallRow | undefined = { id: 'https://server.example#mirror', endpoint: { name: 'Mirror', origin: 'https://mirror.example', fetch: async () => new Response('x') } }
+    const { answerer, seen } = harness(undefined, () => served)
+    await answerer.answer(mount(), 1)
+    served = { id: 'https://server.example#mirror', own: 'fixrecord' }
+    await answerer.answer(read(), 1)
+    expect(seen.map((call) => [call.fn, call.row === undefined ? undefined : (call.row as CallRow).id])).toEqual([['mount', 'https://server.example#mirror'], ['read', undefined]])
   })
 
   it('answers nothing for a row that is not the active, unrevoked row of that scheme in this registry, and makes no call', async () => {

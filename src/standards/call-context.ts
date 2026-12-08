@@ -101,7 +101,7 @@ export interface CallContext {
   /** Set by main on the first call of a chain whose asker wants the providers its reads were answered through, and carried by each call made inside it. */
   readonly readThrough?: ReadThrough
   /**
-   * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, and on no call made inside it: the row the
+   * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, or to `read` a mount made for a row with a server, and on no call made inside it: the row the
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
    */
   readonly row?: CallRow
