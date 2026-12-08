@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../checkpoint-fetch.js'
 import type { FetchOutcome } from '../../checkpoint-fetch.js'
-import { GNOSIS_ENDPOINTS } from '../../../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS } from '../../endpoints.js'
 import { CHAIN_PARAMS } from '../../chain-params.js'
 import { checkChain } from '../chain-check.js'
 

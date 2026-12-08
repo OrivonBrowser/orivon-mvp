@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FINALIZED_HEADER_PATH } from '../checkpoint-fetch.js'
-import { TESTNET_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { TESTNET_ENDPOINTS } from '../endpoints.js'
 import hoodiCheckpoint from '../hoodi-checkpoint.json'
 import sepoliaCheckpoint from '../sepolia-checkpoint.json'
 import type { WebFetch } from '../../../../protocols/gateways/allowlisted-fetch.js'
