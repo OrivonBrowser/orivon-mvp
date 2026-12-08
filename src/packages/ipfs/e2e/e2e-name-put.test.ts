@@ -1,7 +1,7 @@
 // A page that signs IPNS records itself puts them through `IPFS_0_3` and has the browser keep them findable, from a real page in the real shell against a fixture that stands in for the
 // IPFS node Orivon runs (and a network it puts to): `namePut` puts a record its key signed, asking the person nothing past the `address` grant and before any yes to publishing a
 // folder; `every` makes the browser put it again while Orivon runs and again after it starts, `nameKept` lists what a site keeps, `nameUnkeep` lets go of the site's own keep only,
-// a name the browser kept for a read and one a site keeps are one record, a site keeps 32 names, `keys` lists the keys a site made and `peerAddresses` says where the node can be
+// a site keeps 32 names, `keys` lists the keys a site made and `peerAddresses` says where the node can be
 // dialled once the site announces a folder. Every function answers `unavailable` while announcing is off, and against a node that lacks the words it needs.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-name-put.test.ts
@@ -206,47 +206,6 @@ it('[app:ipfs-code-name-put] refuses a record that is not the name\'s, has ended
   expect(networkSequence(elsewhere.name)).toBe(9)
   expect(node.kept.has(elsewhere.name)).toBe(false)
   expect(await call(site, view, 'nameKept')).toMatchObject({ ok: true, value: [{ name: mine.name, sequence: 5 }] })
-  expect(await questionGone(app)).toBe(true)
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:ipfs-code-name-keep] keeps a name a page read and one it signed as one record: the read letting go leaves the site\'s keep, the site letting go leaves the read\'s, and no other site can let go of it', async () => {
-  const { site, view } = await newSite('keep-read')
-  const other = await newSite('keep-read-other')
-  const mine = await signer()
-  network.records.set(mine.name, await mine.record(1))
-
-  // The read keeps the name findable at the twelve hours it keeps every read.
-  expect(await call(site, view, 'resolve', [mine.name])).toEqual({ ok: true, value: { cid: node.roots['first'], sequence: 1 } })
-  expect(await waitFor(() => node.kept.get(mine.name)?.sequence === 1)).toBe(true)
-  expect(node.kept.get(mine.name)?.republishSeconds).toBe(12 * HOUR_S)
-  expect(await call(site, view, 'nameKept')).toEqual({ ok: true, value: [] })
-
-  // The same record, kept by the site on its own: the node puts it at the shortest period anyone asks for. Another site cannot let go of it.
-  expect(await call(site, view, 'namePut', [mine.name, bytesOf(await mine.record(1)), { every: 2 * HOUR_S }])).toMatchObject({ ok: true, value: { verdict: 'ok', sequence: 1 } })
-  expect(node.kept.get(mine.name)?.republishSeconds).toBe(2 * HOUR_S)
-  expect(await call(other.site, other.view, 'nameKept')).toEqual({ ok: true, value: [] })
-  expect(await call(other.site, other.view, 'nameUnkeep', [mine.name])).toEqual({ ok: true, value: false })
-  expect(node.kept.has(mine.name)).toBe(true)
-
-  // The person switching the read keep off lets go of what reads kept and leaves what the site keeps.
-  await setSetting('web3.ipfsKeepReadNames', false)
-  await new Promise((done) => setTimeout(done, 1_000))
-  expect(node.kept.has(mine.name)).toBe(true)
-  await setSetting('web3.ipfsKeepReadNames', true)
-  await call(site, view, 'resolve', [mine.name])
-
-  // The site lets go: it kept the name, so it is told so, and the read still keeps it findable. The next time there is nothing of its own to let go of.
-  expect(await call(site, view, 'nameUnkeep', [mine.name])).toEqual({ ok: true, value: true })
-  expect(await call(site, view, 'nameUnkeep', [mine.name])).toEqual({ ok: true, value: false })
-  expect(await call(site, view, 'nameKept')).toEqual({ ok: true, value: [] })
-  await new Promise((done) => setTimeout(done, 1_000))
-  expect(node.kept.has(mine.name)).toBe(true)
-
-  // With the site's keep gone, the read is the one that keeps it, and it lets go when the person says so.
-  await setSetting('web3.ipfsKeepReadNames', false)
-  expect(await waitFor(() => !node.kept.has(mine.name))).toBe(true)
-  await setSetting('web3.ipfsKeepReadNames', true)
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

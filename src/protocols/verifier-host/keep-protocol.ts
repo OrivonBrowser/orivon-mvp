@@ -177,7 +177,5 @@ export interface SiteNamesMessage { readonly type: 'ipfs-site-names', readonly o
 /** Every name sites keep, sent whenever it changes: what main saves, so that a start finds them. */
 export interface NamesHeldMessage { readonly type: 'names-held', readonly held: readonly HeldName[] }
 
-/** The person switched the keeping of the names pages read on or off: from the next read, and an off lets go of what was kept. */
-export interface KeepNamesMessage { readonly type: 'ipfs-keep-names', readonly on: boolean }
 /** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
 export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }

@@ -22,7 +22,7 @@ import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessag
 import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { HeldName, IpfsPin, IpfsPublishOp, IpfsPublished, KeepNamesMessage, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
+import type { HeldName, IpfsPin, IpfsPublishOp, IpfsPublished, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -216,8 +216,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
     readonly keyScopeSalt?: string
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
-    /** Whether the names pages read are kept findable through the node. It follows the setting of that name; `ipfs-keep-names` changes it while the host runs. Absent counts as on. */
-    readonly keepReadNames?: boolean
     /** The names sites keep put again (`namePut` with `every`): whether they are put at all (the person keeps published sites announced; `ipfs-site-names` changes it while the host runs), and those an earlier run saved, which are put again once the node is ready. */
     readonly siteNames?: { readonly on: boolean, readonly held: readonly HeldName[] }
   }
@@ -387,7 +385,6 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
-  | KeepNamesMessage
   | SiteNamesMessage
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }

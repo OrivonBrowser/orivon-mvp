@@ -142,12 +142,6 @@ describe('the settings schema', () => {
     expect(validateSetting(SETTINGS['web3.ipfsKeepAnnounced'], false)).toBe(false)
   })
 
-  it('keeps the names pages read findable until the person turns that off, and takes only a boolean', () => {
-    expect(SETTINGS['web3.ipfsKeepReadNames']).toEqual({ kind: 'bool', default: true })
-    expect(validateSetting(SETTINGS['web3.ipfsKeepReadNames'], false)).toBe(false)
-    expect(validateSetting(SETTINGS['web3.ipfsKeepReadNames'], 'yes')).toBeUndefined()
-  })
-
   it('opens a port for published sites until the person turns that off, and takes only a boolean', () => {
     expect(SETTINGS['web3.ipfsOpenPort']).toEqual({ kind: 'bool', default: true })
     expect(validateSetting(SETTINGS['web3.ipfsOpenPort'], false)).toBe(false)

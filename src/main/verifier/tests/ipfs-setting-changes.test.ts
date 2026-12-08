@@ -5,14 +5,13 @@ import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
 function changes () {
   const calls: string[] = []
   const sent: ToHost[] = []
-  const on = { lookupService: true, keepReadNames: true, keepAnnounced: true }
+  const on = { lookupService: true, keepAnnounced: true }
   const subject = createIpfsSettingChanges({
     ipfsNode: { reconsider: () => { calls.push('ipfs.reconsider') }, recycle: () => { calls.push('ipfs.recycle') } },
     idleHost: () => { calls.push('idle') },
     send: (message) => { sent.push(message) },
     changed: () => { calls.push('changed') },
     lookupService: () => on.lookupService,
-    keepReadNames: () => on.keepReadNames,
     keepAnnounced: () => on.keepAnnounced
   })
   return { subject, calls, sent, set: (next: Partial<typeof on>) => { Object.assign(on, next) } }
@@ -33,14 +32,6 @@ describe('createIpfsSettingChanges', () => {
     set({ lookupService: false })
     subject('lookupService')
     expect(sent).toEqual([{ type: 'ipfs-lookup', allowed: false }])
-  })
-
-  it('tells the host which names to keep and stops nothing when that setting changes', () => {
-    const { subject, calls, sent, set } = changes()
-    set({ keepReadNames: false })
-    subject('names')
-    expect(sent).toEqual([{ type: 'ipfs-keep-names', on: false }])
-    expect(calls).toEqual([])
   })
 
   it('tells the host whether the names sites keep are put again before the node starts again when announcing changes', () => {

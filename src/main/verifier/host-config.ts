@@ -15,7 +15,7 @@ import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { keptNames } from '../announce/kept-names-store.js'
-import { ipfsKeepAnnounced, ipfsKeepReadNames, ipfsNodeEndpoint } from './ipfs-node.js'
+import { ipfsKeepAnnounced, ipfsNodeEndpoint } from './ipfs-node.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { rowSourcesOf } from './scheme-claims.js'
@@ -172,7 +172,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
-    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(!ipfsKeepReadNames() && { keepReadNames: false }), siteNames: { on: ipfsKeepAnnounced(), held: keptNames.held() } } }),
+    ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), siteNames: { on: ipfsKeepAnnounced(), held: keptNames.held() } } }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),

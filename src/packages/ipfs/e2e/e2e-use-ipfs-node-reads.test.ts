@@ -15,8 +15,6 @@ import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import type { IpfsReads } from '../../../main/diagnostics/ipfs-read-hook.js'
-import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { hexOf, openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 
@@ -189,16 +187,3 @@ it('[app:ipfs-code-name-record-read] reads the signed record of an IPNS key exac
   expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
-
-it('[app:ipfs-code-node-reads-reach-the-report-as-counts] the bug report counts the reads above by function and by how each ended, and says nothing of the content id, the name or the peer', async () => {
-  await reportedAgent(app, chrome)
-  const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed())
-  const preview = report === undefined ? '' : ((await report.locator('#report-preview').textContent()) ?? '')
-  const reads = (JSON.parse(preview) as { diagnostics?: { browser?: { ipfsReads?: IpfsReads } } }).diagnostics?.browser?.ipfsReads
-  expect(reads).toEqual({
-    block: { answered: 3, none: 0, ended: 0, refused: 1, notFound: 1, limit: 0, unverifiable: 1, unavailable: 0 },
-    providers: { answered: 4, none: 0, ended: 0, refused: 1, notFound: 0, limit: 2, unverifiable: 0, unavailable: 0 },
-    nameRecord: { answered: 3, none: 1, ended: 1, refused: 2, notFound: 0, limit: 0, unverifiable: 0, unavailable: 0 }
-  })
-  for (const secret of [PEER_A, PEER_B, ipfs.keys['first']!, ipfs.roots['first']!, ipfs.blockOf('first', 'note.txt')]) expect(preview).not.toContain(secret)
-}, QA_TEST_TIMEOUT_MS)

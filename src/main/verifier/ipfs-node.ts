@@ -36,9 +36,6 @@ let publishRelay: () => string = () => ''
 /** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
 let keepAnnounced: () => boolean = () => true
 
-/** Whether the person has the names pages read kept findable through the node. Set once the settings are read; until then it is on, the setting's default. */
-let keepReadNames: () => boolean = () => true
-
 /** Whether the person lets the router be asked to forward a port for a published site. Set once the settings are read; until then it is on, the setting's default. */
 let openPort: () => boolean = () => true
 
@@ -52,11 +49,10 @@ let rows: () => readonly IntegrationEntry[] = () => []
 /** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
 let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
 
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, keepReadNames?: () => boolean, openPort?: () => boolean }): void {
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
   if (options.portHolder !== undefined) portHolder = options.portHolder
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
-  if (options.keepReadNames !== undefined) keepReadNames = options.keepReadNames
   if (options.openPort !== undefined) openPort = options.openPort
   if (options.entries !== undefined) rows = options.entries
   readFromNode = options.readFromNode
@@ -169,11 +165,6 @@ export const ipfsPublishingNode = {
 /** Whether the person keeps published sites announced: with it off nothing is announced or renewed. */
 export function ipfsKeepAnnounced (): boolean {
   return keepAnnounced()
-}
-
-/** Whether the names pages read are kept findable through the node. */
-export function ipfsKeepReadNames (): boolean {
-  return keepReadNames()
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

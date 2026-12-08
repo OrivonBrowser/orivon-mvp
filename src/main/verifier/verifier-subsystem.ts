@@ -73,7 +73,7 @@ import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsKeepReadNames, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
+import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import { forgetStats } from './forgotten-stats.js'
@@ -181,9 +181,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  // The names the pages read are kept findable by the person's choice: a change of it is told to the running host.
-  options.settings?.onChange(({ key }) => { if (key === 'web3.ipfsKeepReadNames') ipfsSettingsChanged('names') })
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.settings !== undefined && { keepReadNames: () => options.settings!.get('web3.ipfsKeepReadNames') }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
+  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
@@ -225,7 +223,7 @@ export function installedNodesChanged (): void {
 }
 
 /** What a change of the person's about the IPFS node does to the node and the host (`ipfs-setting-changes.ts`). */
-export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice(), keepReadNames: ipfsKeepReadNames, keepAnnounced: ipfsKeepAnnounced })
+export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice(), keepAnnounced: ipfsKeepAnnounced })
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition keys are made with is replaced, so nothing it kept

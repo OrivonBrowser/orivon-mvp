@@ -1,16 +1,11 @@
-// How long a name a page published lasts, and whether a name a page read stays findable, from a real page in the real shell against a fixture that stands in
-// for the IPFS node Orivon runs: IPFS_0_3's `namePublish` takes a lifetime in seconds (two days unless the page asks, a year at most, `invalid` above that), a
-// node that makes a record valid that long makes one a peer resolves a year later, and a name a page reads through `IPFS_0_3` is put to the node to keep
-// findable (the record exactly as its key signed it, once per twelve hours, never one that has ended, and let go when the person switches it off). The
-// clock cannot be moved in the shell, so a record read past its two days is proved with a faked clock in the host's own unit tests (`ipns-read-keeps`).
+// How long a name a page published lasts, from a real page in the real shell against a fixture that stands in for the IPFS node Orivon runs: IPFS_0_3's
+// `namePublish` takes a lifetime in seconds (two days unless the page asks, a year at most, `invalid` above that), and a node that makes a record valid
+// that long makes one a peer resolves a year later.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-name-lifetime.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createIPNSRecord, marshalIPNSRecord, unmarshalIPNSRecord } from 'ipns'
-import { generateKeyPair } from '@libp2p/crypto/keys'
-import { base36 } from 'multiformats/bases/base36'
-import { CID } from 'multiformats/cid'
+import { unmarshalIPNSRecord } from 'ipns'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
@@ -19,8 +14,6 @@ import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { bytesOf, openSite, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 
@@ -74,13 +67,6 @@ afterAll(async () => {
   await Promise.all([node.close(), publicGateway.close()])
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-const setSetting = async (key: string, value: unknown): Promise<void> => {
-  await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
-}
-
-/** The puts the node took of the record of `name`: every test of the file shares the one node, and a read in an earlier test was put as well. */
-const putsOf = (name: string): Array<{ name: string, sequence: number, republishSeconds: number }> => node.puts.filter((put: { name: string }) => put.name === name)
 
 /** How long, from now, the record a peer is served for `name` stays valid, in seconds. */
 function validForSeconds (name: string): number {
@@ -155,78 +141,5 @@ it('[app:ipfs-code-name-lifetime] refuses a lifetime over a year, below a second
   servers.push(older.site)
   const second = await runCode(older.site, older.view, 'IPFS_0_2', [{ fn: 'namePublish', args: ['site', cid, { lifetime: 60 }] }], { groups: ['address'] })
   expect(second.steps).toEqual([{ ok: false, code: 'invalid' }])
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:ipfs-code-name-keep-alive] keeps findable a name a page read: the record exactly as its key signed it goes to the node once, not again within the hours between puts, and nothing of a record that has ended', async () => {
-  const name = node.keys['first']!
-  const { site, view } = await siteKeeping('keep-alive', GOOD)
-  const first = await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })
-  expect(first.steps[0]).toEqual({ ok: true, value: { cid: node.roots['first'], sequence: 1 } })
-  expect(await waitFor(() => putsOf(name).length >= 1)).toBe(true)
-  expect(putsOf(name)).toHaveLength(1)
-  expect(putsOf(name)[0]).toMatchObject({ name, sequence: 1, republishSeconds: 12 * 60 * 60 })
-  // What the node was given is the record the key signed, byte for byte as the node first served it: the browser verified it and never made one.
-  const signed = new Uint8Array(await (await fetch(`${node.url}/ipns/${name}?format=ipns-record`)).arrayBuffer())
-  expect(node.kept.get(name)?.record).toEqual(signed)
-
-  await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }, { fn: 'nameGet', args: [name, 'note.txt'] }], { groups: GROUPS })
-  await new Promise((done) => setTimeout(done, 1_000))
-  expect(putsOf(name)).toHaveLength(1)
-
-  // A name whose record ended is refused when it is read, so nothing of it is kept.
-  const dead = await generateKeyPair('Ed25519')
-  const deadName = CID.createV1(0x72, dead.publicKey.toMultihash()).toString(base36)
-  network.records.set(deadName, marshalIPNSRecord(await createIPNSRecord(dead, `/ipfs/${node.roots['first']}`, 1n, -60_000)))
-  expect((await runCode(site, view, CODE, [{ fn: 'resolve', args: [deadName] }], { groups: GROUPS })).steps[0]?.ok).toBe(false)
-  await new Promise((done) => setTimeout(done, 1_000))
-  expect(putsOf(name)).toHaveLength(1)
-  expect(putsOf(deadName)).toEqual([])
-  expect(node.kept.has(deadName)).toBe(false)
-  expect(publicGateway.requests).toEqual([])
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:ipfs-code-name-keep-alive] lets go of every name it keeps the moment the person switches it off, keeps none while it is off, and keeps again once it is on', async () => {
-  const name = node.keys['second']!
-  const { site, view } = await siteKeeping('keep-alive-switch', GOOD)
-  await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })
-  expect(await waitFor(() => node.kept.has(name))).toBe(true)
-
-  await setSetting('web3.ipfsKeepReadNames', false)
-  expect(await waitFor(() => node.kept.size === 0)).toBe(true)
-  const puts = node.puts.length
-  expect((await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })).steps[0]).toMatchObject({ ok: true })
-  await new Promise((done) => setTimeout(done, 1_000))
-  expect(node.puts).toHaveLength(puts)
-
-  await setSetting('web3.ipfsKeepReadNames', true)
-  await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })
-  expect(await waitFor(() => node.kept.has(name))).toBe(true)
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:ipfs-code-name-keep-alive] shows on the IPFS package page the switch on and how many names are kept, and the person\'s press lets them go and keeps again', async () => {
-  const name = node.keys['first']!
-  const { site, view } = await siteKeeping('keep-alive-page', GOOD)
-  await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })
-  expect(await waitFor(() => node.kept.has(name))).toBe(true)
-
-  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
-  const keep = page.locator('#row-ipfs-keep-read-names input[type=checkbox]')
-  await keep.waitFor({ state: 'attached' })
-  expect(await waitFor(async () => await keep.isChecked())).toBe(true)
-  const count = page.locator('#row-ipfs-kept-names')
-  expect(await waitFor(async () => /(One name|\d+ names)\./.test(await count.textContent() ?? ''))).toBe(true)
-
-  await page.locator('#row-ipfs-keep-read-names .switch').click()
-  expect(await waitFor(() => node.kept.size === 0)).toBe(true)
-  expect(await waitFor(async () => !(await keep.isChecked()))).toBe(true)
-  expect(await waitFor(async () => /None\./.test(await count.textContent() ?? ''))).toBe(true)
-
-  await page.locator('#row-ipfs-keep-read-names .switch').click()
-  expect(await waitFor(async () => await keep.isChecked())).toBe(true)
-  await runCode(site, view, CODE, [{ fn: 'resolve', args: [name] }], { groups: GROUPS })
-  expect(await waitFor(() => node.kept.has(name))).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
