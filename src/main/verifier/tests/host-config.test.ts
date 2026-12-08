@@ -9,8 +9,6 @@ import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
-import { EthServersSource } from '../eth-servers-source.js'
-import { effectiveGnosisServers } from '../eth-servers.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
 import { ethTestSeam } from '../test-seam.js'
@@ -145,8 +143,6 @@ describe('buildHostConfig', () => {
     requestsCarried: () => false,
     protocolSchemes: () => [],
     store: () => store,
-    lightClientSwitchedOff: () => true,
-    gnosis: { servers: new EthServersSource(() => effectiveGnosisServers({ choice: 'orivon', rpcs: '', beacon: '' })), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
     ethProviders: () => undefined,
     throughTunnel: () => {}
   })
@@ -216,9 +212,10 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).protocolPartitionSalt).toBe('salt')
   })
 
-  it('names no light client in its config, whatever the switch says: Ethereum is read through the nodes of the person\'s order', async () => {
-    expect(Object.keys(await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => false }))).not.toContain('lightClient')
-    expect(Object.keys(await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => true }))).not.toContain('lightClient')
+  it('names no light client in its config: chains are read through the nodes of the person\'s order', async () => {
+    const keys = Object.keys(await buildHostConfig(inputs('node')))
+    expect(keys).not.toContain('lightClient')
+    expect(keys).not.toContain('gnosis')
   })
 
   it('hands the host no setting for Ethereum outside the tunnel, whatever the nodes setting says, and logs the route the nodes get', async () => {

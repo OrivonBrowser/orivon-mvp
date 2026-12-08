@@ -1,15 +1,11 @@
-// What the Settings section and the main process's log say about Gnosis Chain's light client, the Swarm node and the IPFS node, in words. Read-only:
-// nothing here changes an endpoint or a checkpoint. The Ethereum light client's own state is its package's page, not this view.
+// What the Settings section and the main process's log say about the Swarm node and the IPFS node, in words. Read-only: nothing here changes an endpoint.
+// The light clients' own state is the Helios package's page, not this view.
 
-import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import type { GnosisClientView } from './gnosis-view.js'
 
 export interface LightClientView {
-  /** Gnosis Chain's light client, once something has read the chain in this run. */
-  readonly gnosis?: GnosisClientView
   /** The Swarm node Orivon runs, when this run uses it. */
   readonly swarmNode?: SwarmNodeView
   /** Orivon's IPFS node, when the person reads IPFS from it. */
@@ -17,15 +13,7 @@ export interface LightClientView {
   readonly endpoints: ReadonlyArray<{ readonly label: string, readonly urls: readonly string[] }>
 }
 
-/** What the shell's readers of the node and client conditions take from the view: the light client's report. */
-export type LightClientReport = Pick<LightClientView, 'gnosis'>
-
-/** A head this old means a light client has stopped following the chain, whatever it last reported. */
-export const STALE_HEAD_MS = 5 * 60_000
-
 export interface VerifierFacts {
-  /** Gnosis Chain's light client, present once something has read the chain in this run. */
-  readonly gnosis?: { readonly status: LightClientState, readonly view: GnosisClientView }
   readonly swarmNode?: SwarmNodeState
   /** Present when the person reads IPFS from the node: what it is doing, and whether it may ask a lookup service. */
   readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean }
@@ -49,7 +37,6 @@ export function ago (ms: number): string {
 
 export function lightClientView (facts: VerifierFacts): LightClientView {
   return {
-    ...(facts.gnosis !== undefined && { gnosis: facts.gnosis.view }),
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
     ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
     endpoints: [

@@ -11,7 +11,6 @@ import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-s
 import type { AnsweredRoute, EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
@@ -19,8 +18,6 @@ import { loopbackPort, routePort } from './loopback-port.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { rowSourcesOf } from './scheme-claims.js'
 import { hostShell } from './shell-serves.js'
-import { gnosisConfig } from './gnosis-config.js'
-import type { GnosisConfigDeps } from './gnosis-config.js'
 import { ethTestSeam, loadOrderOverrideLine, tellOverrideOnce } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -45,9 +42,6 @@ export interface HostConfigInputs {
   /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly store: () => VerifierStore
-  readonly lightClientSwitchedOff: () => boolean
-  /** Gnosis Chain's servers and the files of its light client, read once for each host built. */
-  readonly gnosis: { readonly servers: Pick<EthServersSource, 'forHost'>, readonly artifact: GnosisConfigDeps['artifact'], readonly files: GnosisConfigDeps['files'] }
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
   readonly throughTunnel: (through: boolean) => void
 }
@@ -133,7 +127,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
   logRoutes(front !== undefined)
-  const gnosis = await gnosisConfig({ switchedOff: inputs.lightClientSwitchedOff(), servers: inputs.gnosis.servers.forHost(), artifact: inputs.gnosis.artifact, files: inputs.gnosis.files })
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
   const protocolRows = inputs.installedSources.rowsForHost()
@@ -175,8 +168,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     shell: hostShell(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
-    ...(seam?.gnosisClockMs !== undefined && { fixtureGnosisClockMs: seam.gnosisClockMs }),
-    gnosis,
     ...(ethProviders !== undefined && { ethProviders })
   }
 }

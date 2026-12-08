@@ -64,14 +64,6 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status?.view.swarmNode?.summary ?? '' }
     },
     {
-      id: 'web3-gnosis-state',
-      label: 'The Gnosis Chain light client',
-      help: 'It starts when a page or the Swarm node reads Gnosis Chain, and stops again when none does, because it asks a server every few seconds for as long as it runs.',
-      keywords: ['gnosis', 'xdai', 'chain', 'light client', 'swarm', 'status'],
-      visible: (state) => state.web3.status?.view.gnosis !== undefined,
-      control: { type: 'info', text: (state) => state.web3.status?.view.gnosis?.summary ?? '' }
-    },
-    {
       id: 'web3-servers',
       label: 'Servers it asks',
       help: 'Asked while the node or light client behind each runs, and they learn which addresses and content you look up. Their answers are checked before use, except a DNSLink record, which is used as given and marked unverified.',

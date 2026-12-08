@@ -37,11 +37,9 @@ import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import { hostKeeps } from './host-keeps.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
-import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
+import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { createGnosisWiring } from './gnosis-wiring.js'
 import { createLightClientSwitches } from './light-client-switches.js'
-import type { EthServers } from './eth-servers.js'
 import { createVerifierView, hostConditionWords } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
@@ -56,7 +54,6 @@ import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
 import { loadsInFlight } from './loads-in-flight.js'
 import { PENDING_RESOLVERS } from './pending-resolvers.js'
-import { beaconJson } from './checkpoint-fetch-net.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -98,18 +95,14 @@ let store: VerifierStore | undefined
 let choices: LoadChoicesStore | undefined
 let choiceWorkers: ChoiceWorkers | undefined
 let hostDown: string | undefined
-/** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
-const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now(), note: (line) => { console[line.level](`[verifier] ${line.text}`) } })
 /**
- * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. Gnosis Chain's light client asks for a
- * checkpoint each time it starts: none in a test build, which asks no server.
+ * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order.
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
   mountSpace: (origin, route) => verifierMountSpace(origin, route),
   partitionSalt: () => verifierStore().partitionSalt(),
   inFlight: (origin, route) => loadsInFlight.has(origin, route),
-  checkpoints: { fresh: async () => await gnosis.checkpoints.fresh() },
   relayLookup
 })
 
@@ -156,7 +149,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, gnosisServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -174,7 +167,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
-  if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
   lightClientSwitches.enableBy(options.lightClientEnabled)
   options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
@@ -237,8 +229,8 @@ export async function forgetNodeData (): Promise<void> {
 }
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
-const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, gnosisServers: gnosis.servers })
-export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, gnosisServersChanged } = lightClientSwitches
+const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() } })
+export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient } = lightClientSwitches
 
 function changed (): void { for (const listener of listeners) listener() }
 
@@ -296,9 +288,7 @@ const hostConfigInputs: HostConfigInputs = {
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   ...addressInputs,
-  gnosis: gnosis.hostInputs,
   store: verifierStore,
-  lightClientSwitchedOff,
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
@@ -340,7 +330,7 @@ export function nodeTraffic (node: string): { readonly active: number, readonly 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ gnosis: gnosis.state, gnosisServers: gnosis.servers, loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
@@ -402,7 +392,6 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsks.hostGone()
           hostAsleep = true
-          gnosis.hostGone()
           for (const node of NODES.values()) node.verifierIdle()
           noteVerifierListening(false)
           // Whoever asks next starts it, and waits for it to listen.
@@ -424,7 +413,6 @@ export const verifierSubsystem: Subsystem = {
           ledger.fold()
           fingerprint = undefined
           hostAsks.hostGone()
-          gnosis.hostGone()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
@@ -432,7 +420,6 @@ export const verifierSubsystem: Subsystem = {
           console.error(`[verifier] ${reason}`)
           changed()
         },
-        gnosisStatus: (value) => { for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`); changed() },
         ...hostKeeps({ store: verifierStore }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },

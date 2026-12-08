@@ -427,7 +427,7 @@ export function isFromHost (message: unknown): message is FromHost {
   switch (message.type) {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
-    case 'status': case 'gnosis-status': return isLightClientState(message['status'])
+    case 'status': return isLightClientState(message['status'])
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
@@ -443,7 +443,6 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'gather-cancel': return isCount(message['id'])
     case 'protocol-call': return isProtocolAsk(message)
     case 'protocol-cancel': return isCount(message['id'])
-    case 'checkpoint-wanted': return isCount(message['id']) && message['network'] === 'gnosis'
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
     case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST
     case 'reader-word': return isCount(message['id']) && isShortString(message['row'], MAX_SOURCE_ID)

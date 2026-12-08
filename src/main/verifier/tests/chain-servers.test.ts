@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { chainServers } from '../chain-servers.js'
-import { GNOSIS_ENDPOINTS } from '../endpoints.js'
 import type { SettingsStore } from '../../settings/settings-store.js'
 
 const KEY = 'FAKE-KEY-0123456789abcdef'
@@ -13,20 +12,6 @@ function settingsOf (values: Record<string, string>): Pick<SettingsStore, 'get'>
 }
 
 describe('chainServers', () => {
-  it('asks Orivon\'s Gnosis Chain servers while the person chose them, whatever the other settings hold', () => {
-    const servers = chainServers(settingsOf({ 'web3.ethRpcs': ETH_RPC, 'web3.gnosisRpcs': GNOSIS_RPC }), () => {})
-    expect(servers.gnosisServers().executionRpcs).toEqual(GNOSIS_ENDPOINTS.executionRpcs)
-  })
-
-  it('reads the settings at each ask, so a changed choice reaches the next one', () => {
-    const values: Record<string, string> = { 'web3.gnosisRpcs': GNOSIS_RPC }
-    const servers = chainServers(settingsOf(values), () => {})
-    expect(servers.gnosisServers().own.execution).toBe(false)
-    values['web3.gnosisServers'] = 'custom'
-    expect(servers.gnosisServers().executionRpcs).toEqual([GNOSIS_RPC])
-    expect(servers.gnosisServers('orivon').executionRpcs).toEqual(GNOSIS_ENDPOINTS.executionRpcs)
-  })
-
   it('notes the secret parts of the person\'s own servers of both chains at once, and again on each call', () => {
     const noted: string[] = []
     const servers = chainServers(settingsOf({ 'web3.ethServers': 'custom', 'web3.ethRpcs': ETH_RPC, 'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': GNOSIS_RPC }), (secret) => { noted.push(secret) })

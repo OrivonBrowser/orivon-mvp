@@ -1,14 +1,11 @@
-// What the shell and the verifier host say of a light client: the config one is started with, the state it reports, and the words and
-// bounds that belong to Gnosis Chain's, which runs only while something reads the chain. `protocol.ts` re-exports it, so the host's whole
+// What the shell and the verifier host say of a light client: the config one is started with, the state it reports, and the bound
+// that belongs to Gnosis Chain's, which runs only while something reads the chain. `protocol.ts` re-exports it, so the host's whole
 // vocabulary stays one import.
 import type { PinnedFile } from '../local-node/protocol.js'
 import type { LightClientNetwork } from './chain-params.js'
 
-/** How long Gnosis Chain's light client keeps running after the last read of the chain (`gnosis-source.ts`), which the shell's words for it repeat. */
+/** How long Gnosis Chain's light client keeps running after the last read of the chain: the Helios package's page stops it then. */
 export const GNOSIS_IDLE_MS = 5 * 60_000
-
-/** What a read of Gnosis Chain is answered while its light client is off and no reason is at hand. */
-export const GNOSIS_OFF_REASON = 'the Gnosis Chain light client is off'
 
 /**
  * The files of a light client's package: the directory they are in and the size and SHA-256 each must have. The host reads each file
@@ -37,16 +34,6 @@ export interface LightClientConfig {
   readonly localEndpoints?: readonly string[]
   /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
   readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
-}
-
-/**
- * Gnosis Chain's light client, which a read that names `gnosis` starts and the host stops again after a while with none. `client`: the servers, the files
- * of its build and the network; its checkpoint is `NO_CHECKPOINT`, because the client asks main for a fresh one each time it starts (`checkpoint-wanted`) and starts from no other.
- * `off`: why it cannot run, in words for the page.
- */
-export interface GnosisHostConfig {
-  readonly client?: LightClientConfig
-  readonly off?: string
 }
 
 export type LightClientState =

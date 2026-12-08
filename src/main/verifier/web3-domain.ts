@@ -1,4 +1,4 @@
-// What the Settings page may ask about the Web3 section: how the Gnosis Chain light client and the nodes are
+// What the Settings page may ask about the Web3 section: how the nodes are
 // doing, in words, and the order sites load from, which the page only reads: it is set in Integrations, under Loading.
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
