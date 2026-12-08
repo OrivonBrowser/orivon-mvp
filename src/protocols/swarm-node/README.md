@@ -73,8 +73,7 @@ function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request 
 `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt` and
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
 a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
-reached from the page by [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts), which makes each call on the package's own grant of `GNOSIS_NET_0_1`, so whichever provider answers that code answers the node (the Helios package, whose light
-client runs in its page, by default); while nothing answers `GNOSIS_NET_0_1` (the provider has no checkpoint to start from, or its row is switched off), every call is `unavailable`, which the node reads as "no
+reached from the page by [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts), which calls `GNOSIS_NET_0_1` on the package's grant, so that code's provider (the Helios package by default) answers the node; while nothing answers it, every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
@@ -152,7 +151,7 @@ last 64 broadcasts that passed are remembered so that one sent again is refused.
 turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it.
 
 **Storage: the wallet, a price and a purchase.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
-its xDAI and xBZZ by a read of `GNOSIS_NET_0_1` through the browser's router, answered by whichever provider answers that code, the Helios package by default ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
+its xDAI and xBZZ by a read of `GNOSIS_NET_0_1`, answered by its provider, the Helios package by default ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
 [`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a site with images, a site with video and a large collection, as batch depths 17, 18, 20
 and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
