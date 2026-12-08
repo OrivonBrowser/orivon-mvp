@@ -16,6 +16,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { SealRequest, SealSeam } from '../../src/main/integration-host/seal-test-seam.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
+import { hostTunnelName } from '../support/host-tunnel-name.js'
 import { ABSENCE_SETTLE_MS } from '../support/smoke-helpers.mjs'
 import { KINDS, netLogNames, PROBED, pinSealProbe, SPELLCHECK, startProbes } from './seal-probe-support.js'
 import type { Kind, PinnedProbe, ProbedKind } from './seal-probe-support.js'
@@ -238,15 +239,21 @@ describe('the seal of an integration host', () => {
   })
 })
 
+// The whole browser is on the tunnel, so the browser's own errands go through it too, each signed in under the name of the identity that makes it: the first start's check of the pre-installed
+// score provider is read by the IPFS package's host through the gateways it declares, a few seconds after the window opens, and this launch (a test build with no IPFS node) has nothing
+// before the gateways to answer it. The fixture refuses every name, so that read fails and is asked again. What this block proves is about the sealed host, so the tunnel's log is read by name:
+// no request is signed in as the host (`hostTunnelName`: the browser's own derivation under the profile's secret) and none is unsigned, which could be anyone's.
 describe('the seal with the whole browser on a tunnel, and the integration\'s origin set to another', () => {
   let socks: Socks5Fixture
   let tunnelled: ElectronApplication
+  let profile = ''
 
   beforeAll(async () => {
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true })
     tunnelled = await launchElectron({
       appPath: '.',
       seedProfile: async (userDataDir: string) => {
+        profile = userDataDir
         writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
         // The origin has an entry of its own: Nym's, where the browser-wide choice is the person's proxy.
         writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [ORIGIN], off: [], apart: [], apartDirect: [] }))
@@ -259,13 +266,15 @@ describe('the seal with the whole browser on a tunnel, and the integration\'s or
     await socks?.close()
   })
 
-  it('the entry loads, the session keeps the dead port, and nothing reaches the probe or the tunnel', async () => {
+  it('the entry loads, the session keeps the dead port, and nothing reaches the probe or the tunnel under the host\'s name', async () => {
     const asked = socks.requests.length
     const held = await measure(tunnelled, 'sealed', ORIGIN, 'tunnelled')
-    console.log(JSON.stringify({ tunnelled: { report: held.report, reached: held.reached, confinement: held.confinement } }))
+    const host = hostTunnelName(profile, ORIGIN, 'tunnelled')
+    const sent = socks.requests.slice(asked)
+    console.log(JSON.stringify({ tunnelled: { report: held.report, reached: held.reached, confinement: held.confinement, tunnelAsked: sent.map(({ command, destination, port, userId }) => ({ command, destination, port, signedAsHost: userId === host, signedIn: userId !== undefined })) } }))
     expect(held.confinement).toEqual({ loopback: 'PROXY 127.0.0.1:9', name: 'PROXY 127.0.0.1:9', held: 'held' })
     expect(held.report.fetch, 'the entry loaded and the page ran').toBeDefined()
     expect(held.reached, `arrivals ${JSON.stringify(held.arrivals)}`).toEqual([])
-    expect(socks.requests.slice(asked), 'what the host sent to the tunnel').toEqual([])
+    expect(sent.filter((request) => request.userId === host || request.userId === undefined), 'what the host sent to the tunnel, or what asked it with no name').toEqual([])
   }, TEST_TIMEOUT_MS)
 })
