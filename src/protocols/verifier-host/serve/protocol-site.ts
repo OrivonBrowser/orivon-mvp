@@ -76,9 +76,11 @@ function heldBody (part: Uint8Array, release: () => void): AsyncIterable<Uint8Ar
   })()
 }
 
-/** `identity` is what the row says the mount reads; `mountId` is the handle every read names. */
-export function createProtocolSite (mount: { readonly mountId: string, readonly identity: string | undefined }, deps: ProtocolSiteDeps): MountedSite {
+/** `identity` is what the row says the mount reads; `mountId` is the handle every read names; `version` is the state of it the row says the mount reads, when it says one. */
+export function createProtocolSite (mount: { readonly mountId: string, readonly identity: string | undefined, readonly version?: string | undefined }, deps: ProtocolSiteDeps): MountedSite {
   const kept = new Map<string, Kept>()
+  /** A read of the row said it holds a newer version than the one mounted: from then on the site says so, so the next page load the person starts mounts again. */
+  let newer = false
   /** What the first read of an answer said, until `KEPT_MS` after the last one: the later reads of it must say the same. */
   const heads = new Map<string, AnswerHead>()
   /** The size an answer with none turned out to have, held to the same rule. */
@@ -118,6 +120,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     const held = kept.get(id)
     if (held !== undefined) return held.chunk
     const answer = readOf(await deps.read(call, signal, report), call)
+    if (answer.newer) newer = true
     const head = headOf(answer, deps.served)
     const first = heads.get(answered)
     if (first === undefined) heads.set(answered, head)
@@ -212,6 +215,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
     const call = { path, query: '', offset: 0, length: 0, form }
     const answer = readOf(await deps.read(call, signal ?? deps.signal, undefined), call)
+    if (answer.newer) newer = true
     if (answer.status === 404 || answer.status === 410) throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
     if (answer.status !== 200) throw unavailable(`it answered ${String(answer.status)} to what ${path} is`)
     if (answer.entry === undefined) throw new ResolutionError('unsupported', clipMessage('this source cannot say what a path is, or list a folder'))
@@ -248,6 +252,8 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     gatherer: deps.row,
     root: mount.identity === undefined ? undefined : { identity: mount.identity },
     pointers: [],
+    ...(mount.version === undefined ? {} : { version: mount.version }),
+    hasNewer: () => newer,
     async open (path: string, range?: GatherRange, openSignal?: AbortSignal, report?: StepReport, query = ''): Promise<GatheredFile> {
       return await seen(path, async () => await opened(path, range, openSignal, report, query))
     },

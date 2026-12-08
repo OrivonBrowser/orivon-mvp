@@ -203,7 +203,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
         const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         // The mount a read names is the row's, and the row ends the mounts of a space the browser retires (a Delete of the site, a Clear), while this site stays cached here for a later load of the same address.
-        // A read main refuses for a mount it no longer holds is one of a space the browser retired: the mount is made again once, under the space main hands the load now, and the read is asked again, if the row says the same content (`identity`).
+        // A read main refuses for a mount it no longer holds is one of a space the browser retired: the mount is made again once, under the space main hands the load now, and the read is asked again, if the row says the same content (`identity`) at the same `version`: the page's files come from one version.
         let held = answer.mountId
         let remaking: Promise<void> | undefined
         const remake = async (gone: string): Promise<void> => {
@@ -211,7 +211,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           remaking ??= (async () => {
             const again = mountOf(carrier === undefined ? await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal) : await carrier(async () => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal)))
             if ('problem' in again) throw problemOf(claim, again, name)
-            if (again.identity !== answer.identity) throw unavailable(`${nameOf(claim)} reads another content at ${claim.scheme}://${name} than it did`)
+            if (again.identity !== answer.identity || again.version !== answer.version) throw unavailable(`${nameOf(claim)} reads another content at ${claim.scheme}://${name} than it did`)
             held = again.mountId
           })().finally(() => { remaking = undefined })
           await remaking

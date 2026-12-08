@@ -72,7 +72,7 @@ function randomId (): string {
 const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused' | 'unverifiable'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'unverifiable', 'invalid-name': 'refused' }
 
 /** What a read answers when the chunks it read fail their address: no byte, a 502, and the words of what failed, never a thrown error. */
-const lied = (error: ResolutionError): unknown => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(error.message) })
+const lied = (error: ResolutionError): object => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(error.message) })
 
 interface Mounted {
   readonly site: MountedSite
@@ -163,7 +163,8 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
         const mountId = newMountId()
         mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
-        return { mountId, identity: `cid:${cid}`, problem: null, detail: null }
+        // The identity stays the address's, which a feed keeps across its updates (the score of a site follows the feed); the version is the update this mount resolved, which is what its pages are fetched under.
+        return { mountId, identity: `cid:${cid}`, version: site.root !== undefined && 'cid' in site.root ? site.root.cid : null, problem: null, detail: null }
       } catch (error) {
         const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
         if (problem === undefined) throw error
@@ -177,18 +178,9 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
       const from = Number(offset)
       const count = Number(length)
       const where = String(path)
-      const key = `${where}?${String(query)}`
-      const known = held.sizes.get(key)
-      if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
-      try {
-        const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
-        return await answerOf(file, from, count, held.sizes, key)
-      } catch (error) {
-        if (error instanceof ResolutionError && error.failure === 'unverifiable') return lied(error)
-        if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
-        // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
-        return { status: 404, headers: [], size: null, bytes: new Uint8Array(), end: true }
-      }
+      const answered = await answerRead(held, where, String(query), from, count, context.signal)
+      // The look for a newer update runs after the mount, so any read may be the first to see it found: the browser mounts again for the next page load once one has said so.
+      return held.site.hasNewer?.() === true ? { ...answered, newer: true } : answered
     },
 
     forget: (partitions, cleared) => {
@@ -198,6 +190,22 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
       for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) mounts.delete(id)
       return done
     }
+  }
+}
+
+/** One read's answer, from the mount's site: the bytes, a bare 404 for a path the content does not hold, or the words of chunks that fail their address. */
+async function answerRead (held: Mounted, where: string, query: string, from: number, count: number, signal: AbortSignal): Promise<object> {
+  const key = `${where}?${query}`
+  const known = held.sizes.get(key)
+  if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+  try {
+    const file = await held.site.open(where, { start: from, end: from + count - 1 }, signal, undefined, query)
+    return await answerOf(file, from, count, held.sizes, key)
+  } catch (error) {
+    if (error instanceof ResolutionError && error.failure === 'unverifiable') return lied(error)
+    if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
+    // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
+    return { status: 404, headers: [], size: null, bytes: new Uint8Array(), end: true }
   }
 }
 
@@ -217,7 +225,7 @@ export async function collect (body: AsyncIterable<Uint8Array>, limit: number): 
 }
 
 /** One read's answer from a gathered file: a slice of a sized file; any other status whole. */
-async function answerOf (file: GatheredFile, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<unknown> {
+async function answerOf (file: GatheredFile, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<object> {
   const status = file.status ?? 200
   const type = file.headers?.['content-type'] ?? file.contentType ?? contentTypeFor(file.servedPath)
   const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]

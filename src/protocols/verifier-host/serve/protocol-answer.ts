@@ -27,6 +27,8 @@ export const MOUNT_PROBLEMS = ['not-found', 'unavailable', 'unsupported', 'refus
 export type MountProblem = typeof MOUNT_PROBLEMS[number]
 
 const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
+/** A version a row names for its mount sits inside the entity tag of the page: printable ASCII, and neither a space nor the quote that ends the tag. */
+const VERSION_TEXT = /^[\x21\x23-\x7e]{1,128}$/
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/
 const HEADER_VALUE = /^[\x20-\x7e]{0,1024}$/
 const MEDIA_TYPE = /^[A-Za-z0-9!#$&^_.+-]{1,127}\/[A-Za-z0-9!#$&^_.+-]{1,127}(?:\s*;[\x20-\x7e]*)?$/
@@ -65,13 +67,13 @@ export function canonicalOf (value: unknown): CanonicalAnswer {
 }
 
 export type MountAnswer =
-  | { readonly mountId: string, readonly identity: string | undefined }
+  | { readonly mountId: string, readonly identity: string | undefined, readonly version?: string }
   | { readonly problem: MountProblem, readonly detail: string | undefined }
 
-/** `mount`: what one page load reads, or why nothing can be read. */
+/** `mount`: what one page load reads, which version of it the row says that is when the identity does not move with it, or why nothing can be read. */
 export function mountOf (value: unknown): MountAnswer {
   if (!isObject(value)) throw fault('it answered a mount in a shape that is not one')
-  const { mountId, identity, problem, detail } = value
+  const { mountId, identity, version, problem, detail } = value
   if (isSet(mountId) === isSet(problem)) throw fault('it answered a mount with both a mount id and a problem, or with neither')
   if (isSet(problem)) {
     if (!(MOUNT_PROBLEMS as readonly unknown[]).includes(problem)) throw fault('it answered a mount with a problem that is not one')
@@ -79,7 +81,8 @@ export function mountOf (value: unknown): MountAnswer {
   }
   if (typeof mountId !== 'string' || !MOUNT_ID.test(mountId)) throw fault('it chose a mount id that is not a short word')
   if (isSet(identity) && (typeof identity !== 'string' || !IDENTITY_TEXT.test(identity))) throw fault('it reported an identity that is not text a score provider files content under')
-  return { mountId, identity: typeof identity === 'string' ? identity : undefined }
+  if (isSet(version) && (typeof version !== 'string' || !VERSION_TEXT.test(version))) throw fault('it named a version that is not printable ASCII of at most 128 characters with no space or quote')
+  return { mountId, identity: typeof identity === 'string' ? identity : undefined, ...(typeof version === 'string' ? { version } : {}) }
 }
 
 export interface RawHeader { readonly name: string, readonly value: string }
@@ -105,6 +108,8 @@ export interface ReadAnswer {
   readonly listing: boolean
   /** Only for a read given a form: what the path is. */
   readonly entry: EntryAnswer | undefined
+  /** The row has found a version of what the mount reads that is newer than the one mounted, and keeps it for the next mount. */
+  readonly newer: boolean
 }
 
 function rawHeadersOf (value: unknown): RawHeader[] {
@@ -149,7 +154,7 @@ export function entryOf (value: unknown): EntryAnswer {
  */
 export function readOf (value: unknown, asked: { readonly offset: number, readonly length: number, readonly form?: ProtocolForm }): ReadAnswer {
   if (!isObject(value)) throw fault('it answered a read in a shape that is not one')
-  const { status, headers, size, bytes, end, listing, entry, problem, detail } = value
+  const { status, headers, size, bytes, end, listing, entry, newer, problem, detail } = value
   if (isSet(problem)) {
     if (problem !== 'unverifiable') throw fault('it answered a read with a problem that is not one')
     throw new ResolutionError('unverifiable', clipMessage('the source sent bytes that fail the check their content is named by'), true, isSet(detail) ? wordsOf(detail, 'a detail') : undefined)
@@ -157,11 +162,12 @@ export function readOf (value: unknown, asked: { readonly offset: number, readon
   if (typeof status !== 'number' || !ALLOWED_STATUSES.has(status)) throw fault(`it answered with a status (${String(status)}) a protocol may not give`)
   if (!(bytes instanceof Uint8Array) || typeof end !== 'boolean') throw fault('it answered a read in a shape that is not one')
   if (isSet(listing) && typeof listing !== 'boolean') throw fault('it said whether a read is the page of a folder in a shape that is not one')
+  if (isSet(newer) && typeof newer !== 'boolean') throw fault('it said whether a newer version is found in a shape that is not one')
   if (size !== null && (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > MAX_ANSWER_BYTES)) throw fault(`it gave a size that is not between 0 and ${String(MAX_ANSWER_BYTES)} bytes`)
   if (bytes.length > Math.min(asked.length, MAX_READ_BYTES)) throw fault('it sent more bytes than were asked for')
   if (size !== null && asked.offset + bytes.length > size) throw fault('it sent bytes past the size it gave')
   if (size !== null && end && asked.offset + bytes.length < size) throw fault('it said the answer ended before the size it gave')
-  return { status, headers: rawHeadersOf(headers), size, bytes, end, listing: listing === true, entry: asked.form === undefined || !isSet(entry) ? undefined : entryOf(entry) }
+  return { status, headers: rawHeadersOf(headers), size, bytes, end, listing: listing === true, entry: asked.form === undefined || !isSet(entry) ? undefined : entryOf(entry), newer: newer === true }
 }
 
 /** What the server needs of an answer's first read, with the headers filtered: `headers` holds only what it may pass on, in lower case. */
