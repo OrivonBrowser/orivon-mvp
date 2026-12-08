@@ -20,7 +20,7 @@ import { HELIOS_ORIGIN } from '../integration/declaration.js'
 import { HELD_WORDS } from '../integration/held.js'
 import { GNOSIS_SETTINGS_KEY } from '../integration/servers.js'
 import { openHeliosPage, savedChoice, shownWords } from './helios-page-support.js'
-import { KEY, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.js'
+import { KEY, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.test-helpers.js'
 
 const cleanups: Array<() => Promise<void> | void> = []
 const sites: AppServer[] = []

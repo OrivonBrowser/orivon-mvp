@@ -16,7 +16,7 @@ import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, waitFor } from 
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import { openHeliosPage, shownWords } from './helios-page-support.js'
-import { KEY, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.js'
+import { KEY, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.test-helpers.js'
 
 const cleanups: Array<() => Promise<void> | void> = []
 const sites: AppServer[] = []

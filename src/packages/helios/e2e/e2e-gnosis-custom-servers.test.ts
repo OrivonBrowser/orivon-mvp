@@ -16,8 +16,8 @@ import { ABSENCE_SETTLE_MS, delay, HERMETIC_RESOLVER, waitFor } from '../../../.
 import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { openHeliosPage, savedChoice, shownWords } from './helios-page-support.js'
-import { BUILD_DIR, KEY, MASK, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.js'
-import type { Fixture } from './helios-fixtures.js'
+import { BUILD_DIR, KEY, MASK, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.test-helpers.js'
+import type { Fixture } from './helios-fixtures.test-helpers.js'
 
 const REFUSED_SCHEME = 'An address starts with https://, or http:// for a computer of yours.'
 const REFUSED_QUERY = 'A beacon server\'s address cannot hold a ? part, because the light client adds its own paths after it.'
