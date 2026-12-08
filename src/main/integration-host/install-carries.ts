@@ -27,25 +27,29 @@ export interface CarryInputs {
   readonly packets?: readonly PacketListing[]
 }
 
-/** The carries of one packet that go to the same declaration. */
-interface ToOne {
+/** The carries of one move: the files and secrets that go to one declaration and share a state file. */
+interface Move {
+  readonly to: string
+  readonly state: string
   readonly files: FileCarry[]
   readonly secrets: SecretCarry[]
 }
 
-/** The file and secret carries of `packet`, by the declaration they go to. A carry that names a path or a vault the door would refuse is left out: it carries nothing. */
-function carriesByDeclaration (packet: PacketListing): ReadonlyMap<string, ToOne> {
-  const by = new Map<string, ToOne>()
-  const slot = (to: string): ToOne => {
-    const held = by.get(to) ?? { files: [], secrets: [] }
-    by.set(to, held)
+/** The moves of `packet`, by declaration and state file. A carry that names a path, a state file or a vault the door would refuse is left out: it carries nothing. */
+function movesOf (packet: PacketListing): readonly Move[] {
+  const by = new Map<string, Move>()
+  const slot = (to: string, named: string | undefined): Move => {
+    const state = named !== undefined && isProfilePath(named) ? named : stateFileOf(to)
+    const key = `${to}\0${state}`
+    const held = by.get(key) ?? { to, state, files: [], secrets: [] }
+    by.set(key, held)
     return held
   }
   for (const carry of packet.carries ?? []) {
-    if (isFileCarry(carry) && isProfilePath(carry.file)) slot(carry.to).files.push(carry)
-    else if (isSecretCarry(carry) && secretParts(carry.secret) !== undefined) slot(carry.to).secrets.push(carry)
+    if (isFileCarry(carry) && isProfilePath(carry.file)) slot(carry.to, carry.state).files.push(carry)
+    else if (isSecretCarry(carry) && secretParts(carry.secret) !== undefined) slot(carry.to, carry.state).secrets.push(carry)
   }
-  return by
+  return [...by.values()]
 }
 
 export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED_PACKETS }: CarryInputs): void {
@@ -58,7 +62,7 @@ export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED
       // An address no site can have is refused where the packet is tried; it carries nothing.
       continue
     }
-    for (const [to, { files, secrets: sealed }] of carriesByDeclaration(packet)) {
+    for (const { to, state, files, secrets: sealed } of movesOf(packet)) {
       const principal = integrationPrincipal(origin, to)
       if (principal === null) continue
       const secrets = (): Broker['secrets'] => {
@@ -70,7 +74,7 @@ export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED
         folder,
         files: files.map((carry) => carry.file),
         secrets: sealed.map(({ secret, encoding }) => ({ secret, ...(encoding === undefined ? {} : { encoding }) })),
-        state: files.find((carry) => carry.state !== undefined && isProfilePath(carry.state))?.state ?? stateFileOf(to),
+        state,
         vault: (file) => createCredentialVault({ path: join(folder, file), storage: devPasswordStorage() ?? safeStorage }),
         seal: async (plain) => await secrets().encrypt(principal, plain),
         open: async (cipher) => await secrets().decrypt(principal, cipher),

@@ -15,9 +15,6 @@ import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
-import { lendLookupService } from './node-settings/lookup-offer.js'
-import { nodeSettingsDomain } from './node-settings/node-settings-domain.js'
-import { installedNodeSettingsSlot, publishInstalledNodeSettings } from './node-settings/node-settings-slot.js'
 
 export { IPFS_PACKET }
 export { keepsRootThrough } from './kept-root.js'
@@ -36,10 +33,9 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
   if (ctx.integrations !== undefined) followIpfsRows(ctx.integrations, originOf(IPFS_PACKET), inputs.isPrivate ? undefined : inputs.folder)
-  // The node's own settings are the package's: core reads them through the hook this fills, and the package's reader is told the lookup-service switch, which decides whether it asks a name service for an IPNS record.
-  const nodeSettings = installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
-  publishInstalledNodeSettings(ctx, nodeSettings)
-  lendLookupService(originOf(IPFS_PACKET), nodeSettings)
+  // What core reads of the node's settings (whether published sites stay announced, the relay) is read through the hook this fills, from the file an earlier version kept in the profile.
+  // The node's page keeps the settings now and takes that file once (`../listing.ts` carries it), so the hook holds the defaults after the move.
+  installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate })
   return pinning
 }
 
@@ -49,9 +45,8 @@ export interface IpfsPackageDeps {
 }
 
 /** The internal domains the package answers, by the name the page asks them under. */
-export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain, readonly nodeSettings: InternalDomain } {
+export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain } {
   return {
-    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }),
-    nodeSettings: nodeSettingsDomain({ settings: () => installedNodeSettingsSlot.get(ctx), changed: (view) => { publish('nodeSettings.changed', view, PAGES) } })
+    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } })
   }
 }

@@ -10,4 +10,6 @@ export interface PackageGuiModule {
   readonly title: string
   readonly sections: readonly Section[]
   readonly parts: readonly SettingsPartDef[]
+  /** The package has a page of its own as well (its manifest's `package.gui`), drawn beside the sections. */
+  readonly page?: true
 }

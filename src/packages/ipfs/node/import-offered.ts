@@ -11,6 +11,7 @@ import type { Imported, Offered, OfferedFile } from '../../../integrations/host-
 import { refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../integrations/offer-wait.js'
 import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY } from '../earlier-node.js'
+import { NODE_SETTINGS_CARRY } from '../node-settings-file.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
@@ -26,6 +27,8 @@ export interface ImportDeps {
   readonly fs: WasiFs
   readonly keep: (name: string, value: string) => void
   readonly forget: (name: string) => void
+  /** Keeps the text of the node's settings file as the page's own settings; false when it could not. Without it a page takes no settings. */
+  readonly settings?: (text: string) => boolean
   /** Told why one attempt failed, a closed code, just before it answers `failed`. */
   readonly onFailure?: (why: CarryFailure) => void
 }
@@ -80,6 +83,15 @@ async function copy (deps: ImportDeps, file: OfferedFile): Promise<number> {
   return (await deps.fs.stat(target)).size
 }
 
+/** Takes the offered settings file into the page's settings, and returns the size it was offered at. A file that cannot be read or kept fails the carry. */
+async function keepSettings (deps: ImportDeps, file: OfferedFile): Promise<OfferedFile> {
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`)
+  if (!response.ok || response.body === null) throw new Error(`the earlier settings' ${String(response.status)}`)
+  const bytes = new Uint8Array(await new Response(response.body).arrayBuffer())
+  if (deps.settings?.(new TextDecoder().decode(bytes)) !== true) throw new Error('the page could not keep the earlier settings')
+  return { path: file.path, size: bytes.length }
+}
+
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
   try {
     const response = await deps.fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(said) })
@@ -131,24 +143,31 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     await say(deps, { ok: false })
     return failed('offer-unreadable')
   }
-  const sealed = offered
+  // The node's settings are the page's own and go to its settings; the rest is the earlier node, which goes to the node's storage.
+  const settings = offered.files.filter((file) => file.path === NODE_SETTINGS_CARRY)
+  const sealed: Offered = { files: offered.files.filter((file) => file.path !== NODE_SETTINGS_CARRY), values: offered.values }
+  const owesStorage = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let wrote = false
   try {
-    const interrupted = await deps.fs.stat(IMPORTING_MARK).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error })
-    if (interrupted) {
-      for (const name of await deps.fs.readdir('.')) await remove(deps.fs, name)
-    } else if ((await deps.fs.readdir('.')).length > 0) {
-      await say(deps, { ok: false })
-      return failed('storage-not-empty')
-    }
-    wrote = true
-    await (await deps.fs.open(IMPORTING_MARK, 'w')).close()
     const held: OfferedFile[] = []
-    for (const file of sealed.files) held.push({ path: file.path, size: await copy(deps, file) })
-    for (const [name, value] of Object.entries(sealed.values)) deps.keep(keptName(name), value)
-    await remove(deps.fs, IMPORTING_MARK)
+    if (owesStorage) {
+      const interrupted = await deps.fs.stat(IMPORTING_MARK).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error })
+      if (interrupted) {
+        for (const name of await deps.fs.readdir('.')) await remove(deps.fs, name)
+      } else if ((await deps.fs.readdir('.')).length > 0) {
+        await say(deps, { ok: false })
+        return failed('storage-not-empty')
+      }
+      wrote = true
+      await (await deps.fs.open(IMPORTING_MARK, 'w')).close()
+      for (const file of sealed.files) held.push({ path: file.path, size: await copy(deps, file) })
+      for (const [name, value] of Object.entries(sealed.values)) deps.keep(keptName(name), value)
+      await remove(deps.fs, IMPORTING_MARK)
+    }
+    // The settings take the values the person has not set here, so keeping them again after a failed word changes nothing.
+    for (const file of settings) held.push(await keepSettings(deps, file))
     if (await say(deps, { ok: true, files: held })) return 'imported'
-    await undo(deps, sealed)
+    if (wrote) await undo(deps, sealed)
     return failed('browser-not-told')
   } catch {
     // Only what this attempt wrote is taken away: before the storage was found empty (or wiped of an interrupted copy) nothing here is this attempt's.

@@ -38,7 +38,7 @@ export interface FileCarry {
   readonly file: string
   /** The declaration of this packet whose page takes it. */
   readonly to: string
-  /** The name of the file, under the profile's folder, that records how far the carries of `to` went. Left out, a name made from `to`. The first carry of `to` that gives one decides it. */
+  /** The name of the file, under the profile's folder, that records how far the move went. Carries to the same declaration that name the same file are one move, offered together and finished together; left out, a name made from `to`. */
   readonly state?: string
 }
 
@@ -52,6 +52,8 @@ export interface SecretCarry {
   readonly secret: string
   /** The declaration of this packet whose page takes it. */
   readonly to: string
+  /** The move this secret belongs to: the same as `FileCarry.state`. */
+  readonly state?: string
   /** `hex`: the value is hex text, which the page keeps as the bytes it spells, as a secret it sealed itself from random bytes; left out, the value's own text is what is sealed. */
   readonly encoding?: 'hex'
 }

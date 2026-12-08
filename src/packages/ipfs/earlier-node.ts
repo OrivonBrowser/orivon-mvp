@@ -4,7 +4,10 @@
 
 /** The folder of the profile that held the node's repository. */
 export const EARLIER_NODE_FOLDER = 'ipfs-node'
-/** The credential file and the id of the secret that sealed the repository's keys (`<vault file>#<id>`), which the node's page is offered sealed under this name. */
-export const EARLIER_NODE_KEY = 'ipfs-node-key.json#ipfs-node-keys'
+/** The credential file that held the secret which sealed the repository's keys, and the id of that secret in it. */
+export const EARLIER_NODE_KEY_FILE = 'ipfs-node-key.json'
+export const EARLIER_NODE_KEY_ID = 'ipfs-node-keys'
+/** The carry's name for that secret (`<vault file>#<id>`), which the node's page is offered sealed under this name. */
+export const EARLIER_NODE_KEY = `${EARLIER_NODE_KEY_FILE}#${EARLIER_NODE_KEY_ID}`
 /** The file of the profile that records how far the move went. */
 export const EARLIER_NODE_STATE = 'ipfs-node-move.json'

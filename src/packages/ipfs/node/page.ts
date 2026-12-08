@@ -1,7 +1,7 @@
 // The IPFS node's hidden page: it holds the node's API port, and runs the node's component at the first connection (`lifecycle.ts`), on the browser's sockets under
 // the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`, and in `IPFS_0_3` the names that change, a block, the providers of a content id and
 // the signed record of a name) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps of an import) of `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
-// the person's lookup-service switch as the host's values say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
+// the person's lookup-service switch as its own settings say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
 import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
@@ -19,6 +19,10 @@ import { createProvided } from './provided.js'
 import { createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
+import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
+import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
+import { answerSettings } from './settings-answer.js'
+import { createNodeSettingsStore } from './settings.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
 import { ipfsTestFrom } from '../integration/test-seam.js'
@@ -53,8 +57,14 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (message.type === 'failed') host.condition('node', message.message)
   }
 
-  // The routing the component starts with is the person's switch as the host's values say it then; a switch turned while it runs starts it again.
-  const routing = createRoutingChoice({ ask: async (path) => await fetch(path), log: (line) => { console.log(line) } })
+  // The node's settings are this page's own: kept in its storage, answered to the package's page over the channel of the origin, and read here for the routing the component starts with.
+  // A switch turned while it runs starts the component again.
+  const settings = createNodeSettingsStore(window.localStorage)
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings)
+  const routing = createRoutingChoice({
+    ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
+    log: (line) => { console.log(line) }
+  })
 
   const lifecycle = createNodeLifecycle({
     net: socketNetOf(net),
@@ -78,6 +88,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     fs,
     keep: (name, value) => { window.localStorage.setItem(name, value) },
     forget: (name) => { window.localStorage.removeItem(name) },
+    settings: settings.take,
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
   }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })

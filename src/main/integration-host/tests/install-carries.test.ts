@@ -108,7 +108,7 @@ describe('lending what a packet says its page takes over', () => {
     const vault = createCredentialVault({ path: join(dir, VAULT), storage: createFakeKeyring() })
     expect(await vault.put('the-key', 'ab'.repeat(24))).toBe(true)
     lendCarries({ folder: dir, isPrivate: false, broker: () => live, packets: [PACKET] })
-    const offer = await hostOfferOf(principal)!() as { offered: { files: Array<{ path: string, size: number }> }, imported: (said: unknown) => Promise<void> }
+    const offer = await hostOfferOf(principal)!() as unknown as { offered: { files: Array<{ path: string, size: number }> }, imported: (said: unknown) => Promise<void> }
     const { existsSync, readFileSync } = await import('node:fs')
     await offer.imported({ ok: true, files: offer.offered.files })
     expect(existsSync(join(dir, 'earlier-data'))).toBe(false)
@@ -138,5 +138,13 @@ describe('lending what a packet says its page takes over', () => {
     expect(await createCredentialVault({ path: join(dir, VAULT), storage: createFakeKeyring() }).put('the-key', 'not hex')).toBe(true)
     lendCarries({ folder: dir, isPrivate: false, broker: () => live, packets: [PACKET] })
     expect(await hostOfferOf(principal)!()).toEqual({ failed: 'key-unusable' })
+  })
+
+  it('keeps the moves of one declaration apart by their state files: one already done does not skip the other', async () => {
+    const dir = profile()
+    writeFileSync(join(dir, 'earlier-data-move.json'), JSON.stringify({ state: 'done' }))
+    lendCarries({ folder: dir, isPrivate: false, broker: () => live, packets: [PACKET] })
+    const offer = await hostOfferOf(principal)!()
+    expect(offer).toMatchObject({ offered: { files: [{ path: 'settings/one.json', size: 7 }] } })
   })
 })

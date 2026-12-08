@@ -12,6 +12,7 @@ import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
 import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_ICON, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH } from '../declaration.js'
 import { IPFS_DECLARATION, IPFS_DECLARATION_ID, READER_ENTRY, READER_SCRIPT_PATH } from '../../integration/declaration.js'
+import { IPFS_GUI, IPFS_GUI_SCRIPT_PATH } from '../../gui/paths.js'
 import { ipfsManifest } from '../../manifest.js'
 import { IPFS_TUNNEL_DECLARATION, IPFS_TUNNEL_DECLARATION_ID, TUNNEL_ENTRY, TUNNEL_SCRIPT_PATH } from '../../tunnel/declaration.js'
 import { NODE_PINS } from '../pins.js'
@@ -20,7 +21,7 @@ import { IPFS_PACKET } from '../../main/index.js'
 import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
 
 const listing: PacketListing = { ...IPFS_PACKET, publisher: { kind: 'fixed' } }
-const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")', [READER_SCRIPT_PATH]: 'console.log("reader")', [TUNNEL_SCRIPT_PATH]: 'console.log("tunnel")' }
+const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")', [READER_SCRIPT_PATH]: 'console.log("reader")', [TUNNEL_SCRIPT_PATH]: 'console.log("tunnel")', [IPFS_GUI_SCRIPT_PATH]: 'console.log("gui")' }
 
 const folders: string[] = []
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
@@ -50,7 +51,7 @@ describe('the IPFS package as a packet', () => {
 
   it('is a module the build bundles for the browser and runs with no require: its scripts and manifest read without the node\'s files', async () => {
     const content = await packetContent(fileURLToPath(new URL('../../../../..', import.meta.url)), 'src/packages', 'ipfs')
-    expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, TUNNEL_SCRIPT_PATH].sort())
+    expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, TUNNEL_SCRIPT_PATH, IPFS_GUI_SCRIPT_PATH].sort())
     expect(JSON.parse(content.manifest(['node.js'])).id).toBe(IPFS_APP_ID)
   })
 
@@ -74,14 +75,14 @@ describe('the IPFS package as a packet', () => {
     expect(readFileSync(`src/packages/ipfs/${IPFS_ICON}`).equals(readFileSync('src/renderer/assets/integrations/ipfs.svg'))).toBe(true)
   })
 
-  it('assembles into a site named orivon.ipfs that carries the page, its picture, both scripts and every file of the node build, and lists the node to add', async () => {
+  it('assembles into a site named orivon.ipfs that carries the pages, its picture, every script and every file of the node build, and lists the node to add', async () => {
     const { directory, pins } = pinned(['ipfs-node.js', 'ipfs-node.core.wasm', 'LICENSE-MIT'])
     const built = await assemblePacket(listing, createPacket(() => directory, pins), scripts)
     expect(built.store).toBe('ipfs')
     expect(built.site.ids).toEqual([IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID, IPFS_TUNNEL_DECLARATION_ID])
-    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${IPFS_ICON}`, `/${NODE_ENTRY}`, `/${READER_ENTRY}`, `/${TUNNEL_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, TUNNEL_SCRIPT_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
-    const manifest = JSON.parse(new TextDecoder().decode(built.files.get('/.well-known/orivon.json'))) as { id: string, entry: string, integrations: Array<{ id: string, entry: string }> }
-    expect(manifest).toMatchObject({ id: IPFS_APP_ID, entry: NODE_ENTRY })
+    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${IPFS_ICON}`, `/${NODE_ENTRY}`, `/${READER_ENTRY}`, `/${TUNNEL_ENTRY}`, `/${IPFS_GUI}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, READER_SCRIPT_PATH, TUNNEL_SCRIPT_PATH, IPFS_GUI_SCRIPT_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
+    const manifest = JSON.parse(new TextDecoder().decode(built.files.get('/.well-known/orivon.json'))) as { id: string, entry: string, package: { gui: string }, integrations: Array<{ id: string, entry: string }> }
+    expect(manifest).toMatchObject({ id: IPFS_APP_ID, entry: NODE_ENTRY, package: { gui: IPFS_GUI } })
     expect(manifest.integrations.map((each) => each.entry)).toEqual([NODE_ENTRY, READER_ENTRY, TUNNEL_ENTRY])
   })
 
