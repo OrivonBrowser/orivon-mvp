@@ -3,7 +3,7 @@
 // is the protocol that reads it (it holds the scheme `arw`, the scheme of that record type's name, as only the protocol that holds it reads such a server), and a name installed from a resolver site holds an `arw` record. Opening that name makes the protocol's page read the server through the row's `endpoint.fetch`
 // three times, and show what each read came to:
 //   - a path of the server is read: the fixture server is asked for it, and the page shows the answer;
-//   - an address of another origin is refused, and the second fixture server (which a read could be sent to) is asked nothing;
+//   - an address of another origin is refused (it is no path of the server), and the second fixture server (which a read could be sent to) is asked nothing;
 //   - a path the server answers with a redirect to that second server is refused, and the second server is asked nothing;
 //   - with the integration that brought the server switched off, a name is not loaded through its row and the server is asked nothing.
 // That each read is the declaring integration's own request, counted to it and sent on the route of the call, is pinned by the unit tests of `row-endpoint-install.test.ts`: a server sees
@@ -28,7 +28,7 @@ import { prepareWindow } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { ABSENCE_SETTLE_MS, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { outcomes, startInstall } from './install-seam-support.js'
@@ -124,6 +124,8 @@ it('[app:protocol-reads-the-servers-other-integrations-name] a protocol that rea
     try {
       const app = await launchPhase(rig, {
         names: { [SITE_A]: 'a', [RESOLVER_SITE]: 'resolver', [ENDPOINT_SITE]: 'endpoint' },
+        // The install proves who publishes each site by the account that owns its name; one it cannot prove is stopped until the person accepts it, and a stopped resolver answers no name.
+        owners: ownedByPublisher(SITE_A, RESOLVER_SITE, ENDPOINT_SITE),
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
         env: { ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
@@ -143,7 +145,7 @@ it('[app:protocol-reads-the-servers-other-integrations-name] a protocol that rea
       const shown = await pageSaying(app, chrome, `https://${SERVED}/`, 'served=')
       const text = shown?.text ?? ''
       check(`a path of the server is read, and the page shows what it answered (${JSON.stringify(text)})`, text.includes(`served=ok:${SERVED_TEXT}`))
-      check(`an address of another origin is refused (${JSON.stringify(text)})`, text.includes('other=refused:denied'))
+      check(`an address of another origin is refused, being no path of the server (${JSON.stringify(text)})`, text.includes('other=refused:invalid'))
       check(`a path the server answers with a redirect is refused (${JSON.stringify(text)})`, text.includes('moved=refused:denied'))
       check(`the server was asked for the two paths of its own and nothing else (${JSON.stringify(server.requests)})`, server.requests.join() === '/data,/moved')
       check(`the other origin, which an address and a redirect named, was asked nothing (${JSON.stringify(other.requests)})`, other.requests.length === 0)

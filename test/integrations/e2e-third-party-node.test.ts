@@ -15,6 +15,7 @@ import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-sto
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../src/protocols/tests/package-schemes.test-helpers.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
@@ -83,6 +84,8 @@ it('[app:integration-node-tested-at-install] [app:integration-refusal-ends-the-w
     try {
       rig = await startRig({ good: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })), bad: await withDeclaredTree(badEthNodePageSiteFiles()), cycle: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'cycle.node.example', uses: [] })) }, {})
       const GOOD_ORIGIN = `https://${rig.gateway.roots['good']!}.ipfs.orivon`
+      // The question names a site's origin as the browser shows it, `ipfs://<cid>`, which the IPFS package's claim makes; this process words the same origin with that claim in its table.
+      claimIpfsAndSwarm()
       const BAD_ORIGIN = `https://${rig.gateway.roots['bad']!}.ipfs.orivon`
       app = await launchPhase(rig, { names: { [CYCLE]: 'cycle' } })
       await stubNativeDialogs(app)
@@ -159,6 +162,7 @@ it('[app:integration-node-tested-at-install] [app:integration-refusal-ends-the-w
       check('no host was started for it', !(await seam<string[]>(app, 'live')).includes(principalOf(CYCLE_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
+      releaseSchemes()
       if (app !== undefined) await closeElectron(app)
       await rig?.close()
     }

@@ -88,3 +88,23 @@ describe('the address a record that names Swarm content gives a row', () => {
     expect(address?.identifies('btih:00')).toBe(false)
   })
 })
+
+describe('the address a record that names Arweave content gives a row', () => {
+  const ARWEAVE = 'a'.repeat(43)
+  const arweave = (): Pick<NameRecord, 'type' | 'pointer'> => ({ type: 'arw', pointer: { kind: 'arweave', id: ARWEAVE } })
+
+  it('is the transaction id as the record writes it, and the content it names', () => {
+    const address = recordAddressOf(arweave())
+    expect(address?.written).toBe(ARWEAVE)
+    expect(address?.noun).toBe('content')
+    expect(address?.spelledAs(ARWEAVE)).toBe(true)
+    expect(address?.spelledAs(ARWEAVE.toUpperCase())).toBe(false)
+  })
+
+  it('accepts only the identity the transaction id names: a report of another transaction, or of no form of the record type, is refused', () => {
+    const address = recordAddressOf(arweave())
+    expect(address?.identifies(`arw:${ARWEAVE}`)).toBe(true)
+    expect(address?.identifies(`arw:${'b'.repeat(43)}`)).toBe(false)
+    expect(address?.identifies('btih:00')).toBe(false)
+  })
+})

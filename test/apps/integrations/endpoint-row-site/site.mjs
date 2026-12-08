@@ -16,6 +16,8 @@ export const ENDPOINT_RECORD = 'arw'
  */
 export function endpointRowSiteFiles ({ endpoint, record = ENDPOINT_RECORD, appId = 'fixture.endpoint.example', version = '1.0.0' }) {
   const files = siteFiles(ROOT)
+  // A manifest lists `assets` only when there are files besides the entry: an empty list is refused, so the field is left out.
+  const assets = Object.keys(files).filter((path) => path !== 'index.html')
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -24,9 +26,10 @@ export function endpointRowSiteFiles ({ endpoint, record = ENDPOINT_RECORD, appI
       name: 'Endpoint row site',
       version,
       entry: 'index.html',
-      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      ...(assets.length === 0 ? {} : { assets }),
       capabilities: {},
-      integrations: [{ type: 'data-gathering', id: ENDPOINT_INTEGRATION_ID, name: ENDPOINT_NAME, records: [record], endpoint }]
+      // The install runs a data source only as a page, so a server is declared as one that names no page (`hosting: 'page'`, an `endpoint`, no `entry`), as the install plan's tests do.
+      integrations: [{ type: 'data-gathering', id: ENDPOINT_INTEGRATION_ID, name: ENDPOINT_NAME, hosting: 'page', records: [record], endpoint }]
     })
   }
 }
