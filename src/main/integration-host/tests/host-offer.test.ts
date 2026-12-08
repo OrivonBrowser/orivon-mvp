@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, failedOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_VALUES, failedOf } from '../../../integrations/host-offer-wire.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createHostHandler } from '../host-handler.js'
-import { clearHostOffers, hostOfferOf, lendHostOffer } from '../host-offer-hook.js'
-import { offerFailed, withOffer } from '../host-offer.js'
+import { clearHostOffers, hostOfferOf, hostValuesOf, lendHostOffer, lendHostValues } from '../host-offer-hook.js'
+import { offerFailed, withOffer, withValues } from '../host-offer.js'
 import type { HostOffer, OfferMaker } from '../host-offer.js'
 import { INDEX, pinned } from './pinned-bundle.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
@@ -253,5 +253,96 @@ describe('the offer a package lends', () => {
     expect(hostOfferOf(principal)).toBe(make)
     expect(specOf()?.source.offer).toBe(make)
     expect(hostOfferOf(integrationPrincipal(ORIGIN, 'other')!)).toBeUndefined()
+  })
+})
+
+describe('the values a package keeps current for its host', () => {
+  /** The texts as the package holds them now: the test turns them between asks. */
+  function held (initial: Record<string, string>): { read: () => Record<string, string>, set: (next: Record<string, string>) => void } {
+    let current = initial
+    return { read: () => current, set: (next) => { current = next } }
+  }
+
+  it('answers the texts as they stand at each ask, so a text the package changed is read the next time', async () => {
+    const values = held({ 'lookup-service': 'on' })
+    const handler = withValues(next, OWN, values.read)
+    const first = await asked(handler, OFFER_VALUES)
+    expect(first.status).toBe(200)
+    expect(first.headers.get('cache-control')).toBe('no-store')
+    expect(await first.json()).toEqual({ values: { 'lookup-service': 'on' } })
+    values.set({ 'lookup-service': 'off' })
+    expect(await (await asked(handler, OFFER_VALUES)).json()).toEqual({ values: { 'lookup-service': 'off' } })
+  })
+
+  it('is not ended by the page\'s word: the offer is over and the values are still answered', async () => {
+    const values = held({ 'lookup-service': 'on' })
+    const handler = withValues(withOffer(next, OWN, offerOf()), OWN, values.read)
+    expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: true, files: [{ path: 'a/blocks.db', size: 5 }] }) })).status).toBe(204)
+    // The offer's own paths now fall through to the bundle, which serves nothing there.
+    expect(await (await asked(handler, OFFER_INDEX)).text()).toBe('the bundle')
+    values.set({ 'lookup-service': 'off' })
+    expect(await (await asked(handler, OFFER_VALUES)).json()).toEqual({ values: { 'lookup-service': 'off' } })
+  })
+
+  it('is no part of the offer: the list names none of them, and the offer answers nothing at the values\' path', async () => {
+    const handler = withOffer(next, OWN, offerOf())
+    expect((await asked(handler, OFFER_VALUES)).status).toBe(404)
+    expect((await (await asked(withValues(handler, OWN, () => ({ a: 'b' })), OFFER_INDEX)).json())).toEqual(offerOf().offered)
+  })
+
+  it('answers the page\'s own fetch alone: another site, a frame and another origin\'s script are refused, and no method but GET is answered', async () => {
+    const handler = withValues(next, OWN, () => ({ 'lookup-service': 'on' }))
+    for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-dest': 'iframe' }, { 'sec-fetch-dest': 'document' }, { origin: 'https://evil.example' }]) {
+      expect((await asked(handler, OFFER_VALUES, { headers })).status, JSON.stringify(headers)).toBe(403)
+    }
+    expect((await asked(handler, OFFER_VALUES, { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'empty' } })).status).toBe(200)
+    for (const method of ['POST', 'PUT', 'DELETE']) expect((await asked(handler, OFFER_VALUES, { method, body: '{}' })).status, method).toBe(404)
+  })
+
+  it('answers no other origin and no other path, and every request but its own goes to the host as before', async () => {
+    const handler = withValues(next, OWN, () => ({ 'lookup-service': 'on' }))
+    expect(await (await handler(new Request(`https://other.example${OFFER_VALUES}`))).text()).toBe('the bundle')
+    expect(await (await asked(handler, '/index.html')).text()).toBe('the bundle')
+    expect(await (await asked(handler, `${OFFER_VALUES}/more`)).text()).toBe('the bundle')
+    expect(await (await asked(handler, OFFER_INDEX)).text()).toBe('the bundle')
+  })
+
+  it('answers 500 and nothing the reader said when it throws', async () => {
+    const handler = withValues(next, OWN, () => { throw new Error('the file at /home/person/settings.json could not be read') })
+    const answer = await asked(handler, OFFER_VALUES)
+    expect(answer.status).toBe(500)
+    expect(await answer.text()).toBe('')
+  })
+
+  it('reaches a host that is made with them, whatever became of its offer, and the host serves its bundle as before', async () => {
+    const { storage, bundleHash } = await pinned(OWN)
+    const values = held({ 'lookup-service': 'on' })
+    const only = await createHostHandler({ storage, bundleHash, values: values.read }, OWN)
+    expect(await (await only(new Request(`${OWN}${OFFER_VALUES}`))).json()).toEqual({ values: { 'lookup-service': 'on' } })
+    expect((await only(new Request(`${OWN}${OFFER_INDEX}`))).status, 'a host with no offer answers its bundle there').toBe(404)
+    expect(await (await only(new Request(`${OWN}/`))).text()).toBe(INDEX)
+    const both = await createHostHandler({ storage, bundleHash, offer: async () => offerOf(), values: values.read }, OWN)
+    expect((await both(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(200)
+    expect((await both(new Request(`${OWN}${OFFER_DONE}`, { method: 'POST', body: JSON.stringify({ ok: false }) }))).status).toBe(204)
+    values.set({ 'lookup-service': 'off' })
+    expect(await (await both(new Request(`${OWN}${OFFER_VALUES}`))).json()).toEqual({ values: { 'lookup-service': 'off' } })
+    const none = await createHostHandler({ storage, bundleHash }, OWN)
+    expect((await none(new Request(`${OWN}${OFFER_VALUES}`))).status).toBe(404)
+  })
+
+  it('reaches the host of its principal and no other', () => {
+    const node = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], entry: 'node.html' } as const
+    const grant = grantFor(node, ORIGIN, { bundleHash: 'b'.repeat(64) })
+    const principal = integrationPrincipal(ORIGIN, 'node')!
+    const grants = { get: (name: string) => (name === principal ? grant : undefined) }
+    const specOf = (): ReturnType<typeof installedHostSpec> => installedHostSpec({ entries: () => seeded(installed(node, 'BTC_NET_0_1')), grants } as unknown as Parameters<typeof installedHostSpec>[0], {} as unknown as LoaderStorage, principal, () => [], true)
+    expect(specOf()?.source.values).toBeUndefined()
+    const read = (): Record<string, string> => ({})
+    lendHostValues(principal, read)
+    expect(hostValuesOf(principal)).toBe(read)
+    expect(specOf()?.source.values).toBe(read)
+    expect(hostValuesOf(integrationPrincipal(ORIGIN, 'other')!)).toBeUndefined()
+    clearHostOffers()
+    expect(hostValuesOf(principal)).toBeUndefined()
   })
 })

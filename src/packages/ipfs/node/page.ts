@@ -1,6 +1,7 @@
 // The IPFS node's hidden page: it holds the node's API port, and runs the node's component at the first connection (`lifecycle.ts`), on the browser's sockets under
 // the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps
-// of an import) of `IPFS_0_1` and `IPFS_0_2`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so.
+// of an import) of `IPFS_0_1` and `IPFS_0_2`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
+// the person's lookup-service switch as the host's values say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
 import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
@@ -15,6 +16,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createProvided } from './provided.js'
 import { createReads } from './read.js'
+import { createRoutingChoice } from './routing-choice.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { packedReader } from './packed.js'
 import { heldNetOf } from './net-guard.js'
@@ -48,6 +50,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (message.type === 'failed') host.condition('node', message.message)
   }
 
+  // The routing the component starts with is the person's switch as the host's values say it then; a switch turned while it runs starts it again.
+  const routing = createRoutingChoice({ ask: async (path) => await fetch(path), log: (line) => { console.log(line) } })
+
   const lifecycle = createNodeLifecycle({
     net: socketNetOf(net),
     apiPort: NODE_API_PORT,
@@ -56,9 +61,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = publishPlanOf(options) === undefined ? undefined : await keySecretOf(host.secrets, cipher)
-      return await startPageNode({ apiPort: NODE_API_PORT, options, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
+      return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
   })
+  const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
   // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
   // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
@@ -72,7 +78,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
   }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
-  window.addEventListener('pagehide', () => { void lifecycle.close() })
+  window.addEventListener('pagehide', () => { stopWatching(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   const reader = createNodeReader(async (url, init) => await fetch(url, init))

@@ -6,8 +6,8 @@ import { createAppRequestHandler, resolveVerifiedBundle } from '../../loader/ser
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 import { createComponentHandler } from './component-handler.js'
 import type { ComponentSource } from './component-handler.js'
-import { offerFailed, withOffer } from './host-offer.js'
-import type { OfferMaker } from './host-offer.js'
+import { offerFailed, withOffer, withValues } from './host-offer.js'
+import type { OfferMaker, OfferValues } from './host-offer.js'
 
 /** Where a host reads the integration's files, and the bundle it must find there. */
 export interface HostSource {
@@ -18,6 +18,8 @@ export interface HostSource {
   readonly component?: ComponentSource
   /** Set for a host a package lends something once (`host-offer.ts`): asked at each start, and its answer is served beside the bundle for that start. */
   readonly offer?: OfferMaker
+  /** Set for a host a package keeps texts current for (`host-offer.ts`): served for as long as the host runs, whatever became of the offer. */
+  readonly values?: OfferValues
 }
 
 const refusal = (reason: string): Response =>
@@ -56,7 +58,8 @@ export async function createHostHandler (source: HostSource, origin: string): Pr
   // over an earlier one that may be owed. One that is not ready yet is asked again by the page's asks.
   const make = source.offer
   const offer = await make?.().catch(() => offerFailed('offer-error'))
-  const served = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make)
+  const offered = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make)
+  const served = source.values === undefined ? offered : withValues(offered, origin, source.values)
   return async (request) => sandboxed(await served(request))
 }
 

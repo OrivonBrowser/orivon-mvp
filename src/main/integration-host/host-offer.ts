@@ -7,7 +7,7 @@
 // here knows what is offered, who made it or where the files lie; a text is whatever the package sealed for the principal, so only that principal can open it. No
 // Electron, so the rules run under plain vitest.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, failureCode, importedOf } from '../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, OFFER_VALUES, failureCode, importedOf } from '../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../integrations/host-offer-wire.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 
@@ -40,6 +40,12 @@ const MAKER_ERROR = 'offer-error'
  * Read at each start, so a finished offer is not made again.
  */
 export type OfferMaker = () => Promise<HostOffer | OfferFailed | typeof OFFER_NOT_READY | undefined>
+
+/**
+ * What a package keeps current for its host: texts it answers as they stand at each ask, such as a switch of the person's. They are served at `OFFER_VALUES` for as long as the host runs, apart from
+ * the offer: the one-time move ends with the page's word and these do not. A reader that throws is answered 500 and nothing of it reaches the page. Nothing here knows what the texts are.
+ */
+export type OfferValues = () => Readonly<Record<string, string>>
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
@@ -110,5 +116,23 @@ export function withOffer (next: AppRequestHandler, origin: string, first: HostO
       return refused(204)
     }
     return refused(404)
+  }
+}
+
+/**
+ * `next` with the host's values answered ahead of it, for requests to `origin` only: a GET of `OFFER_VALUES` is answered `{ values }` as `read` gives them now, and only to the page's own fetch.
+ * It stands outside `withOffer`, so the end of the offer never ends it; every other request, the offer's paths included, goes on to `next`.
+ */
+export function withValues (next: AppRequestHandler, origin: string, read: OfferValues): AppRequestHandler {
+  return async (request) => {
+    const url = new URL(request.url)
+    if (url.pathname !== OFFER_VALUES || originFromUrl(request.url) !== origin) return await next(request)
+    if (!isOwnFetch(request, origin)) return refused(403)
+    if (request.method !== 'GET') return refused(404)
+    try {
+      return json(200, { values: read() })
+    } catch {
+      return refused(500)
+    }
   }
 }

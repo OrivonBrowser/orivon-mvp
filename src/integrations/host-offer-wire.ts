@@ -1,4 +1,4 @@
-// What passes between the browser and a host's page when the browser lends the host an offer (`../main/integration-host/host-offer.ts`): the three paths the host's
+// What passes between the browser and a host's page when the browser lends the host an offer (`../main/integration-host/host-offer.ts`): the paths the host's
 // session answers under `OFFER_PATH`, the four answers to the list (the offer, "not ready yet", "failed" and none), and the shapes the page reads and says back. Pure data and
 // checks, so the page and the browser read one definition.
 
@@ -10,6 +10,11 @@ export const OFFER_INDEX = `${OFFER_PATH}index`
 export const OFFER_FILE = `${OFFER_PATH}file`
 /** POST of an `Imported`: the page's word, once. */
 export const OFFER_DONE = `${OFFER_PATH}done`
+/**
+ * GET: `{ values }`, the texts a package keeps current for its host (`OfferValues`), as they stand at the ask. Unlike the offer it is not made at a start and never ends: the page's word
+ * (`OFFER_DONE`) does not close it, so a page reads a switch of the person's at any moment of its run, whatever it did with the offer.
+ */
+export const OFFER_VALUES = `${OFFER_PATH}values`
 
 /**
  * The closed word of a door that has an offer it cannot fill yet: the list is answered `OFFER_NOT_READY_STATUS` with `{ state: OFFER_NOT_READY }`, and the page asks again.

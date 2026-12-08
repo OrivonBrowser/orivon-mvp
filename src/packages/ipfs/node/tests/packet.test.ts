@@ -60,9 +60,9 @@ describe('the IPFS package as a packet', () => {
     for (const source of Object.values(content.scripts)) expect(await pageScript(root, source, 'orivonPacket')).not.toMatch(/require\(['"]node:/)
   }, 120_000)
 
-  it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {
+  it('declares one network node that holds the API port on loopback, the peers it reaches, its two resolvers by name and a secret, and needs no tab', () => {
     expect(IPFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['IPFS_0_1', 'IPFS_0_2'] })
-    expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
+    expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`, '1.1.1.1:53', '1.0.0.1:53'], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
     expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION, IPFS_TUNNEL_DECLARATION])
   })
 
