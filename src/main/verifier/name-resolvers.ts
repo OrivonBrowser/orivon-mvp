@@ -92,7 +92,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           return { list, map, names, rows, entries }
         }
         if (row.kind === 'engine') {
-          list.push({ namespace: group.key, kind: 'engine', state: row.closed !== undefined || row.state === 'off' ? 'off' : 'on', ...(row.closed === undefined ? {} : { closed: row.closed }) })
+          list.push({ namespace: group.key, kind: 'engine', state: row.closed !== undefined || row.state === 'off' ? 'off' : 'on', ...(row.closed === undefined ? {} : { closed: row.closed, ...row.waits === true ? { waits: true as const } : {} }) })
           continue
         }
         const handle = handleOf(row.id, group.key)

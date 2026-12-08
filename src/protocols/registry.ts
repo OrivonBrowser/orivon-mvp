@@ -6,6 +6,7 @@
 
 import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
 import { closedNamespaceWords } from './closed-namespace.js'
+import { waitWhileClosed } from './closed-namespace-wait.js'
 import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
@@ -282,6 +283,12 @@ export class ProtocolRegistry {
     return undefined
   }
 
+  /** The first resolver that says why `namespace` is closed, in the order `closedWhy` asks. */
+  private closedBy (namespace: Namespace): NameResolver | undefined {
+    const live = namespace.startsWith('.') ? this.liveResolverOf(namespace) : undefined
+    return [...this.resolvers.filter((each) => each.namespaces.includes(namespace)), ...live === undefined ? [] : [live]].find((resolver) => resolver.closed?.() !== undefined)
+  }
+
   /** Whether any resolver answers the namespace this host is in. */
   handles (host: string): boolean {
     const served = this.addresses.servedName(host)
@@ -299,6 +306,8 @@ export class ProtocolRegistry {
   /** `progress` lists a name step for each resolver tried, each handed the report of its own; `options` is handed to each resolver as it is. */
   async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress, options?: ResolveOptions): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
+    // A namespace closed while its name resolver is being added holds the name until it is, within `signal`.
+    if (served !== undefined) await waitWhileClosed({ canAsk: () => this.resolversFor(served.namespace).length > 0, closedBy: () => this.closedBy(served.namespace) }, signal, progress)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
     if (served === undefined || candidates.length === 0) {
       // A namespace the router keeps closed for a resolver not added yet is no namespace "no resolver is on" for: the name may well have a record.

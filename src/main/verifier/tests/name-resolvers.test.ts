@@ -146,6 +146,16 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect(sent.at(-1)?.[0]).toEqual({ namespace: '.sol', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' })
   })
 
+  it('hands the host that a closed namespace waits for an install under way, only on its closed engine row, and tells it again when the wait ends', () => {
+    const closed = (reason: string, waits: boolean): NameGroup[] => [{ key: '.sol', rows: [{ kind: 'engine', id: 'pending:.sol', state: 'off', closed: reason, ...waits ? { waits: true as const } : {} }] }, { key: '*', rows: [{ kind: 'engine', id: 'engine', state: 'on', ...waits ? { waits: true as const } : {} }] }]
+    const registry: Registry = { entries: seeded(), groups: closed('it is being added now', true) }
+    const { resolvers, sent } = service(registry)
+    expect(resolvers.entries()).toEqual([{ namespace: '.sol', kind: 'engine', state: 'off', closed: 'it is being added now', waits: true }, { namespace: '*', kind: 'engine', state: 'on' }])
+    registry.groups = closed('its install was refused: node-not-started', false)
+    resolvers.changed()
+    expect(sent.at(-1)?.[0]).toEqual({ namespace: '.sol', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' })
+  })
+
   it('lists the rows of `*` as any other group, asked for any name with a dot', () => {
     const entries = seeded(resolver('a', '.orv'))
     const row = { ...rowNamed(entries, 'A'), key: '*' }

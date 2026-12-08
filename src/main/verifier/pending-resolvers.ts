@@ -1,6 +1,7 @@
 // The name resolvers this build lists that the profile's record does not say were added: not tried yet, under way, refused, or given up. Until a resolver's row is
 // in the registry its namespace has no group, and a name under it would fall to the group of every other name, whose engine row looks it up in DNS: a lookup asked of the
-// computer's resolver. The name router (`name-router-feed.ts`) therefore closes each of these namespaces, so a name under it opens nowhere until the resolver's row arrives; a resolver
+// computer's resolver. The name router (`name-router-feed.ts`) therefore closes each of these namespaces, so a name under it opens nowhere until the resolver's row arrives. While a resolver is `installing` the name
+// waits for it, within the deadline of the load or call that asked (`NameRow.waits`, held by the verifier host), and is answered by the resolver once it is added; under any other state it is refused at once. A resolver
 // given up keeps its namespace closed, and only an added one the person removed hands it to DNS, or the person's own placing of the engine row above the resolver's row. Each is
 // told with its state and its reason, which the page of a name under the namespace and the row in Name resolution say. Written by the install subsystem as the pre-install passes end,
 // read by the router's feed and by the Integrations page. No Electron.
