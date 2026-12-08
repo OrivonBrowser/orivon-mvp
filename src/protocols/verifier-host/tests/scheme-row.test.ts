@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { pointerChainVerdict } from '../../resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, SourceHeld, SourceNotRunning } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
@@ -297,6 +297,27 @@ describe('a row that serves content by id', () => {
       const served = unserved(async (path) => { paths.push(path); return { kind: 'file', size: 1 } })
       expect((await mountWith(served, published, true)).root).toEqual({ identity: `cid:${CID}` })
       expect(paths).toEqual(['/'])
+    })
+
+    describe('whose integration checks the root as it mounts', () => {
+      const cannot = new ResolutionError('unavailable', 'the row cannot load ipfs://bafy right now', false, 'no gateway had it')
+      const refusing = (error: Error): SchemeReads => reads({ mount: async () => { throw error } }).reads
+
+      it('is passed over in words that name the value, with the integration\'s own words kept as the reason, when the walk has another record to go on to', async () => {
+        await expect(mountWith(refusing(cannot), published, true)).rejects.toMatchObject({ failure: 'unavailable', message: `no source served the root of its DNSLink value ${short} (the row cannot load ipfs://bafy right now)`, said: 'no gateway had it' })
+      })
+
+      it('fails in the integration\'s own words when the walk has nothing to go on to, and for a record that names no value', async () => {
+        await expect(mountWith(refusing(cannot), published, false)).rejects.toBe(cannot)
+        await expect(mountWith(refusing(cannot), published, undefined)).rejects.toBe(cannot)
+        await expect(mountWith(refusing(cannot), byId, true)).rejects.toBe(cannot)
+      })
+
+      it('keeps a failure that is no missing root, and a failure that says more than that it could not be had, as they were', async () => {
+        for (const kept of [new ResolutionError('unverifiable', 'a block failed its hash', true), new ResolutionError('not-found', 'nothing there'), new SourceNotRunning('no node listens'), new SourceHeld('row', 'held'), new NoIntegrationNow('ipfs')]) {
+          await expect(mountWith(refusing(kept), published, true)).rejects.toBe(kept)
+        }
+      })
     })
 
     it('keeps the words of a failure that is no missing root, and of a record that names no value', async () => {

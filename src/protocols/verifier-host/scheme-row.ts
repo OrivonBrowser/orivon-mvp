@@ -65,6 +65,10 @@ function saidBy (error: unknown, label: string): unknown {
   return error instanceof ResolutionError && error.failure === 'invalid-name' ? new ResolutionError('unsupported', `${label} says: ${error.said ?? error.message}`) : error
 }
 
+/** The words of a value a DNS name published whose root nobody served, for the walk to pass over: `error` is what the read said, kept as the reason. */
+const passedOverWords = (value: string, error: ResolutionError): ResolutionError =>
+  new ResolutionError('unavailable', `no source served the root of its DNSLink value ${shortDnslinkValue(value)} (${error.message})`, error.sourceFault, error.said)
+
 /**
  * Whether the integration serves the content of `record` before the walk takes it, which is asked only of a value a DNS name published while the walk has another record to go on to: a value whose
  * content nobody serves is then passed over for the next, in words that name the value. A name with one value, or the last of them, is taken as any record is and fails at its first read.
@@ -76,8 +80,19 @@ async function servedOrPassedOver (site: MountedSite, record: NameRecord, signal
     await site.stat('/', signal)
   } catch (error) {
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
-    throw new ResolutionError('unavailable', `no source served the root of its DNSLink value ${shortDnslinkValue(value)} (${error.message})`)
+    throw passedOverWords(value, error)
   }
+}
+
+/**
+ * A mount that could not be made, for a value a DNS name published while the walk has another record to go on to, said in words that name the value: the integration is handed the content
+ * the name publishes and nothing of the name, so what it says of a root nobody serves names the address, and the person is told which of the name's values was passed over. A failure that
+ * says more than "could not be had" (a held or offered source, an integration that is not running) keeps its own kind, which the walk acts on.
+ */
+function mountPassedOver (error: unknown, record: NameRecord, fallback: boolean | undefined): unknown {
+  const value = fallback === true && record.pointer.kind === 'dnslink' ? record.pointer.target : undefined
+  if (value === undefined || Object.getPrototypeOf(error) !== ResolutionError.prototype || (error as ResolutionError).failure !== 'unavailable') return error
+  return passedOverWords(value, error as ResolutionError)
 }
 
 /**
@@ -116,7 +131,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
       const spelled = await asked.canonical(source.scheme, address.written, signal, undefined, partition, via).catch((error: unknown) => { throw saidBy(error, label) })
       if (!address.spelledAs(spelled)) throw new ResolutionError('unverifiable', `${label} named a ${address.noun} other than the one ${name} names`, true)
-      const site = await asked.mount(source.scheme, spelled, partition, signal, undefined, undefined, via)
+      const site = await asked.mount(source.scheme, spelled, partition, signal, undefined, undefined, via).catch((error: unknown) => { throw mountPassedOver(error, record, hints?.fallback) })
       const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)
