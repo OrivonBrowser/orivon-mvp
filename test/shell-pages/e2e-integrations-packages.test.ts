@@ -69,7 +69,7 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and the Default Extensions package, a packet like any package, draws no GUI of its own', async () => {
+it('groups what the browser ships by the job it does: the search engines, the Bitcoin and Chainlink nodes, the Ethereum and Gnosis light clients, the extensions and the parts of Orivon\'s own are one package each, and the Default Extensions package, a packet like any package, draws no GUI of its own', async () => {
   // The Default Extensions package holds a row only once the extension it carries is added, which the default profile's switch (off in a launch) allows.
   const { app, chrome } = await launchShell({ env: { ORIVON_DEFAULT_PROFILE: 'on' } })
   try {
@@ -78,8 +78,8 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     // The Web3 Score provider's packet reads its provider through the IPFS reader, so it is added by the retry after the first window, and its card is drawn when that has run.
     await card(page, 'orivon.attila').waitFor({ timeout: 120_000 })
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
-    // The cards of the table's own lines come first (`all-packages-model.ts`); IPFS and Swarm are the cards of the packets the build carries, at the first places among the installed ones.
-    expect(shipped).toEqual(['orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])
+    // The cards of the table's own lines come first (`all-packages-model.ts`); the packets the build carries follow: those a table line names (IPFS, Swarm, Wallet, EthFS, THORChain, Boltz) at that line's place, the rest in the order the build lists them (`PREINSTALLED_PACKETS`), Default nodes among them since it holds no row of core's.
+    expect(shipped).toEqual(['orivon.nym', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components', 'orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.nodes', 'orivon.helios', 'orivon.web3', 'orivon.ens', 'orivon.og', 'orivon.search', 'orivon.extensions', 'orivon.attila'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
     expect(await card(page, 'orivon.extensions').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
@@ -98,7 +98,16 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
 
     const nodes = await openIntegrations(app, chrome, '/package/orivon.nodes')
     await nodes.locator('.pwo-grp').first().waitFor()
-    expect(await nodes.locator('.pwo-irow').count()).toBe(3)
+    // The Default nodes package holds the Bitcoin and the Chainlink prices nodes; Gnosis Chain is read through the Helios package's light client, which holds the Ethereum codes beside it.
+    const nodeRows = await nodes.locator('.pwo-irow').allTextContents()
+    expect(nodeRows).toHaveLength(2)
+    expect(nodeRows[0]).toContain('mempool.space (Bitcoin)')
+    expect(nodeRows[1]).toContain('Chainlink prices')
+    const helios = await openIntegrations(app, chrome, '/package/orivon.helios')
+    await helios.locator('.pwo-grp').first().waitFor()
+    const heliosRows = await helios.locator('.pwo-irow').allTextContents()
+    expect(heliosRows).toHaveLength(1)
+    expect(heliosRows[0]).toContain('GNOSIS_NET_0_1')
     const ethfs = await openIntegrations(app, chrome, '/package/orivon.ethfs')
     await ethfs.locator('.pwo-grp').first().waitFor()
     // eth:// is an integration the package brings, an installed one that the person may turn off, not a row of core's.
