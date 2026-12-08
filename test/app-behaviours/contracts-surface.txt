@@ -955,6 +955,7 @@ export interface NetCapability {
 }
 export interface TcpCapability {
   readonly connect?: readonly Pattern[]
+  readonly askConnect?: true
   readonly listen?: BindScopes
 }
 export interface UdpCapability {
