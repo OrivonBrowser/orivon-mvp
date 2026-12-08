@@ -239,7 +239,7 @@ describe('the group cards', () => {
   })
 
   it('is disabled for a group that has all of its codes on, and sends nothing when pressed', () => {
-    const { root, asked } = draw([row('NAMES_0_1'), row('BTC_0_1', { state: 'off' })])
+    const { root, asked } = draw([row('NAMES_0_1'), row('BTC_NET_0_1', { state: 'off' })])
     const names = all(cardOf(root, 'Names') as FakeNode, 'std-ga')[0] as FakeNode
     expect(disabled(names)).toBe(true)
     press(names)
