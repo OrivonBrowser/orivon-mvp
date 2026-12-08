@@ -17,6 +17,7 @@ import { findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { CLAIM_KEY, KNOWN_SWAP, MAX_SATS, MINER_FEE, MIN_SATS, PAIR_HASH, SWAP_ADDRESS, startBoltzMock } from '../support/devnets/boltz-mock.js'
 import { serverIdentity } from '../support/integration-servers.js'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -58,7 +59,8 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
     try {
       const ORIGIN = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
       const ID = `${ORIGIN}#node`
-      app = await launchPhase(rig, { names: {}, env: identity.env({ [`${DECLARED}:443`]: hosted.port, [`${SHIPPED}:443`]: shipped.port }) })
+      // The node's site is read through the fixture gateway, which shares the launch's one map of servers with the two mocks.
+      app = await launchPhase(rig, { names: {}, env: identity.env({ [`${DECLARED}:443`]: hosted.port, [`${SHIPPED}:443`]: shipped.port }, ipfsGatewayEnv(rig.gateway)) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
