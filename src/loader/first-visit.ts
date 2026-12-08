@@ -167,9 +167,15 @@ export function createFirstVisit (
     if (reads === undefined) pageReads.set(origin, reads = new PageReads())
     return reads
   }
+  /** The origins served live to a page that is loading them, until they stop being served: a download of one of them has a page to stand behind. */
+  const servedToPage = new Set<string>()
 
   async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answered = false): Promise<FirstBundle> {
-    const besidePage = servedByVerifier(read.canonicalOrigin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(read.canonicalOrigin).quiet } } : {}
+    const origin = read.canonicalOrigin
+    // Nothing is asked until the page it stands behind has asked for its first file: a read of the download that starts first holds a connection the page's own files then wait for.
+    // Only an origin that is served to a page has one; a download of any other (a site's first look, an ordinary host) starts at once.
+    if (servedToPage.has(origin)) await pageReadsOf(origin).began(signal)
+    const besidePage = servedByVerifier(origin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(origin).quiet } } : {}
     const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
     const libraries: LibrarySource | undefined = answered ? options.libraries : undefined
     const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, read.content?.cid)), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
@@ -230,12 +236,22 @@ export function createFirstVisit (
         return await options.fetch(url, checked.addresses, init.signal, init.headers)
       }
     }
-    await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
+    // Marked before the handler is in place, so a download that starts while it is being set up already waits for the page.
+    if (fetchNetwork === undefined) servedToPage.add(origin)
+    try {
+      await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
+    } catch (error) {
+      servedToPage.delete(origin)
+      throw error
+    }
     return true
   }
 
   async function endLive (origin: string): Promise<void> {
+    // The pages are over: a download held for their first read starts, and one held to two files is let go.
+    pageReads.get(origin)?.over()
     pageReads.delete(origin)
+    servedToPage.delete(origin)
     await options.storage.writePending(origin, undefined).catch((error: unknown) => { console.error('[loader] could not forget a consent record', origin, error) })
     await options.endLive?.(origin)
   }

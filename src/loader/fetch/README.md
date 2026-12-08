@@ -55,7 +55,12 @@ four large files left the page two. A file's size is not known before it is aske
 files alone. Once the app has been served live and its pages have waited on no file for `PAGE_QUIET_MS`
 ([`page-reads.ts`](page-reads.ts)), the download asks for `FETCH_CONCURRENCY`, so an app of many small files is not
 held to half its speed. It holds to two before Allow too: what is in flight when the tab reloads as the app stays in
-flight. Two and the quiet time are *provisional*: measurements of real apps would settle them. An ordinary host is
+flight. A download of an app that is being served live to a page asks for nothing until that page has begun its first
+read (`PageReads.began`): a read of the download that starts before it holds a connection, and with a source that reads
+a large file's blocks in parallel the page's own files then wait for it; once the page has read, the reads of the
+download give way to its own. It stops waiting when the app's serving ends (`endLive`), when the caller leaves, or after
+`PAGE_FIRST_READ_MS`, since a page that has not read by then is not coming. One app's page never holds another app's
+download: each origin has its own. Two and the quiet time are *provisional*: measurements of real apps would settle them. An ordinary host is
 downloaded from as always, and no mark is sent to it. The report's `the download of ... beside its page took` line says
 how long each took.
 
