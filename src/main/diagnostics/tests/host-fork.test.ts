@@ -122,15 +122,14 @@ describe('the forks in src/main', () => {
     expect(forking).toEqual(['diagnostics/host-fork.ts'])
   })
 
-  it('are the verifier host, the local nodes\' host, the Nym tunnel\'s host and the decoder host, each through it', () => {
-    for (const path of ['verifier/verifier-subsystem.ts', 'verifier/local-node-launch.ts', 'route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts']) {
+  it('are the verifier host, the Nym tunnel\'s host and the decoder host, each through it', () => {
+    for (const path of ['verifier/verifier-subsystem.ts', 'route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts']) {
       expect(readFileSync(join(root, path), 'utf8'), path).toMatch(/fork: hostForker\(\{ module: join\(__dirname, '[a-z-]+-host\.js'\)/)
     }
   })
 
   it('give each host its own LOG switch, and the Nym tunnel\'s host the rule that its library\'s lines are left out', () => {
     expect(readFileSync(join(root, 'verifier/verifier-subsystem.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\['ORIVON_VERIFIER_LOG'\] === '1'/)
-    expect(readFileSync(join(root, 'verifier/local-node-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\[envName\(spec\.kind\.name, 'LOG'\)\] === '1'/)
     expect(readFileSync(join(root, 'route/nym-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: logging, onlyTagged: 'the Nym library'/)
     expect(readFileSync(join(root, 'standards/decoder-host/decoder-host-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\['ORIVON_DECODER_HOST_LOG'\] === '1'/)
   })
@@ -139,14 +138,12 @@ describe('the forks in src/main', () => {
     const read = (path: string): string => readFileSync(join(root, path), 'utf8')
     // A probe of a test build forks one host that prints nothing and is compiled out of every other build (`scripts/guards/dev-grant-absent.mjs`), so it takes no share of the ring a person's report carries.
     const testBuildOnly = ['verifier/name-router-test-seam.ts']
-    const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
-    // One fork call serves every kind of local node: each kind is a subsystem of its own.
-    const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
-    expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/verifier-subsystem.ts'])
+    const own = sources.filter((path) => path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
+    expect([...own].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/verifier-subsystem.ts'])
     // A host whose own code prints nothing asks for the quiet allowance, so the ring keeps its room for the hosts that talk.
     const quiet = own.filter((path) => /linesPerMinute: QUIET_HOST_LINES_PER_MINUTE/.test(read(path)))
     expect([...quiet].sort()).toEqual(['standards/decoder-host/decoder-host-launch.ts'])
-    const talking = own.length - quiet.length + nodes.length
+    const talking = own.length - quiet.length
     // The marker and the count each add a line; the kept entries are taken as one line each (a stack is several).
     const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES
     expect(HOST_LINES_PER_MINUTE * talking + QUIET_HOST_LINES_PER_MINUTE * quiet.length).toBeLessThan(LOG_RING_LINES / 4)

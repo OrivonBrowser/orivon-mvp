@@ -15,7 +15,7 @@ start of the host through `configureVerifier` and applied at once: see below); t
 [`web3-domain.ts`](web3-domain.ts) is what the Settings page reads.
 
 **Tied to Electron.** [`verifier-subsystem.ts`](verifier-subsystem.ts),
-[`local-node-launch.ts`](local-node-launch.ts), [`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts), [`protocol-scopes-store.ts`](protocol-scopes-store.ts),
+[`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts), [`protocol-scopes-store.ts`](protocol-scopes-store.ts),
 [`session-hooks.ts`](session-hooks.ts), [`host-proxy.ts`](host-proxy.ts),
 [`first-contact-sessions.ts`](first-contact-sessions.ts), [`failed-files-store.ts`](failed-files-store.ts), [`document-loads-store.ts`](document-loads-store.ts) and [`loaded-under-origin.ts`](loaded-under-origin.ts) are the files that
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
@@ -266,10 +266,7 @@ first, so it never replaces an address that works with one that cannot load.
 **A local node runs on demand, beside the verifier host and under the same idle rule.** Each of the Swarm and IPFS nodes is an installed integration's
 page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts), [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts)
 give it each node's row; Swarm's also says when a test build serves its content otherwise).
-[`local-node-controller.ts`](local-node-controller.ts) starts a node of a `kinds.ts` kind (none is listed) when a mount asks
-for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
-asking, state and endpoint; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
-imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
+[`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared shape of asking, state and endpoint; no node runs in a process of the browser's own, so the node's page starts it at its first connection and the subsystem answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
 `hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
@@ -285,8 +282,7 @@ tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 The Swarm node's chain reads (`chain-call` messages, or the page's `chain-use.ts`) are answered by [`node-chain-answerer.ts`](node-chain-answerer.ts): nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
-process goes, none with arguments over the size bound (`local-node-supervisor.ts` drops one that is, unread, and the answerer counts it as `oversized`;
-[`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says why the bound is applied in the node's process first), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
+process goes, none with arguments over the size bound (the answerer counts one that is as `oversized`; [`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says where the bound comes from), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
 The key password of core's own Swarm data directory is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
 credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
@@ -329,8 +325,7 @@ missing or are not the ones the build pins ([`local-node-artifact.ts`](local-nod
 each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
 then hashes the bytes it runs itself), or in a build that serves its content from its own endpoints. Both processes are
 kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
-[`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
-[`local-node-supervisor.ts`](local-node-supervisor.ts) a node's reports.
+[`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
 **Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off, or
 the lookup service switch changes and its next start reads the routing mode again (the controller's `options`).

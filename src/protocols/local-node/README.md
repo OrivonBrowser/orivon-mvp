@@ -8,7 +8,7 @@ finds the kind a start message names; [`service.ts`](service.ts) is the work, [`
 loads jco's output from a directory through [`component-source.ts`](component-source.ts) (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
 network and files the component reaches ([`node-net-policy.ts`](node-net-policy.ts) holds its limits, [`node-dns.ts`](node-dns.ts) finds a name's addresses; [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
-the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts)
+the refusal memory) is [`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts)
 and its neighbours.
 
 **What a kind supplies.** A `NodeKind` ([`kind.ts`](kind.ts)) and nothing else. A kind lives in its own folder
@@ -46,8 +46,7 @@ The verifier host reads a node from a utility process, which is no session.
 
 **Tied to Electron.** Disposable. [`entry.ts`](entry.ts) uses `process.parentPort`, which only a utility
 process has; every other file takes what it needs as arguments and runs under plain vitest. The main
-process's side is [`../../main/verifier/`](../../main/verifier/) (`local-node-launch.ts` is the one file that
-imports `electron`).
+process's side is [`../../main/verifier/`](../../main/verifier/) (`local-node-subsystem.ts` is the shape the shell reaches a node by).
 
 **What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/adapters/`](../../broker/adapters/) (the Node socket adapters, which make no
@@ -109,7 +108,7 @@ hostnames, HTTP providers), never the sites a person visits.
 
 A system proxy configured in the shell: a node does not start, because its sockets would go around the proxy
 (`docs/architecture/security-model.md`, T20). That check is main's, in
-[`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts).
+[`../../main/verifier/local-node-subsystem.ts`](../../main/verifier/local-node-subsystem.ts).
 
 **With the whole browser on the tunnel, a node runs through it, or does not run.** The start config carries
 `routed: true` and the process builds its network from [`node-route.ts`](node-route.ts) instead of the direct adapters; the
@@ -162,7 +161,7 @@ and the same room). A value is counted as `chainCallFits` counts it, a string by
 fit; a nest deeper than six, a list or an object of more than 64 entries, and a value no call carries (a cycle, a function, a big integer, a class instance) do not fit.
 In the process, [`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
 addresses or 4 topics (the standard's bounds) before building the call, and [`chain-source.ts`](chain-source.ts) answers `invalid` to a call over the bound and posts nothing.
-In main, [`local-node-supervisor.ts`](../../main/verifier/local-node-supervisor.ts) checks a `chain-call` before anything else is done with it: one over the bound is
+In main, [`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) checks a `chain-call` before anything else is done with it: one over the bound is
 dropped, no answer goes back, the supervisor logs a message it drops by its type alone, and
 [`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) counts it as `oversized` under its function in the counts `orivon://report` carries.
 

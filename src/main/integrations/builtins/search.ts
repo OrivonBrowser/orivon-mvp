@@ -9,7 +9,6 @@ import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
 import { entriesOf, searchModeOf } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { searchUrlRejection } from '../../../loader/manifest/integration-types.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { CUSTOM_SEARCH_ENGINE } from '../../browsing/search-engines.js'
 import type { PreinstalledAdd } from '../preinstalled-adds.js'
 import type { EngineSource, OpenEngine } from '../../browsing/search-engines.js'
@@ -20,13 +19,11 @@ import { isLoopbackHost } from '../../../broker/policy/origin.js'
 
 const KEY = 'search'
 
-/** Whether an address of a scheme is one Orivon opens now: `https`, a protocol the browser has built in, or a scheme an integration serves. */
+/** Whether an address of a scheme is one Orivon opens now: `https`, or a scheme an integration serves. */
 export type ServedScheme = (scheme: string) => boolean
 
-const isBuiltInScheme = (scheme: string): boolean => BUILTIN_PROTOCOLS.some((protocol) => protocol.schemes.includes(scheme))
-
 /** The test of a scheme over the schemes the registry's protocol rows claim now (`claimedSchemes`). */
-export const servedBy = (claimed: ReadonlySet<string>): ServedScheme => (scheme) => scheme === 'https' || isBuiltInScheme(scheme) || claimed.has(scheme)
+export const servedBy = (claimed: ReadonlySet<string>): ServedScheme => (scheme) => scheme === 'https' || claimed.has(scheme)
 
 /** The test of a scheme over the rows as they are: what the address bar can open. */
 export const servedOver = (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ServedScheme => servedBy(new Set(claimedSchemes(entries, revocationOf).map((claim) => claim.scheme)))

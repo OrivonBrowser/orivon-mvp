@@ -15,7 +15,6 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
 import type { ScoreSource } from '../../trust/score-mix.js'
 import { ProtocolAddresses } from '../../protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import type { OmniboxResult } from '../browsing/omnibox.js'
 import { providerBase } from '../browsing/score-provider-client.js'
@@ -100,7 +99,7 @@ type ReadAddress = (address: string) => OmniboxResult
  * internet keeps). A scheme no listed package declares and no row claims is no address.
  */
 function addressReader (listed: ListedPackages, isDevEthName: (host: string) => boolean): ReadAddress {
-  const declared = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const declared = new ProtocolAddresses([])
   declared.claimSchemes(listed.declarations.flatMap((declaration) => declaration.type !== 'protocol' ? [] : declaration.schemes.map((scheme) => ({ scheme, followsNames: declaration.followsNames === true, by: { row: 'listed', name: declaration.name } }))))
   return (address) => {
     const parsed = parseOmniboxInput(address, isDevEthName)
