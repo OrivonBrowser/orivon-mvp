@@ -11,7 +11,7 @@ import type { HistoryOrder } from './history-store.js'
 
 /**
  * The addresses that wear a badge on the page's mark, as the installed integrations make them: the schemes an installed protocol serves
- * (`ipfs`) and the top-level domains a name resolver answers (`.eth`, as the resolver writes it).
+ * (`mynet`) and the top-level domains a name resolver answers (`.eth`, as the resolver writes it).
  */
 export interface HistoryBadges {
   readonly schemes: readonly string[]
