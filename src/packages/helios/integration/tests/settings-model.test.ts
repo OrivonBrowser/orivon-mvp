@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CARRIED_WORDS, NOT_CARRIED_WORDS, TUNNEL_WORDS, WAITING_WORDS, carryLines, submitted } from '../settings-model.js'
+import { HELD_WORDS } from '../held.js'
 import { ORIVON_SERVERS } from '../servers.js'
 import { HELIOS_ABOUT_PAGE } from '../pages.js'
 import { HELIOS_GUI_SCRIPT_PATH } from '../declaration.js'
@@ -24,11 +25,17 @@ describe('what the package\'s page says of the carry', () => {
 describe('what the package\'s page says of a site that runs on its own tunnel', () => {
   const own = { ...ORIVON_SERVERS, choice: 'custom' as const }
 
-  it('says, while the person has servers of their own, that such a site reads Ethereum through Orivon\'s servers, through its tunnel', () => {
+  it('says, while the person has servers of their own, that such a site reads Ethereum and Gnosis Chain through Orivon\'s servers, through its tunnel', () => {
     for (const settings of [{ ...own, rpcs: 'https://a.example.com' }, { ...own, beacon: 'https://b.example.com' }, { ...own, rpcs: ' \n https://a.example.com\n', beacon: 'https://b.example.com' }, { ...own, pending: ['execution' as const] }]) {
       expect(carryLines(undefined, settings)).toContain(TUNNEL_WORDS)
     }
-    expect(TUNNEL_WORDS).toBe("Your servers are not used for a site that runs on its own tunnel: it reads Ethereum through Orivon's servers, through that tunnel.")
+    expect(TUNNEL_WORDS).toBe("Your servers are not used for a site that runs on its own tunnel: it reads Ethereum and Gnosis Chain through Orivon's servers, through that tunnel.")
+  })
+
+  it('says it for servers of their own on Gnosis Chain alone, once', () => {
+    expect(carryLines(undefined, ORIVON_SERVERS, { ...own, rpcs: 'https://a.example.com' })).toEqual([TUNNEL_WORDS])
+    expect(carryLines(undefined, { ...own, rpcs: 'https://a.example.com' }, { ...own, rpcs: 'https://b.example.com' })).toEqual([TUNNEL_WORDS])
+    expect(carryLines(undefined, ORIVON_SERVERS, { ...own, rpcs: ' ', beacon: '' })).toEqual([])
   })
 
   it('says nothing of it while the servers asked are Orivon\'s, or a choice of the person\'s fills no field', () => {
@@ -40,6 +47,20 @@ describe('what the package\'s page says of a site that runs on its own tunnel', 
 
   it('is said beside what the carry said, last', () => {
     expect(carryLines({ state: 'carried', skipped: [] }, { ...own, rpcs: 'https://a.example.com' })).toEqual([CARRIED_WORDS, TUNNEL_WORDS])
+  })
+})
+
+describe('what the page says of a choice the browser holds', () => {
+  it('says so first, once, whichever chains are held, and nothing while none is', () => {
+    expect(carryLines(undefined, ORIVON_SERVERS, ORIVON_SERVERS, new Set(['gnosis']))).toEqual([HELD_WORDS])
+    expect(carryLines({ state: 'carried', skipped: [] }, ORIVON_SERVERS, ORIVON_SERVERS, new Set(['ethereum', 'gnosis']))).toEqual([HELD_WORDS, CARRIED_WORDS])
+    expect(carryLines(undefined, ORIVON_SERVERS, ORIVON_SERVERS, new Set())).toEqual([])
+  })
+
+  it('saves nothing for a held chain, whatever the form says, not even Orivon\'s servers', () => {
+    expect(submitted({ choice: 'custom', rpcs: 'https://a.example.com', beacon: '' }, true)).toEqual({ ok: false, problem: HELD_WORDS })
+    expect(submitted({ choice: 'orivon', rpcs: '', beacon: '' }, true)).toEqual({ ok: false, problem: HELD_WORDS })
+    expect(submitted({ choice: 'custom', rpcs: 'https://a.example.com', beacon: '' }, false)).toMatchObject({ ok: true })
   })
 })
 

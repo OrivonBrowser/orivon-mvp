@@ -5,6 +5,7 @@ import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { HELIOS_ADDRESS, HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { carryEarlierSwitch, lendEarlierSettings } from './carry.js'
 import type { CarryDeps, SwitchDeps } from './carry.js'
+import { lendHeldChoice } from './hold.js'
 
 /** The Helios package as the build lists it: the site `helios.orivon.eth`, its one declaration added, published by the account that controls `orivon.eth`'s names. */
 export const HELIOS_PACKET: PacketListing = {
@@ -20,10 +21,12 @@ export interface HeliosInputs extends Pick<CarryDeps, 'settings' | 'say' | 'refu
 }
 
 /**
- * Lends the package's page the earlier server settings, which its first start carries into the page's storage. Needs no row, so core calls it before anything can start a host: a host that
- * started before the lend would find the door with no offer, and Ethereum's client would start on Orivon's servers for a person who chose their own.
+ * Lends the package's page the earlier server settings, which its first start carries into the page's storage, and the chains whose choice this process is held to (a private window held to
+ * Nym), which its pages then leave to Orivon's servers. Needs no row, so core calls it before anything can start a host: a host that started before the lend would find the door with no offer, and
+ * Ethereum's client would start on Orivon's servers for a person who chose their own.
  */
 export function lendHeliosSettings ({ isPrivate, settings, say, refuse }: HeliosInputs): void {
+  lendHeldChoice(settings, originOf(HELIOS_PACKET))
   if (isPrivate) return
   lendEarlierSettings({ settings, say, refuse, origin: originOf(HELIOS_PACKET) })
 }

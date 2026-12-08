@@ -2,6 +2,7 @@
 // the hidden page reads at its next client's start. The page has no preload and no more than the integration has; only the storage is its own. A whole address is shown only in the
 // person's own text field, and the carry's note holds masked ones.
 import { displayEndpoint } from '../../../protocols/servers/endpoint-mask.js'
+import { heldChains } from './held.js'
 import { carryLines, submitted } from './settings-model.js'
 import { linesOf } from './server-checks.js'
 import { SERVER_CHAINS, readCarryNote, readSettings, saveSettings } from './servers.js'
@@ -20,9 +21,13 @@ function show (chain: ServerChain): void {
   found(`${chain}-saved`).textContent = settings.choice === 'custom' ? `Asking: ${[...linesOf(settings.rpcs), ...(settings.beacon === '' ? [] : [settings.beacon])].map(displayEndpoint).join(', ')}` : ''
 }
 
-function showCarry (): void {
+/** The chains whose choice the browser holds, asked of the host as the page's own fetch can: nothing the page cannot read is taken for free. */
+const heldNow = async (): Promise<ReadonlySet<ServerChain>> => await heldChains(async (path) => await window.fetch(path))
+
+async function showCarry (): Promise<void> {
   const notes = found('carry')
-  notes.replaceChildren(...carryLines(readCarryNote(window.localStorage), readSettings(window.localStorage), readSettings(window.localStorage, 'gnosis')).map((words) => Object.assign(document.createElement('p'), { textContent: words })))
+  const held = await heldNow()
+  notes.replaceChildren(...carryLines(readCarryNote(window.localStorage), readSettings(window.localStorage), readSettings(window.localStorage, 'gnosis'), held).map((words) => Object.assign(document.createElement('p'), { textContent: words })))
 }
 
 for (const chain of SERVER_CHAINS) {
@@ -30,20 +35,22 @@ for (const chain of SERVER_CHAINS) {
 
   found(`${chain}-servers`).addEventListener('submit', (event) => {
     event.preventDefault()
-    const picked = choices(chain).find((input) => input.checked)
-    const result = submitted({ choice: picked?.value === 'custom' ? 'custom' : 'orivon', rpcs: found<HTMLTextAreaElement>(`${chain}-rpcs`).value, beacon: found<HTMLInputElement>(`${chain}-beacon`).value })
-    found(`${chain}-problem`).textContent = result.ok ? '' : result.problem
-    if (!result.ok) return
-    try {
-      saveSettings(window.localStorage, result.settings, chain)
-    } catch {
-      found(`${chain}-problem`).textContent = 'The servers could not be saved.'
-      return
-    }
-    show(chain)
-    showCarry()
+    void (async () => {
+      const picked = choices(chain).find((input) => input.checked)
+      const result = submitted({ choice: picked?.value === 'custom' ? 'custom' : 'orivon', rpcs: found<HTMLTextAreaElement>(`${chain}-rpcs`).value, beacon: found<HTMLInputElement>(`${chain}-beacon`).value }, (await heldNow()).has(chain))
+      found(`${chain}-problem`).textContent = result.ok ? '' : result.problem
+      if (!result.ok) return
+      try {
+        saveSettings(window.localStorage, result.settings, chain)
+      } catch {
+        found(`${chain}-problem`).textContent = 'The servers could not be saved.'
+        return
+      }
+      show(chain)
+      await showCarry()
+    })()
   })
 
   show(chain)
 }
-showCarry()
+void showCarry()
