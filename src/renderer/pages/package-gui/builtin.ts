@@ -15,6 +15,9 @@ const moduleOf = (name: string): PackageGuiModule | undefined => BUILTIN_MODULES
 /** Whether the built-in package `name` has a module to draw here. */
 const hasModule = (name: string): boolean => moduleOf(name) !== undefined
 
+/** Whether the package page draws the package's own page beside the module `name`: the module says its package has one. */
+export const drawsPageBeside = (name: string): boolean => moduleOf(name)?.page === true
+
 /** The name of the module that draws a package's GUI: the package is a built-in or one the build carries (main says so on the card), it has a GUI, and the build holds a module for its name. */
 export const moduleFor = (card: Pick<PackageCard, 'name' | 'builtIn' | 'carried' | 'hasGui'> | undefined): string | undefined =>
   card !== undefined && (card.builtIn || card.carried === true) && card.hasGui && hasModule(card.name) ? card.name : undefined

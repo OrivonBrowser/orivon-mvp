@@ -141,7 +141,7 @@ describe('a package the build carries as a packet', () => {
     expect(named(over(open()), ENS_PACKAGE)).toBeUndefined()
   })
 
-  it('gives IPFS its node, its loaders and its protocol: the packet that holds the name brings them all, under the table\'s title, mark and page, at the first place of the shelf', () => {
+  it('gives IPFS its node, its loaders and its protocol: the packet that holds the name brings them all, under the table\'s title and mark and its own manifest\'s page, at the first place of the shelf', () => {
     const service = open()
     installIpfsPacket(service)
     install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', IPFS_PACKET_ORIGIN)

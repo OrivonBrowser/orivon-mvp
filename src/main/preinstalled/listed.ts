@@ -20,6 +20,7 @@ import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
+import { isRowCarry } from '../shipped-bundle/packet.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { NO_LOOK, lookOf } from './look.js'
@@ -214,7 +215,7 @@ export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_P
   return packets.flatMap((packet) => {
     try {
       const origin = originOf(packet)
-      return (packet.carries ?? []).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row), ...(carry.setting === undefined ? {} : { setting: carry.setting }) }))
+      return (packet.carries ?? []).filter(isRowCarry).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row), ...(carry.setting === undefined ? {} : { setting: carry.setting }) }))
     } catch {
       // An address no site can have is refused where the packet is tried; it carries nothing.
       return []
