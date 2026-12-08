@@ -9,7 +9,6 @@ import { createRemovalHold, heldCondition } from '../../integration-host/removal
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID } from '../builtins/network-nodes.js'
 import { ENS_PACKET_ROW_ID as ENS_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
@@ -129,19 +128,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[GNOSIS_LIGHT_CLIENT_ID, 'It sent addresses away.']])
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.light = { state: 'failed', summary: 'it stopped' }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.revoked = new Map([[NYM_ID, 'It sent addresses away.']])
+    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.nym = { state: 'failed', reason: 'it stopped' }
+    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[GNOSIS_LIGHT_CLIENT_ID, 'No.']])
-    expect(of(GNOSIS_LIGHT_CLIENT_ID).status).toBe('off')
+    w.revoked = new Map([[NYM_ID, 'No.']])
+    expect(of(NYM_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+    expect(of(NYM_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -201,8 +200,8 @@ describe('the health of a node row', () => {
   it('is off when the row is off, and is not the one in use when the row is idle', () => {
     const w = world()
     const of = healthOver(w)
-    w.entries = (setState(w.entries, { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off' })
+    ethereumNode(w, 'off')
+    expect(of(HELIOS_ROW_ID)).toEqual({ status: 'off' })
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })
@@ -212,66 +211,15 @@ describe('a row turned off while failing', () => {
     const w = world()
     let clock = 1000
     const of = healthOver(w, () => clock)
-    const ref = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
+    const ref = { id: NYM_ID, key: 'browser' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'failed', summary: 'it stopped' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    w.nym = { state: 'failed', reason: 'it stopped' }
+    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off' })
+    expect(of(NYM_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toMatchObject({ status: 'failing', since: 10000 })
-  })
-})
-
-describe('the health of Gnosis Chain\'s light client', () => {
-  it('works while it is off, because it starts at the next read of the chain, and before anything has read it', () => {
-    const w = world()
-    const of = healthOver(w)
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'off', summary: '' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
-  })
-
-  it('is starting while it starts or catches up, and works once it follows the chain', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'starting', summary: '' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'starting' })
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'syncing', summary: '' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'starting' })
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'synced', summary: '' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
-  })
-
-  it('fails with the words of its own view, and does not make the Ethereum client fail', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.light = { state: 'synced', summary: '', gnosis: { state: 'failed', summary: 'Failed: no recent Gnosis Chain checkpoint could be fetched.' } }
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'failing', reason: 'Failed: no recent Gnosis Chain checkpoint could be fetched.', since: 1000, strikes: 1 })
-    expect(of(HELIOS_ROW_ID)).toEqual({ status: 'working' })
-  })
-
-  it('follows the switch of the light client, which turns both off', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.forcedOff = true
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off for this run' })
-    w.forcedOff = false
-    w.settings['web3.nodeLightClient'] = false
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
-  })
-})
-
-describe('the health of Gnosis Chain\'s light client when the mirror of its row never ran', () => {
-  it('says it is turned off while the earlier "off" is not carried, and works once the row took it and the person turned it on', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.settings['web3.lightClient'] = false
-    expect(w.settings['web3.nodeLightClient']).toBe(true)
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
-    w.settings['web3.nodeLightClientCarried'] = true
-    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
@@ -639,8 +587,8 @@ describe('the health of an installed integration with a host', () => {
 
   it('never asks the host about a built-in row', () => {
     const w = withNode()
-    w.hosted.set(GNOSIS_LIGHT_CLIENT_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
-    expect(healthOver(w)(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+    w.hosted.set(NYM_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(NYM_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -739,6 +687,6 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
       settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
     })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === GNOSIS_LIGHT_CLIENT_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(health.healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

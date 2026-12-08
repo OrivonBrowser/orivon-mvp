@@ -42,7 +42,7 @@ describe('the files of the Helios packet, made from the package folder', () => {
   it('holds the hidden page, its script, the package\'s own page with its script, its mark and the manifest, and nothing else', () => {
     expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${HELIOS_ENTRY}`))).toContain(`<script src="${HELIOS_SCRIPT_PATH}"></script>`)
-    expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain('Servers it asks')
+    expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain('Ethereum servers')
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain(`<script src="${HELIOS_GUI_SCRIPT_PATH}"></script>`)
   })
 
@@ -144,7 +144,7 @@ describe('Gnosis Chain\'s light client in the packet', () => {
       const pinned = pins.files.find((file) => file.name === name)
       expect(held?.byteLength).toBe(pinned?.bytes)
       expect(createHash('sha256').update(held as Uint8Array).digest('hex')).toBe(pinned?.sha256)
-      expect(new Uint8Array(readFileSync(join(ROOT, 'resources/gnosis-light-client', name)))).toEqual(held)
+      expect(Buffer.from(held as Uint8Array).equals(readFileSync(join(ROOT, 'resources/gnosis-light-client', name)))).toBe(true)
     }
   })
 

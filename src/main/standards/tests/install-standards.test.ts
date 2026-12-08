@@ -12,7 +12,6 @@ import type { IntegrationKnown } from '../../../trust/score-mix.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
-import { GNOSIS_LIGHT_CLIENT_ID } from '../../integrations/builtins/network-nodes.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
@@ -363,16 +362,12 @@ describe('installing the standards', () => {
     expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
-  it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
+  it('answers the score provider, which has no row, whatever the registry holds, and no row of Gnosis Chain's client in core', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
-    const row = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
-    expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(true)
-    integrations.change((entries) => setState(entries, row, 'off'))
     expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(false)
     expect(standards.providers.providersFor('GNOSIS_NET_0_1')).toEqual([])
     expect(standards.useRouter.hasProvider('WEB3_SCORE_0_1', SITE)).toBe(true)
-    integrations.change((entries) => setState(entries, row, 'on'))
-    expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(true)
+    expect(integrations.entries().some((row) => row.id === 'builtin:gnosis-light-client')).toBe(false)
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
   })
 

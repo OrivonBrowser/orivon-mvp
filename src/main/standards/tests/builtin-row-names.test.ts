@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, GNOSIS_LIGHT_CLIENT_NAME } from '../../integrations/builtins/network-nodes.js'
 import { createPasswordsProvider } from '../../passwords/passwords-provider.js'
 import { createWalletProviders } from '../../wallet/code-providers.js'
 import { BUILTIN_ROW_PROVIDERS, WALLET_PROVIDER_BY_CODE } from '../builtin-providers/builtin-connection.js'
-import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import type { CodeProvider } from '../standard-router.js'
 
 /** Every provider the browser ships that answers for a row of the registry. None is called: only the name each one gives itself is read. */
 function rowProviders (): readonly CodeProvider[] {
   const unused = {} as never
   return [
-    createGnosisNetProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] })
   ]
 }
@@ -48,10 +45,5 @@ describe('the name of a built-in row and of the provider that answers for it', (
 
   it('names every provider that answers for no row too: the wallet\'s by the code it answers', () => {
     expect(otherProviders().map((provider) => provider.id).sort()).toEqual([...Object.values(WALLET_PROVIDER_BY_CODE)].sort())
-  })
-
-  it('calls Gnosis Chain\'s light client by its own constant', () => {
-    expect(rows.find((row) => row.id === GNOSIS_LIGHT_CLIENT_ID)?.name).toBe(GNOSIS_LIGHT_CLIENT_NAME)
-    expect(createGnosisNetProvider({} as never, {} as never).name).toBe(GNOSIS_LIGHT_CLIENT_NAME)
   })
 })
