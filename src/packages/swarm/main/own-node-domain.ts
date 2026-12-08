@@ -3,8 +3,8 @@
 // holds it.
 
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
-import type { NodeKind } from '../../../main/swarm-publish/ports.js'
-import type { OwnNode } from '../../../main/swarm-publish/own-node/service.js'
+import type { NodeKind } from '../publisher/ports.js'
+import type { OwnNode } from './publishing/own-node/service.js'
 
 export interface OwnNodeDomainDeps {
   /** The service of this process, or undefined before the publisher is installed. */

@@ -4,7 +4,7 @@
 // those checks is the browser's own business (`../../swarm-publish/`), and a provider that skipped them would upload what the person never saw.
 
 import { fail } from '../../../broker/errors.js'
-import type { SwarmPublisher } from '../../swarm-publish/ports.js'
+import type { SwarmPublisher } from '../../../packages/swarm/main/index.js'
 import type { CodeProvider } from '../standard-router.js'
 import { msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment } from './environment.js'
 

@@ -6,7 +6,11 @@ import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import { askQuestion } from '../../../main/shell/question/ask-question.js'
-import { installedPublisher } from '../../../main/swarm-publish/installed.js'
+import { installedPublisher } from './publishing/installed.js'
+import type { FeedKeys } from '../publisher/feed-keys.js'
+import type { SwarmPublisher } from '../publisher/ports.js'
+import type { SwarmPublishStats } from '../publisher/stats.js'
+import type { UploadJobs } from '../publisher/uploads.js'
 import { configureSwarmStorage, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { lendPreviousNode } from './move/install-move.js'
@@ -18,6 +22,11 @@ import { swarmOwnNodeDomain } from './own-node-domain.js'
 import { swarmStorageDomain } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
+// What core builds and reads of today's publisher, until the Swarm package's node page answers the publish group: the publisher's installation, the registry that holds it, and its types.
+export { installSwarmPublisher } from './publishing/install-publisher.js'
+export type { PublisherInputs } from './publishing/install-publisher.js'
+export { installedPublisher } from './publishing/installed.js'
+export type { FeedKeys, SwarmPublisher, SwarmPublishStats, UploadJobs }
 
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']
@@ -37,7 +46,7 @@ export interface SwarmPackageDeps {
 
 /** The internal domains the package answers, by the name the page asks them under, and the wiring that keeps its page told. */
 export function registerSwarmPackage ({ isPrivate, publish, folder, broker, integrations }: SwarmPackageDeps): { readonly swarmStorage: InternalDomain, readonly swarmOwnNode: InternalDomain } {
-  configureSwarmStorage({ changed: () => { publish('swarmStorage.changed', swarmStorage.view(), PAGES) } })
+  configureSwarmStorage({ changed: () => { publish('swarmStorage.changed', swarmStorage.view(), PAGES) }, uploads: () => installedPublisher()?.jobs.view() ?? [] })
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
