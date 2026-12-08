@@ -77,9 +77,6 @@ import {
  * cannot load offline, so no network is learned for the name and the bar shows it as its plain origin. */
 const SEARCH_TEMPLATE = 'https://explore.orivonstack.eth/#/search?q='
 
-/** How long the address bar may take to show the Explore address of a search: the name's check, with no network, ends after 10 to 20 s; a stall of the light client's last server takes 45 s. */
-const SEARCH_COMMIT_TIMEOUT_MS = 60_000
-
 // A 1x1 transparent PNG -- real bytes, real content-type, so the favicon
 // scenario below exercises the actual fetch/cap/encode path
 // (src/main/favicon.ts) rather than a stub.
@@ -350,7 +347,7 @@ async function main () {
      * to report every field the caller is about to assert. The typing itself
      * is error-trapped so a regression in `#address` is a named failure rather
      * than an abort. */
-    const navigateTo = async (input, expected, timeoutMs) => {
+    const navigateTo = async (input, expected) => {
       try {
         await chrome.click('#address')
         await chrome.fill('#address', input)
@@ -359,7 +356,7 @@ async function main () {
         check(`address bar accepts typing (${input.slice(0, 40)})`, false, String(e).split('\n')[0])
         return { ok: false, info: undefined }
       }
-      return waitForTab(chrome, expected, timeoutMs)
+      return waitForTab(chrome, expected)
     }
 
     /** check() over a waitForTab() result, with "wanted X, saw Y" on failure. */
@@ -547,7 +544,7 @@ async function main () {
     const wantSearch = { address: expectedSearchUrl.replace(/^https:\/\//, '') }
     // The tab shows the name once its page is committed, and the page of a name is first checked by the ENS and Ethereum light client packages. The run
     // has no network, so the check ends in the page that says so, after the packages' retries: seconds more than the wait of a loopback page.
-    const search = await navigateTo(SEARCH_QUERY, wantSearch, SEARCH_COMMIT_TIMEOUT_MS)
+    const search = await navigateTo(SEARCH_QUERY, wantSearch)
 
     checkTab('a plain-text address-bar entry resolves to an Explore search, not a URL', wantSearch, search)
     // The query sits in the fragment (`#/search?q=...`), as Explore reads it.
