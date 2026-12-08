@@ -15,14 +15,14 @@ Web3 Score provider's Level 4, no provider warning, or a developer override), an
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
-running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
+running app. `ask-connect.ts` and `ask-connect-prompt.ts` are the question an integration's page puts when it connects to one address its declaration does not cover and says it may ask (`net.tcp.askConnect`): the order (one question at a time, one for an address, a No remembered for the run, the bounds) and the words and panel, drawn in the tab in front; a yes adds that one pattern to the integration's `tcp.connect`. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
 a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
 question.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../../standards/risk-table.ts`](../../standards/risk-table.ts) (the one risk table),
-[`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
+[`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`, `ask-connect.ts`,
 `update.ts`, `canonical-host.ts`, `connect.ts`, `connect-patterns.ts`, `address.ts`),
 [`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts) (type only),
 [`../../loader/index.ts`](../../loader/index.ts) (type only),
