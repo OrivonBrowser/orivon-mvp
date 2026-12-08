@@ -10,6 +10,8 @@ import { READER_ENTRY, READER_SCRIPT_PATH } from './integration/declaration.js'
 import { READER_PAGE } from './integration/pages.js'
 import { TUNNEL_ENTRY, TUNNEL_SCRIPT_PATH } from './tunnel/declaration.js'
 import { TUNNEL_PAGE } from './tunnel/pages.js'
+import { PINNING_ENTRY, PINNING_SCRIPT_PATH } from './pinning/declaration.js'
+import { PINNING_PAGE } from './pinning/pages.js'
 import { ipfsManifest } from './manifest.js'
 import icon from './icon.svg?raw'
 import { NODE_PINS } from './node/pins.js'
@@ -41,12 +43,13 @@ export function nodeFiles (directory: string, pins: readonly PinnedFile[]): Reco
 /** The packet for the node files in `directory`: they are read when the build asks for the pages, so a module that only imports this reads none. */
 export function createPacket (directory: () => string, pins: readonly PinnedFile[] = NODE_PINS.files): PacketContent {
   return {
-    get pages () { return { [`/${NODE_ENTRY}`]: NODE_PAGE, [`/${READER_ENTRY}`]: READER_PAGE, [`/${TUNNEL_ENTRY}`]: TUNNEL_PAGE, [`/${IPFS_ICON}`]: icon, ...nodeFiles(directory(), pins) } },
+    get pages () { return { [`/${NODE_ENTRY}`]: NODE_PAGE, [`/${READER_ENTRY}`]: READER_PAGE, [`/${TUNNEL_ENTRY}`]: TUNNEL_PAGE, [`/${PINNING_ENTRY}`]: PINNING_PAGE, [`/${IPFS_ICON}`]: icon, ...nodeFiles(directory(), pins) } },
     scripts: {
       [NODE_SCRIPT_PATH]: 'src/packages/ipfs/node/page.ts',
       [STORAGE_WORKER_PATH]: 'src/packages/ipfs/node/storage/worker.ts',
       [READER_SCRIPT_PATH]: 'src/packages/ipfs/integration/host.ts',
-      [TUNNEL_SCRIPT_PATH]: 'src/packages/ipfs/tunnel/host.ts'
+      [TUNNEL_SCRIPT_PATH]: 'src/packages/ipfs/tunnel/host.ts',
+      [PINNING_SCRIPT_PATH]: 'src/packages/ipfs/pinning/host.ts'
     },
     manifest: ipfsManifest
   }

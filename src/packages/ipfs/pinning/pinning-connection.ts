@@ -39,9 +39,12 @@ export interface PinningView {
   readonly persistent: boolean
 }
 
-export type AddressCheck = { readonly ok: true, readonly url: string } | { readonly ok: false, readonly reason: string }
+export type AddressCheck = { readonly ok: true, readonly url: string, readonly local: boolean } | { readonly ok: false, readonly reason: string }
 
-/** An address a request may be made to: https, at a name or a public address, with no name, password or query. A server of this computer or a home network is not one: the declaration reaches public servers only. */
+/**
+ * An address a request may be made to: https at a name or a public address, or http at a server of this computer or a home network (the browser asks the person at use for that one address), with no
+ * name, password or query. A server on this computer or a home network over https is not one: the browser lends the page a plain connection to it and no TLS, and any other http address would send the token in the clear.
+ */
 export function checkServiceAddress (raw: string): AddressCheck {
   let parsed: URL
   try {
@@ -49,15 +52,17 @@ export function checkServiceAddress (raw: string): AddressCheck {
   } catch {
     return { ok: false, reason: 'that is not an address' }
   }
-  if (parsed.protocol !== 'https:') return { ok: false, reason: 'an address starts with https://' }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { ok: false, reason: 'an address starts with https:// or http://' }
   if (parsed.username !== '' || parsed.password !== '') return { ok: false, reason: 'an address does not carry a name or password' }
   if (parsed.search !== '' || parsed.hash !== '') return { ok: false, reason: 'an address does not carry a query' }
-  if (isLocalLiteral(parsed.hostname)) return { ok: false, reason: 'a pinning service is reached over https at a public address, not on this computer or a home network' }
-  return { ok: true, url: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}` }
+  const local = isLocalLiteral(parsed.hostname)
+  if (parsed.protocol === 'http:' && !local) return { ok: false, reason: 'only a server on this computer or a home network is reached without https' }
+  if (parsed.protocol === 'https:' && local) return { ok: false, reason: 'a server on this computer or a home network is reached over http at its address' }
+  return { ok: true, url: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, local }
 }
 
 /** The gateway is optional: empty means none. */
-export function checkGateway (raw: string): AddressCheck | { readonly ok: true, readonly url: undefined } {
+export function checkGateway (raw: string): AddressCheck | { readonly ok: true, readonly url: undefined, readonly local?: undefined } {
   return raw.trim() === '' ? { ok: true, url: undefined } : checkServiceAddress(raw)
 }
 

@@ -5,11 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
 import type { IpfsForgetOp } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
-import { createPinningConnection } from '../../../packages/ipfs/main/pinning/pinning-connection.js'
-import { createPinningService, stillHeldWords } from '../../../packages/ipfs/main/pinning/pinning-service.js'
+import type { PinningService } from '../../announce/pin-port.js'
+import { rigOver } from '../../../packages/ipfs/main/pinning/tests/pinning-rig.test-helpers.js'
+import { stillHeldWords } from '../../../packages/ipfs/pinning/pinning-service.js'
 import { PinningStats } from '../../../packages/ipfs/main/pinning/pinning-stats.js'
-import { createCredentialVault } from '../../standards/model-providers/credential-vault.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
@@ -199,12 +198,12 @@ describe('which folders another caller still keeps or announces', () => {
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
 
 /** A pinning service on a loopback port, the browser's service for it, and the stats it counts in. */
-async function pinningService (): Promise<{ service: Service, pinning: ReturnType<typeof createPinningService>, stats: PinningStats }> {
+async function pinningService (): Promise<{ service: Service, pinning: PinningService, stats: PinningStats }> {
   const service = await startFixturePinningService({ network: { blocks: new Map() }, polls: 0 })
-  const connection = createPinningConnection({ vault: createCredentialVault({ path: join(folder(), 'c.json'), storage: createFakeKeyring() }) })
-  await connection.put({ url: service.url, local: true, token: service.token })
   const stats = new PinningStats(() => {}, () => true)
-  return { service, pinning: createPinningService({ connection, fetchFor: () => fetch, stats, now: () => Date.now(), cacheMs: 0 }), stats }
+  const rig = rigOver({ stats, cacheMs: 0 })
+  await rig.connection.put({ url: service.url, token: service.token })
+  return { service, pinning: rig.service, stats }
 }
 
 describe('a Delete lets go of a folder at the pinning service only when no other site keeps it', () => {

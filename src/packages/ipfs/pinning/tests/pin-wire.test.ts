@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalCid } from '../../../../../protocols/ipfs/names.js'
+import { canonicalCid } from '../../../../protocols/ipfs/names.js'
 import { createPinWire, madeByOrivon, MAX_ANSWER_BYTES, MAX_NAME, pinNameOf } from '../pin-wire.js'
 import type { Fetch } from '../pin-wire.js'
-import { HostedRefused } from '../../../../../main/route/hosted-road.js'
 
 const TOKEN = 'tk_live_8f3a91c2d7e04b65a1f0'
 const BASE = 'https://pins.example.test/psa'
@@ -197,20 +196,5 @@ describe('what the service answered', () => {
     const waiting = createPinWire({ fetch: hanging, base: BASE, token: TOKEN, timeoutMs: 60_000 }).check(stop.signal)
     stop.abort()
     expect(await waiting).toMatchObject({ ok: false, failure: { kind: 'timeout' } })
-  })
-})
-
-describe('a request the road refused for where the service is', () => {
-  it.each(['inside', 'connected-inside', 'unobserved', 'proxy'] as const)('is a failure of its own kind, with words that say where the service is, when the reason is %s', async (reason) => {
-    const wire = wireOf(async () => await Promise.reject(new HostedRefused(reason)))
-    const result = await wire.check()
-    expect(result).toMatchObject({ ok: false, failure: { kind: 'local-address' } })
-    expect(JSON.stringify(result)).toMatch(/this computer or a local network/)
-    expect(JSON.stringify(result)).not.toContain(TOKEN)
-  })
-
-  it('is a network failure, not a local one, when the name could not be looked up', async () => {
-    const wire = wireOf(async () => await Promise.reject(new HostedRefused('unresolved')))
-    expect(await wire.check()).toMatchObject({ ok: false, failure: { kind: 'network' } })
   })
 })

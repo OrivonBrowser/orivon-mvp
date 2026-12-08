@@ -3,9 +3,8 @@
 // in the log line each outcome writes or in the report.
 
 import type { KeepOutcome, PinState, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
-import type { FailureKind } from './pin-wire.js'
-
-export type SetupOutcome = 'kept' | 'forgotten' | 'bad-address' | 'bad-token' | 'bad-gateway' | 'not-kept' | FailureKind
+import type { FailureKind } from '../../pinning/pin-wire.js'
+import type { SetupOutcome } from '../../pinning/pinning-setup.js'
 
 export interface PinningReading {
   /** Whether the person has a service set, as of the report. */

@@ -1,14 +1,10 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startFixturePinningService } from '../../../../../../test/apps/pinning-service/service.mjs'
 import { buildDag } from '../../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { createFakeKeyring } from '../../../../../main/passwords/dev-password-storage.js'
-import { createCredentialVault } from '../../../../../main/standards/model-providers/credential-vault.js'
-import { createPinningConnection } from '../pinning-connection.js'
-import { createPinningService, stillHeldWords } from '../pinning-service.js'
+import type { PinningService } from '../../../../../main/announce/pin-port.js'
+import { stillHeldWords } from '../../../pinning/pinning-service.js'
 import { PinningStats } from '../pinning-stats.js'
+import { rigOver } from './pinning-rig.test-helpers.js'
 
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
 const ORIGIN = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja/p2p-circuit/p2p/12D3KooWRBhwfeP2Y4TCx1SvPqJGdfPpDGPZy1BnrrHKYCbPAYuR'
@@ -26,11 +22,11 @@ beforeEach(() => {
 afterEach(async () => { await service.close() })
 
 /** A pinning service on a loopback port and a pinning service of the browser connected to it. */
-async function connect (options: { polls?: number, gateway?: boolean, token?: string, cacheMs?: number } = {}): Promise<ReturnType<typeof createPinningService>> {
+async function connect (options: { polls?: number, gateway?: boolean, token?: string, cacheMs?: number } = {}): Promise<PinningService> {
   service = await startFixturePinningService({ network, polls: options.polls ?? 1 })
-  const connection = createPinningConnection({ vault: createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pinning-')), 'c.json'), storage: createFakeKeyring() }) })
-  await connection.put({ url: service.url, local: true, ...(options.gateway === true && { gateway: service.url }), token: options.token ?? service.token })
-  return createPinningService({ connection, fetchFor: () => fetch, stats, now: () => Date.now(), cacheMs: options.cacheMs ?? 0 })
+  const rig = rigOver({ stats, cacheMs: options.cacheMs ?? 0 })
+  await rig.connection.put({ url: service.url, ...(options.gateway === true && { gateway: service.url }), token: options.token ?? service.token })
+  return rig.service
 }
 
 /** A folder of the site, announced on the network the service fetches from. */
@@ -108,8 +104,7 @@ describe('keeping a folder at the service', () => {
 
   it('answers no-service when none is set', async () => {
     service = await startFixturePinningService()
-    const connection = createPinningConnection({ vault: createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pinning-')), 'c.json'), storage: createFakeKeyring() }) })
-    const pins = createPinningService({ connection, fetchFor: () => fetch, stats, now: () => Date.now() })
+    const pins = rigOver({ stats }).service
     const { cid } = await announced()
     expect(await pins.keep(cid, [])).toBe('no-service')
     expect(await pins.name()).toBeUndefined()
@@ -357,8 +352,7 @@ describe('releasing a folder that another caller still keeps', () => {
 
   it('asks no one whether another caller keeps a folder when no service is set', async () => {
     service = await startFixturePinningService({ network })
-    const connection = createPinningConnection({ vault: createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pinning-')), 'c.json'), storage: createFakeKeyring() }) })
-    const pins = createPinningService({ connection, fetchFor: () => fetch, stats, now: () => Date.now(), cacheMs: 0 })
+    const pins = rigOver({ stats, cacheMs: 0 }).service
     let asked = 0
     expect(await pins.release('bafy', undefined, async () => { asked += 1; return new Set() })).toBe('no-service')
     expect(asked).toBe(0)
