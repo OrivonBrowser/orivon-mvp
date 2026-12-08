@@ -4,6 +4,7 @@
 // and matches nothing.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { CatalogueEntry, CatalogueFeed } from '../../../integrations/catalogue-feed.js'
+import { ORIVON_MARK } from './marks.js'
 
 export const FEATURED_CATALOGUE_ID = 'builtin:featured'
 export const FEATURED_CATALOGUE_NAME = 'Orivon Featured'
@@ -30,5 +31,5 @@ export function featuredFeed (apps: typeof FEATURED_APPS = FEATURED_APPS): Catal
 }
 
 export const catalogueSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: FEATURED_CATALOGUE_ID, type: 'catalogue', key: 'catalogue', name: FEATURED_CATALOGUE_NAME, installedAt: 0 }
+  { builtIn: true, id: FEATURED_CATALOGUE_ID, type: 'catalogue', key: 'catalogue', name: FEATURED_CATALOGUE_NAME, icon: ORIVON_MARK, installedAt: 0 }
 ]

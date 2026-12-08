@@ -7,8 +7,11 @@
 import { COMPONENTS_PACKAGE } from '../../../packages/components/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { markOf } from './marks.js'
+import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
+import { rowOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
+import { tunnelsSource } from './tunnels.js'
+import { uniswapSource } from './uniswap.js'
 
 export interface BuiltinPackage {
   /** `orivon.<x>`. */
@@ -18,7 +21,7 @@ export interface BuiltinPackage {
   readonly summary?: string
   /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`) and its own files are said to come from, under the name the browser reserves for its own integrations. */
   readonly origin?: string
-  /** The id of the bundled mark the card shows (`marks.ts`); absent for a package whose row names none. */
+  /** The id of the bundled mark the card shows; absent for a package whose row names none. */
   readonly mark?: string
   /** The registry's rows of the package, by id: an integration with several keys is one member. */
   readonly rows: readonly string[]
@@ -30,10 +33,9 @@ export interface BuiltinPackage {
   readonly gui?: true
 }
 
-const single = (row: string, name: string, title: string, extra: Partial<BuiltinPackage> = {}): BuiltinPackage => {
-  const mark = markOf(row)
-  return { name, title, ...(mark === undefined ? {} : { mark }), rows: [row], ...extra }
-}
+/** The package of one row: the card shows the mark the row names. */
+const single = (row: Pick<NewBuiltIn, 'id' | 'icon'>, name: string, title: string, extra: Partial<BuiltinPackage> = {}): BuiltinPackage =>
+  ({ name, title, ...(row.icon === undefined ? {} : { mark: row.icon }), rows: [row.id], ...extra })
 
 /** In the order the shelf shows them. */
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
@@ -48,14 +50,14 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     rows: ['builtin:saved-passwords', 'builtin:passwords', 'builtin:direct-transfer'],
     gui: true
   },
-  single('builtin:nym', 'orivon.nym', 'Nym'),
+  single(rowOf(tunnelsSource(), 'builtin:nym'), 'orivon.nym', 'Nym'),
   // The protocol integration and its Load sites from row are rows of the packet that holds this name; the table keeps the node row core still describes under it.
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs'] },
   // The THORNode node is a row of the packet that holds this name; the table keeps the facilitator row core still describes under it.
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thorchain'] },
   { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz-swap'] },
-  single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
-  single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
+  single(rowOf(uniswapSource(), 'builtin:uniswap'), 'orivon.uniswap', 'Uniswap'),
+  single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),
   {
     ...COMPONENTS_PACKAGE,
     mark: 'orivon',

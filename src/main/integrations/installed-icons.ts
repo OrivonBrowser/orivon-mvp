@@ -5,7 +5,6 @@
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { MARK_IDS } from './builtins/marks.js'
 import { type BuiltInNames, builtInNamesOf, shippedMarkWords, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
 import type { IconVerdict, ShippedLook } from './icon-vetting.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
@@ -63,7 +62,10 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
 
   const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => {
     const look = await shipped?.()
-    return builtInNamesOf(entries.filter((entry) => entry.builtIn), [...MARK_IDS, ...shippedMarkWords(look?.names ?? []), ...look?.words ?? []], look)
+    const builtIns = entries.filter((entry) => entry.builtIn)
+    // The services and features whose marks the built-in rows show are words no installed integration may hold beside an icon of its own: each mark a row names stands for one. A library is a copy of a program the browser keeps, not a service the person reads a name for, so its mark is no word.
+    const marked = builtIns.flatMap((entry) => entry.icon === undefined || entry.type === 'library' ? [] : [entry.icon])
+    return builtInNamesOf(builtIns, [...new Set(marked), ...shippedMarkWords(look?.names ?? []), ...look?.words ?? []], look)
   }
   const listed = (origin: string, packageName: string | undefined): boolean => packageName !== undefined && names?.paired(packageName, origin) === true
   const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames, kept: boolean): string | undefined =>

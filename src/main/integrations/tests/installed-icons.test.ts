@@ -11,6 +11,7 @@ import { listSites, pairedNamesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../install-entry-points.js'
 import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, seeded, installed } from './support.js'
+import { shippedMarkedRows } from './marked-rows.js'
 
 type Files = Record<string, Uint8Array>
 
@@ -35,7 +36,8 @@ const GOOD = pngOf(32, 32)
 const fetched = {} as FetchedBundle
 
 describe('createInstalledIcons.urlsFor', () => {
-  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
+  /** The build's own rows beside Helios's: the marks they name are the words an installed integration's name may not hold beside an icon of its own. */
+  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), ...declarations.map((declaration) => installed(declaration, 'search')))
 
   it('gives an installed integration the data URL of its good icon, once for each id', async () => {
     const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
@@ -213,7 +215,7 @@ describe('the icon of a package the build lists', () => {
 
   it('is kept at the origin the list pairs it with, whether it is a built-in\'s mark or beside a name core keeps, and refused from any other origin', async () => {
     const icons = createInstalledIcons(bundlesOver(files), names({ [LISTED]: NAME, [ORIGIN]: 'example.site', [OTHER_ORIGIN]: NAME }))
-    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'),
+    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', LISTED), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', LISTED),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', ORIGIN), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', ORIGIN),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', OTHER_ORIGIN))

@@ -4,6 +4,7 @@ import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN, AGENT_ROW_ID } from '../..
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { embeddedBundleHash } from '../../builtin-agent/embedded.js'
+import { ORIVON_MARK } from './marks.js'
 
 export const aiAgentSource = (): readonly NewBuiltIn[] => {
   const bundleHash = embeddedBundleHash()
@@ -13,6 +14,7 @@ export const aiAgentSource = (): readonly NewBuiltIn[] => {
     type: 'ai-agent',
     key: 'ai-agent',
     name: AGENT_NAME,
+    icon: ORIVON_MARK,
     hosted: { origin: AGENT_ORIGIN, declaration: AGENT_DECLARATION, declarationHash: declarationHashOf(AGENT_DECLARATION), ...(bundleHash === undefined ? {} : { bundleHash }) },
     installedAt: 0
   }]
