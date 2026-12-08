@@ -544,8 +544,8 @@ export interface OrivonIntegrationHost {
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
-  refusal(reason: string): Error
-  limit(reason: string): Error
+  refusal(reason: string, words?: string): Error
+  limit(reason: string, words?: string): Error
   unavailable(words: string): Error
   onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>

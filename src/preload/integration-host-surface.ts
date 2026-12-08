@@ -250,11 +250,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         } else {
           const detail = failureDetailOf(result?.message)
           const code = replyCodeOf(result?.code)
-          const words = code === 'unavailable' && typeof result?.words === 'string' && result.words.length <= MAX_FAILURE_DETAIL ? result.words : undefined
+          const told = typeof result?.words === 'string' && result.words.length <= MAX_FAILURE_DETAIL ? result.words : undefined
+          const words = code === 'unavailable' ? told : undefined
           outcome = result?.refused === true
-            ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) }
+            ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }), ...(told === undefined ? {} : { words: told }) }
             : result?.limited === true
-              ? { type: 'reply', id: message.id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }) }
+              ? { type: 'reply', id: message.id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }), ...(told === undefined ? {} : { words: told }) }
               : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
         }
       } catch {

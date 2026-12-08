@@ -47,8 +47,8 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
    * reaches its asker as `unavailable` from any node, so the words say what to ask instead. What was not answered, with words to tell, is the page's `unavailable`.
    */
   const refused = ({ code, words }: EthFailure): Error => {
-    if (code === 'invalid') return host.refusal(words ?? 'the request was refused')
-    if (code === 'limit') return host.limit(words ?? 'the request asks for more than the light client answers at once')
+    if (code === 'invalid') return host.refusal(words ?? 'the request was refused', words)
+    if (code === 'limit') return host.limit(words ?? 'the request asks for more than the light client answers at once', words)
     if (words !== undefined) return host.unavailable(words)
     return new Error(code === 'timeout' ? 'the call took too long' : 'no provider can answer this call now')
   }

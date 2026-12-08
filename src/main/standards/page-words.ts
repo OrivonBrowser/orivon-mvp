@@ -62,3 +62,8 @@ export function pageInvalidWords (error: unknown): string | undefined {
   const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
   return typeof message === 'string' && INVALID_WORDS.has(message) ? message : undefined
 }
+
+const PROVIDER_WORDS: ReadonlySet<string> = new Set([LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS, ...INVALID_WORDS])
+
+/** Whether `text` is exactly one of the closed words a provider may give for a log range or a refused send: the browser's own words, read as they are whoever gave them, so a page that acts on them reads them from an installed integration as from one the browser ships. */
+export const isPageWords = (text: unknown): text is string => typeof text === 'string' && PROVIDER_WORDS.has(text)

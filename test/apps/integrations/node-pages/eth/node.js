@@ -42,6 +42,13 @@ const PROGRESS_LINE = 'is syncing with the Ethereum network'
 const ASKED = '0x00000000000000000000000000000000000000a1'
 /** The text of `unavailable` of the page's own, when the site names no sentence. */
 const OTHER_WORDS = 'the key of this node is under the mat'
+/** Addresses whose reading the node declines (`refusal`) or refuses as a limit it keeps (`limit`), each with the words it gives the asker beside its reason for the log. */
+const REFUSE_SAYING = '0x00000000000000000000000000000000000000e1'
+const LIMIT_SAYING = '0x00000000000000000000000000000000000000e2'
+/** What the node tells the asker when it declines, reaches a limit or fails a write; the reasons it keeps for its log say something else. */
+const REFUSAL_WORDS = 'the explorer rejected the transaction'
+const LIMIT_WORDS = 'this address was read too often'
+const WRITE_WORDS = 'the explorer takes no transactions now'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
 const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [] }
@@ -276,6 +283,8 @@ const readonly = {
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
       case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
+      case REFUSE_SAYING: throw window.orivonIntegration.refusal('log: this address is declined', REFUSAL_WORDS)
+      case LIMIT_SAYING: throw window.orivonIntegration.limit('log: this address is read too often', LIMIT_WORDS)
       case OWN: return await ownScore()
       case ASK_WITH: return await askedBalance(context, 'with', ASKED)
       case ASK_ONLY: return await askedBalance(context, 'only', ASKED)
@@ -315,6 +324,19 @@ const readonly = {
   getProof: unknown
 }
 if (window.forwardChain !== undefined) Object.assign(readonly, forwardedReads)
+// A site built with `broadcasts` also gives the broadcast group: a transaction that is no envelope is declined as the standard's own check wants, and the second byte of one says how the node
+// fails it, as a failure in words (1), as a decline in words (2) or as a limit in words (3).
+if (window.broadcasts === true) {
+  readonly.sendRawTransaction = (_context, bytes) => {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes[0] !== 2) throw window.orivonIntegration.refusal('these bytes are not a signed transaction')
+    switch (bytes[1]) {
+      case 1: throw window.orivonIntegration.unavailable(WRITE_WORDS)
+      case 2: throw window.orivonIntegration.refusal('log: the transaction is declined', REFUSAL_WORDS)
+      case 3: throw window.orivonIntegration.limit('log: too many transactions', LIMIT_WORDS)
+      default: throw window.orivonIntegration.refusal('log: the transaction is declined')
+    }
+  }
+}
 for (const name of leftOut()) delete readonly[name]
 // A site built with `declaresWhole` declares the whole code and gives its read group only, leaving the broadcast group to the next provider.
 window.orivonIntegration.provide(window.declaresWhole === true ? 'ETH_NET_0_1' : 'ETH_NET_0_1_READONLY', readonly)
