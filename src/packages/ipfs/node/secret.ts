@@ -1,9 +1,9 @@
-// The secret that seals the node's IPNS keys when it publishes. The page seals a random one with the person's `secrets` (the system's keyring through the browser)
+// The secret that seals the node's IPNS keys, for every start that keeps keys. The page seals a random one with the person's `secrets` (the system's keyring through the browser)
 // and keeps the ciphertext in its own storage, so a later start opens the same keys; with no keyring the secret lives for this run and the node keeps its keys in
 // memory, as `kept: false` says to the node's arguments (`config.ts`).
 
-import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
-import { KEY_SECRET } from './config.js'
+import type { LocalNodeConfig, NodeSecret } from '../../../protocols/local-node/protocol.js'
+import { KEY_SECRET, keyedStartOf } from './config.js'
 
 /** `orivon.secrets`, as far as this uses it. */
 export interface SecretsApi {
@@ -43,4 +43,13 @@ export async function keySecretOf (secrets: SecretsApi | undefined, store: Ciphe
   } catch {
     return forThisRun()
   }
+}
+
+/**
+ * The secret for a start with these options: a start that keeps keys has keys to seal, which is every start of a build that seals them, publishing or not (the key routes answer
+ * before the person's first yes), so the keyring is asked for no other: not for a build that keeps no sealed keys, and not while the person has switched announcing off. The same
+ * function decides it as decides the node's key argument (`keyedStartOf`), so the two cannot disagree.
+ */
+export async function startSecretOf (options: LocalNodeConfig['options'], secrets: SecretsApi | undefined, store: CipherStore): Promise<NodeSecret | undefined> {
+  return keyedStartOf(options) ? await keySecretOf(secrets, store) : undefined
 }

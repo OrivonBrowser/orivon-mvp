@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { KEY_SECRET } from '../config.js'
-import { keySecretOf } from '../secret.js'
+import { featureOptions } from '../../../../protocols/ipfs-node/protocol.js'
+import { keepAnnouncedOptions, relayOptions } from '../../../../protocols/ipfs-node/relay.js'
+import { keySecretOf, startSecretOf } from '../secret.js'
 import type { CipherStore, SecretsApi } from '../secret.js'
 
 const counting = (start: number): ((length: number) => Uint8Array) => { let next = start; return (length) => Uint8Array.from({ length }, () => next++ % 256) }
@@ -68,5 +70,36 @@ describe('the secret that seals the node\'s keys', () => {
 
   it('is another secret each run that has none kept', async () => {
     expect((await keySecretOf(undefined, store())).value).not.toBe((await keySecretOf(undefined, store())).value)
+  })
+})
+
+describe('the secret a start is given', () => {
+  const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+  const PUBLISHING = { ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']), ...relayOptions(RELAY) }
+
+  it('goes to a start that has no way to be reached and no yes to publishing, since the key routes answer on every start of a build that seals its keys, and to no build that does not', async () => {
+    const secrets = keyring()
+    const kept = store()
+    const plain = featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys', 'punch'])
+    const secret = await startSecretOf(plain, secrets, kept)
+    expect(secret).toMatchObject({ kept: true })
+    expect(secret?.value).toMatch(KEY_SECRET)
+    expect((await startSecretOf(PUBLISHING, secrets, kept))?.value).toBe(secret?.value)
+    expect(await startSecretOf(featureOptions(['add', 'pin', 'car', 'publish']), secrets, kept)).toBeUndefined()
+    expect(await startSecretOf({}, secrets, kept)).toBeUndefined()
+  })
+
+  it('is asked of the keyring only for a start that keeps keys, so a build that seals none and a person who switched announcing off are never asked', async () => {
+    let asked = 0
+    const counted: SecretsApi = { ...keyring(), available: async () => { asked += 1; return true } }
+    const kept = store()
+    const first = await startSecretOf(PUBLISHING, counted, kept)
+    const askedBefore = asked
+    expect(await startSecretOf({ ...PUBLISHING, ...keepAnnouncedOptions(false) }, counted, kept)).toBeUndefined()
+    expect(await startSecretOf(featureOptions(['add', 'pin', 'car', 'publish']), counted, kept)).toBeUndefined()
+    expect(asked).toBe(askedBefore)
+    expect((await startSecretOf({ ...PUBLISHING, ...keepAnnouncedOptions(true) }, counted, kept))?.value).toBe(first?.value)
+    // A build that seals its keys has them on every other start, with no relay and no yes to publishing.
+    expect(await startSecretOf(featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']), counted, kept)).toBeDefined()
   })
 })

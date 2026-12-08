@@ -25,11 +25,10 @@ import { NODE_PINS } from './pins.js'
 import { KEY_SECRET_NAME } from './import-offered.js'
 import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
-import { keySecretOf } from './secret.js'
+import { startSecretOf } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
-import { publishPlanOf } from './config.js'
 
 /** Without a connection for this long the component is stopped and the memory it holds given back. */
 const IDLE_MS = 10 * 60 * 1000
@@ -60,7 +59,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     released: async () => { await fs.closeOpen() },
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
-      const secret = publishPlanOf(options) === undefined ? undefined : await keySecretOf(host.secrets, cipher)
+      const secret = await startSecretOf(options, host.secrets, cipher)
       return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
   })
