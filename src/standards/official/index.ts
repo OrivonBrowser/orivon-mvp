@@ -36,6 +36,7 @@ import namesPay from './names-pay-0-1.json'
 import nostr from './nostr-0-1.json'
 import password from './password-0-1.json'
 import pay from './pay-0-1.json'
+import pinning from './pinning-0-1.json'
 import protocol from './protocol-0-1.json'
 import sepoliaNet from './sepolia-net-0-1.json'
 import swarm from './swarm-0-1.json'
@@ -49,7 +50,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, ipfs3, swarm, swarm2, swarm3, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment, pinning
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -85,6 +86,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   NOSTR_0_1: '8490e2f8d7eb683506dc30f6113caecb9554a5f791decd0deaaae8cd5914c7d8',
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',
+  PINNING_0_1: 'x',
   PROTOCOL_0_1: '8bc48e86b819a1cb01ffe592711bf0fee713ac236b70f1b1693c91e0d9d9d61d',
   SEPOLIA_NET_0_1: 'e8a2723088d08a3ec921a835e254c1802ca5d87c594b7414e20d7a9ed636f8e6',
   SWARM_0_1: '4810f8b8db176c0928cc59eae398c7df98aa1234404f1986a1227eb9380cb99b',

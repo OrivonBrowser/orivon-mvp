@@ -5,10 +5,8 @@
 import { CID_BATCH, FAILURE_WORDS, createPinWire, madeByOrivon } from './pin-wire.js'
 import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
-import { isLocalAddress } from './pinning-connection.js'
 import type { PinningConnection, PinningSettings } from './pinning-connection.js'
-import type { PinningStats } from './pinning-stats.js'
-import type { KeptByOthers, KeepOutcome, PinReading, PinState, PinningService, ReleaseOutcome } from '../../../../main/announce/pin-port.js'
+import type { KeepOutcome, PinReading, ReleaseOutcome } from '../../../main/announce/pin-port.js'
 
 /** The most folders read in one call; the rest are told as unknown. */
 export const MAX_CHECKED = 64
@@ -23,11 +21,20 @@ export const TOO_MANY_WORDS = 'too many folders to read the service about at onc
 const FAILED_WORDS = 'the service could not keep it'
 export const UNCHECKED_WORDS = 'it could not be checked whether another site still keeps it'
 
+/** What the page answers to the browser's asks: the acts of `PINNING_0_1`, each ending in a word and never in a throw. Which folders another site still keeps is the browser's to say, so `release` takes only the folders it has cleared. */
+export interface PinningActs {
+  /** The host of the service, or undefined when none is set. */
+  name: () => Promise<string | undefined>
+  keep: (cid: string, origins: readonly string[], signal?: AbortSignal) => Promise<KeepOutcome>
+  /** Asks the service to let go of the pins the browser made of each of these folders (never one the person made). */
+  release: (cids: readonly string[], signal?: AbortSignal) => Promise<ReleaseOutcome>
+  states: (cids: readonly string[], signal?: AbortSignal) => Promise<ReadonlyMap<string, PinReading>>
+}
+
 export interface PinningServiceDeps {
   readonly connection: Pick<PinningConnection, 'get' | 'view'>
-  /** The `fetch` for requests to the origin of `url`, held to that origin and never following a redirect; `local` is a server of this computer or a home network. */
-  readonly fetchFor: (url: string, local: boolean) => Fetch
-  readonly stats: PinningStats
+  /** The `fetch` for requests to the origin of `url`, held to that origin and never following a redirect. */
+  readonly fetchFor: (url: string) => Fetch
   readonly now: () => number
   /** Replaces how long a reading stays, for a test. */
   readonly cacheMs?: number
@@ -43,13 +50,13 @@ const RANK: Readonly<Record<PinStatusName, number>> = { failed: 0, queued: 1, pi
 /** The most refusals remembered at once; the oldest goes first. */
 const MAX_REFUSALS = 256
 
-export function createPinningService (deps: PinningServiceDeps): PinningService {
-  const { connection, stats } = deps
+export function createPinningService (deps: PinningServiceDeps): PinningActs {
+  const { connection } = deps
   const readings = new Map<string, { readonly at: number, readonly reading: PinReading }>()
   /** Why the service did not take the last ask for a folder, until the next ask. */
   const refusals = new Map<string, string>()
 
-  const wireOf = (settings: PinningSettings): PinWire => createPinWire({ fetch: deps.fetchFor(settings.url, settings.local), base: settings.url, token: settings.token })
+  const wireOf = (settings: PinningSettings): PinWire => createPinWire({ fetch: deps.fetchFor(settings.url), base: settings.url, token: settings.token })
   const staysMs = (reading: PinReading): number => deps.cacheMs ?? (reading.state === 'pinned' || reading.state === 'none' ? FINAL_CACHE_MS : PENDING_CACHE_MS)
 
   /** The reading of one folder from the pins the service listed for it. */
@@ -60,20 +67,9 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     if (best.status === 'failed') return { state: 'failed', reason: best.detail ?? FAILED_WORDS }
     if (best.status !== 'pinned') return { state: best.status }
     if (settings.gateway === undefined) return { state: 'pinned' }
-    const verdict = await verifyRoot(deps.fetchFor(settings.gateway, isLocalAddress(settings.gateway)), settings.gateway, cid, signal)
+    const verdict = await verifyRoot(deps.fetchFor(settings.gateway), settings.gateway, cid, signal)
     if (verdict === 'held') return { state: 'pinned' }
     return verdict === 'wrong' ? { state: 'failed', reason: GATEWAY_WRONG_WORDS } : { state: 'pinning', reason: GATEWAY_WAIT_WORDS }
-  }
-
-  /** The folders of `wanted` that `others` says another caller keeps or announces; undefined when it could not tell. */
-  async function sparedBy (wanted: ReadonlySet<string>, others: KeptByOthers | undefined): Promise<ReadonlySet<string> | undefined> {
-    if (others === undefined || wanted.size === 0) return new Set()
-    try {
-      const held = await others([...wanted])
-      return held === undefined ? undefined : new Set([...held].filter((cid) => wanted.has(cid)))
-    } catch {
-      return undefined
-    }
   }
 
   /**
@@ -96,22 +92,13 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     return removed === 0 ? 'nothing-held' : 'released'
   }
 
-  async function releaseMany (cids: readonly string[], signal: AbortSignal | undefined, others: KeptByOthers | undefined): Promise<ReleaseOutcome> {
-    const wanted = new Set(cids)
-    let free = wanted
-    const outcome = await (async (): Promise<ReleaseOutcome> => {
-      const settings = await connection.get()
-      if (settings === undefined) return 'no-service'
-      const spared = await sparedBy(wanted, others)
-      if (spared === undefined) return 'unchecked'
-      free = new Set([...wanted].filter((cid) => !spared.has(cid)))
-      if (spared.size > 0) stats.keptForAnother(spared.size)
-      return free.size === 0 && spared.size > 0 ? 'kept-for-another' : await removeAll(settings, free, signal)
-    })()
+  async function releaseMany (cids: readonly string[], signal: AbortSignal | undefined): Promise<ReleaseOutcome> {
+    const settings = await connection.get()
+    if (settings === undefined) return 'no-service'
+    const free = new Set(cids)
+    const outcome = await removeAll(settings, free, signal)
     // A folder left where it is keeps the reading it had.
     for (const cid of free) { readings.delete(cid); refusals.delete(cid) }
-    // Folders left for another were counted as they were told, by number.
-    if (outcome !== 'kept-for-another') stats.released(outcome)
     return outcome
   }
 
@@ -148,17 +135,15 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
           refusals.delete(oldest)
         }
       }
-      stats.kept(outcome)
       return outcome
     },
 
-    release: async (cid, signal, others) => await releaseMany([cid], signal, others),
-    releaseMany: async (cids, signal, others) => await releaseMany(cids, signal, others),
+    release: async (cids, signal) => await releaseMany(cids, signal),
 
     async states (cids, signal) {
       const out = new Map<string, PinReading>()
       const settings = await connection.get()
-      const finish = (cid: string, reading: PinReading): void => { out.set(cid, reading); stats.checked(reading.state) }
+      const finish = (cid: string, reading: PinReading): void => { out.set(cid, reading) }
       if (settings === undefined) {
         for (const cid of cids) finish(cid, { state: 'none' })
         return out
