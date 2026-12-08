@@ -5,6 +5,7 @@ import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { createOwnConditions } from '../../integrations/own-conditions.js'
 import { seeded } from '../../integrations/tests/support.js'
 import type { NymState } from '../nym-status.js'
+import type { RouteService } from '../route-service.js'
 import { registerTunnelConditions } from '../tunnel-conditions.js'
 
 interface World {
@@ -20,7 +21,7 @@ function rig () {
   const nymListeners = new Set<() => void>()
   registerTunnelConditions(conditions, {
     settings: { get: (key) => w.settings[key], onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } } },
-    nym: { state: () => w.nym, onChange: (listener) => { nymListeners.add(listener); return () => { nymListeners.delete(listener) } } }
+    routes: { nym: { state: () => w.nym, onChange: (listener) => { nymListeners.add(listener); return () => { nymListeners.delete(listener) } } } as RouteService['nym'] }
   })
   const entries = seeded(...describeBuiltins({ modules: [] }))
   const row = (id: string): IntegrationEntry => entries.find((entry) => entry.id === id) as IntegrationEntry

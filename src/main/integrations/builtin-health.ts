@@ -24,7 +24,7 @@ import type { Own, OwnConditionSource } from './own-conditions.js'
 export interface HealthSources {
   /** What the services that run rows say of them (`own-conditions.ts`). */
   readonly ownConditions: OwnConditionSource
-  /** The words a module gives for what waits on its code ("your Bitcoin node"), or undefined for a code no module defines (`StandardRegistryView.lookup`). */
+  /** The words a module gives for what waits on its code ("your <name> node"), or undefined for a code no module defines (`StandardRegistryView.lookup`). */
   readonly waitWordsOf: (code: string) => string | undefined
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
@@ -61,7 +61,7 @@ export interface BuiltinHealth {
 }
 
 /**
- * What a person looks for to meet a use of `code`: "Ethereum node" for `ETH_NET_0_1_READONLY`, the words its module gives for what waits on it without
+ * What a person looks for to meet a use of `code`: "<name> node" for a node code, the words its module gives for what waits on it without
  * the leading "your". A code no module describes is named by the code.
  */
 export function nounFor (code: string, waitWordsOf: HealthSources['waitWordsOf']): string {

@@ -327,7 +327,7 @@ export function boot (runtime: Runtime): void {
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
     // The rows of the tunnels the browser runs report their own condition from here.
-    if (ctx.routes !== undefined) registerTunnelConditions(ownConditionsOf(ctx), { settings: shell.settings, nym: ctx.routes.nym })
+    if (ctx.routes !== undefined) registerTunnelConditions(ownConditionsOf(ctx), { settings: shell.settings, routes: ctx.routes })
     // The domains found for a proxy go with its address.
     foundDomains()?.followProxy(shell.settings)
     // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.

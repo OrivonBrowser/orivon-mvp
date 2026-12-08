@@ -3,7 +3,7 @@
 import { NYM_ID, SOCKS5_ID } from '../integrations/builtins/tunnels.js'
 import { failing, needsSetup, STARTING, WORKING } from '../integrations/own-conditions.js'
 import type { Own, OwnConditions } from '../integrations/own-conditions.js'
-import type { NymSubsystem } from './nym-subsystem.js'
+import type { RouteService } from './route-service.js'
 
 export const TURNED_OFF = 'Turned off in Settings'
 
@@ -16,12 +16,12 @@ export interface TunnelConditionSources {
     readonly get: (key: TunnelSettingKey) => unknown
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
-  readonly nym: Pick<NymSubsystem, 'state' | 'onChange'>
+  readonly routes: Pick<RouteService, 'nym'>
 }
 
 function nymCondition (sources: TunnelConditionSources): Own {
   if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
-  const state = sources.nym.state()
+  const state = sources.routes.nym.state()
   switch (state.state) {
     case 'connecting': return STARTING
     case 'failed': return failing(state.reason)
@@ -40,7 +40,7 @@ function socks5Condition (sources: TunnelConditionSources): Own {
 /** Takes the condition of the Nym row and of the SOCKS5 row. Returns the removal of both. */
 export function registerTunnelConditions (conditions: Pick<OwnConditions, 'register'>, sources: TunnelConditionSources): () => void {
   const onChange = (listener: () => void): (() => void) => {
-    const stops = [sources.settings.onChange(({ key }) => { if (KEYS.has(key)) listener() }), sources.nym.onChange(listener)]
+    const stops = [sources.settings.onChange(({ key }) => { if (KEYS.has(key)) listener() }), sources.routes.nym.onChange(listener)]
     return () => { for (const stop of stops) stop() }
   }
   const stops = [
