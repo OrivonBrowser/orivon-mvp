@@ -117,10 +117,10 @@ describe('parseEthTestSeam -- fixture records', () => {
 describe('parseEthTestSeam -- the fixture for the Swarm node\'s storage', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
   const address = `0x${'ab'.repeat(20)}`
-  const named = (over: Record<string, unknown>): Record<string, string> => ({ ...fixtures, ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: 'http://127.0.0.1:20001/', rpc: 'http://localhost:20002', address, ...over }) })
+  const named = (over: Record<string, unknown>): Record<string, string> => ({ ...fixtures, ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: 'http://127.0.0.1:20001/', address, ...over }) })
 
-  it('reads the node, the chain and the wallet a suite named, without a trailing slash', () => {
-    expect(parseEthTestSeam(named({}))?.swarmStorage).toEqual({ node: 'http://127.0.0.1:20001', rpc: 'http://localhost:20002', address })
+  it('reads the node and the wallet a suite named, without a trailing slash', () => {
+    expect(parseEthTestSeam(named({}))?.swarmStorage).toEqual({ node: 'http://127.0.0.1:20001', address })
   })
 
   it('has none unless a suite names one', () => {
@@ -129,7 +129,7 @@ describe('parseEthTestSeam -- the fixture for the Swarm node\'s storage', () => 
   })
 
   it('throws on a fixture that is not on this computer or has no wallet address of the node', () => {
-    for (const over of [{ node: 'http://example.com:80' }, { rpc: 'https://127.0.0.1:20002' }, { address: '0xABC' }, { address: `0x${'AB'.repeat(20)}` }, { node: 7 }]) {
+    for (const over of [{ node: 'http://example.com:80' }, { node: 'https://127.0.0.1:20001' }, { address: '0xABC' }, { address: `0x${'AB'.repeat(20)}` }, { node: 7 }]) {
       expect(() => parseEthTestSeam(named(over)), JSON.stringify(over)).toThrow(/ORIVON_TEST_SWARM_STORAGE/)
     }
     expect(() => parseEthTestSeam({ ...fixtures, ORIVON_TEST_SWARM_STORAGE: '[]' })).toThrow(/ORIVON_TEST_SWARM_STORAGE/)

@@ -55,7 +55,7 @@ export interface EthTestSeam {
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
   /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
-  readonly swarmStorage?: { readonly node: string, readonly rpc: string, readonly address: string }
+  readonly swarmStorage?: { readonly node: string, readonly address: string }
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -111,16 +111,16 @@ export function parseFixtureNodes (raw: string | undefined): FixtureNodes | unde
   return Object.keys(nodes).length === 0 ? undefined : nodes
 }
 
-/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin, the chain's origin (both loopback) and the wallet's address. Throws on anything else. */
+/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin (loopback) and the wallet's address. Throws on anything else. */
 function parseSwarmStorage (raw: string | undefined): EthTestSeam['swarmStorage'] {
   if (raw === undefined || raw.trim() === '') return undefined
   const parsed: unknown = JSON.parse(raw)
   const fields = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
-  const { node, rpc, address } = fields
-  if (typeof node !== 'string' || typeof rpc !== 'string' || !LOOPBACK_ORIGIN.test(node) || !LOOPBACK_ORIGIN.test(rpc) || typeof address !== 'string' || !/^0x[0-9a-f]{40}$/.test(address)) {
-    throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>", "rpc": "http://127.0.0.1:<port>", "address": "0x<40 lowercase hex>"}')
+  const { node, address } = fields
+  if (typeof node !== 'string' || !LOOPBACK_ORIGIN.test(node) || typeof address !== 'string' || !/^0x[0-9a-f]{40}$/.test(address)) {
+    throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>", "address": "0x<40 lowercase hex>"}')
   }
-  return { node: node.replace(/\/$/, ''), rpc: rpc.replace(/\/$/, ''), address }
+  return { node: node.replace(/\/$/, ''), address }
 }
 
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */

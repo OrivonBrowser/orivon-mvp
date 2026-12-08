@@ -1,13 +1,7 @@
-/* The Swarm package's page: the wallet, the purchase, the batches and the node of the person's own, over the rows and controls of the page's kit. */
-.storage-wallet, .storage-buy { display: grid; gap: 8px; width: 100%; justify-items: start; }
-.storage-address { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wallet-address { padding: 4px 8px; border-radius: 6px; background: var(--wsurface); color: var(--wink); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
-.storage-balance { margin: 0; color: var(--wink); font-weight: 500; }
-.storage-node, .storage-working, .storage-wallet > .muted, .storage-buy > .muted { margin: 0; text-align: left; }
-.storage-choice, .storage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-#storage-size { width: 360px; max-width: 100%; }
-.storage-quote, .storage-wait { margin: 0; color: var(--wink); max-width: 560px; }
-.storage-buy .problem { margin: 0; }
+/* The Swarm package's page: the node and its batches, the uploads and the node of the person's own, over the rows and controls of the page's kit. */
+.storage-node-view { display: grid; gap: 8px; width: 100%; justify-items: start; }
+.storage-node, .storage-node-view > .muted, .storage-node-view .problem { margin: 0; text-align: left; }
+.storage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .storage-batches, .storage-uploads { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
 .storage-batch, .storage-upload { display: grid; gap: 2px; padding: 8px 12px; border-radius: 8px; background: var(--wsurface); }
 .own-node { display: grid; gap: 12px; width: 100%; justify-items: start; }

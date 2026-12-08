@@ -1,9 +1,9 @@
 // The node's one import of the browser, the chain, answered by the package's own call of `GNOSIS_NET_0_1` on the grant the person gave it. It is the answerer the node always had
 // (which functions may be asked, how many at once, one try each, a bound on each) over that call instead of the browser's router, and a transaction the node sends still goes to the
-// broadcast gate first: a gate that no purchase has opened refuses it.
+// broadcast gate first: the gate refuses every one.
 import type { StandardRouter } from '../../../main/standards/standard-router.js'
 import { createNodeBroadcastGate } from '../../../main/verifier/node-broadcast-gate.js'
-import type { NodeBroadcastGate } from '../../../main/verifier/node-broadcast-gate.js'
+import type { BroadcastGate } from '../../../main/verifier/node-broadcast-gate.js'
 import { createNodeChainAnswerer } from '../../../main/verifier/node-chain-answerer.js'
 import type { ChainCallCounts } from '../../../main/verifier/node-chain-answerer.js'
 import type { ChainAnswer } from '../../../protocols/local-node/protocol.js'
@@ -14,7 +14,7 @@ export type ChainCall = (code: string, fn: string, args: readonly unknown[], sig
 
 export interface NodeChain {
   readonly answer: ChainAnswer
-  readonly gate: NodeBroadcastGate
+  readonly gate: BroadcastGate
   readonly counts: () => ChainCallCounts
   /** The node is gone: every call in flight is stopped. */
   readonly stop: () => void

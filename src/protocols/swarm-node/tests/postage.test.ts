@@ -3,7 +3,7 @@ import { getAddress } from 'viem'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import {
   GNOSIS_CHAIN_ID, POSTAGE_BUCKET_DEPTH, POSTAGE_STAMP_ADDRESS, SELECTORS, XBZZ_TOKEN_ADDRESS,
-  balanceOfCall, planCost, readApprove, readCreateBatch, readIncreaseDepth, readTopUp, selectorOf
+  readApprove, readCreateBatch, readIncreaseDepth, readTopUp, selectorOf
 } from '../postage.js'
 
 const bytes = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.replace(/^0x/, ''), 'hex'))
@@ -28,8 +28,7 @@ describe('what the node pays with, pinned to the node\'s own constants', () => {
       approve: selector('approve(address,uint256)'),
       createBatch: selector('createBatch(address,uint256,uint8,uint8,bytes32,bool)'),
       topUp: selector('topUp(bytes32,uint256)'),
-      increaseDepth: selector('increaseDepth(bytes32,uint8)'),
-      balanceOf: selector('balanceOf(address)')
+      increaseDepth: selector('increaseDepth(bytes32,uint8)')
     })
   })
 })
@@ -66,10 +65,5 @@ describe('reading calldata', () => {
     expect(readTopUp(bytes(create))).toBeNull()
     expect(selectorOf(bytes(create))).toBe(SELECTORS.createBatch)
     expect(selectorOf(bytes('0x010203'))).toBeUndefined()
-  })
-
-  it('costs a plan the amount of every chunk, 2^depth of them, and asks the chain for a balance by address', () => {
-    expect(planCost(3n, 17)).toBe(3n * 131_072n)
-    expect(Buffer.from(balanceOfCall('0xAB' + 'cd'.repeat(19))).toString('hex')).toBe(`${SELECTORS.balanceOf}${word('abcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd')}`)
   })
 })

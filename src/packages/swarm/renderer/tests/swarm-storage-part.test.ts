@@ -3,8 +3,8 @@ import { SwarmStoragePart } from '../swarm-storage-part.js'
 import { swarmGui } from '../index.js'
 import type { OrivonInternal } from '../../../../renderer/pages/shared/bridge.js'
 
-const VIEW = { node: 'ready', phase: 'idle', wallet: { state: 'idle' }, batches: [], uploads: [] }
-const BOUGHT = { ...VIEW, phase: 'waiting', batches: [{ state: 'waiting' }] }
+const VIEW = { node: 'ready', batches: [], uploads: [] }
+const LISTED = { ...VIEW, batches: [{ state: 'waiting' }] }
 
 function part (replies: unknown[]): { part: SwarmStoragePart, request: ReturnType<typeof vi.fn>, redraws: () => number } {
   let redraws = 0
@@ -30,7 +30,7 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(request).toHaveBeenCalledWith('swarmStorage', { type: 'view' })
   })
 
-  it('reads the wallet and the batches once when the section is drawn, and not on every redraw', async () => {
+  it('reads the batches once when the section is drawn, and not on every redraw', async () => {
     const { part: p, request } = part([VIEW, VIEW])
     p.shown()
     expect(request).not.toHaveBeenCalled()
@@ -41,7 +41,7 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(request).toHaveBeenLastCalledWith('swarmStorage', { type: 'read' })
   })
 
-  it('reads main\'s view again on a recheck, without a read of the wallet or the batches', async () => {
+  it('reads main\'s view again on a recheck, without a read of the batches', async () => {
     const running = { ...VIEW, uploads: [{ phase: 'paused', words: 'Waiting for credit.', site: undefined, bytes: 9, files: 1 }] }
     const { part: p, request } = part([VIEW, running])
     await p.load()
@@ -50,24 +50,24 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(p.view).toEqual(running)
   })
 
-  it('sends the size and the days that were chosen, to price them and to buy them', async () => {
-    const { part: p, request } = part([VIEW, BOUGHT])
-    p.choose('large', 90)
-    await p.quote()
-    await p.buy()
-    expect(request).toHaveBeenNthCalledWith(1, 'swarmStorage', { type: 'quote', size: 'large', days: 90 })
-    expect(request).toHaveBeenNthCalledWith(2, 'swarmStorage', { type: 'buy', size: 'large', days: 90 })
-    expect(p.view).toEqual(BOUGHT)
+  it('asks main to start the node and to read again, and has no command to price or buy anything', async () => {
+    const { part: p, request } = part([LISTED, VIEW])
+    await p.start()
+    await p.refresh()
+    expect(request).toHaveBeenNthCalledWith(1, 'swarmStorage', { type: 'start' })
+    expect(request).toHaveBeenNthCalledWith(2, 'swarmStorage', { type: 'read' })
+    expect(p.view).toEqual(VIEW)
+    expect('quote' in p || 'buy' in p || 'choose' in p).toBe(false)
   })
 
   it('takes the view main publishes when it changes, and no other event', () => {
     const { part: p, redraws } = part([])
     expect(p.handle('settings.changed', VIEW)).toBe(false)
-    expect(p.handle('swarmStorage.changed', BOUGHT)).toBe(true)
-    expect(p.view).toEqual(BOUGHT)
+    expect(p.handle('swarmStorage.changed', LISTED)).toBe(true)
+    expect(p.view).toEqual(LISTED)
     expect(redraws()).toBe(1)
-    expect(p.handle('swarmStorage.changed', { phase: 5 })).toBe(true)
-    expect(p.view).toEqual(BOUGHT)
+    expect(p.handle('swarmStorage.changed', { node: 5 })).toBe(true)
+    expect(p.view).toEqual(LISTED)
   })
 
   it('shows what it showed when main does not answer', async () => {
@@ -87,7 +87,7 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(p.earlierWalletLeft).toBe(true)
   })
 
-  it('knows a private window has no storage to buy', async () => {
+  it('knows a private window shows nothing of this computer's node', async () => {
     const { part: p } = part([{ unavailable: 'private' }])
     await p.load()
     expect(p.isPrivate).toBe(true)

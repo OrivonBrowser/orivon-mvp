@@ -236,7 +236,7 @@ it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing
     const panel = await waitQuestion(app)
     const said = await readQuestion(panel)
     expect(said.title).toBe('Publishing to Swarm is not ready')
-    expect(said.message).toMatch(/No Swarm storage has been bought yet\. Open the Swarm package in Integrations/)
+    expect(said.message).toMatch(/holds no storage to publish onto\. Open the Swarm package in Integrations/)
     await answerQuestion(app, 'OK')
     expect(await none).toEqual({ ok: false, code: 'unavailable' })
     expect(await callOnce(site, view, 'feedCreate', ['no-storage'])).toEqual({ ok: false, code: 'unavailable' })
