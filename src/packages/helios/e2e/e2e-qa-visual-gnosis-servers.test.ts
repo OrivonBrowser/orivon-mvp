@@ -50,7 +50,7 @@ for (const scheme of SCHEMES) {
         await showForm(page)
         check('the choice reads Orivon\'s servers, no field is shown and nothing is said to be asked', await page.locator('input[name="gnosis-choice"][value="orivon"]').isChecked() && await page.locator('#gnosis-own').isHidden() && (await page.locator('#gnosis-saved').textContent()) === '')
         await state(check, app, `helios-page-gnosis-servers-orivon-${scheme}`, {
-          expected: 'orivon://integrations/GUI/orivon.helios is open with the package\'s own page drawn under its header, scrolled to the heading "Gnosis Chain servers": a group "Gnosis Chain servers" with its help text, which says Orivon\'s servers are the ones asked by default, that with your own they are asked instead and Orivon\'s are not tried when yours fail, that every answer is still checked on this computer, and what a server learns, and two choices, "Orivon\'s servers" selected and "Your own servers". No address field is drawn under them, then a Save button, then the heading "Orivon\'s Gnosis Chain servers" with the execution servers and the consensus server Orivon asks.',
+          expected: 'orivon://integrations/GUI/orivon.helios is open with the package\'s own page drawn under its header, scrolled to the heading "Gnosis Chain servers": a group "Gnosis Chain servers" with its help text, which says Orivon\'s servers are the ones asked by default, that with your own they are asked instead and Orivon\'s are not tried when yours fail, that every answer is still checked on this computer, and what a server learns, and two choices, "Orivon\'s servers" selected and "Your own servers". No address field is drawn under them; a Save button follows, then the heading "Orivon\'s Gnosis Chain servers" with the execution servers and the consensus server Orivon asks.',
           action: 'Opened the package page of Helios on a fresh profile and scrolled the Gnosis Chain servers form to the top.'
         })
       })
@@ -75,7 +75,7 @@ for (const scheme of SCHEMES) {
         check('the page says what it asks and shows no key', saved === 'Asking: https://rpc.gnosis.example/••••, https://beacon.gnosis.example/••••' && !(await page.locator('body').innerText()).includes('FAKE-KEY'), saved)
         await showForm(page)
         await state(check, app, `helios-page-gnosis-servers-own-${scheme}`, {
-          expected: 'The package page of Helios scrolled to the heading "Gnosis Chain servers". "Your own servers" is selected and the group is followed by two labelled fields: "Your Gnosis Chain servers" with its help (up to four addresses, asked in the order listed) over a text area holding "https://rpc.gnosis.example/v3/FAKE-KEY-0123456789abcdef", and "Your Gnosis Chain beacon server" with its help (optional, the only server asked for a checkpoint) over a field holding "https://beacon.gnosis.example/FAKE-KEY-0123456789abcdef". Under them, after the Save button, the line "Asking: https://rpc.gnosis.example/••••, https://beacon.gnosis.example/••••" with no key in it. Both fields are the person\'s own, which is the one place a whole address is shown.',
+          expected: 'The package page of Helios scrolled to the heading "Gnosis Chain servers". "Your own servers" is selected and the group is followed by two labelled fields: "Your Gnosis Chain servers" with its help (up to four addresses, asked in the order listed) over a text area holding "https://rpc.gnosis.example/v3/FAKE-KEY-0123456789abcdef", and "Your Gnosis Chain beacon server" with its help (optional, the only server asked for a checkpoint) over a field holding "https://beacon.gnosis.example/FAKE-KEY-0123456789abcdef". Under them and above the Save button, the line "Asking: https://rpc.gnosis.example/••••, https://beacon.gnosis.example/••••" with no key in it. Both fields are the person\'s own, which is the one place a whole address is shown.',
           action: 'Chose Your own servers on the package page of Helios, typed an execution address and a beacon address and pressed Save.'
         })
 
@@ -84,7 +84,7 @@ for (const scheme of SCHEMES) {
         check('the form refuses the address with the validator\'s words', await waitFor(async () => (await page.locator('#gnosis-problem').textContent()) === REFUSED_SCHEME))
         await showForm(page)
         await state(check, app, `helios-page-gnosis-servers-refused-${scheme}`, {
-          expected: 'The same page as the previous state, with the execution field holding "ftp://gnosis.example/key" and, under the fields, one line reading "An address starts with https://, or http:// for a computer of yours." The line that says what the page asks still reads the two masked addresses saved before. No other part of the page changed.',
+          expected: 'The same page as the previous state, with the execution field holding "ftp://gnosis.example/key" and, under the fields, one line reading "An address starts with https://, or http:// for a computer of yours." Below it, above the Save button, the line that says what the page asks still reads the two masked addresses saved before. No other part of the page changed.',
           action: 'Typed ftp://gnosis.example/key into the execution field and pressed Save.'
         })
       })
