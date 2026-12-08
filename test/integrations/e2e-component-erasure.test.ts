@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { reportedLog } from '../support/report-log-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 import { seam } from './channel-support.js'
@@ -32,7 +32,7 @@ it('a Delete told to a component with no forgetting export leaves one line of co
     const rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       const running: ElectronApplication = app
       const installed = await seam<{ outcome: string }>(running, 'install', `${ORIGIN}/`)
       if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)

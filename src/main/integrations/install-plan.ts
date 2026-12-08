@@ -424,17 +424,20 @@ function packageOf (deps: InstallPlanDeps, read: FirstManifestApp): { readonly o
 export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
   const refusedHere = privateRefusal(deps.integrations)
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
-  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
-  const asked = originFromUrl(request.hintedUrl) ?? request.hintedUrl
-  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
-  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
-  const origin = read.canonicalOrigin
-  // Before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read.
+  const askedOrigin = originFromUrl(request.hintedUrl)
+  const asked = askedOrigin ?? request.hintedUrl
+  // Before the site is read, and so before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read. The loader's
+  // canonical origin is always the origin of the address it was asked, so the read can change nothing of this check. It comes first because the packages that read an address are among the rows
+  // the file holds back: a site they would read is otherwise reported as unreadable, and the person is not told the file is the cause.
   const blocked = deps.integrations.blockedFiles()
-  if (blocked.length > 0 && isPersistableOrigin(origin)) {
+  if (blocked.length > 0 && askedOrigin !== null && isPersistableOrigin(askedOrigin)) {
     deps.integrations.noteBlocked()
     return { ok: false, refusal: listUnreadable(blockedWords(blocked)) }
   }
+  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
+  const origin = read.canonicalOrigin
   const declared = read.manifest.integrations ?? []
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
   const made = packageOf(deps, read)
