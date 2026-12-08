@@ -64,21 +64,18 @@ service is asked inside a mount, a 5xx taken as the node's answer that it found 
 cooldown), and a block that fails its hash sits the node out for 30 seconds instead of dropping it for the
 session. The hedge delay (2 s) is unchanged: a hedge has no second endpoint to ask here.
 
-**A DNS name's DNSLink values are its records.** The verifier host reads `ipns://<dns name>` (the typed address of a scheme whose claim names IPFS content) as one record per usable value
-of `_dnslink.<name>`: `dnslinkRecords` ([`dnslink.ts`](dnslink.ts), over `dnslinkValues`: trimmed, deduplicated and sorted, at most 8, each visible ASCII of at most 2048 characters) is injected
-into the table of sites (`../verifier-host/serve/sites.ts`, wired in `../verifier-host/service.ts` for the route each table loads on), so the walk (`../resolution/walk.ts`) tries the values in the
-person's order, each through the rows that read IPFS, and the host knows nothing of the package. DNSLink gives a sort and no priority, so the first `/ipfs/` or `/ipns/` value is the Site Owner Default
-(`contenthash`), every other one an `ipfs` record, and a `/arw/` or `/magnet/` value an `arw` or `magnet` record that no row loads yet (a name with only such values says what it points to); any other
-namespace is ignored. Each record's pointer carries its value (`target`), so a row asks the integration about the content the value names and never about the DNS name, and the evidence chain, the pin and the update check
-are those of a name with one value. The lookup is made only for a load some row of the scheme may serve on the route (`../verifier-host/tunnel-reads.ts`), so a refused load asks DNS nothing. A pointer hop (an ENS
-contenthash naming `ipns://<dns name>`, or `/ipns/<dns name>` inside a DNSLink) still takes the first IPFS value through `resolveDnslink` and reads nothing else, and a record that names a DNS name with
-no value is read by the scheme row (`../verifier-host/scheme-row.ts`) through the host's lookup. A name loads from the first value that serves it. When another record follows in the walk, the scheme row asks the
-mount for its root (`stat` of `/`) before taking a value, so a value whose IPNS record nobody serves, whose CID this build cannot load, or whose root no source serves in the walk's share of the time is passed over for the next
-one, and recorded as a failed step whose words name the value ("no source served the root of its DNSLink value ..."). The root it read is kept for the first open. The last value, and a name with a single value, is
-taken without the check: its missing blocks end in the page that names them. The name is read before any row starts, so a DNS failure fails the load before a row is tried, inside the mount deadline.
+**A DNS name's DNSLink values are its records.** The verifier host reads the typed `ipns://<dns name>` of a scheme whose claim names IPFS content as one record per usable value of `_dnslink.<name>`:
+`dnslinkRecords` ([`dnslink.ts`](dnslink.ts), over `dnslinkValues`: trimmed, deduplicated and sorted, at most 8, each visible ASCII of at most 2048 characters) is injected into the table of sites
+(`../verifier-host/serve/sites.ts`, wired per route in `service.ts`), so the walk tries the values in the person's order through the rows that read IPFS, and
+the host knows nothing of the package. DNSLink gives a sort and no priority: the first `/ipfs/` or `/ipns/` value is the Site Owner Default (`contenthash`), every other one an `ipfs` record, a `/arw/` or
+`/magnet/` value an `arw` or `magnet` record no row loads yet, and any other namespace is ignored. Each record's pointer carries its value (`target`), so a row asks the integration about the content the value
+names and never about the DNS name, so its evidence chain, pin and update check are a one-value name's. DNS is asked only for a load some row of the scheme may serve on the route
+(`../verifier-host/tunnel-reads.ts`). A pointer hop (an ENS contenthash naming `ipns://<dns name>`) still takes the first IPFS value through `resolveDnslink`. A name loads from the first value that serves it: when another record follows in the walk, the scheme row asks the mount for its root
+(`stat` of `/`) before taking a value, so one whose IPNS record nobody serves, whose CID this build cannot load, or whose root no source serves in the walk's share of the time is passed over, as a failed step
+whose words name the value. The last value, and a name with one, is taken unchecked: its missing blocks end in the page that names them. A DNS failure fails the load before a row is tried.
 
 **A `DDOC=<version>/<hash>` record on the domain itself is read into a `ddoc` record, and anchors nothing under `ipns://` in this build.**
-Native DDOC publishes it at the domain, not at `_dnslink.<name>`, so `ddocTxtOf` (inside `dnslinkRecords`) asks for `<name>` in parallel with the DNSLink
+Native DDOC publishes it at the domain, not at `_dnslink.<name>`, so `ddocTxtOf` asks for `<name>` in parallel with the DNSLink
 values, through the same resolver and route. The highest version wins. The lookup never fails or holds a name: an error, an error
 status or no valid value gives no record, and the name goes on without it once `DDOC_TXT_GRACE_MS` has passed after the DNSLink
 answer. A DNSLink names no server, so in this build nothing under `ipns://` is checked against the record. It is the same anchor
