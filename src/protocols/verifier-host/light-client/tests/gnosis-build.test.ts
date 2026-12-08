@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GnosisProvider, glueOf, startGnosisClient } from '../gnosis-build.js'
 import type { ClientOptions } from '../client-factories.js'
 
