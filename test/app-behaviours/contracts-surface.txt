@@ -427,6 +427,8 @@ export type {
   AgentPlanStep,
   OrivonAgentHost,
   OrivonIntegrationHost,
+  OrivonRouterPort,
+  RouterMapping,
   IntegrationCallContext,
   IntegrationFunction,
   IntegrationImplementation,
@@ -527,6 +529,16 @@ export interface OrivonAgentHost {
   plan(steps: readonly AgentPlanStep[]): Promise<void>
   mode(): Promise<AgentMode>
 }
+export type RouterMapping =
+  | { readonly state: 'off' }
+  | { readonly state: 'searching' }
+  | { readonly state: 'mapped', readonly port: number }
+  | { readonly state: 'none' }
+  | { readonly state: 'not-public' }
+export interface OrivonRouterPort {
+  open(port: number): Promise<RouterMapping>
+  close(port: number): Promise<void>
+}
 export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
@@ -537,6 +549,7 @@ export interface OrivonIntegrationHost {
   unavailable(words: string): Error
   onForget(handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
+  readonly router?: OrivonRouterPort
   readonly secrets: OrivonSecrets
   provideTunnel?(open: TunnelOpener): void
   readonly agent?: OrivonAgentHost
@@ -956,6 +969,7 @@ export interface NetCapability {
 export interface TcpCapability {
   readonly connect?: readonly Pattern[]
   readonly listen?: BindScopes
+  readonly router?: readonly Pattern[]
 }
 export interface UdpCapability {
   readonly bind?: BindScopes
@@ -1053,6 +1067,7 @@ export type CapabilityKind =
   | 'tcp.connect'
   | 'tcp.listen.local'
   | 'tcp.listen.network'
+  | 'tcp.router'
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
@@ -1109,6 +1124,7 @@ import type { BindScope } from './capability-api.js'
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
+  readonly localPort?: number
   readonly signal?: AbortSignal
 }
 export interface SecureConnectOptions {

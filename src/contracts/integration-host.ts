@@ -233,6 +233,36 @@ export interface OrivonAgentHost {
 }
 
 /**
+ * What the person's router did with a port the holder asked it to open (`OrivonRouterPort.open`). `off`: nothing was asked, because the browser follows
+ * a tunnel for this integration, so no router is asked. `searching`: the router has not answered yet. `mapped`: the router forwards `port` to this computer.
+ * `none`: no router on the network answered, or the one that did refused. `not-public`: the router's own address is not a public one, so a forwarded port
+ * would reach nobody.
+ */
+export type RouterMapping =
+  | { readonly state: 'off' }
+  | { readonly state: 'searching' }
+  | { readonly state: 'mapped', readonly port: number }
+  | { readonly state: 'none' }
+  | { readonly state: 'not-public' }
+
+/**
+ * Opens one port on the person's router, under a held `tcp.router` grant (manifest.js). The router is asked for exactly the port, never another, and
+ * the answer is the router's word, checked by the browser (`RouterMapping`). The port stays open, and its lease is renewed, until `close`, until the grant
+ * is withdrawn or until the integration's page ends: the browser lets go of it then. It is the holder's to listen on it (`net.listen`
+ * with `scope: 'network'`, under `listen.network`): this opens no socket.
+ */
+export interface OrivonRouterPort {
+  /**
+   * Asks the router to forward `port` and resolves with its answer, at the latest after fifteen seconds with `searching` when it has not said. Asking for
+   * the port already open resolves with the router's present answer and asks again for nothing. Rejects `'denied'` when no held `tcp.router` pattern covers
+   * `port`, and `'invalid'` for anything but a whole number from 1024 to 65535.
+   */
+  open(port: number): Promise<RouterMapping>
+  /** Tells the router to let go of `port` and resolves once it has, or after four seconds. Closing a port that is not open resolves. */
+  close(port: number): Promise<void>
+}
+
+/**
  * `window.orivonIntegration`: how a page-hosted integration answers the
  * browser. It holds no caller, no site and no one on whose behalf a call
  * runs; what it can do is what its type and the grants the person made at
@@ -353,6 +383,13 @@ export interface OrivonIntegrationHost {
    * served only under a grant the integration holds, as for a site.
    */
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
+
+  /**
+   * Opens a port on the person's router. Present where `net` is, on an integration whose type reaches the network; what it does is bounded by the grant:
+   * `open` rejects `'denied'` unless a `tcp.router` pattern the person allowed at install covers the port, and it rejects so again once the grant is
+   * withdrawn, so a page reads the person's decision by asking, each time it starts what needs the port. The browser asks no router for an integration that holds none.
+   */
+  readonly router?: OrivonRouterPort
 
   /**
    * `orivon.secrets` for the integration itself: bytes sealed under a key derived from the browser's identity seed and this integration's
