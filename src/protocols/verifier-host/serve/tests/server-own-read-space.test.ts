@@ -8,7 +8,7 @@ import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../.
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { OWN_READ_HEADER, PARTITION_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, OWN_READ_HEADER, PARTITION_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { FromHost } from '../../protocol.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
@@ -87,6 +87,18 @@ describe('the space a read is mounted in', () => {
     expect(await get('own-a.eth', own)).toBe(200)
     expect(await get('own-a.eth', own)).toBe(200)
     expect(mounted).toEqual([undefined, undefined])
+  })
+
+  it('mounts a read the shell made for itself that names the root it reads in no space too, as a score lookup reads the manifest of content no tab has open', async () => {
+    mounted.length = 0
+    expect(await get('own-root.eth', { ...own, [CONTENT_ROOT_HEADER]: ROOT })).toBe(200)
+    expect(mounted).toEqual([undefined])
+  })
+
+  it('keeps a read that names a page and a root in that page\'s space', async () => {
+    mounted.length = 0
+    expect(await get('named-root.eth', { ...own, [PARTITION_HEADER]: 'https://named-root.eth', [CONTENT_ROOT_HEADER]: ROOT })).toBe(200)
+    expect(mounted).toEqual(['https://named-root.eth'])
   })
 
   it('joins the mount a page of the site has, so the read is served from it and mounts nothing', async () => {

@@ -292,13 +292,13 @@ export class Sites {
   /**
    * Where the name points now, for a reader that asks where the name is and not what the open document runs (the check that an app
    * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
-   * evidence stay with `get` and `current`.
+   * evidence stay with `get` and `current`. `unspaced` is `get`'s: the shell's own read that names the root it reads is mounted in no space when there is none to join.
    */
-  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane): Promise<SiteRecord> {
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane, unspaced = false): Promise<SiteRecord> {
     if (partition === undefined) return await this.get(host, partition, retry, false, choice, undefined, lane)
     let record: SiteRecord
     try {
-      record = await this.get(host, partition, retry, false, choice, undefined, lane)
+      record = await this.get(host, partition, retry, false, choice, undefined, lane, undefined, unspaced)
     } catch (error) {
       const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
       if (moved === undefined) throw error
