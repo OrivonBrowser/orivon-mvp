@@ -155,7 +155,7 @@ for (const scheme of SCHEMES) {
         const told = await readQuestion(notice)
         check('the notice says there is no storage and where to go instead', told.title === 'Publishing to Swarm is not ready' && /Open the Swarm package in Integrations/.test(told.message), JSON.stringify(told))
         await state(check, app, `swarm-publish-no-storage-${scheme}`, {
-          expected: 'The site\'s page behind and a notice panel under the address pill at the top left, headed "Publishing to Swarm is not ready", with the site\'s address as the origin line (left out of the comparison), the sentence "This browser's Swarm node holds no storage to publish onto. Open the Swarm package in Integrations to choose a Swarm node of your own, then publish again." and one button "OK" with the focus ring. No warning colour on a Not now / Publish pair: nothing is asked.',
+          expected: 'The site\'s page behind and a notice panel under the address pill at the top left, headed "Publishing to Swarm is not ready", with the site\'s address as the origin line (left out of the comparison), the sentence "This browser\'s Swarm node holds no storage to publish onto. Open the Swarm package in Integrations to choose a Swarm node of your own, then publish again." and one button "OK" with the focus ring. No warning colour on a Not now / Publish pair: nothing is asked.',
           action: 'Took the stand-in node\'s batches away and asked to upload a second folder.',
           pointer: 'keep',
           ignore: [SITE_ADDRESS, await rectIn(app, notice, '.q-origin', 'overlay=question')]
