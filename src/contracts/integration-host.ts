@@ -82,7 +82,8 @@ export interface IntegrationCallContext {
    */
   readonly proof?: 'with' | 'only'
   /**
-   * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves; left out on every other call. It names the row and whether it is this
+   * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves, and a `read` of a mount made for a row another integration brought with a server (`CallRow.endpoint`),
+   * whose fetch lasts as long as the call that carries it; left out on every other call. It names the row and whether it is this
    * integration's own (`CallRow.own`), so one protocol that brings several rows tells which a call is for. It names neither the site nor the address.
    */
   readonly row?: CallRow

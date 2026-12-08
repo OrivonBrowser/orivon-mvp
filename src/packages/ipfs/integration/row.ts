@@ -1,8 +1,8 @@
 // The three functions of `PROTOCOL_0_1` for `ipfs://` and `ipns://`, over the IPFS reader: `canonical` spells an address one way, `mount` fixes the content one page load
 // reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
-// from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways.
-// A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone, through the fetch the browser gives for it, the only way the reader reaches it;
+// from the node on this computer; one for the row `gateways` reads from the public gateways. Whichever row a mount reads through, its root block is read before the mount is taken, so a row that cannot serve it in the time the walk gives it hands the walk on to the next row.
+// A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone, through the fetch the browser gives for it, the only way the reader reaches it; the fetch lasts as long as the call, so a read of a mount made for such a row carries the row again and is the one that reads;
 // a call that names no row, or a row that is neither of these, is answered `unavailable` and nothing is read: a typed address names no row, and the browser asks for it once per row the person has On, each as that row. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
 // A `read` given a form answers the entries of a folder or what a path is from the same verified blocks; a block that fails its hash is answered `unverifiable`, at the mount and at a read, and never as a refusal.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
@@ -113,6 +113,8 @@ interface Mounted {
   readonly sizes: Map<string, number>
   /** The space the browser keeps for the site this load serves, when it named one. */
   readonly partition: string | undefined
+  /** How the mount reaches the server of its row, when the row is one another integration brought. */
+  readonly server?: ServerReads
 }
 
 /** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
@@ -120,6 +122,46 @@ function pathOn (origin: string, url: string): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined
   if (parsed === undefined || parsed.origin !== origin) throw refuse(`${url.slice(0, 80)} is not on the server of this row`)
   return `${parsed.pathname}${parsed.search}`
+}
+
+/**
+ * The reads a mount of a row another integration brought makes of that row's server. The browser gives a call the fetch of the server for as long as that call is in flight, and a mount is read by
+ * calls after its own has ended: the mount is carried by the fetch of each call that serves it. A block asked while calls that carry the server are in flight goes through the newest of them, and a call
+ * that carries none, or the server of another origin than the mount's, is `unavailable` before it asks for anything, so a mount reads the server it was made through and no other.
+ */
+interface ServerReads {
+  readonly fetch: Fetch
+  /** Runs `work` with the call `context` among those that carry the server. */
+  readonly serving: <T>(context: IntegrationCallContext, work: () => Promise<T>) => Promise<T>
+}
+
+function serverReads (origin: string): ServerReads {
+  const carrying: IntegrationCallContext[] = []
+  const reach = (): NonNullable<NonNullable<IntegrationCallContext['row']>['endpoint']> | undefined => {
+    for (let at = carrying.length - 1; at >= 0; at--) {
+      const endpoint = carrying[at]?.row?.endpoint
+      if (endpoint?.origin === origin) return endpoint
+    }
+    return undefined
+  }
+  return {
+    fetch: async (url, init) => {
+      const endpoint = reach()
+      if (endpoint === undefined) throw new ResolutionError('unavailable', 'no call that reads the server of this row is open')
+      // The gatherer asks for blocks by their address on the server, only for paths of that one server; an IPNS record is asked of the same server and no name service.
+      return await endpoint.fetch(pathOn(origin, url), { method: 'GET', headers: init.headers })
+    },
+    serving: async (context, work) => {
+      // A read the browser did not hand this mount's server is refused at once, not after the gatherer has tried every pass for blocks it cannot ask for.
+      if (context.row?.endpoint?.origin !== origin) throw new ResolutionError('unavailable', 'this call does not carry the server of the row this mount reads')
+      carrying.push(context)
+      try {
+        return await work()
+      } finally {
+        carrying.splice(carrying.lastIndexOf(context), 1)
+      }
+    }
+  }
 }
 
 export function createIpfsRow (options: RowOptions = {}): IpfsRow {
@@ -141,17 +183,16 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
    * the fetch its context gives, made for this call alone since that fetch is bound to the call's route. A call with no row is refused, as is any other row: whether the node or
    * the gateways may be read is the person's choice, of which the row is the only word this reader is given, so it never reads for a call that names none.
    */
-  const gathererFor = (context: IntegrationCallContext): IpfsGatherer => {
+  const gathererFor = (context: IntegrationCallContext): { readonly gatherer: IpfsGatherer, readonly server?: ServerReads } => {
     const row = context.row
     if (row === undefined) throw new ResolutionError('unavailable', 'this reader reads for a row of your load order, and this call names none')
     if (row.endpoint !== undefined) {
-      const { origin, fetch: reach } = row.endpoint
-      // The gatherer asks for blocks by their address on the server, only for paths of that one server; an IPNS record is asked of the same server and no name service.
-      const through: Fetch = async (url, init) => await reach(pathOn(origin, url), { method: 'GET', headers: init.headers })
-      return createIpfsGatherer({ fetch: through, resolveTxt: noDns, ipnsSequences, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) })
+      const { origin } = row.endpoint
+      const server = serverReads(origin)
+      return { server, gatherer: createIpfsGatherer({ fetch: server.fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) }) }
     }
-    if (row.own === GATEWAYS_ROW) return gateways
-    if (row.own === NODE_ROW) return node
+    if (row.own === GATEWAYS_ROW) return { gatherer: gateways }
+    if (row.own === NODE_ROW) return { gatherer: node }
     // A row that is neither this reader's own nor one with a server it was told of: it reads nothing for it, and the walk goes on to the next row.
     throw new ResolutionError('unavailable', 'this reader has no way to the server of this row')
   }
@@ -180,18 +221,19 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       const written = String(name)
       try {
-        const gatherer = gathererFor(context)
+        const { gatherer, server } = gathererFor(context)
         const target = targetOf(context, scheme, written)
         if (target.kind === 'dnslink' || addressSpelling(target) !== written) return { mountId: null, identity: null, problem: 'refused', detail: clip(`${scheme}://${written.slice(0, 80)} is not in canonical form`) }
         const record: NameRecord = { type: 'contenthash', pointer: addressPointer(target), provenance: { via: 'address' } }
         const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
         // The node's gatherer counts every forget of a space, whichever row the mount reads through: a row another integration brought has a gatherer made for this call, which a forget never reaches.
         const began = keyed === undefined ? 0 : node.epoch(keyed)
-        const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node && { fallback: true }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
+        const begin = async (): Promise<MountedSite> => await gatherer.mount(written, [record], context.signal, keyed, { fallback: true, report: (line) => { context.progress(line) } })
+        const site = await (server === undefined ? begin() : server.serving(context, begin)).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
         // The space was retired while the mount awaited: nothing is registered under it, and what the mount fetched was not kept.
         if (keyed !== undefined && node.epoch(keyed) !== began) throw new ResolutionError('unavailable', 'the space this load was kept for was cleared while it loaded: load it again')
         const mountId = newMountId()
-        mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
+        mounts.set(mountId, { site, sizes: new Map(), partition: keyed, ...(server === undefined ? {} : { server }) })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
       } catch (error) {
@@ -211,21 +253,24 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       const key = `${where}?${String(query)}`
       const known = held.sizes.get(key)
       if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
-      try {
-        if (form !== undefined) {
-          // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
-          const found = form === 'list' ? await held.site.folder?.(where, context.signal) : await held.site.stat?.(where, context.signal)
-          return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
+      const answer = async (): Promise<unknown> => {
+        try {
+          if (form !== undefined) {
+            // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
+            const found = form === 'list' ? await held.site.folder?.(where, context.signal) : await held.site.stat?.(where, context.signal)
+            return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
+          }
+          const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
+          return await answerOf(file, where, String(query), from, count, held.sizes, key)
+        } catch (error) {
+          if (!(error instanceof ResolutionError)) throw error
+          if (error.failure === 'unverifiable') return lied(error)
+          if (error.failure !== 'not-found') throw error
+          // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
+          return bare(404)
         }
-        const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
-        return await answerOf(file, where, String(query), from, count, held.sizes, key)
-      } catch (error) {
-        if (!(error instanceof ResolutionError)) throw error
-        if (error.failure === 'unverifiable') return lied(error)
-        if (error.failure !== 'not-found') throw error
-        // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
-        return bare(404)
       }
+      return held.server === undefined ? await answer() : await held.server.serving(context, answer)
     },
 
     forget: async (partitions, cleared) => {
