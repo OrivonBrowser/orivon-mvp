@@ -1,5 +1,5 @@
 // The addresses the person's settings name for a chain's servers, read only so that one with a key in it is noted for the scrub before anything prints it. Which servers are asked, and that
-// theirs replace Orivon's and are never added to them (ADR-0100), is the Helios package's (`src/packages/helios/integration/servers.ts`). Pure: the values come in, the secrets go out.
+// theirs replace Orivon's and are never added to them (ADR-0100), is the light client package's. Pure: the values come in, the secrets go out.
 
 import { displayEndpoint, isWholeAddress, MASK, secretParts } from '../../protocols/servers/endpoint-mask.js'
 
