@@ -13,7 +13,7 @@ import { assertNoElectronSurvivors, mainOutput } from '../../../../test/support/
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp } from '../../../../test/support/e2e-helpers.js'
 import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { KEY_SECRET_NAME } from '../node/import-offered.js'
-import { CHUNK, NODE_API, inNodePage, launchOnNetwork } from './swarm-node-page-support.js'
+import { CHUNK, NODE_API, inNodePage, launchOnNetwork } from './swarm-node-page.test-helpers.js'
 
 const LIVE = process.env['ORIVON_SWARM_CHAIN_LIVE'] === '1'
 /** How long the light client may take to sync from a checkpoint, and the node to read the chain once it has. */

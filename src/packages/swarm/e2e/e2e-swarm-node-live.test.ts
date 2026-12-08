@@ -17,7 +17,7 @@ import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
 import { verifyArtifact } from '../../../main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../../main/verifier/local-node-artifact.js'
 import { READY_PEERS } from '../node/readiness.js'
-import { CHUNK, NODE_API, launchOnNetwork, nodeIsReady, nodeMemoryMb, peersOf } from './swarm-node-page-support.js'
+import { CHUNK, NODE_API, launchOnNetwork, nodeIsReady, nodeMemoryMb, peersOf } from './swarm-node-page.test-helpers.js'
 import type { ElectronApplication } from 'playwright'
 
 const LIVE = process.env['ORIVON_SWARM_NODE_LIVE'] === '1'
