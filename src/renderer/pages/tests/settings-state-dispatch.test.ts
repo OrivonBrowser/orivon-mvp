@@ -129,4 +129,28 @@ describe('SettingsState dispatch', () => {
 
     expect(state.value('some.key')).toBe(42)
   })
+
+  it('reads the rows the profile holds when it loads, and again at integrations.changed alone', async () => {
+    const lists = [{ rows: [{ id: 'a', key: 'k', type: 'tunnel', name: 'First', builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true }], groups: [], gaps: [] }]
+    let at = 0
+    const replies = { ...REPLIES, integrations: undefined } as Record<string, unknown>
+    let handler: ((topic: string, payload: unknown) => void) | undefined
+    let reads = 0
+    const bridge = {
+      request: async (domain: string) => {
+        if (domain !== 'integrations') return replies[domain]
+        reads += 1
+        return { ...lists[0], rows: [{ ...lists[0]?.rows[0], name: at++ === 0 ? 'First' : 'Second' }] }
+      },
+      onEvent: (listener: (topic: string, payload: unknown) => void) => { handler = listener; return () => {} }
+    } as unknown as OrivonInternal
+    const state = new SettingsState(bridge)
+    await state.load()
+    await vi.waitFor(() => { expect(state.profile.words.names['tunnel']).toEqual(['First']) })
+    handler?.('settings.changed', { key: 'x', value: 1 })
+    expect(reads).toBe(1)
+    handler?.('integrations.changed', undefined)
+    await vi.waitFor(() => { expect(state.profile.words.names['tunnel']).toEqual(['Second']) })
+    expect(reads).toBe(2)
+  })
 })

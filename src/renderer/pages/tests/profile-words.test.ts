@@ -88,8 +88,7 @@ describe('the phrases of a list of words', () => {
 })
 
 describe('the profile as the page holds it', () => {
-  function bridgeOf (lists: Array<Snapshot | 'fail' | 'not a list'>): { bridge: OrivonInternal, emit: (topic: string) => void, reads: () => number } {
-    let listener: ((topic: string, payload: unknown) => void) | undefined
+  function bridgeOf (lists: Array<Snapshot | 'fail' | 'not a list'>): { bridge: OrivonInternal, reads: () => number } {
     let read = 0
     const bridge = {
       request: vi.fn(async () => {
@@ -97,23 +96,21 @@ describe('the profile as the page holds it', () => {
         read += 1
         if (next === 'fail') throw new Error('main said no')
         return await Promise.resolve(next === 'not a list' ? { nothing: true } : next)
-      }),
-      onEvent: (each: (topic: string, payload: unknown) => void) => { listener = each; return () => {} }
+      })
     } as unknown as OrivonInternal
-    return { bridge, emit: (topic) => { listener?.(topic, undefined) }, reads: () => read }
+    return { bridge, reads: () => read }
   }
 
-  it('is read when the page starts and read again after each change of the registry, and the page is told each time', async () => {
-    const { bridge, emit } = bridgeOf([snapshot([row('a', 'tunnel', 'First', 'k')]), snapshot([row('a', 'tunnel', 'Second', 'k')])])
+  it('is read when asked, and the page is told when a word changed', async () => {
+    const { bridge } = bridgeOf([snapshot([row('a', 'tunnel', 'First', 'k')]), snapshot([row('a', 'tunnel', 'Second', 'k')])])
     const changed = vi.fn()
     const state = new ProfileState(bridge, changed)
     expect(state.words).toBe(NO_WORDS)
-    state.start()
-    await vi.waitFor(() => { expect(state.words.names['tunnel']).toEqual(['First']) })
-    emit('settings.changed')
+    await state.read()
+    expect(state.words.names['tunnel']).toEqual(['First'])
     expect(changed).toHaveBeenCalledTimes(1)
-    emit('integrations.changed')
-    await vi.waitFor(() => { expect(state.words.names['tunnel']).toEqual(['Second']) })
+    await state.read()
+    expect(state.words.names['tunnel']).toEqual(['Second'])
     expect(changed).toHaveBeenCalledTimes(2)
   })
 

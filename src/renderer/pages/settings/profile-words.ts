@@ -59,7 +59,7 @@ export function eitherWords (items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1] as string}`
 }
 
-/** The profile's words as the page holds them: read once the page opens and again after each change of the registry, for as long as the page lives, and the page redrawn only when a word changed. A read that fails leaves what the page had. */
+/** The profile's words as the page holds them: read when the page opens and again when the page's state is told the registry changed, and the page redrawn only when a word changed. A read that fails leaves what the page had. */
 export class ProfileState {
   words: ProfileWords = NO_WORDS
   private reading = false
@@ -67,13 +67,7 @@ export class ProfileState {
 
   constructor (private readonly bridge: OrivonInternal = internalBridge(), private readonly changed: () => void = () => {}) {}
 
-  /** Reads the registry now and starts listening for its changes. The first read is not waited for by the page: its rows fill in when it arrives. */
-  start (): void {
-    this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') void this.read() })
-    void this.read()
-  }
-
-  /** Reads the registry; a read asked while one is running is folded into one more after it. */
+  /** Reads the registry, which the page does not wait for: its rows fill in when the read ends. A read asked while one is running is folded into one more after it. */
   async read (): Promise<void> {
     if (this.reading) { this.again = true; return }
     this.reading = true

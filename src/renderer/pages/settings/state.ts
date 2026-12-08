@@ -93,6 +93,8 @@ export class SettingsState {
     for (const part of this.parts.values()) await part.load?.()
     this.profiles = await this.bridge.request('profiles', { type: 'list' }) as SettingsState['profiles']
     this.bridge.onEvent((topic, payload) => {
+      // The names of the rows the page holds follow the registry; the event still goes on to whoever takes it.
+      if (topic === 'integrations.changed') void this.profile.read()
       if (this.shortcuts.handle(topic, payload)) return
       if (this.web3.handle(topic, payload)) { this.notify(); return }
       this.downloads.handle(topic, payload)
@@ -107,7 +109,7 @@ export class SettingsState {
       this.values.set(change.key, change.value)
       this.notify()
     })
-    this.profile.start()
+    void this.profile.read()
   }
 
   private async reloadProfiles (): Promise<void> {
