@@ -9,10 +9,11 @@ import type { ConnectionCheck } from '../../../../../main/route/public-read/conn
 import type { NodeAddress } from './address.js'
 import { cappedAnswer, withinTime } from '../../../publisher/own-node/bounded.js'
 import { reachRefusal } from './reach.js'
+import type { NodeFetch } from '../../../publisher/own-node/read-back.js'
 import { bearer, scrubbed } from '../../../publisher/own-node/token.js'
 import type { CancelKind } from '../../../publisher/own-node/words.js'
 
-export type NodeFetch = (url: string, init?: RequestInit) => Promise<Response>
+export type { NodeFetch }
 
 /** The two ways out. `local` dials only `localhost`, a loopback literal or a private one; `route` is the person's route. */
 export interface Roads {

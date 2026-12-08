@@ -11,7 +11,9 @@ import { openFile, readWhole } from '../../../../protocols/swarm/joiner.js'
 import { decodeNode, lookup } from '../../../../protocols/swarm/mantaray.js'
 import type { ManifestNode } from '../../../../protocols/swarm/mantaray.js'
 import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../../../protocols/swarm-node/site-tar.js'
-import type { NodeFetch } from '../../main/publishing/own-node/node-fetch.js'
+
+/** A fetch that asks the node the person named and nothing else. */
+export type NodeFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** How a read-back ended: `unchecked` when no file was small enough to read, so only the reference's shape was believed. */
 export type ReadBack = 'verified' | 'unchecked' | 'mismatch' | 'unreadable'

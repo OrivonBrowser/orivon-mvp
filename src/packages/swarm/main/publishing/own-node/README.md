@@ -1,21 +1,19 @@
-# `src/main/swarm-publish/own-node/`: the Swarm node the person runs, and how little of it is believed
+# `src/packages/swarm/main/publishing/own-node/`: the Swarm node the person runs, and how little of it is believed
 
 **What lives here.** The rules for a node the person names on the Swarm package page, so that `upload`, `feedCreate`, `feedUpdate` and `batches`
-of `SWARM_0_2`'s `publish` group can go through it (`../README.md`, Through a node of the person's own). Naming a node never chooses it: which node
+of `SWARM_0_2`'s `publish` group can go through it (`../../../publisher/README.md`, Through a node of the person's own). Naming a node never chooses it: which node
 publishes is the person's choice alone.
+
+The parts that are plain TypeScript (`token.ts`, `bounded.ts`, `read-back.ts`, `words.ts`: a token's shape and its scrub, the cap on an answer, the read-back of what the node holds and the words of this node) are in [`../../../publisher/own-node/`](../../../publisher/own-node/).
 
 | File | What it is |
 |---|---|
 | `address.ts` | The address as written: an origin and nothing else. A node on this computer or a home network (`localhost`, or an address of numbers) is asked directly, over http or https; any other is https and goes by the person's route. A path, a query, a user name, plain http outside this computer and the home network, and a name that only means something on a network are refused, in fixed words. Pure |
 | `reach.ts` | A name that is not an address of numbers is looked up, and refused if any answer is inside; through a tunnel the far end resolves it and only the spelling is judged |
-| `token.ts` | What a bearer token is made of, and the one place a token is taken out of text before it reaches a log or an error |
-| `bounded.ts` | The cap on an answer in bytes (declared and streamed) and on a request in time |
-| `node-fetch.ts` | The one `fetch` through which the node is asked: its own origin and no other, the token as the one header, no redirect followed, every answer bounded, the token out of what it throws, and an answer to a request by a name judged by the address it came from (`../../route/public-read/connection-watch.ts`) |
+| `node-fetch.ts` | The one `fetch` through which the node is asked: its own origin and no other, the token as the one header, no redirect followed, every answer bounded, the token out of what it throws, and an answer to a request by a name judged by the address it came from (`../../../../../main/route/public-read/connection-watch.ts`) |
 | `bee-check.ts` | Whether what answers is a Bee node: `/health` with a version made of digits, and `/stamps` as a list, before the address is kept |
-| `read-back.ts` | What an upload or a feed manifest holds, read from the node's chunks and verified, and whether it is what was sent |
 | `store.ts` | The address and the choice, in a small file in the profile folder (none in a private session) |
 | `service.ts` | What the Swarm package page may do (check and keep, choose, forget) and the handle the publisher asks; keeps the token in the credential vault |
-| `words.ts` | The fixed sentences about the node: none repeats the address or the token, and no answer of a node is put into one |
 
 The internal-page domain the Swarm package page speaks to is the package's (`src/packages/swarm/main/own-node-domain.ts`), over `service.ts`; nothing in it is private-window reachable.
 
@@ -35,12 +33,12 @@ The internal-page domain the Swarm package page speaks to is the package's (`src
   from any other address, or from none the browser could name, is cancelled before its body is read, the call fails in words that name the node, and
   the name is looked up again before the next request. `Roads.connections` is how the answers are judged and which road each request leaves by: through
   a tunnel the far end resolves the name and the front is what connected, so nothing is judged; a proxy for the address is told apart as in
-  `../../route/public-read/proxy-road.ts`. A request by a name is never taken from a cache, which carries no report of an address. The report counts the
+  `../../../../../main/route/public-read/proxy-road.ts`. A request by a name is never taken from a cache, which carries no report of an address. The report counts the
   cancelled answers by kind (`connected-inside`, `unobserved`, `proxy`) and never an address. What stays open is the request itself: it left with the
   token before the address was known, so a name that connects inside reaches that listener once with the token and the upload's bytes, and what is
   closed is that nothing it answers is read or believed. The token goes to a name only over TLS, to a certificate valid for that name, which a service
   on this computer that is not the node's cannot present.
-- **A page cannot reach it, at any address of this computer.** `../../sessions/own-node-place.ts` and `own-node-gate.ts` cancel a page's request to a node on this
+- **A page cannot reach it, at any address of this computer.** `../../../../../main/sessions/own-node-place.ts` and `own-node-gate.ts` cancel a page's request to a node on this
   computer or a home network before it connects. Orivon's own nodes bind 127.0.0.1 alone, but a node the person runs may listen on every interface: Bee's
   `api-addr` defaults to `:1633` (every interface) up to 2.1.0 and to `127.0.0.1:1633` from 2.2.0, and a configuration that sets `:1633`, or a container that
   publishes the port, listens everywhere. One listener then answers at every address of this computer, so for a node on this computer (named by a loopback
@@ -57,9 +55,9 @@ The internal-page domain the Swarm package page speaks to is the package's (`src
 
 **Tied to Electron?** No: roads and the lookup are handed in by `../install-publisher.ts`, the only file that imports `electron`.
 
-**What it depends on.** `../../../protocols/verifier-host/` (the address, mask and fence helpers), `../../../protocols/swarm/` (chunk verification
-and the manifest reader), `../node-api.ts`, `../../standards/model-providers/credential-vault.ts`, and the judging of a response by the address it came
-from in `../../route/public-read/connection-watch.ts` and `proxy-road.ts`.
+**What it depends on.** `../../../../../protocols/verifier-host/` (the address, mask and fence helpers), `../../../../../protocols/swarm/` (chunk verification
+and the manifest reader), `../../../publisher/node-api.ts`, `../../../../../main/standards/model-providers/credential-vault.ts`, and the judging of a response by the address it came
+from in `../../../../../main/route/public-read/connection-watch.ts` and `proxy-road.ts`.
 
 **What it must never import.** `electron`; anything that opens a connection of its own.
 

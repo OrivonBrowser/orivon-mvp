@@ -2,10 +2,10 @@
 // has none named, or whose node cannot be asked, is told so: the call never falls back to the browser's own node, because that would spend storage
 // the person did not mean to.
 
-import { fail } from '../../../broker/errors.js'
 import type { NodeApi } from './node-api.js'
 import { NODE_WORDS } from './own-node/words.js'
 import type { NodeTarget, PublisherDeps } from './ports.js'
+import { unavailable } from './words.js'
 
 /** What a call that chose a node of the person's, and has none named, reaches. It is never asked: `ready` answers first, in words. */
 const NONE_NAMED: NodeApi = {
@@ -13,7 +13,7 @@ const NONE_NAMED: NodeApi = {
   upload: async () => ({ ok: false, because: 'unreachable' }),
   postUpdate: async () => ({ ok: false, because: 'unreachable' }),
   feedManifest: async () => ({ ok: false, because: 'unreachable' }),
-  updateExists: async () => { throw fail('unavailable', NODE_WORDS.none) },
+  updateExists: async () => { return unavailable(NODE_WORDS.none) },
   feedHint: async () => undefined
 }
 

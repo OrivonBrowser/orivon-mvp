@@ -30,6 +30,11 @@ import { setInstalledPublisher } from './installed.js'
 import type { InstalledPublisher } from './installed.js'
 import type { PublisherDeps } from '../../publisher/ports.js'
 import { createSwarmPublisher } from '../../publisher/publisher.js'
+import { useErrorMakers } from '../../publisher/words.js'
+import { fail } from '../../../../broker/errors.js'
+import { createConfirm } from './confirm.js'
+import type { ConfirmDeps } from './confirm.js'
+import { createNotifier } from './notifier.js'
 import { SwarmPublishStats } from '../../publisher/stats.js'
 import { UploadJobs } from '../../publisher/uploads.js'
 
@@ -48,7 +53,7 @@ export interface PublisherInputs {
   /** How many times a partition of a caller has been retired, as a Delete of the site does. */
   readonly retirementsOf?: (caller: string) => number
   /** Whether the person's mode answers one of the two sheets for a caller with its yes; none does when absent. */
-  readonly answeredByMode?: PublisherDeps['answeredByMode']
+  readonly answeredByMode?: ConfirmDeps['answeredByMode']
   /** The folder of the profile, where the feed keys are sealed. */
   readonly folder: string
   /** A private session seals no key: a feed's key lives for the run, like the rest of the session. */
@@ -58,6 +63,7 @@ export interface PublisherInputs {
 
 /** Builds the process's publisher, in place of any built before. The check before publishing must be installed first. */
 export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirementsOf, answeredByMode, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
+  useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (words) => fail('unavailable', words), denied: (words) => fail('denied', words) })
   const sealing = privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
@@ -84,19 +90,17 @@ export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirem
   })
   const now = (): number => Date.now() + testClockSkewMs()
   const jobs = new UploadJobs({ now, changed: notifySwarmStorageChanged })
+  const confirm = createConfirm({ check: checkBeforePublish, ask: askInTab, previews, yes, stats, ...(retirementsOf !== undefined && { retirementsOf }), ...(answeredByMode !== undefined && { answeredByMode }) })
   const publisher = createSwarmPublisher({
     node: createNodeApi({ endpoint, fetch: loopbackFetch, uploadFetch }),
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
     chosen: () => ownNode.chosen(),
     own: () => ownNode.handle(),
     keeps,
-    sourceOf: (call, cid) => hostScanSource(verifier, call.caller, cid, { origin: call.origin, sender: call.sender }),
-    check: checkBeforePublish,
-    ask: askInTab,
-    previews,
-    feeds, jobs, yes, stats,
-    ...(retirementsOf !== undefined && { retirementsOf }),
-    ...(answeredByMode !== undefined && { answeredByMode }),
+    readKeptFolder: async (address, call) => ({ ok: true, source: hostScanSource(verifier, call.caller, address, { origin: call.origin, sender: call.sender }) }),
+    ...confirm,
+    notify: createNotifier({ ask: askInTab, now, stats }),
+    feeds, jobs, stats,
     now
   })
   setSwarmPublishReader(() => stats.reading())

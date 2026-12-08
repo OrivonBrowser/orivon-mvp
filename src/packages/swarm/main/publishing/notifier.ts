@@ -3,11 +3,12 @@
 
 import { noticeSheet } from './yes-sheet.js'
 import type { Notify } from '../../publisher/batch-pick.js'
-import type { PublishCall, PublisherDeps } from '../../publisher/ports.js'
+import type { PublisherDeps } from '../../publisher/ports.js'
+import type { Ask } from './confirm.js'
 
 const NOTICE_EVERY_MS = 10 * 60_000
 
-export function createNotifier (deps: Pick<PublisherDeps, 'ask' | 'now' | 'stats'>): Notify {
+export function createNotifier (deps: Pick<PublisherDeps, 'now' | 'stats'> & { readonly ask: Ask }): Notify {
   const last = new Map<string, number>()
   return (call, words) => {
     const before = last.get(call.caller)

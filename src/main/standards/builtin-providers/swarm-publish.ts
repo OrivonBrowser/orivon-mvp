@@ -1,7 +1,7 @@
 // SWARM_0_2's and SWARM_0_3's publish group answered by the browser itself, for the site that asked: a folder it keeps, uploaded from this computer to the Swarm
 // node after the check before publishing and the person's yes, and the feeds that give it a lasting address, signed by a key only this browser holds.
 // It is registered as a core provider, so the router asks it and no installed integration, whichever integrations declare SWARM_0_2 or SWARM_0_3: the order of
-// those checks is the browser's own business (`../../swarm-publish/`), and a provider that skipped them would upload what the person never saw.
+// those checks is the browser's own business (`../../../packages/swarm/main/publishing/`), and a provider that skipped them would upload what the person never saw.
 
 import { fail } from '../../../broker/errors.js'
 import type { SwarmPublisher } from '../../../packages/swarm/main/index.js'

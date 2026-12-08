@@ -1,20 +1,21 @@
-// What the publisher needs from the rest of the browser, as plain functions, so it is unit tested with no window, no node and no host: the folder
-// a caller keeps, the check before publishing, the sheet, and the node. `install-publisher.ts` builds them from the real ones.
+// What the publisher needs from what runs it, as plain functions, so it is unit tested with no window, no node and no host: the folder a caller keeps, the
+// node, and what is said to the person before something is sent. Plain TypeScript for a Chromium page: the process's own installation builds these from the real ones.
 
-import type { AnsweredByMode } from '../../../standards/agent-modes.js'
-import type { AnnounceCall } from '../../../main/announce/announcer.js'
-import type { PreviewOpener } from '../../../main/preview/preview-ports.js'
-import type { GateContext, PublishVerdict } from '../../../main/publish-scan/gate.js'
-import type { FindingKind } from '../../../main/publish-scan/types.js'
-import type { ScanSource } from '../../../main/publish-scan/types.js'
-import type { QuestionResult, QuestionSpec } from '../../../main/shell/question/question-spec.js'
-import type { YesBook, YesNetwork } from '../../../main/announce/yes-book.js'
 import type { FeedKeys } from './feed-keys.js'
+import type { ReadKeptFolder } from './kept-folder.js'
+import type { Notify } from './batch-pick.js'
 import type { NodeApi } from './node-api.js'
 import type { SwarmPublishStats } from './stats.js'
 import type { UploadJobs } from './uploads.js'
 
-export type PublishCall = AnnounceCall
+/** One call of the publish group: whose it is, where it came from, how long it has, and when it ends. */
+export interface PublishCall {
+  readonly caller: string
+  readonly origin: string | undefined
+  readonly sender: number | undefined
+  readonly ms: number
+  readonly signal: AbortSignal
+}
 
 /** What is left of a call's time for the node to answer in, after the reply itself. */
 export const REPLY_MARGIN_MS = 5_000
@@ -31,16 +32,41 @@ export interface OwnNodeHandle {
   readonly shown: string
 }
 
+/** The book a yes to uploading is kept in: one for the browser's own node and one for the person's, so a yes to one is not a yes to the other. */
+export type NodeNetwork = 'swarm' | 'swarm-own'
+
 /** The node one call goes to, fixed when the call begins: a change of the person's choice meanwhile moves the next call and not this one. */
 export interface NodeTarget {
   readonly kind: NodeKind
   readonly node: NodeApi
   readonly ready: () => Promise<string | undefined>
-  /** The book a yes to uploading through this node is kept in. */
-  readonly network: YesNetwork
-  /** The node's address as it may be shown on a sheet, for a node the person named. */
+  readonly network: NodeNetwork
+  /** The node's address as it may be shown, for a node the person named. */
   readonly shown: string | undefined
 }
+
+/** What an upload is, once the folder is listed and a batch is picked: all a sheet or a check before sending needs to say. */
+export interface UploadPlan {
+  readonly cid: string
+  readonly origin: string | undefined
+  readonly files: number
+  readonly batchId: string
+  readonly bytes: number
+  readonly roomBytes: number
+  readonly secondsLeft: number
+  /** The node the person named, as it may be shown; absent for the browser's own. */
+  readonly ownNode?: string
+}
+
+/**
+ * What stands between the plan and the sending: whatever must say yes before storage is spent. It is the browser's own gate that checks the folder and asks the person
+ * (`confirmEachCall`), and what builds the publisher says so by handing in a function that never holds anything back, or one that asks as it always did. Resolves to
+ * what the caller is told when the upload must not go on, and to undefined when it may.
+ */
+export type ConfirmUpload = (call: PublishCall, plan: UploadPlan, target: NodeTarget) => Promise<NotUploaded | undefined>
+
+/** Whether the feed of `owner` may be pointed at `reference`, which the caller did not upload here. */
+export type ConfirmTarget = (call: PublishCall, owner: string, reference: string, target: NodeTarget) => Promise<boolean>
 
 export interface PublisherDeps {
   /** The browser's own node. */
@@ -51,36 +77,26 @@ export interface PublisherDeps {
   readonly chosen?: () => NodeKind
   /** The node the person named, once they have; none until then. */
   readonly own?: () => OwnNodeHandle | undefined
-  /** Whether `cid` is a root `call.caller` keeps in its own space, asked of the store group as the caller would ask it (`../../packages/ipfs/main/kept-root.ts`). A store that cannot say rejects: that is `unavailable`, never "not kept". */
+  /** Whether `cid` is a root `call.caller` keeps in its own space. A store that cannot say rejects: that is `unavailable`, never "not kept". */
   readonly keeps: (call: PublishCall, cid: string) => Promise<boolean>
-  /** How the folder `cid` that `call.caller` keeps is listed and read. */
-  readonly sourceOf: (call: PublishCall, cid: string) => ScanSource
-  /** The check before publishing (`../publish-scan/`). */
-  readonly check: (caller: string, cid: string, context: GateContext) => Promise<PublishVerdict>
-  /** Puts a sheet to the person in the tab `sender` names; `onLink` is what its link does. An abort answers as a way out. */
-  readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal, onLink?: () => void) => Promise<QuestionResult>
-  readonly previews?: PreviewOpener | undefined
+  /** The one seam to the folder a site keeps. */
+  readonly readKeptFolder: ReadKeptFolder
+  /** What must say yes before an upload is sent. */
+  readonly confirmUpload: ConfirmUpload
+  /** What decides whether a feed may be pointed at a reference its caller did not upload here. */
+  readonly confirmTarget: ConfirmTarget
+  /** Shows the person why nothing was sent, where something can; the words go back to the caller either way. */
+  readonly notify?: Notify
   readonly feeds: FeedKeys
   readonly jobs: UploadJobs
-  readonly yes: YesBook
   readonly stats: SwarmPublishStats
-  /** Whether the sheet is asked; true unless a test turns it off. */
-  readonly askBeforeUpload?: boolean
-  /**
-   * Whether the person's mode answers a sheet with its yes, so it is not asked and nothing is kept of the answer: `swarm-publish` is the sheet that asks before
-   * a folder is uploaded, `swarm-feed` the one that asks before a feed is pointed at a reference not uploaded here. Asked only where the sheet would be drawn;
-   * absent, none is answered.
-   */
-  readonly answeredByMode?: AnsweredByMode
-  /** How many times a partition of `caller` has been retired, as a Delete of the site does: a yes given before that is not one any more. Zero without it. */
-  readonly retirementsOf?: (caller: string) => number
   readonly now: () => number
 }
 
 /** Why a folder was not uploaded, as the caller is told: the check's verdict, or the person's answer to the sheet. */
 export type NotUploaded =
   | { readonly verdict: 'exclude', readonly paths: readonly string[] }
-  | { readonly verdict: 'ask-agent', readonly kinds: readonly FindingKind[] }
+  | { readonly verdict: 'ask-agent', readonly kinds: readonly string[] }
   | { readonly verdict: 'dismissed' }
   | { readonly verdict: 'declined' }
   | { readonly verdict: 'unscanned', readonly reason: string }

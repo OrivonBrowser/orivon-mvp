@@ -2,8 +2,9 @@
 // per caller, kept in the secret store beside the feed keys and removed with them. A record this version cannot read is left as it is, never acts
 // and is never replaced: a count that cannot be read refuses the write, and a list that cannot be read vouches for no reference.
 
-import { createHash } from 'node:crypto'
-import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import type { PageVault } from './page-vault.js'
 
 /** The most feeds one caller may have. Provisional: a site publishes under one or two (its own, a blog); eight leaves room and bounds the manifests a caller can stamp. */
 export const MAX_FEEDS_PER_CALLER = 8
@@ -15,7 +16,7 @@ export const MAX_UPLOADED_REFERENCES = 32
 const MAX_COUNTED_BATCHES = 8
 export const DAY_MS = 86_400_000
 
-export type LimitVault = Pick<CredentialVault, 'get' | 'put' | 'has' | 'remove' | 'ids'>
+export type LimitVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids'>
 /** `over` is the bound reached; `unreadable` a count this version cannot read; `failed` a count that could not be kept. */
 export type Stamped = 'ok' | 'over' | 'unreadable' | 'failed'
 
@@ -32,7 +33,7 @@ export interface FeedLimits {
 
 const VERSION = 1
 const HEX64 = /^[0-9a-f]{64}$/
-const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+const sha = (text: string): string => bytesToHex(sha256(utf8ToBytes(text)))
 
 /** The part of every id of `caller`'s records that names the caller, so no id names a site. */
 export const callerHash = (caller: string): string => sha(`caller\n${caller}`).slice(0, 24)

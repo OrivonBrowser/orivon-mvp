@@ -2,7 +2,6 @@
 // reason, so a caller learns nothing about folders and feeds that are not its own; a refusal for a reason the person can mend is `unavailable`, in
 // words that say what to do; the person's own no to a question the call put is `denied`.
 
-import { fail } from '../../../broker/errors.js'
 import type { OrivonError } from '../../../contracts/index.js'
 import { failedWords } from '../../../protocols/swarm-node/upload-clock.js'
 import type { FailedBecause } from '../../../protocols/swarm-node/upload-clock.js'
@@ -13,26 +12,61 @@ import type { NodeKind } from './ports.js'
 export const REFUSED = 'the request was refused'
 export const TO_PACKAGE = 'Open the Swarm package in Integrations'
 
+/**
+ * What makes the errors a call ends with. The publisher runs in the browser's main process today and will run in an integration's page, and each makes its errors its own way
+ * (a page's are made by the host it runs on, and a page cannot make `denied`), so they are handed in once, by whatever builds the publisher.
+ */
+export interface ErrorMakers {
+  /** The caller asked what it may not: `invalid`, the same whatever the reason. */
+  readonly refusal: (reason: string) => Error
+  /** A reason the person can mend, in words that say what to do. */
+  readonly unavailable: (words: string) => Error
+  /** The person's own no to a question the call put. Absent where the errors cannot say it: it is then a refusal in the same words. */
+  readonly denied?: (words: string) => Error
+}
+
+/** Before any are handed in: a plain error that carries the code, which `asOrivonError` keeps as it is. */
+const coded = (code: string) => (message: string): Error => Object.assign(new Error(message), { code })
+let makers: ErrorMakers = { refusal: coded('invalid'), unavailable: coded('unavailable'), denied: coded('denied') }
+
+/** Hands in what makes the errors of every call after it. */
+export function useErrorMakers (next: ErrorMakers): void {
+  makers = next
+}
+
+/** The errors made here, whatever way their maker marks them, so a call keeps them as they are when it ends. */
+const made = new WeakMap<object, string>()
+const own = (code: string, error: Error): Error => {
+  made.set(error, code)
+  return error
+}
+
+/** The code a call's error carries: the one its maker was asked for, else the error's own. */
+export function codeOf (error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && made.has(error)) return made.get(error)
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : undefined
+}
+
 export function refused (): never {
-  throw fail('invalid', REFUSED)
+  throw own('invalid', makers.refusal(REFUSED))
 }
 
 export function unavailable (words: string): never {
-  throw fail('unavailable', words)
+  throw own('unavailable', makers.unavailable(words))
 }
 
 /** The person said no to a question the call put to them. It is `denied` and not `unavailable`, which a caller reads as "try again later". */
 export function declined (words: string): never {
-  throw fail('denied', words)
+  throw makers.denied === undefined ? own('invalid', makers.refusal(words)) : own('denied', makers.denied(words))
 }
 
 const UNKNOWN_FAILURE = 'Orivon could not do that just now. Try again in a moment.'
 
 /** The error a call ends with: one already built here or by the broker stays, anything else (a host that rejected) is `unavailable`. */
 export function asOrivonError (error: unknown): OrivonError {
-  const code = (error as { code?: unknown } | null)?.code
-  if (typeof code === 'string' && error instanceof Error) return error as unknown as OrivonError
-  return fail('unavailable', UNKNOWN_FAILURE)
+  if (error instanceof Error && codeOf(error) !== undefined) return error as unknown as OrivonError
+  return own('unavailable', makers.unavailable(UNKNOWN_FAILURE)) as unknown as OrivonError
 }
 
 /** What a failed feed post means to the person, in words that say what to do. */

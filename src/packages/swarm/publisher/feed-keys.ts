@@ -1,16 +1,18 @@
 // The keys of the feeds a site publishes under, one secp256k1 key for each caller and label, made here and sealed by the secret store (the
-// credential vault, in a file of its own). The node never sees one. The record is the key, the topic, the next index and the feed manifest's
+// vault: the package's secrets seal it). The node never sees one. The record is the key, the topic, the next index and the feed manifest's
 // reference; its id in the vault is a hash of the caller and the label, so the file names neither. A record this version cannot read is kept as it
 // is: it never signs, is never replaced, and is removed only when its caller's feeds are.
 
-import { createHash } from 'node:crypto'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex as hexOf, utf8ToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex, hexToBytes } from 'viem'
 import { feedOwnerOf, newFeedKey } from '../../../protocols/swarm/feed-update.js'
-import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
+import type { PageVault } from './page-vault.js'
 import { callerHash, createFeedLimits, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
 import type { FeedLimits } from './feed-limits.js'
 
-export type FeedVault = Pick<CredentialVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'>
+/** What the keys are kept in: the page's vault, or anything with its surface (the browser's credential vault is one). */
+export type FeedVault = Pick<PageVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'>
 
 export interface FeedRecord {
   readonly key: Uint8Array
@@ -42,7 +44,7 @@ export type Made =
 const VERSION = 1
 const HEX64 = /^[0-9a-f]{64}$/
 const MAX_INDEX = 2n ** 64n - 1n
-const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+const sha = (text: string): string => hexOf(sha256(utf8ToBytes(text)))
 
 /** The prefix every id of `caller` starts with, so the feeds of a caller can be listed without reading them. */
 const callerPrefix = (caller: string): string => `fk-${callerHash(caller)}-`

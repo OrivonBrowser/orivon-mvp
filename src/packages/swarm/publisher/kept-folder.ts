@@ -1,11 +1,36 @@
-// A folder a caller keeps, read for an upload: the paths and sizes of its files, then their bytes, through the same host reads and bounds the scan
-// before publishing used, so what is uploaded is what was scanned. Anything the archive could not hold, or the browser could not read whole, stops
-// the upload with words and names no path: the upload is of the folder, or of nothing.
+// A folder a caller keeps, read for an upload: the paths and sizes of its files, then their bytes, through the same bounds the scan before publishing
+// used, so what is uploaded is what was scanned. Anything the archive could not hold, or the browser could not read whole, stops the upload with words
+// and names no path: the upload is of the folder, or of nothing. How the folder a site keeps is reached is one seam, `ReadKeptFolder`, and nothing else
+// here knows where the folder lives.
 
 import { pathProblem } from '../../../protocols/swarm-node/site-tar.js'
 import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
 import { FILE_READ_CONCURRENCY, MAX_FILE_BYTES, MAX_SCAN_DEPTH, MAX_SCAN_FILES, MAX_SCAN_FOLDERS } from '../../../main/publish-scan/limits.js'
-import type { ScanSource } from '../../../main/publish-scan/types.js'
+import type { PublishCall } from './ports.js'
+
+/** What a read of the folder at a path answers: the entries of a folder (one that has more than were listed says so), or that it could not be read. */
+export type KeptFolderAnswer =
+  | { readonly ok: true, readonly kind: 'file' | 'folder', readonly entries: readonly { readonly name: string, readonly kind: 'file' | 'folder' | 'other', readonly size: number }[], readonly more: boolean }
+  | { readonly ok: false }
+
+export type KeptFileAnswer = { readonly ok: true, readonly bytes: Uint8Array } | { readonly ok: false }
+
+/** How one folder is read: the folder at a path (the root is the empty path) and one file. Paths have no leading slash. */
+export interface KeptSource {
+  readonly folder: (path: string, signal: AbortSignal) => Promise<KeptFolderAnswer>
+  readonly file: (path: string, signal: AbortSignal) => Promise<KeptFileAnswer>
+}
+
+/** The folder a site keeps at `address`, as `call.caller` keeps it: how to read it, or the words that say why it cannot be. Never a folder another site keeps. */
+export type KeptFolder = { readonly ok: true, readonly source: KeptSource } | { readonly ok: false, readonly words: string }
+
+/** The one seam through which the folder a site keeps is reached. */
+export type ReadKeptFolder = (address: string, call: PublishCall) => Promise<KeptFolder>
+
+export const NOT_KEPT_WORDS = 'The Swarm package cannot read the folder this site keeps yet, so nothing was uploaded.'
+
+/** What reads the folder until something that can is handed in: every address is one this package cannot read, in words that say so. */
+export const readNoKeptFolder: ReadKeptFolder = async () => ({ ok: false, words: NOT_KEPT_WORDS })
 
 export interface KeptFile { readonly path: string, readonly size: number }
 
@@ -29,7 +54,7 @@ export const KEPT_WORDS: Readonly<Record<KeptWhy, string>> = {
 }
 
 /** Every file of the folder, at its path with its size, in path order. */
-export async function listKept (source: ScanSource, signal: AbortSignal): Promise<Listed> {
+export async function listKept (source: KeptSource, signal: AbortSignal): Promise<Listed> {
   const files: KeptFile[] = []
   let folders = 0
   const walk = async (path: string, depth: number): Promise<KeptWhy | undefined> => {
@@ -63,7 +88,7 @@ export async function listKept (source: ScanSource, signal: AbortSignal): Promis
 }
 
 /** The bytes of `files`, each checked to be the size it was listed with. */
-export async function readKept (source: ScanSource, files: readonly KeptFile[], signal: AbortSignal): Promise<ReadAll> {
+export async function readKept (source: KeptSource, files: readonly KeptFile[], signal: AbortSignal): Promise<ReadAll> {
   const read: TarFile[] = new Array<TarFile>(files.length)
   let next = 0
   let stopped: KeptWhy | undefined

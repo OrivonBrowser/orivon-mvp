@@ -13,13 +13,20 @@ import type { FileAnswer, FolderAnswer, ScanSource } from '../../../../../main/p
 import type { QuestionResult, QuestionSpec } from '../../../../../main/shell/question/question-spec.js'
 import { createFeedKeys } from '../../../publisher/feed-keys.js'
 import type { FeedKeys, FeedVault } from '../../../publisher/feed-keys.js'
+import type { ReadKeptFolder } from '../../../publisher/kept-folder.js'
 import type { NodeApi, Posted, PostedReference, UploadRequest } from '../../../publisher/node-api.js'
 import type { NodeKind, PublishCall, PublisherDeps } from '../../../publisher/ports.js'
 import { createSwarmPublisher } from '../../../publisher/publisher.js'
 import { SwarmPublishStats } from '../../../publisher/stats.js'
 import { UploadJobs } from '../../../publisher/uploads.js'
+import { createConfirm } from '../confirm.js'
+import { createNotifier } from '../notifier.js'
 import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
+import { fail } from '../../../../../broker/errors.js'
+import { useErrorMakers } from '../../../publisher/words.js'
 import { createCredentialVault } from '../../../../../main/standards/model-providers/credential-vault.js'
+
+useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (words) => fail('unavailable', words), denied: (words) => fail('denied', words) })
 
 export const BATCH = 'ab'.repeat(32)
 export const REFERENCE = 'ef'.repeat(32)
@@ -140,6 +147,8 @@ export interface Kit {
   onAsk: ((spec: QuestionSpec) => void) | undefined
   /** A sheet that cannot be shown: the question rejects. */
   askFails: boolean
+  /** What reads the kept folder in place of the tree, when a test hands one in. */
+  reader: ReadKeptFolder | undefined
 }
 
 export interface KitOptions {
@@ -174,31 +183,38 @@ export function kit (options: KitOptions = {}): Kit {
     askBefore: true,
     answeredBy: undefined,
     onAsk: undefined,
-    askFails: false
+    askFails: false,
+    reader: undefined
   }
+  const ask = async (_sender: number | undefined, spec: QuestionSpec): Promise<QuestionResult> => {
+    state.asked.push(spec)
+    state.onAsk?.(spec)
+    if (state.askFails) throw new Error('the panel could not be shown')
+    return state.answer === NOT_NOW ? { response: NOT_NOW, checkboxChecked: false } : { response: state.answer, checkboxChecked: false, clicked: true }
+  }
+  const now = (): number => clock.now
+  const confirm = createConfirm({
+    check: async (_caller, cid) => {
+      state.checked.push(cid)
+      if (state.checkThrows) throw new Error('scan failed')
+      return state.verdict
+    },
+    ask, yes, stats,
+    get askBeforeUpload () { return state.askBefore },
+    answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false,
+    retirementsOf: () => state.retirements
+  })
   const deps: PublisherDeps = {
     node,
     nodeReady: async () => state.nodeWords,
     chosen: () => state.chosen,
     own: () => state.ownNamed ? { node: ownNode, ready: async () => state.ownWords, shown: OWN_SHOWN } : undefined,
     keeps: async (_call, cid) => state.kept.has(cid),
-    sourceOf: () => treeSource(state.tree),
-    check: async (_caller, cid) => {
-      state.checked.push(cid)
-      if (state.checkThrows) throw new Error('scan failed')
-      return state.verdict
-    },
-    ask: async (_sender, spec): Promise<QuestionResult> => {
-      state.asked.push(spec)
-      state.onAsk?.(spec)
-      if (state.askFails) throw new Error('the panel could not be shown')
-      return state.answer === NOT_NOW ? { response: NOT_NOW, checkboxChecked: false } : { response: state.answer, checkboxChecked: false, clicked: true }
-    },
-    feeds, jobs, yes, stats,
-    get askBeforeUpload () { return state.askBefore },
-    answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false,
-    retirementsOf: () => state.retirements,
-    now: () => clock.now
+    readKeptFolder: async (address, call) => state.reader === undefined ? { ok: true, source: treeSource(state.tree) } : await state.reader(address, call),
+    ...confirm,
+    notify: createNotifier({ ask, now, stats }),
+    feeds, jobs, stats,
+    now
   }
   ;(state as { publisher: Kit['publisher'] }).publisher = createSwarmPublisher(deps)
   vi.spyOn(console, 'error').mockImplementation(() => {})
