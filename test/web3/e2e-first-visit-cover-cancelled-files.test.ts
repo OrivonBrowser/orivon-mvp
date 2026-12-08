@@ -1,6 +1,7 @@
 // Grant all, answered while a first visit's page is still fetching its files, reloads the tab as the app and cancels every file the first load was still
 // fetching. The loading cover counts what the page asked for, and a file the tab itself cancelled is neither fetched nor failed: no line of the cover
-// says a file failed on a site where none did. A dozen scripts, five of them held back by the gateway until the test lets them go.
+// says a file failed on a site where none did. A dozen scripts, three of them held back by the gateway until the test lets them go: a page has six calls at
+// once to a row (`SPACE_CALLS_AT_ONCE`), beside the first visit's own reads, so the held scripts are as many as can all be in the gateway's hands together.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -12,7 +13,7 @@ import { pageValue, withDeclaredTree } from './first-visit-support.js'
 
 const SCRIPTS = Array.from({ length: 12 }, (_, index) => `part-${String(index)}.js`)
 /** The scripts the gateway answers only once the test says so: the ones still on their way when the question is answered. */
-const HELD = SCRIPTS.slice(7)
+const HELD = SCRIPTS.slice(9)
 const SERVED = SCRIPTS.length - HELD.length
 
 const files = (): Record<string, string> => ({

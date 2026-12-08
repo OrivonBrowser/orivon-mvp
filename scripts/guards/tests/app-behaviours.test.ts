@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  CATALOGUE, CI_WORKFLOW, CONTRACT, OFFICIAL_DIR, capabilityKinds, checkCatalogue, findSuiteSwitches, findTests, findUnrecordedChanges, jobText, officialCodes, parseCatalogue, parseCodeCoverage, parseCoverage
+  CATALOGUE, CI_WORKFLOW, CONTRACT, OFFICIAL_DIR, capabilityKinds, checkCatalogue, findUnrecordedChanges, jobText, officialCodes, parseCatalogue, parseCodeCoverage, parseCoverage
 } from '../app-behaviours.mjs'
 
 const HEADER = '| Id | Behaviour | Apps | Ports | Proven by |\n|---|---|---|---|---|\n'
@@ -80,45 +80,6 @@ describe('parseCatalogue', () => {
   it('does not let a unit test prove an entry on its own', () => {
     const { problems } = parseCatalogue(row('a-b', '[`x`](../../src/broker/tests/x.test.ts)'))
     expect(problems.join()).toContain('proven by no e2e spec')
-  })
-})
-
-describe('findTests', () => {
-  it('reads plain, gated, skipped and template-string titles with their modifiers and lines', () => {
-    const source = [
-      "it('plain', () => {})",
-      "it.skipIf(!ORDINARY_BUILD)(",
-      "  'gated',",
-      '  async () => {}',
-      ')',
-      "test.skip('off', () => {})",
-      'it(`tpl`, () => {})'
-    ].join('\n')
-    expect(findTests(source)).toEqual([
-      { title: 'plain', modifiers: '', line: 1, dynamic: false },
-      { title: 'gated', modifiers: '.skipIf(!ORDINARY_BUILD)', line: 3, dynamic: false },
-      { title: 'off', modifiers: '.skip', line: 6, dynamic: false },
-      { title: 'tpl', modifiers: '', line: 7, dynamic: false }
-    ])
-  })
-
-  it('keeps a nested call inside a skipIf condition as one modifier', () => {
-    expect(findTests("it.skipIf(!existsSync(join(a, 'b')))('x', () => {})")[0]?.modifiers).toBe(".skipIf(!existsSync(join(a, 'b')))")
-  })
-
-  it('does not count a call inside a comment or a string, or flags an interpolating title', () => {
-    const source = [
-      "// it('[app:a] in a line comment', () => {})",
-      "/* it('[app:b] in a block comment', () => {}) */",
-      "const text = \"it('[app:c] in a string', () => {})\"",
-      "it('[app:d] real', () => {})",
-      "it(`[app:e] ${x ? 'a' : 'b'} templated`, () => {})"
-    ].join('\n')
-    expect(findTests(source).map((t) => [t.title.slice(0, 9), t.dynamic])).toEqual([['[app:d] r', false], ['[app:e] $', true]])
-  })
-
-  it('finds a suite-level switch', () => {
-    expect(findSuiteSwitches("describe.skip('x', () => {})\ndescribe('y', () => {})")).toEqual(['describe.skip'])
   })
 })
 

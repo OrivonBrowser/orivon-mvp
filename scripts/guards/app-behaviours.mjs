@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { gitShow, isInvokedDirectly, mergeBaseOf, relativeToRoot } from '../lib/cli.mjs'
+import { findSuiteSwitches, findTests } from './spec-source.mjs'
 
 export const CATALOGUE = 'test/app-behaviours/catalogue.md'
 export const CHANGELOG = 'CHANGELOG.md'
@@ -37,8 +38,8 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const MARKER = /\[app:([^\]\s]*)\]/g
 /** The guards' own tests are not scanned: they write marker-shaped text into scratch fixtures. */
 const SCANNED_DIRS = ['test', 'src', 'scripts']
-/** This guard and its own test hold markers as data, not as coverage. */
-const SELF = new Set(['scripts/guards/app-behaviours.mjs', 'scripts/guards/tests/app-behaviours.test.ts'])
+/** This guard and its own tests hold markers as data, not as coverage. */
+const SELF = new Set(['scripts/guards/app-behaviours.mjs', 'scripts/guards/tests/app-behaviours.test.ts', 'scripts/guards/tests/spec-source.test.ts'])
 const SCANNED_EXT = /\.(ts|tsx|mjs|js)$/
 const NOT_COVERED = /^not covered:\s*\S/
 /** A row that holds on one system only says so in its behaviour: ``Holds on `linux` only``. */
@@ -88,60 +89,6 @@ export function parseCatalogue (text) {
     entries.push({ id, behaviour, apps, ports, provenBy, specs, covered, platform: PLATFORM_ONLY.exec(behaviour)?.[1] ?? null, line })
   })
   return { entries, problems }
-}
-
-/** Which characters of `source` are code: false inside a comment, a string or a template. */
-export function codeMask (source) {
-  const mask = new Array(source.length).fill(true)
-  const blank = (from, to) => { for (let k = from; k < to && k < mask.length; k++) mask[k] = false }
-  let i = 0
-  while (i < source.length) {
-    const c = source[i]
-    const next = source[i + 1]
-    if (c === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2)
-      const to = end === -1 ? source.length : end + 2
-      blank(i, to)
-      i = to
-    } else if (c === '/' && next === '/') {
-      let to = i
-      while (to < source.length && source[to] !== '\n') to++
-      blank(i, to)
-      i = to
-    } else if (c === '\'' || c === '"' || c === '`') {
-      let j = i + 1
-      while (j < source.length && source[j] !== c) j += source[j] === '\\' ? 2 : 1
-      blank(i, j + 1)
-      i = j + 1
-    } else {
-      i++
-    }
-  }
-  return mask
-}
-
-/**
- * Every `it(` / `test(` call in a spec whose title is a literal, with the modifier chain between the
- * name and the call (`.skipIf(!X)`, `.skip`, ...) and the line the title sits on. A call inside a comment or
- * a string is not a test. `dynamic` is set for a template title that interpolates, which no one can read
- * a fixed id from.
- * @returns {Array<{ title: string, modifiers: string, line: number, dynamic: boolean }>}
- */
-export function findTests (source) {
-  const found = []
-  const mask = codeMask(source)
-  const head = /\b(?:it|test)((?:\.\w+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?)*)\(\s*([\'"`])((?:(?!\2)[^\\]|\\.)*)\2/g
-  for (const match of source.matchAll(head)) {
-    if (!mask[match.index]) continue
-    const titleAt = match.index + match[0].length - match[3].length - 1
-    found.push({ title: match[3], modifiers: match[1], line: source.slice(0, titleAt).split('\n').length, dynamic: match[2] === '`' && match[3].includes('${') })
-  }
-  return found
-}
-
-/** A suite-level skip, todo or only turns off tests this guard cannot see one by one. */
-export function findSuiteSwitches (source) {
-  return [...source.matchAll(/\bdescribe\.(skip|todo|only|runIf|skipIf)\b/g)].map((m) => m[0])
 }
 
 /**
