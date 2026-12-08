@@ -106,7 +106,8 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'gather', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
+        // A call on a route is given the time the host waits for it, which the route's pace stretched (`deadlineMs`, at most the longest a call may take); a direct call keeps the function's own deadline.
+        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }), ...(message.route === undefined ? {} : { tunnel: message.route, deadlineMs: message.deadlineMs }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }

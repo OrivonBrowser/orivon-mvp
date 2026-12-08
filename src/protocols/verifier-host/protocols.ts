@@ -141,11 +141,11 @@ export function recordTransport (config: HostConfig, deps: HostDeps) {
 }
 
 /** The protocol of the rows every name loads from, with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
-function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
+function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores, route: RoutePace): Protocol {
   const transport = recordTransport(config, deps)
   // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
   const named = withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
-  return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
+  return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes, undefined, 'direct', route))
 }
 
 /** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
@@ -158,7 +158,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: Nod
     gather: createGatherAsker(deps.post)
   }
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route))))],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores, route), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route))))],
     lightClient: names.lightClient,
     eth: names.eth,
     stores,

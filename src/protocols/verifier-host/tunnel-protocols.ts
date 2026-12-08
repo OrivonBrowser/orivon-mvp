@@ -74,6 +74,6 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   // A website in a tunnel's profile reads its records through that tunnel alone.
   const named = withRecordSources(namesRows(), tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
-  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, fetch, route)))])
+  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel, route), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, fetch, route)))])
   return { protocols: [names], route, latch, eth: own.eth }
 }

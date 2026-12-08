@@ -5,6 +5,7 @@
 
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
+import { MAX_GATHER_MS } from './gather-protocol.js'
 
 export interface Pace {
   /** How long a `.eth` load waits for the light client's first sync before it says "cannot verify yet". */
@@ -62,6 +63,16 @@ export function paceOn (route: RoutePace): Pace {
     rpcHedgeMs: route.wait(RPC_HEDGE_MS),
     rpcAttemptTimeoutMs: route.wait(RPC_ATTEMPT_TIMEOUT_MS)
   }
+}
+
+/**
+ * How long a call the host makes to an integration (through main, to its instance on the route) is waited on: `directMs`, written for a direct connection, stretched by the pace of the route the call is
+ * answered on, and never past `MAX_GATHER_MS`, the most main lets one call take. A direct route keeps `directMs` exactly. A route that is not up yet is given the time it may need to come up when `first`
+ * is set, as a name's proof is (`paceOn(route).mountTimeoutMs`); a read of a mount that was made on the route is not.
+ */
+export function callDeadlineMs (route: RoutePace, directMs: number, first = false): number {
+  const stretched = first ? route.firstWait(directMs) : route.wait(directMs)
+  return Math.min(MAX_GATHER_MS, Math.max(directMs, stretched))
 }
 
 /** The most `paceOn(route).mountTimeoutMs` can be for a route of this kind, whatever it has measured: the shell asks the host for a mount and must not give up before the host does. */

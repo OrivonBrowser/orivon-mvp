@@ -189,4 +189,6 @@ export interface MountHints {
   readonly party?: string
   /** Says what the gatherer is doing now, for the step the walk opened for this mount: absent when nobody watches the load, and a call to it never throws. */
   readonly report?: StepReport
+  /** How long the mount may wait for one piece of a source's answer when that is longer than the gatherer's own wait: the time the load was given on a route slower than a direct connection. A gatherer may only lengthen its waits by it, for the mount and for the reads of the site it makes. */
+  readonly patienceMs?: number
 }

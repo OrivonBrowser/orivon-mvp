@@ -17,7 +17,10 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { GatherCallFailed } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
+import { callDeadlineMs } from './pace.js'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
+import { DIRECT_ROUTE } from '../route-pace.js'
+import type { RoutePace } from '../route-pace.js'
 import { inertContentType, servedContentType } from './served-type.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
@@ -37,6 +40,7 @@ const KEPT_CHUNKS = 4
 const KEPT_MS = 10_000
 /** How long a file read whole to be checked waits for room in the budget. */
 const BUDGET_WAIT_MS = 10_000
+/** What a mount and a read are waited on, written for a direct connection: a call on a route waits as long as the route's pace stretches them to (`callDeadlineMs`), and a direct one exactly this. */
 const MOUNT_DEADLINE_MS = 30_000
 const READ_DEADLINE_MS = 30_000
 const REPORT_DEADLINE_MS = 10_000
@@ -170,11 +174,14 @@ export interface IntegrationSourceOptions {
   readonly budget?: ByteBudget
   /** How the profile of the sites it mounts reaches the network (absent: directly): the source is told another key for the same profile space on each route. */
   readonly route?: FetchRoute
+  /** The pace of `route` (`pace.ts`), which stretches a mount's and a read's wait. Absent: a direct connection's. */
+  readonly pace?: RoutePace
 }
 
 /** One gatherer for one installed source: it loads the records of its type from the source and reports only what survives the core's checks. */
 export function createIntegrationSource (options: IntegrationSourceOptions): DataGatherer {
-  const { source, asker, salt, route = 'direct' } = options
+  const { source, asker, salt, route = 'direct', pace = DIRECT_ROUTE } = options
+  const mountMs = callDeadlineMs(pace, MOUNT_DEADLINE_MS, true)
   const budget = options.budget ?? new BufferBudget()
   const wholeMax = MAX_BUFFERED_BYTES
   const turn = limiter(CALLS_AT_ONCE)
@@ -211,7 +218,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
-      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal, hints?.report, pageOriginOf(partition), partition === undefined))
+      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, hints?.report, pageOriginOf(partition), partition === undefined))
       // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
       const pointers: PointerStep[] = [firstStep(name, named)]
 
@@ -244,7 +251,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         const id = `${path}\n${String(offset)}\n${String(length)}`
         const held = kept.get(id)
         if (held !== undefined) return held
-        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, READ_DEADLINE_MS, signal, report), { offset, length })
+        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report), { offset, length })
         if (chunk.found) remember(id, chunk)
         return chunk
       }
@@ -455,13 +462,13 @@ export function acceptedGatherSources (sources: readonly GatherSource[] | undefi
  * The rows of the sources that run as pages. `refusal`, set for a tunnel's set unless the whole browser is on that tunnel, makes every row refuse with those words: the source
  * leaves by the browser's own route, and a tunnelled website's record and paths must not reach it there.
  */
-export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources'>, asker: GatherAsker, budget: ByteBudget, refusal?: string, route: FetchRoute = 'direct'): LoadSource[] {
+export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources'>, asker: GatherAsker, budget: ByteBudget, refusal?: string, route: FetchRoute = 'direct', pace?: RoutePace): LoadSource[] {
   const { gather } = config
   if (gather === undefined) return []
   const taken = new Set((config.endpointSources ?? []).map((endpoint) => endpoint.row))
   return acceptedGatherSources(gather.sources, taken).map((source) => ({
     row: source.row,
     installed: { type: source.record, name: source.name },
-    gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget, route }) : refusedSource(source, refusal)
+    gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget, route, ...(pace === undefined ? {} : { pace }) }) : refusedSource(source, refusal)
   }))
 }

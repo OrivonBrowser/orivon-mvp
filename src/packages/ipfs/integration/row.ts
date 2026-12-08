@@ -10,18 +10,19 @@ import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
-import type { IpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { IpfsGatherer, PatientSite } from '../../../protocols/ipfs/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../../../protocols/ipfs/limits.js'
 import { memorySequenceStore } from '../../../protocols/ipfs/ipns.js'
 import type { SequenceStore } from '../../../protocols/ipfs/ipns.js'
-import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
+import type { DataGatherer, GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
 import type { AddressScheme } from '../reader/address-resolver.js'
 import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from './declaration.js'
+import { callPatienceMs } from './patience.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
 export const MAX_MOUNTS = 2048
@@ -109,7 +110,9 @@ const entryOfFolder = (found: FolderEntries): unknown => ({ kind: found.kind, en
 const entryOfStat = (found: EntryStat): unknown => ({ kind: found.kind === 'directory' ? 'folder' : 'file', size: found.size })
 
 interface Mounted {
-  readonly site: MountedSite
+  readonly site: PatientSite
+  /** The node's own mount: it keeps the waits its gatherer was sized with, whatever time the call was given. */
+  readonly node: boolean
   readonly sizes: Map<string, number>
   /** The space the browser keeps for the site this load serves, when it named one. */
   readonly partition: string | undefined
@@ -187,11 +190,11 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
         // The node's gatherer counts every forget of a space, whichever row the mount reads through: a row another integration brought has a gatherer made for this call, which a forget never reaches.
         const began = keyed === undefined ? 0 : node.epoch(keyed)
-        const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node && { fallback: true }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
+        const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node ? { fallback: true } : { patienceMs: callPatienceMs(context) }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
         // The space was retired while the mount awaited: nothing is registered under it, and what the mount fetched was not kept.
         if (keyed !== undefined && node.epoch(keyed) !== began) throw new ResolutionError('unavailable', 'the space this load was kept for was cleared while it loaded: load it again')
         const mountId = newMountId()
-        mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
+        mounts.set(mountId, { site, node: gatherer === node, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
       } catch (error) {
@@ -211,13 +214,15 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       const key = `${where}?${String(query)}`
       const known = held.sizes.get(key)
       if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+      // A read waits for each block as long as the call has time left (`callPatienceMs`), except through the node, whose waits are its own.
+      const site = held.node ? held.site : held.site.within(callPatienceMs(context))
       try {
         if (form !== undefined) {
           // A mount that cannot say (no folder or stat) answers no entry, which the browser reads as a source that cannot list.
-          const found = form === 'list' ? await held.site.folder?.(where, context.signal) : await held.site.stat?.(where, context.signal)
+          const found = form === 'list' ? await site.folder?.(where, context.signal) : await site.stat?.(where, context.signal)
           return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
         }
-        const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
+        const file = await site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
         return await answerOf(file, where, String(query), from, count, held.sizes, key)
       } catch (error) {
         if (!(error instanceof ResolutionError)) throw error
