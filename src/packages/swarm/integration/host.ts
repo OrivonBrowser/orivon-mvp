@@ -15,7 +15,7 @@ import { createPageFiles } from './page-fs.js'
 import { createReader } from '../reader/row.js'
 import { memoryFeedIndexes, partitionedFeedIndexes } from '../reader/feed-indexes.js'
 import { createKeptStore } from '../reader/kept-chunks.js'
-import { createGet } from './read.js'
+import { createFeedGet, createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
 
@@ -94,5 +94,8 @@ const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
 surface.provide('SWARM_0_2', { get })
+// The third code adds the newest update of a feed, read through the node for each call.
+const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
+surface.provide('SWARM_0_3', { get, feedGet })
 surface.onForget(reader.forget)
 void api.hold()

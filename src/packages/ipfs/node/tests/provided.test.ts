@@ -7,6 +7,7 @@ import { SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words
 import { IPFS_NODE_DECLARATION } from '../declaration.js'
 import { ImportBook, MAX_OPEN_IMPORTS } from '../imports.js'
 import type { Keeps } from '../keep.js'
+import type { NamedReads } from '../named-reads.js'
 import { createProvided } from '../provided.js'
 import type { Reads } from '../read.js'
 
@@ -22,10 +23,10 @@ function provided (reply: CodeReply<never>) {
   const reads = { get: async () => reply, folder: async () => reply, stat: async () => reply } as unknown as Reads
   const keeps = { add: async () => reply, pin: async () => reply, pins: async () => reply, importCar: async () => reply } as unknown as Keeps
   const imports = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
-  return createProvided({ reads, keeps, imports, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
+  return createProvided({ reads, keeps, imports, named: {} as NamedReads, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
 }
 /** The codes the page provides, which are the ones its declaration lists: a code the page leaves out would make the install refuse the node, and one it adds would be answered by a page that never declared it. */
-const providedCodes = (): string[] => Object.keys(createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: new ImportBook({ log: () => {}, error: made('error') }), refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') })).sort()
+const providedCodes = (): string[] => Object.keys(createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: new ImportBook({ log: () => {}, error: made('error') }), named: {} as NamedReads, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') })).sort()
 
 const outcome = async (run: () => unknown): Promise<{ made?: string, message: string }> => await Promise.resolve().then(run).then(() => ({ message: 'answered' }), (error: Error & { made?: string }) => ({ ...(error.made === undefined ? {} : { made: error.made }), message: error.message }))
 
@@ -47,10 +48,10 @@ describe('what the node page tells the asker of a call that failed', () => {
   it('says unavailable, with no words, when the imports other sites hold fill the computer, and limit for the site\'s own two', async () => {
     const imports = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
     for (let index = 0; index < MAX_OPEN_IMPORTS; index += 1) imports.begin(`other-${String(index)}`, 'folder', 10)
-    const page = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
+    const page = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports, named: {} as NamedReads, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
     expect(await outcome(() => page.importBegin!(context(), 'mine', 10))).toEqual({ made: 'unavailable', message: '' })
     const own = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
-    const ownPage = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: own, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
+    const ownPage = createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: own, named: {} as NamedReads, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
     await ownPage.importBegin!(context(), 'one', 10)
     await ownPage.importBegin!(context(), 'two', 10)
     expect(await outcome(() => ownPage.importBegin!(context(), 'three', 10))).toMatchObject({ made: 'limit' })

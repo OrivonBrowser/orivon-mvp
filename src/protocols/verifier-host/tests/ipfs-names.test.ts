@@ -56,7 +56,7 @@ async function started (options: { features?: string, held?: readonly HeldName[]
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ipfsNode: { endpoint: node.url, partitionSalt: 'ab'.repeat(32), keyScopeSalt: 'cd'.repeat(32), lookupService: false, siteNames: { on: options.on ?? true, held: options.held ?? [] } } }
+  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ipfsNode: { endpoint: node.url, partitionSalt: 'ab'.repeat(32), keyScopeSalt: 'cd'.repeat(32), lookupService: false, siteNames: { on: options.on ?? true, held: options.held ?? [] } } }
   const host = await startHost(config, deps)
   running.push(host)
   host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })

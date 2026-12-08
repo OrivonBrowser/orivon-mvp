@@ -50,6 +50,8 @@ import { byRows } from './code-rows.js'
 import { ipfsFolder, ipfsGet } from './code-reads.js'
 import { ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { ipfsPublish } from './ipfs-publish.js'
+import { createNameKeeper } from './ipns-keeping.js'
+import { RecentRecords } from './kept-names.js'
 import { failingClosed } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
@@ -152,6 +154,10 @@ export interface RunningHost {
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
   ipfsLookup: (allowed: boolean) => void
+  /** Whether the names pages read are kept findable (`ipns-keeping.ts`) from the next read; off lets go of every name kept. */
+  ipfsKeepNames: (on: boolean) => void
+  /** Whether the names sites keep are put again (`ipfs-site-names`): off, none is put, and nothing the book holds is let go of. */
+  ipfsSiteNames: (on: boolean) => void
   /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
@@ -362,6 +368,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   }
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
+  /** Keeps the names sites hand in (`namePut` with `every`) put again through the node, and the names a page's read proved findable when one is fed to it, unless the person switched them off. */
+  const nameKeeper = createNameKeeper(keep, new RecentRecords(), { on: config.ipfsNode?.keepReadNames !== false, ...(config.ipfsNode?.siteNames !== undefined && { siteNames: config.ipfsNode.siteNames }), changed: (count) => { deps.post({ type: 'names-kept', count }) }, heldChanged: (held) => { deps.post({ type: 'names-held', held }) } })
+  // A host that has just started keeps none, whatever the one before it said.
+  deps.post({ type: 'names-kept', count: 0 })
+  let ipfsWas: NodeNotice['state'] | undefined
 
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
@@ -389,7 +400,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled)
+      case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled, nameKeeper.sites)
       case 'mount': {
         const choice = choiceIn(request)
         // A prove-now asks whether the name moved: no walk a front's question left a moment ago may answer it.
@@ -409,8 +420,17 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     routePorts,
     fingerprint: certificate.fingerprint,
     answer,
-    node: (notice) => { nodes.notice(notice) },
+    node: (notice) => {
+      nodes.notice(notice)
+      // A node that has just become ready may be a new one: it forgot the records it kept, so those sites keep are put to it again.
+      if (notice.node === IPFS_NODE_IDENTITY.name) {
+        if (notice.state === 'ready' && ipfsWas !== 'ready') nameKeeper.sites.nodeReady()
+        ipfsWas = notice.state
+      }
+    },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    ipfsKeepNames: (on) => { nameKeeper.switchTo(on) },
+    ipfsSiteNames: (on) => { nameKeeper.sites.switchTo(on) },
     nameSchemes: (schemes) => {
       learned.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)

@@ -30,7 +30,7 @@ announced to no one, until a site's announce has passed the checks of [`src/main
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
 branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
-(`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
+(`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
 budget and no one site can take it from the rest. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or

@@ -34,7 +34,6 @@ const depsOf = (node: Gateway): KeepDeps => ({
   node: { endpoint: node.url, partitionSalt: 'ab'.repeat(32), lookupService: false },
   link: { ensure: async () => {}, notice: () => {}, touch: () => {}, snapshot: () => ({ active: 0, bytes: 0 }), reading: (fetch: unknown) => fetch, writing: (fetch: unknown) => fetch } as never,
   send: async (url, init) => await fetch(url, init),
-  readBack: undefined as never,
   pinTurns: undefined as never,
   routeRefusal: () => undefined
 })

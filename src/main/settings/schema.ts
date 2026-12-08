@@ -131,6 +131,8 @@ const SPECS = {
   'web3.ipfsOpenPort': { kind: 'bool', default: true },
   // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },
+  // Whether the names a page read are kept findable by this computer (the signed record it checked, put to the network again every twelve hours while Orivon runs), so a name does not vanish after its publisher's computer went off. Off lets go of every one. Applied at once.
+  'web3.ipfsKeepReadNames': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
   'web3.scoreMix': { kind: 'bool', default: true },
   // The Web3 Score providers whose block list is not used, by the id of their row in Integrations, one per line. A provider that publishes a list has it used unless it is named here (docs/architecture/web3-score-provider.md section Block lists). Applied at once.

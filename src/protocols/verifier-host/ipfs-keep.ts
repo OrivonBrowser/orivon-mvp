@@ -76,6 +76,8 @@ export interface Prepared {
   readonly signal: AbortSignal
   /** Sends a request to the node's endpoint that changes, or lists, what it holds. */
   readonly write: WebFetch
+  /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
+  readonly advertised: readonly string[]
 }
 
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
@@ -90,13 +92,14 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   if (refusal !== undefined) return fail('unavailable', refusal)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  let advertised: readonly string[]
   try {
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature: the shell reads the second as a node that announces nothing, never the first.
     if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
-    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
     if (missing !== undefined) return fail('unavailable', lacksWords(missing))
   } catch (error) {
@@ -104,7 +107,7 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
     return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
   }
-  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
+  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send), advertised }
 }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value

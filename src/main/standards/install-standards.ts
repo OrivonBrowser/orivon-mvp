@@ -25,6 +25,7 @@ import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
+import { keptNames } from '../announce/kept-names-store.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/index.js'
@@ -140,6 +141,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // Whether a site keeps a folder is asked of the store the folder was kept in, as the site would ask it.
   const keeps = keepsRootThrough(standards.router.forBroker)
   installPublishGate(verifier, keeps, retirementsOf, answeredByMode)
+  // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
+  keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
@@ -148,7 +151,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, keeps, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // The signing sheet of a name system's call reads the addresses the announcer published for the site that asks.
-  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.addresses(call)))
+  seatPublishedAddresses(async (call) => spelledAsContenthash(await announcer.publishedAddresses(call)))
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env)]) {
     standards.providers.add(provider)
   }

@@ -164,6 +164,10 @@ export interface PublishingReading {
   readonly keys: Readonly<Record<string, number>>
   readonly names: Readonly<Record<string, number>>
   readonly lists: Readonly<Record<string, number>>
+  /** The puts of records sites handed in and the letting go of them, by how each ended (fixed words). */
+  readonly puts: Readonly<Record<string, number>>
+  /** How many names sites keep put again and how many sites keep one: counts, never a name or a site. */
+  readonly kept: { readonly names: number, readonly sites: number }
   /** The verdicts of the check before publishing by kind, for the calls that reached it. */
   readonly verdicts: Readonly<Record<string, number>>
   /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */

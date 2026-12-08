@@ -160,12 +160,12 @@ describe('the node\'s rows and the tunnel reads\' row follow their own rows and 
     installIpfsPacket(service)
     setGateways(service, 'on')
     expect(tunnelStates(service)).toEqual(['on'])
-    expect(nodeStates(service)).toEqual(['IPFS_0_1:on', 'IPFS_0_2:on'])
+    expect(nodeStates(service)).toEqual(['IPFS_0_1:on', 'IPFS_0_2:on', 'IPFS_0_3:on'])
     setRow(service, IPFS_NODE_ROW, 'ipfs', 'off')
-    expect(nodeStates(service)).toEqual(['IPFS_0_1:off', 'IPFS_0_2:off'])
+    expect(nodeStates(service)).toEqual(['IPFS_0_1:off', 'IPFS_0_2:off', 'IPFS_0_3:off'])
     expect(tunnelStates(service), 'the gateways row is still On').toEqual(['on'])
     setRow(service, IPFS_NODE_ROW, 'ipfs', 'on')
-    expect(nodeStates(service), 'the node row is On again').toEqual(['IPFS_0_1:on', 'IPFS_0_2:on'])
+    expect(nodeStates(service), 'the node row is On again').toEqual(['IPFS_0_1:on', 'IPFS_0_2:on', 'IPFS_0_3:on'])
   })
 
   it('still lets a node of another integration that the person turned On keep the node\'s row idle', () => {
@@ -179,7 +179,7 @@ describe('the node\'s rows and the tunnel reads\' row follow their own rows and 
     const theirs = service.entries().find((entry) => entry.type === 'network-node' && entry.declaration?.id === 'theirs')!
     expect(service.change((rows) => setState(rows, theirs, 'on')).ok).toBe(true)
     setRow(service, IPFS_NODE_ROW, 'ipfs', 'on')
-    expect(nodeStates(service)).toEqual(['IPFS_0_1:off', 'IPFS_0_2:on'])
+    expect(nodeStates(service)).toEqual(['IPFS_0_1:off', 'IPFS_0_2:on', 'IPFS_0_3:on'])
   })
 
   it('keeps each follower\'s record in a file of its own, and none for a private window', () => {

@@ -8,6 +8,7 @@ import { ipnsValidator } from 'ipns/validator'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { ResolutionError, SourceNotRunning } from '../resolution/records.js'
+import type { ResolutionFailure } from '../resolution/records.js'
 import type { Refusal } from '../resolution/providers.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure, TooLarge, askGateway, readCapped } from '../gateways/gateways.js'
@@ -31,18 +32,37 @@ export const IPNS_SETTLE_GRACE_MS = 1_500
 
 /** A record whose signature failed was forged or corrupted on the way; one that merely expired was not. */
 const FORGED = new Set(['SignatureVerificationError', 'InvalidEmbeddedPublicKeyError'])
+/** What the validator throws for a record whose signature checked and whose end has passed. */
+const ENDED = 'RecordExpiredError'
 
 export interface SequenceStore {
   highest: (key: string) => bigint | undefined
   record: (key: string, sequence: bigint) => void
   /** Drops every sequence remembered: the names a person read are not kept past a Clear. A store of one run only has nothing to drop. Throws when it could not drop what it kept in storage, which the next start reads again. */
   clear?: () => void
+  /** Called with each record a lookup returns, checked: for a holder that wants the signed bytes (to keep the name findable) and not only the sequence. */
+  seen?: (record: VerifiedIpnsRecord) => void
+}
+
+/**
+ * A lookup that found no record that checks, with what its sources said of it beyond the words: the newest record any source sent that was signed by the key and has
+ * ended (`ended`), and the sources that answered 404 (`notFoundBy`, each as it is named in `IpnsSources`; a name service is never one). A caller that must tell "no
+ * record" or "ended" from "nobody answered" reads these; any other takes it for the ResolutionError it is.
+ */
+export class IpnsLookupFailed extends ResolutionError {
+  constructor (failure: ResolutionFailure, message: string, sourceFault: boolean, readonly ended: { readonly sequence: bigint, readonly validUntil: number } | undefined, readonly notFoundBy: readonly string[]) {
+    super(failure, message, sourceFault)
+  }
 }
 
 export interface VerifiedIpnsRecord {
   readonly key: string
   readonly sequence: bigint
   readonly value: string
+  /** The record as its key signed it, which the checks above passed. */
+  readonly bytes: Uint8Array
+  /** When the record ends, in ms since the epoch. */
+  readonly validUntil: number
 }
 
 /** A w3name-style service's answer: `/name/<key>` returns JSON whose
@@ -122,6 +142,8 @@ export async function resolveIpnsKey (
   const recordTimeoutMs = limits.recordTimeoutMs ?? limits.blockTimeoutMs
   const floor = sequences.highest(key)
   const nameServices = new Set(sources.nameServices)
+  let ended: { sequence: bigint, validUntil: number } | undefined
+  const notFoundBy = new Set<string>()
 
   /** A source of the pool refused the connection, which its pool takes as its answer that it is not running. */
   let notRunning = false
@@ -131,6 +153,7 @@ export async function resolveIpnsKey (
       bytes = await readSource(source, nameServices.has(source) ? 'name-service' : 'gateway', sources, key, fetch, recordTimeoutMs, attemptSignal)
     } catch (error) {
       if (error instanceof GatewayFailure && error.refused) notRunning = true
+      if (error instanceof GatewayFailure && error.status === 404 && !nameServices.has(source)) notFoundBy.add(source)
       return { kind: 'failed', retryable: false, reason: (error as Error).message }
     }
     try {
@@ -143,13 +166,18 @@ export async function resolveIpnsKey (
         if (!nameServices.has(source)) sources.pool.refuse(source)
         return { kind: 'lied', reason: `${source}: ${(error as Error).message}` }
       }
+      // The validator checks the signature before the end, so a record that ended was signed by the key.
+      if (name === ENDED) {
+        const old = unmarshalIPNSRecord(bytes)
+        if (ended === undefined || old.sequence > ended.sequence) ended = { sequence: old.sequence, validUntil: Date.parse(old.validity) }
+      }
       return { kind: 'failed', retryable: false, reason: `${source}: ${(error as Error).message}` }
     }
     const record = unmarshalIPNSRecord(bytes)
     if (floor !== undefined && record.sequence < floor) {
       return { kind: 'failed', retryable: false, reason: `${source} offered sequence ${String(record.sequence)}, older than ${String(floor)} seen before` }
     }
-    return { kind: 'verified', value: { key, sequence: record.sequence, value: record.value } }
+    return { kind: 'verified', value: { key, sequence: record.sequence, value: record.value, bytes, validUntil: Date.parse(record.validity) } }
   }
 
   // Raced like a block, so a gateway that hangs costs the hedge delay, not its whole timeout.
@@ -165,12 +193,13 @@ export async function resolveIpnsKey (
   if (result.kind === 'fatal') throw result.error
   if (result.kind === 'verified') {
     sequences.record(key, result.value.sequence)
+    sequences.seen?.(result.value)
     return result.value
   }
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))
   // Nothing gave a record and a source that is not running was among those asked: no wait brings the record, which only a running source holds.
   if (notRunning && !result.lied && !rolledBack) throw new SourceNotRunning(`IPNS name ${key}: ${result.reasons.join('; ')}`)
-  throw new ResolutionError(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack)
+  throw new IpnsLookupFailed(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack, ended, [...notFoundBy])
 }
 
 /** Highest sequences for this session only; the verifier host supplies a persistent one. */

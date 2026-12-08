@@ -233,6 +233,37 @@
       "unprovide": "publish"
     }
   },
+  "IPFS_0_3": {
+    "functions": {
+      "add": "store",
+      "block": "read",
+      "get": "read",
+      "importBegin": "store",
+      "importChunk": "store",
+      "importEnd": "store",
+      "keyCreate": "address",
+      "keys": "address",
+      "nameGet": "read",
+      "nameKept": "address",
+      "namePublish": "address",
+      "namePut": "address",
+      "nameRecord": "read",
+      "nameUnkeep": "address",
+      "peerAddresses": "publish",
+      "pin": "store",
+      "pins": "store",
+      "previewInspect": "inspect",
+      "previewInspectFolder": "inspect",
+      "previewOpen": "preview",
+      "provide": "publish",
+      "providers": "read",
+      "published": "publish",
+      "resolve": "read",
+      "stat": "read",
+      "unpin": "store",
+      "unprovide": "publish"
+    }
+  },
   "LINK_PAYMENT_0_1": {
     "functions": {
       "read": "read"
@@ -338,6 +369,16 @@
     "functions": {
       "batches": "publish",
       "feedCreate": "publish",
+      "feedUpdate": "publish",
+      "get": "read",
+      "upload": "publish"
+    }
+  },
+  "SWARM_0_3": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedGet": "read",
       "feedUpdate": "publish",
       "get": "read",
       "upload": "publish"

@@ -25,6 +25,7 @@ import hoodiNet from './hoodi-net-0-1.json'
 import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
 import ipfs2 from './ipfs-0-2.json'
+import ipfs3 from './ipfs-0-3.json'
 import linkPayment from './link-payment-0-1.json'
 import llm from './llm-0-1.json'
 import names from './names-0-1.json'
@@ -39,6 +40,7 @@ import protocol from './protocol-0-1.json'
 import sepoliaNet from './sepolia-net-0-1.json'
 import swarm from './swarm-0-1.json'
 import swarm2 from './swarm-0-2.json'
+import swarm3 from './swarm-0-3.json'
 import thornodeNet from './thornode-net-0-1.json'
 import web3Score from './web3-score-0-1.json'
 import webFetch from './web-fetch-0-1.json'
@@ -46,7 +48,7 @@ import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
+  web3Score, ipfs, ipfs2, ipfs3, swarm, swarm2, swarm3, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
   eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment
 ] as unknown as readonly StandardModule[]
 
@@ -72,6 +74,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '5d3b447ce23339129229ef522ad71d2366f749ca1bbd115a8c0116b9e6b39855',
   IPFS_0_2: '1a17c825b3bcace8ec79d1153fb8ff6093a4dc77cee2ccc28f942a4fe81adf0c',
+  IPFS_0_3: 'c3792c171ca9141b1b9b3b1c4952e4b295982290f475f0fa1be1aeea539546ce',
   LINK_PAYMENT_0_1: 'e2e14a4d06e8f6e8e998f909095f10d4215ce91627154ecae0a0deb03616fe11',
   LLM_0_1: '96429512803b21e70962b910f652891f227c7b53f83d5b24078858c65ade2eb1',
   NAMES_0_1: 'b8831a83eebad06cef5fa828ef504c31009e8d9a9b3055f0387d25085a3e1d31',
@@ -86,6 +89,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   SEPOLIA_NET_0_1: 'e8a2723088d08a3ec921a835e254c1802ca5d87c594b7414e20d7a9ed636f8e6',
   SWARM_0_1: '4810f8b8db176c0928cc59eae398c7df98aa1234404f1986a1227eb9380cb99b',
   SWARM_0_2: '76112c648ba30e8064c8800ad591f8839e65594b6d2e9be666a9d8a5b1c93b69',
+  SWARM_0_3: 'b411ca7d78c80f208588e7b2a466ab1c5d57fdf000f11acfab05f42122000a65',
   THORNODE_NET_0_1: '8c4957542acb0fbf980c94ca192298e0e12126635e548cfeecfcaff526cf08fa',
   WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f',
   WEB_FETCH_0_1: '7d9c91cf384dec906a33a0d2c88c99ba1b82398f4500cb541a9b7c7c88fe3dfd',

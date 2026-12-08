@@ -74,23 +74,32 @@ export interface Prepared {
   readonly endpoint: string
   readonly headers: Readonly<Record<string, string>>
   readonly signal: AbortSignal
+  /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
+  readonly advertised: readonly string[]
+}
+
+export interface PrepareOptions {
+  /** The request is a question to the network and no site's: the node is sent no space, so it keeps nothing under one, and a call that names none is served. */
+  readonly anonymous?: true
 }
 
 /** The time a request may take: what its caller was given, and never more than the page waits for the node. */
 const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
 
 /** The node, up and able to do every one of `features`, or the reply that says it is not. Every request made through the result ends when the time the caller was given passes or `cancelled` fires. */
-export async function prepare (deps: KeepDeps, space: string, features: NodeFeature | readonly NodeFeature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
-  if (!SPACE.test(space)) return fail('refused', 'a node keeps content only in the space of the site that asks')
+export async function prepare (deps: KeepDeps, space: string | undefined, features: NodeFeature | readonly NodeFeature[], cancelled: AbortSignal | undefined, deadlineMs?: number, options: PrepareOptions = {}): Promise<Prepared | CodeReply<never>> {
+  const anonymous = options.anonymous === true
+  if (!(anonymous && space === undefined) && (space === undefined || !SPACE.test(space))) return fail('refused', 'a node keeps content only in the space of the site that asks')
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  let advertised: readonly string[]
   try {
     // The connection wakes the node when it sleeps: the page takes the first connection it is given and runs the component for it.
     const health = await deps.send(`${deps.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature.
     if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
-    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
     if (missing !== undefined) return fail('unavailable', lacksWords(missing))
     deps.readied?.()
@@ -99,7 +108,7 @@ export async function prepare (deps: KeepDeps, space: string, features: NodeFeat
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
     return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
   }
-  return { endpoint: deps.endpoint, headers: { [PARTITION_HEADER]: space }, signal }
+  return { endpoint: deps.endpoint, headers: anonymous || space === undefined ? {} : { [PARTITION_HEADER]: space }, signal, advertised }
 }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
