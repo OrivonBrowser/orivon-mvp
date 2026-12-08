@@ -9,11 +9,12 @@ import { checkedAddressContent } from './content-evidence.js'
 import type { LoadedFrom, NameEvidence } from './name-evidence.js'
 import { ago } from './status-view.js'
 
-/** The page an integration served: the scheme it claims, the name in its own spelling, and the integration by the name the person reads it under. */
+/** The page an integration served: the scheme it claims, the name in its own spelling, and the integration by the name the person reads it under; `mountedBy`, the integration whose row made the mount, when that is not the one that served the document. */
 export interface ServedPage {
   readonly scheme: string
   readonly name: string
   readonly integration: string
+  readonly mountedBy?: string
 }
 
 /** What a mount through a claimed scheme's row reports: its identity when the row gave one. */
@@ -23,12 +24,13 @@ function identityOf (provenance: SiteProvenance): string | undefined {
 
 /**
  * What a mount says, read for a document an integration served: the mount's own when that integration made it, and for a document another row served (the scheme
- * is served by a different row now) the document's integration, with none of the mount's identity and none of its check, since the mount belongs to the row that made it.
+ * is served by a different row now) the document's integration, with none of the mount's identity and none of its check, since the mount belongs to the row that made it. A check the mount failed is kept: a page
+ * any of whose files failed its check is never shown above Level 1, and the document's other files may still come from the mount.
  */
 export function provenanceOfDocument (mount: SiteProvenance, document: ServingIntegration | undefined): SiteProvenance {
   if (document === undefined || document.row === (mount.servedFrom?.source ?? mount.source?.id)) return mount
   const { root: _theMountsOwn, ...rest } = mount
-  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked' }, ddoc: { status: 'unchecked', refusals: [] } }
+  return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked' }, ddoc: mount.ddoc.status === 'failed' ? mount.ddoc : { status: 'unchecked', refusals: [] } }
 }
 
 /**
@@ -73,7 +75,7 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
       { term: 'Address', value: address },
       ...(identity === undefined ? [] : [{ term: 'Mount reads', value: identity }]),
       { term: 'Checked', value: checkedBy === undefined ? `${when}: the shape and bounds of each answer, never the bytes` : `${when}: the shape and bounds of each answer, and every byte against the address by the word of ${checkedBy.name}` },
-      ...(failed === undefined ? [] : [{ term: 'Refused', value: `${String(provenance.ddoc.refusals.length)} response(s) from ${page.integration} failed their check and were not used` }]),
+      ...(failed === undefined ? [] : [{ term: 'Refused', value: `${String(provenance.ddoc.refusals.length)} response(s) from ${page.mountedBy ?? page.integration} failed their check and were not used` }]),
       ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
     ]
   }

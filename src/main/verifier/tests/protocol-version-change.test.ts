@@ -92,7 +92,7 @@ describe('a row updated to other files while a tab shows what its older version 
     const serving = servingIntegrationOf(`${PAGE}/`)
     rig.update()
     const after = rig.handle()
-    const mount = { host: 'hello.mynet.orivon', resolver: after, source: { id: after, name: 'MYNET' }, root: { identity: 'mynet:new' }, servedFrom: { source: after, checks: 'unchecked' } } as unknown as SiteProvenance
+    const mount = { host: 'hello.mynet.orivon', resolver: after, source: { id: after, name: 'MYNET' }, root: { identity: 'mynet:new' }, ddoc: { status: 'unchecked', refusals: [] }, servedFrom: { source: after, checks: 'unchecked' } } as unknown as SiteProvenance
     const read = provenanceOfDocument(mount, serving)
     expect(serving?.row).toBe(before)
     expect(serving?.name).toMatch(/^MYNET from /)
