@@ -6,6 +6,7 @@
 
 import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
 import { closedNamespaceWords } from './closed-namespace.js'
+import { waitWhileClosed } from './closed-namespace-wait.js'
 import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
@@ -14,7 +15,6 @@ import { GatewaysOffered, IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, Res
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { openStep } from './resolution/progress.js'
-import type { StepHandle } from './resolution/progress.js'
 import { readPointerOf } from './resolution/record-address.js'
 import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
@@ -289,33 +289,6 @@ export class ProtocolRegistry {
     return [...this.resolvers.filter((each) => each.namespaces.includes(namespace)), ...live === undefined ? [] : [live]].find((resolver) => resolver.closed?.() !== undefined)
   }
 
-  /**
-   * Holds a load or a read of a name under a namespace that is closed only while the name resolver for it is being added, until the rows change so that a resolver can ask it or the install
-   * ends refused or given up: the registry then goes on, and a namespace still closed is refused in its own words. Held no longer than `signal`, the deadline of the load or call that asked;
-   * a call that names none does not wait. The wait is a step of the load, so a report says that it waited and for how long, and nothing is looked up anywhere else meanwhile.
-   */
-  private async whileAdding (namespace: Namespace, signal: AbortSignal | undefined, progress: LoadProgress | undefined): Promise<void> {
-    if (signal === undefined) return
-    let step: StepHandle | undefined
-    let waited = false
-    try {
-      while (!signal.aborted && this.resolversFor(namespace).length === 0) {
-        const holding = this.closedBy(namespace)?.awaitsOpening?.(signal)
-        if (holding === undefined) return
-        if (!waited) {
-          waited = true
-          step = openStep(progress, { stage: 'name', by: 'Name resolver', label: 'Waiting for the name resolver to be added' })
-        }
-        await holding
-      }
-    } finally {
-      if (waited) {
-        if (this.resolversFor(namespace).length > 0) step?.done('its name resolver was added')
-        else step?.failed('its name resolver was not added in time')
-      }
-    }
-  }
-
   /** Whether any resolver answers the namespace this host is in. */
   handles (host: string): boolean {
     const served = this.addresses.servedName(host)
@@ -333,7 +306,8 @@ export class ProtocolRegistry {
   /** `progress` lists a name step for each resolver tried, each handed the report of its own; `options` is handed to each resolver as it is. */
   async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress, options?: ResolveOptions): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
-    if (served !== undefined) await this.whileAdding(served.namespace, signal, progress)
+    // A namespace closed while its name resolver is being added holds the name until it is, within `signal`.
+    if (served !== undefined) await waitWhileClosed({ canAsk: () => this.resolversFor(served.namespace).length > 0, closedBy: () => this.closedBy(served.namespace) }, signal, progress)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
     if (served === undefined || candidates.length === 0) {
       // A namespace the router keeps closed for a resolver not added yet is no namespace "no resolver is on" for: the name may well have a record.
