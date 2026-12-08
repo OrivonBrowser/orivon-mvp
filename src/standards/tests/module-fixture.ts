@@ -222,3 +222,37 @@ export function meteredInputModuleJson (): Record<string, any> {
   module.functions.respond.result.item = { kind: 'object', fields: { text: { kind: 'string', maxLength: 1000 }, usage }, optional: ['text', 'usage'] }
   return module
 }
+
+/** A module whose `publish` group the person confirms for each call of `announce` (naming an address), and not for `listed` or `watch`. */
+export function confirmedModuleJson (): Record<string, any> {
+  return JSON.parse(JSON.stringify({
+    format: 'orivon-standard/1',
+    code: 'FIXTURE_PUBLISH_0_1',
+    kind: 'network-node',
+    title: 'Fixture publishing',
+    waitWords: 'your fixture node',
+    description: 'Announce a folder a site keeps, and list what it announced.',
+    groups: {
+      publish: {
+        words: 'Publish files from this computer',
+        risk: 6,
+        section: 'write',
+        learns: 'which folders the site announces',
+        privacy: 'that this computer serves these files',
+        confirmEachCall: { functions: ['announce'], address: 'address', scan: true }
+      }
+    },
+    functions: {
+      announce: {
+        group: 'publish',
+        args: [{ name: 'address', type: { kind: 'string', maxLength: 200 } }, { name: 'label', type: { kind: 'string', maxLength: 64 }, optional: true }],
+        result: { kind: 'boolean' },
+        deadlineMs: 30000,
+        effect: 'network'
+      },
+      listed: { group: 'publish', args: [], result: { kind: 'array', maxItems: 16, items: { kind: 'string', maxLength: 200 } }, deadlineMs: 5000, effect: 'local' },
+      watch: { group: 'publish', args: [], result: { kind: 'stream', item: { kind: 'string', maxLength: 64 }, final: { kind: 'boolean' } }, deadlineMs: 5000, effect: 'network' }
+    },
+    behaviour: { text: 'announce answers true.', vectors: [] }
+  }))
+}
