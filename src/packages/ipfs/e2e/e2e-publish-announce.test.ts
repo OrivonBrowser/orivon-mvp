@@ -18,7 +18,7 @@ import type { KeepingReading } from '../../../main/announce/publishing-hold.js'
 import type { AnnouncingReading } from '../../../main/announce/stats.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork, PLAIN_START_FEATURES, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
@@ -336,7 +336,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a f
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while neither a relay nor the router\'s port is a way to be reached, and the page can learn why', async () => {
+it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while neither a relay nor the router\'s port is a way to be reached, and the page can learn why: a key needs no way, naming a folder that is not announced does', async () => {
   const start = await reading()
   const { site, view } = await newSite('announce-no-way')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no way</title>' })
@@ -344,7 +344,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   await setSetting('web3.ipfsOpenPort', false)
   try {
     expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
-    expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toMatchObject({ ok: true, value: { label: 'no-way', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
     expect(await callOnce(site, view, 'namePublish', ['no-way', cid])).toEqual({ ok: false, code: 'unavailable' })
     expect(await questionGone(app)).toBe(true)
     expect(await peerHas(cid)).toBe(false)
@@ -353,7 +353,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
     expect(counts.relaySet).toBe(false)
     expect(counts.reach).toMatchObject({ portOpening: false, reach: 'unreachable', reason: 'no-port-mapping' })
     expect(gained(start, counts, 'announces')).toEqual({ 'no-way': 1 })
-    expect(gained(start, counts, 'keys')).toEqual({ 'no-way': 1 })
+    expect(gained(start, counts, 'keys')).toEqual({ made: 1 })
     expect(gained(start, counts, 'names')).toEqual({ 'no-way': 1 })
     expect(JSON.stringify(counts)).not.toMatch(/93\.184|12D3Koo/)
   } finally {
@@ -361,6 +361,45 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
     await setSetting('web3.ipfsOpenPort', true)
   }
   expect((await reading()).relaySet).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s first yes, with no way to be reached and a node that was not started to announce, and names a folder after the check and the yes once there is a way', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('keys-before-the-yes')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>before the yes</title>' })
+  // The node as it runs until the person says yes: its keys and its puts answer, and nothing announces.
+  node.setFeatures(PLAIN_START_FEATURES)
+  await setSetting('web3.ipfsPublishRelay', '')
+  await setSetting('web3.ipfsOpenPort', false)
+  try {
+    const made = await callOnce(site, view, 'keyCreate', ['early'])
+    expect(made).toMatchObject({ ok: true, value: { label: 'early', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
+    const name = ((made as { value: { name: string } }).value).name
+    expect(await callOnce(site, view, 'keyCreate', ['early'])).toMatchObject({ ok: true, value: { label: 'early', name } })
+    // A folder that is not announced needs a way to be named, and none is set: nothing is asked and nothing is put.
+    expect(await callOnce(site, view, 'namePublish', ['early', cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await questionGone(app)).toBe(true)
+    expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(404)
+
+    // With the router's port as a way, the same call asks the check and the yes of an announce, and names the folder.
+    await setSetting('web3.ipfsOpenPort', true)
+    const named = await callAnswering(site, view, 'namePublish', ['early', cid], 'Publish')
+    expect(named.said.title).toBe('Publish this site?')
+    expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1 } })
+    const resolved = await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)
+    expect(resolved.status).toBe(200)
+    expect(unmarshalIPNSRecord(new Uint8Array(await resolved.arrayBuffer())).value).toBe(`/ipfs/${cid}`)
+
+    const counts = await reading()
+    expect(gained(start, counts, 'keys')).toEqual({ made: 2 })
+    expect(gained(start, counts, 'names')).toEqual({ 'no-way': 1, ok: 1 })
+    expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|early/)
+  } finally {
+    node.setFeatures(FEATURES)
+    await setSetting('web3.ipfsPublishRelay', RELAY)
+    await setSetting('web3.ipfsOpenPort', true)
+  }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

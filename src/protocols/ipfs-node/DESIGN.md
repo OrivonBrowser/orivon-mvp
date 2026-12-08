@@ -14,8 +14,8 @@ page is never handed a list of the node's choosing without limit.
 record somebody else signed (`/orivon/ipns/put`, `/orivon/ipns/kept`), say who provides a content id (`/orivon/providers/<cid>`) and report the node's state (`/orivon/publishing`) need no listener and no way to be
 reached, and the pinned build answers them on a start without `--publish`; a lookup of a name's record answers 404 only when the lookup finished (`ipns-not-found-checked`). So a site that makes a key, lists
 its keys or puts a name before the person has said yes to publishing is answered by a node that already holds its keys, and the key it made is the one a later start opens, publishing or not, when the secret store
-keeps the secret. `keyedStartOf` in [`config.ts`](config.ts) decides it from the manifest's `sealed-keys` and the person's announce switch, and `ipfsNodeSecret` in `src/main/verifier/ipfs-node-subsystem.ts` asks
-the secret store by the same function, so the two cannot disagree. The cost is that the system's secret store is asked at the node's first start, not at the first publish; a start with announcing switched off is
+keeps the secret. `keyedStartOf` in [`config.ts`](../../packages/ipfs/node/config.ts) decides it from the manifest's `sealed-keys` and the person's announce switch, and `startSecretOf` in [`secret.ts`](../../packages/ipfs/node/secret.ts) asks
+the keyring by the same function, so the two cannot disagree. The cost is that the system's secret store is asked at the node's first start, not at the first publish; a start with announcing switched off is
 given no key argument and asks nothing.
 
 **The words the node advertises depend on the start, and the host reads them before each request.** A start without `--publish` advertises `add`, `pin`, `car`, `ipns`, `sealed-keys`, `providers`, `ipns-put`,

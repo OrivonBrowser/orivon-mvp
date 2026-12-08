@@ -144,15 +144,18 @@ describe('installing the standards', () => {
     expect(await code(standards.useRouter.call(call('PAY_0_1', 'request'), never))).toBe('unavailable')
   })
 
-  it('answers the publish and address groups through the browser\'s own provider, which announces nothing while no relay is set', async () => {
+  it('answers the publish and address groups through the browser\'s own provider, which announces nothing while no relay is set, and leaves a key to the node, which needs no way to make one', async () => {
     const { standards, verifier } = setup()
     const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
     const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     expect(standards.useRouter.hasProvider('IPFS_0_2', SITE)).toBe(true)
     expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', [cid]), never))).toBe('unavailable')
-    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'keyCreate', ['site']), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', ['not a content id']), never))).toBe('invalid')
     expect(verifier.verifierIpfsPublish).not.toHaveBeenCalled()
+    // No way to be reached is no reason to refuse a key: the call goes to the node, which here says it cannot (the stand-in's only answer).
+    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'keyCreate', ['site']), never))).toBe('unavailable')
+    expect(verifier.verifierIpfsPublish).toHaveBeenCalledTimes(1)
+    expect(verifier.verifierIpfsPublish).toHaveBeenCalledWith(expect.any(String), { op: 'key-create', label: 'site' }, expect.any(Number), expect.anything(), expect.anything(), undefined)
   })
 
   it('refuses to run before the standards have started, and a second time', () => {

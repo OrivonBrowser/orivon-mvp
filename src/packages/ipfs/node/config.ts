@@ -81,7 +81,7 @@ export function publishPlanOf (options: LocalNodeConfig['options'], routed?: boo
  * Whether this start keeps keys: the build says it keeps them sealed (`sealed-keys`) and the person has not switched announcing off. It does not depend on a way to be
  * reached or on a person's yes to publishing: the key routes, the put of a record somebody else signed and the checked 404 answer on a node started without `--publish`, so a
  * site that makes a key, lists its keys or puts a name before it has published anything is answered by a node that already holds its keys. The key argument is therefore given
- * to every start of such a build, and main asks the secret store for the same starts and no others (`ipfsNodeSecret`), so the two cannot disagree. A publishing start is
+ * to every start of such a build, and the node's page asks the keyring for the same starts and no others (`startSecretOf` in `secret.ts`), so the two cannot disagree. A publishing start is
  * always a keyed one.
  */
 export function keyedStartOf (options: LocalNodeConfig['options']): boolean {

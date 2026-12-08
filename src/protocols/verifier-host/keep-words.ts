@@ -1,9 +1,9 @@
 // What a page is told when the node that keeps and announces its folders cannot do what it asked, in a closed set of sentences. The router gives every
 // `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's own provider says (`../../main/standards/failure-words.ts`),
-// because a site can act on them: show the person the setting to turn on, or offer the bytes instead of a content id. The host gives four of them as the
-// `reason` of the failure it answers and the shell passes a reason on only when it is exactly one of these, or begins with `NODE_DOWN_WORDS`, whose tail is
-// the node's own detail and stays in the host's reply; the announcer says the other two of its own switches. Nothing here names a content id, a key, a
-// name, an address or a path.
+// because a site can act on them: show the person the setting to turn on, offer the bytes instead of a content id, or ask again when the node is free. The
+// host gives seven of them as the `reason` of the failure it answers and the shell passes a reason on only when it is exactly one of these, or begins with
+// `NODE_DOWN_WORDS`, whose tail is the node's own detail and stays in the host's reply; the announcer says the other two of its own switches. Nothing here
+// names a content id, a key, a name, an address or a path.
 
 /** Visitors have no way to reach this computer: the router's port is switched off and no relay is named. */
 export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
@@ -38,10 +38,19 @@ export const NODE_FEATURES_HEADER = 'x-orivon-node-features'
  */
 export const lacksWords = (feature: NodeFeature): string => `this IPFS node cannot ${FEATURE_VERBS[feature]}: it does not advertise that in ${NODE_FEATURES_HEADER}`
 
-const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS])
+/** The node failed while keeping the content, for a reason that is this computer's (its block store, an address it was given), which is no sign that the network lacks the content. */
+export const NODE_FAULT_WORDS = 'the IPFS node Orivon runs on this computer failed while keeping that content, a fault of this computer (its store or an address it was given) and not of the network'
+
+/** The node keeps one thing at a time and is keeping other content now: a page that asks again once that is done is served. */
+export const NODE_BUSY_WORDS = 'the IPFS node Orivon runs on this computer is keeping other content and keeps one thing at a time: ask again when it is done'
+
+/** A block of the content is hashed or encoded in a way the node does not read, so it can neither check the block nor follow the content: asking again changes nothing. */
+export const CANNOT_KEEP_WORDS = 'the IPFS node Orivon runs on this computer cannot keep that content: a block of it is hashed or encoded in a way the node cannot check or read'
+
+const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS])
 
 /** Every sentence the browser's own provider of the node says to a page. */
-export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS]
+export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]
 
 /** The words a page may be told for a host's reason: the reason itself when it is one of the set, `NODE_DOWN_WORDS` for one that begins with it, else none. */
 export function keepWordsOf (reason: string): string | undefined {

@@ -8,7 +8,7 @@ import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { DataGatherer } from '../../../protocols/resolution/providers.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
-import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_ADD_BYTES, MAX_IMPORT_BYTES, MAX_PINS } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { IpfsImport, IpfsPin } from '../../../protocols/verifier-host/keep-protocol.js'
@@ -132,8 +132,19 @@ export async function statusFailure (response: Response, what: string): Promise<
   return fail('unavailable', `the node answered ${String(status)} to ${what}`)
 }
 
-/** What a node's status says about a pin that did not succeed: a block it could not find (404) or a fetch, or the whole pin, that ran out of time (504) is content it could not fetch, which a site can say. */
+/** The node's answers to a pin that say what a site can act on, apart from the network lacking the content: its own fault (500), a pin already running (429), a block it cannot check or read (400). */
+const PIN_STATUS_WORDS: ReadonlyMap<number, string> = new Map([[500, NODE_FAULT_WORDS], [429, NODE_BUSY_WORDS], [400, CANNOT_KEEP_WORDS]])
+
+/**
+ * What a node's status says about a pin that did not succeed: no block that landed in its stall window, or no provider at all (404), or a pin that ended for want of blocks or ran out of time (504), is content it could
+ * not fetch, which a site can say. A 500 is the node's own store or an address it was given, a fault of this computer and not missing content, so it is told as that, and a 429 and a 400 each in words of their own.
+ */
 async function pinFailure (response: Response): Promise<CodeReply<never>> {
+  const words = PIN_STATUS_WORDS.get(response.status)
+  if (words !== undefined) {
+    await response.body?.cancel()
+    return fail('unavailable', words)
+  }
   const failed = await statusFailure(response, 'the content')
   if (failed.failure === 'not-found') return fail('not-found', NOT_ON_NETWORK_WORDS)
   return response.status === 504 ? fail('unavailable', NOT_ON_NETWORK_WORDS) : failed

@@ -28,7 +28,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `integrations-punch` at `7ec82f0` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys and punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
@@ -56,10 +56,10 @@ a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, 
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
 
-**A publishing node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
+**A node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
-hexadecimal characters; `KEY_SECRET` in [`config.ts`](../../packages/ipfs/node/config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a node that publishes
-takes exactly one of the two. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
+hexadecimal characters; `KEY_SECRET` in [`config.ts`](../../packages/ipfs/node/config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
+takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
 (`secrets`); the secret reaches the arguments of
 this start and nowhere else. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
@@ -75,7 +75,7 @@ so the node renews them only while it runs: a root is announced again every 12 h
 the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
 published site, nearly all of it the hourly refresh of the routing table. Announcing reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
 [`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
-argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
+argument, and the page does not ask the keyring. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
@@ -135,13 +135,12 @@ to count, so there is nothing to wait for beyond that.
 one TCP listener on its loopback address, and while it publishes through the router's port a second one on every interface, on that port alone
 ([`../local-node/node-net.ts`](../local-node/node-net.ts) refuses any other), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it publishes. Its own bounds on connections: at most 64
+`-journal` file (SQLite, the block store capped inside the node: 8 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it keeps keys. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
-are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
-`blocks.db.lock` beside it, and a node killed in the middle of a write leaves that directory, after which every start fails with
-"database is locked"; `prepareDataDir` takes it away at each start, which is safe because the supervisor starts the next
-process only after the last has exited.
+are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite locks the database with a directory
+`blocks.db.lock` beside it, which the node holds for its whole run, so a node that ends without closing its store always leaves it;
+`prepareDataDir` takes it away at each start ([`DESIGN.md`](DESIGN.md)).
 
 **The store is keyed by partition.** The verifier sends `x-orivon-partition` (`PARTITION_HEADER`) on every read:
 `base64url(sha256(salt || partition))`, 43 characters, with a per-profile random salt that only the verifier host

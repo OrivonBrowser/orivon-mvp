@@ -12,11 +12,21 @@ import * as dagPb from '@ipld/dag-pb'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
-import { sha256 } from 'multiformats/hashes/sha2'
+import { readCar } from './car-reader.mjs'
 
 const HOST = '127.0.0.1'
 /** The address a provided root says it can be fetched from, as the node names one (a circuit through the relay the person set). */
 export const FIXTURE_ORIGIN = '/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja/p2p-circuit/p2p/12D3KooWRBhwfeP2Y4TCx1SvPqJGdfPpDGPZy1BnrrHKYCbPAYuR'
+
+/**
+ * What Orivon's IPFS node advertises in `x-orivon-node-features` on a start without `--publish` and with a key argument, which is every start of its pinned build: it
+ * adds, pins and imports, keeps keys sealed and names with them, keeps a record somebody else signed, says who provides a content id and that a name has no record
+ * only when it looked, makes a record valid for a lifetime, and answers the publish of a name its key signs before the walk has finished. It has no announce routes and cannot be dialled, so it names neither `provide` nor `addresses`.
+ */
+export const PLAIN_START_FEATURES = 'add,pin,car,ipns,sealed-keys,providers,ipns-put,ipns-not-found-checked,ipns-put-once,ipns-put-background,ipns-lifetime,ipns-publish-background'
+
+/** What the same node advertises once it is started with `--publish` (and, to punch a hole, `--punch-port`): the words above and the announce routes, the address it can be dialled at and `punch`. */
+export const PUBLISHING_START_FEATURES = `${PLAIN_START_FEATURES},provide,addresses,punch`
 
 /**
  * The part of the network a published site reaches, as one object that several fixture nodes share: the blocks of every root a node announces
@@ -26,64 +36,6 @@ export const FIXTURE_ORIGIN = '/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWT1YgJCM1X5d
  */
 export function createFixtureNetwork () {
   return { blocks: new Map(), records: new Map(), announced: new Map() }
-}
-
-/** One varint of a CAR and the offset after it. */
-function readVarint (bytes, from) {
-  let value = 0
-  for (let at = 0; at < 9; at += 1) {
-    const byte = bytes[from + at]
-    if (byte === undefined) throw new Error('a varint is cut short')
-    value += (byte & 0x7f) * 2 ** (7 * at)
-    if ((byte & 0x80) === 0) return { value, next: from + at + 1 }
-  }
-  throw new Error('a varint is too long')
-}
-
-/** A dag-cbor value of the kinds a CAR header holds (unsigned integers, byte strings, text, arrays, maps and CID tags), and the offset after it; a CID is `{ cid }`. */
-function readCbor (bytes, from) {
-  const head = bytes[from]
-  const type = head >> 5
-  const info = head & 0x1f
-  let at = from + 1
-  let length = info
-  if (info === 24) { length = bytes[at]; at += 1 } else if (info > 24) throw new Error('a length this reader does not take')
-  if (type === 0) return { value: length, next: at }
-  if (type === 2) return { value: bytes.subarray(at, at + length), next: at + length }
-  if (type === 3) return { value: new TextDecoder().decode(bytes.subarray(at, at + length)), next: at + length }
-  if (type === 4) {
-    const items = []
-    for (let index = 0; index < length; index += 1) { const item = readCbor(bytes, at); items.push(item.value); at = item.next }
-    return { value: items, next: at }
-  }
-  if (type === 5) {
-    const map = {}
-    for (let index = 0; index < length; index += 1) { const key = readCbor(bytes, at); const item = readCbor(bytes, key.next); map[key.value] = item.value; at = item.next }
-    return { value: map, next: at }
-  }
-  if (type === 6 && length === 42) {
-    const inner = readCbor(bytes, at)
-    return { value: { cid: CID.decode(inner.value.subarray(1)) }, next: inner.next }
-  }
-  throw new Error('a value this reader does not take')
-}
-
-/** A CAR v1 read whole: its one root, and every block checked against its CID. Throws on anything else. */
-async function readCar (bytes) {
-  const header = readVarint(bytes, 0)
-  const decoded = readCbor(bytes, header.next).value
-  if (decoded.version !== 1 || !Array.isArray(decoded.roots) || decoded.roots.length !== 1) throw new Error('the CAR must be a v1 with one root')
-  const sections = new Map()
-  let at = header.next + header.value
-  while (at < bytes.length) {
-    const length = readVarint(bytes, at)
-    const section = bytes.subarray(length.next, length.next + length.value)
-    const [cid, data] = CID.decodeFirst(section)
-    if (!(await sha256.digest(data)).bytes.every((byte, index) => byte === cid.multihash.bytes[index])) throw new Error('a block is not its CID')
-    sections.set(cid.toString(), data)
-    at = length.next + length.value
-  }
-  return { root: decoded.roots[0].cid.toString(), sections }
 }
 
 /**
