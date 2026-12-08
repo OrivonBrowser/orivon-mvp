@@ -155,6 +155,8 @@ export interface ServedEvidence {
   readonly integration: string
   /** What the integration said one load of the page reads (a block, a version, a root), when it said. */
   readonly identity?: string
+  /** A file of the page the browser refused as failing its check, whatever the integration said of the rest: the page is shown no higher than Level 1. */
+  readonly failedResource?: string
 }
 
 /** Whether the evidence names the content outright, by a CID or a hash tree, so that it is the same files wherever they are served from. */
@@ -182,10 +184,12 @@ export interface WebsiteLevel {
   readonly assessable: Assessable | undefined
 }
 
+/** Level 1, for a page one of whose files failed its check: whoever read the page, and however it is known. */
+const failedCheckLevel = (resource: string): { level: ObservedLevel, because: string } =>
+  ({ level: 1, because: `A file of this site failed its check from every source and was not shown (${resource}). Someone may be tampering with it.` })
+
 function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): { level: ObservedLevel, because: string } {
-  if (content.failedResource !== undefined) {
-    return { level: 1, because: `A file of this site failed its check from every source and was not shown (${content.failedResource}). Someone may be tampering with it.` }
-  }
+  if (content.failedResource !== undefined) return failedCheckLevel(content.failedResource)
   const checked = content.source === 'live' ? 'Every file shown was checked' : 'Every file was checked, when it was kept offline,'
   if (content.unprovenBy !== undefined) {
     const node = content.unprovenBy
@@ -216,6 +220,7 @@ function serverLevel (content: ServerEvidence): { level: ObservedLevel, because:
 }
 
 function servedLevel (content: ServedEvidence): { level: ObservedLevel, because: string } {
+  if (content.failedResource !== undefined) return failedCheckLevel(content.failedResource)
   return { level: 2, because: `${content.integration} served this page for ${content.address}. Orivon checked the shape and bounds of every answer and set the page's security headers; the bytes are the integration's word, so the Web3 Score of the integration is what vouches for them.` }
 }
 
