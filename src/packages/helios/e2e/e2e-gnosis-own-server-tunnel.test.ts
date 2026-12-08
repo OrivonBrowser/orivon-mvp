@@ -25,13 +25,24 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The words of the package's card in the Available networks popup: what a person reads of the client's state, which a failing client puts there with its reason. Empty while the card is not drawn. */
+const popupOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed())
+
+/**
+ * The words of the package's card in the Available networks popup: what a person reads of the client's state, which a failing client puts there with its reason. The popup is opened once and read
+ * as it stands (a second press of the button would close it); a read of a popup that closed meanwhile says nothing, and the next one opens it again.
+ */
 async function statusWords (app: ElectronApplication): Promise<string> {
-  await findChrome(app).click('#networks-btn')
-  let panel: Page | undefined
-  await waitFor(() => { panel = app.windows().find((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed()); return panel !== undefined })
-  if (panel === undefined) throw new Error('the Available networks popup did not open')
-  return await evaluateRetrying(panel, () => document.querySelector('.integration-card[data-id^="https://helios.orivon.eth#"]')?.textContent ?? '')
+  if (popupOf(app) === undefined) {
+    await findChrome(app).click('#networks-btn')
+    await waitFor(() => popupOf(app) !== undefined)
+  }
+  const panel = popupOf(app)
+  if (panel === undefined) return ''
+  try {
+    return await evaluateRetrying(panel, () => document.querySelector('.integration-card[data-id^="https://helios.orivon.eth#"]')?.textContent ?? '')
+  } catch {
+    return ''
+  }
 }
 
 it('reads the person\'s own Gnosis Chain server on this computer and not through the tunnel the nodes follow, and shows its key nowhere', async () => {
