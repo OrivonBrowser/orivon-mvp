@@ -1,7 +1,7 @@
 # `src/contracts/`: the durable interface
 
 **What lives here.** The complete `orivon.*` surface that apps program against, as TypeScript
-types. Twenty-three files, and reading them in order (`errors` -> `handles` -> `manifest` -> `embed` -> `integrations` ->
+types. Twenty-four files, and reading them in order (`errors` -> `handles` -> `manifest` -> `manifest-net` -> `embed` -> `integrations` ->
 `account-descriptors` -> `integration-protocols` -> `name-gateways` -> `integration-search` -> `capability-api` -> `net-options` -> `secure-listen` -> `app` -> `trust` ->
 `fetch` -> `mark` -> `standards` -> `pay` -> `integration-host` -> `devices`) is the fastest way to understand what Orivon actually is.
 
