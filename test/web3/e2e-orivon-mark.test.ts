@@ -5,7 +5,7 @@
 // and never on Web?; one without the grant gets a gray Web? with no "!" and nothing is asked.
 // The drawing is read through the debugger's DOM domain (the page cannot reach it); a press is the pointer's own, which the
 // browser sees as input, and a script's click is not. The provider is a plain static server, as a static build of
-// web3-score-manager is, so nothing leaves the machine.
+// web3-score-manager is, and the one `.eth` name resolves to a site a fixture gateway holds, so nothing leaves the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-orivon-mark.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -15,6 +15,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { MARKS_FILE, bucketFile, bucketOf, listen } from './score-provider-support.js'
@@ -34,8 +35,8 @@ const WARNED = id('d4')
 const UNJUDGED = id('e5')
 /** A name the provider judged for another name, so its level does not count here, and warns about: Web? that wears the "!". */
 const NAMED = 'counted-elsewhere.eth'
-const NAMED_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const NAMED_ID = `cid:${NAMED_CID}`
+/** The site `NAMED` leads to: a name is proven by reading the root block of what it names, so a gateway holds one. */
+const NAMED_SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>counted elsewhere</title><body>counted elsewhere</body>' }
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -133,6 +134,9 @@ async function pressMark (page: Page, name: string): Promise<void> {
 }
 
 it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-the-trust-grant] [app:mark-result-says-when-a-provider-warns] [app:mark-press-opens-the-browsers-card] [app:mark-element-is-bounded] a page\'s orivon-mark elements are drawn by the browser from what the person\'s providers judged, need the grant, tell a granted page when a provider warns, open the browser\'s card on a person\'s press only, and are bounded', async () => {
+  const gateway = await startNamedGateway({ named: NAMED_SITE })
+  const namedCid = gateway.roots['named']!
+  const namedId = `cid:${namedCid}`
   const asked: string[] = []
   const entries = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
@@ -141,7 +145,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
     [`/score/website/${bucketOf(L3)}.json`, bucketFile(L3, 3)],
     [`/score/website/${bucketOf(L1)}.json`, bucketFile(L1, 1)],
     [`/score/website/${bucketOf(WARNED)}.json`, bucketFile(WARNED, 3, undefined, { warnings: [{ kind: 'phishing' }] })],
-    [`/score/website/${bucketOf(NAMED_ID)}.json`, bucketFile(NAMED_ID, 3, ['elsewhere.eth'], { warnings: [{ kind: 'phishing' }] })]
+    [`/score/website/${bucketOf(namedId)}.json`, bucketFile(namedId, 3, ['elsewhere.eth'], { warnings: [{ kind: 'phishing' }] })]
   ])
   const provider = await listen((req, res) => {
     asked.push(req.url ?? '')
@@ -158,7 +162,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
   try {
     await runPhase('orivon-mark', async (check) => {
       const { app, chrome } = await launchShell({
-        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [NAMED]: `ipfs://${NAMED_CID}` }) },
+        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [NAMED]: `ipfs://${namedCid}` }), ...ipfsGatewayEnv(gateway) },
         seedProfile: async (dir: string) => {
           await mkdir(dir, { recursive: true })
           await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
@@ -245,7 +249,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         check(`[app:mark-element-draws-what-the-providers-judged] the element fired orivon-mark-change with the same shape, once per answer (${JSON.stringify(events.filter((event) => event.id === 'web3'))})`,
           JSON.stringify(first?.detail) === JSON.stringify(read) && events.filter((event) => event.id === 'web3').length === 1 && events.find((event) => event.id === 'unjudged')?.detail.graded === 'unscored')
         const buckets = new Set(websiteAsks().map((url) => url.slice('/score/website/'.length, -'.json'.length)))
-        const allowed = new Set([L4, L3, L1, WARNED, UNJUDGED, NAMED_ID].map(bucketOf))
+        const allowed = new Set([L4, L3, L1, WARNED, UNJUDGED, namedId].map(bucketOf))
         check(`[app:mark-element-draws-what-the-providers-judged] the provider was asked for buckets only, never a subject (${[...buckets].join(', ')})`, [...buckets].every((bucket) => allowed.has(bucket)) && asked.every((url) => /^\/score\/(provider\.json|marks\.json|website\/[0-9a-f]{2}\.json)$/.test(url)))
 
         // The result says `warned` on a graded verdict that wears the "!" and never on Web?: through the call, through the event, and for no element past the bound.
@@ -483,5 +487,6 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
   } finally {
     await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }) })
     for (const server of [granted, denied, plain]) await server.close()
+    await gateway.close()
   }
 }, TEST_TIMEOUT_MS)
