@@ -5,7 +5,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import type { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
@@ -48,7 +49,7 @@ export async function publishShelf (): Promise<Shelf> {
     v3: await withDeclaredTree(files('1.2.0', [FINDER, SECOND])),
     squat: await withDeclaredTree(files('0.1.0', [{ ...FINDER, id: 'other', name: 'Other finder' }]))
   }
-  const gateway = await startFixtureGateway(trees)
+  const gateway = await startNamedGateway(trees)
   const of = (name: keyof typeof trees): Published => {
     const root = gateway.roots[name] as string
     const ddoc = JSON.parse(trees[name]['.well-known/orivon-ddoc.json'] as string) as { bundleHash: string }
@@ -59,7 +60,7 @@ export async function publishShelf (): Promise<Shelf> {
 
 /** The shell, started to read `shelf` from its gateway and to answer `orivon.*` calls from a loopback page. `args` are added to the command line, `env` to its environment. */
 export async function launchWithShelf (shelf: Pick<Shelf, 'gateway'>, args: readonly string[] = [], scheme?: 'light' | 'dark', env: Readonly<Record<string, string>> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const launched = await launchShell({ args: [...args], ...(scheme === undefined ? {} : { scheme }), env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: shelf.gateway.url, ...env } })
+  const launched = await launchShell({ args: [...args], ...(scheme === undefined ? {} : { scheme }), env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(shelf.gateway), ...env } })
   const { app } = launched
   const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
   expect(listening, 'the verifier host is listening').toBe(true)
