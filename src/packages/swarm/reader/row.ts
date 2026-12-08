@@ -68,7 +68,11 @@ function randomId (): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'refused', 'invalid-name': 'refused' }
+/** What a mount answers for each failure of the reader: chunks that fail their address are `unverifiable`, the contract's word for a source whose bytes fail their check, and never a refusal of the address. */
+const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused' | 'unverifiable'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'unverifiable', 'invalid-name': 'refused' }
+
+/** What a read answers when the chunks it read fail their address: no byte, a 502, and the words of what failed, never a thrown error. */
+const lied = (error: ResolutionError): unknown => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(error.message) })
 
 interface Mounted {
   readonly site: MountedSite
@@ -180,6 +184,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
         const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
         return await answerOf(file, from, count, held.sizes, key)
       } catch (error) {
+        if (error instanceof ResolutionError && error.failure === 'unverifiable') return lied(error)
         if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
         // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
         return { status: 404, headers: [], size: null, bytes: new Uint8Array(), end: true }
