@@ -58,14 +58,16 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
 /**
  * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
  * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`). The one exception is the walk of a typed
- * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`): a word of `verified` with no such
- * row is not taken, since nothing then limits what the page shows to what that row is rated at. A `held` hold that the mount did not lift (a page nothing checked) is thrown.
+ * address (`throughRows`), which names the row that checked the page against the address (`ServedFrom.checkedBy`), or the row whose word the key an address names was read through
+ * (`ServedFrom.keyedBy`, the page still `unchecked`): a word of `verified` with no such row is not taken, since nothing then limits what the page shows to what that row is rated at. A `held` hold that the mount did not lift (a page nothing checked) is thrown.
  */
 export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress, held?: SourceHeld): SiteRecord {
   const walked = site.servedFrom
   const servedFrom: ServedFrom = walked?.checks === 'verified' && walked.checkedBy !== undefined
     ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'verified', checkedBy: walked.checkedBy }
-    : { source: at.claim.by.row, checks: 'unchecked' }
+    : walked?.checks === 'unchecked' && walked.keyedBy !== undefined
+      ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'unchecked', keyedBy: walked.keyedBy }
+      : { source: at.claim.by.row, checks: 'unchecked' }
   if (held !== undefined && servedFrom.checks !== 'verified') throw held
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }

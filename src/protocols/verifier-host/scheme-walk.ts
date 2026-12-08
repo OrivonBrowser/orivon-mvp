@@ -5,16 +5,17 @@
 // asked for a site on a tunnel the nodes do not follow, while a row that reads the network alone is; a row that cannot serve hands the address on to the next. With no row On nothing is read.
 // Decided from the rows the claiming protocol declared and the claim's record type, never from a scheme, an integration or a row id.
 
-import { LOADING_LABEL, WAITING_WORDS } from '../registry.js'
+import { LOADING_LABEL, WAITING_WORDS, keyedReader } from '../registry.js'
 import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { openStep } from '../resolution/progress.js'
+import { parseContentPath } from '../ipfs/names.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import { ResolutionError, SourceOffered, mostSpecificFailure, sourceOffered } from '../resolution/records.js'
 import type { NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
-import { planWalk, subDeadlineMs } from '../resolution/walk.js'
+import { planWalk, recordTypeOf, subDeadlineMs } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { checkAddressReport } from '../../standards/record-identity.js'
 import { clipMessage } from './protocol.js'
@@ -65,6 +66,18 @@ function addressHop (claim: SchemeClaim, name: string): PointerStep | undefined 
   if (typeof fixed === 'string') return undefined
   const record = fixed.names.records[0]
   return record === undefined ? undefined : firstStep(fixed.names.name, record)
+}
+
+/**
+ * The first hop of a typed address that names a key, as a name's record that names one is: the key, as the address spells it (`via: 'address'`). A key names no content by its hash, so no row can check a page
+ * against it; what a row that hashes every block of what it read reports for it is that row's word for the key's latest value (`keyedReader`), which a pin of an install keeps the content by, naming the row.
+ * None for an address that is not a key, or whose claim says its addresses are of another record type than a key's.
+ */
+function keyHop (claim: SchemeClaim, name: string): PointerStep | undefined {
+  const target = claim.identity === undefined || typeof fixedRecordOf(claim.identity, name) !== 'string' ? undefined : parseContentPath(`/ipns/${name}`)
+  if (target?.kind !== 'ipns-key') return undefined
+  const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipns-key', key: target.key }, provenance: { via: 'address' } }
+  return recordTypeOf(record) === claim.identity ? firstStep(target.key, record) : undefined
 }
 
 /**
@@ -136,7 +149,11 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
           // Never the integration's own word: whatever a mount carried is dropped, and only what the walk found is said.
           const { servedFrom: _own, ...site } = mounted
           const checked = checkedAs(step.row, report.fixed, installed)
-          if (checked === undefined) return site
+          if (checked === undefined) {
+            // A key's value is no check of the bytes either: the row that reported it is named beside an unchecked answer, as for a name that leads to a key.
+            const keyed = keyedReader(mounted.root, report, step.row, installed) ? keyHop(claim, name) : undefined
+            return keyed === undefined ? site : { ...site, pointers: [keyed], servedFrom: { checks: 'unchecked', record: claim.identity as RecordType, keyedBy: { id: step.row, name: rowNameOf(step.row, installed) } } }
+          }
           // The hop is what an install may keep a content id by, so it is recorded only for a page a row checked against the very id the address names.
           const hop = addressHop(claim, name)
           return { ...site, ...(hop === undefined ? {} : { pointers: [hop] }), servedFrom: hop === undefined ? checked : { ...checked, record: claim.identity as RecordType } }
