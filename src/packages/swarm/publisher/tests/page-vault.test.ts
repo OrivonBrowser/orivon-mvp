@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { createMemoryStore } from '../../integration/page-store.js'
+import type { SecretsApi } from '../../node/secret.js'
+import { createPageVault, VAULT_PATH_PREFIX } from '../page-vault.js'
+
+function keyring (available = true): SecretsApi {
+  return {
+    available: async () => available,
+    encrypt: async (plaintext) => plaintext.map((byte) => byte ^ 0x5a),
+    decrypt: async (ciphertext) => ciphertext.map((byte) => byte ^ 0x5a)
+  }
+}
+
+describe('the secrets the publisher keeps', () => {
+  it('keeps a secret as ciphertext in the page\'s store and opens it again in a later run', async () => {
+    const store = createMemoryStore()
+    const first = createPageVault({ store, secrets: keyring() })
+    await first.ready()
+    expect(await first.put('fk-1', 'the key')).toBe(true)
+    expect(await first.persistent()).toBe(true)
+    const written = await store.get(`${VAULT_PATH_PREFIX}fk-1`)
+    expect(written).toBeDefined()
+    expect(new TextDecoder().decode(written)).not.toContain('the key')
+
+    const next = createPageVault({ store, secrets: keyring() })
+    expect(next.has('fk-1')).toBe(false)
+    await next.ready()
+    expect(next.has('fk-1')).toBe(true)
+    expect(next.ids()).toEqual(['fk-1'])
+    expect(await next.get('fk-1')).toBe('the key')
+  })
+
+  it('holds a secret for this run only, and writes nothing, when no keyring seals', async () => {
+    for (const secrets of [undefined, keyring(false)]) {
+      const store = createMemoryStore()
+      const vault = createPageVault({ store, secrets })
+      await vault.ready()
+      expect(await vault.put('fk-1', 'the key')).toBe(true)
+      expect(await vault.persistent()).toBe(false)
+      expect(await vault.get('fk-1')).toBe('the key')
+      expect(await store.keys()).toEqual([])
+    }
+  })
+
+  it('seals nothing in a private session even with a keyring', async () => {
+    const store = createMemoryStore()
+    const vault = createPageVault({ store, secrets: keyring(), session: true })
+    expect(await vault.put('fk-1', 'the key')).toBe(true)
+    expect(await vault.persistent()).toBe(false)
+    expect(await store.keys()).toEqual([])
+  })
+
+  it('removes a secret from the run and from the store, and refuses an id that could name a site', async () => {
+    const store = createMemoryStore()
+    const vault = createPageVault({ store, secrets: keyring() })
+    await vault.ready()
+    await vault.put('fk-1', 'the key')
+    await vault.remove('fk-1')
+    expect(vault.has('fk-1')).toBe(false)
+    expect(await vault.get('fk-1')).toBeUndefined()
+    expect(await store.keys()).toEqual([])
+    expect(await vault.put('https://site.example/', 'x')).toBe(false)
+    expect(await vault.put('', 'x')).toBe(false)
+  })
+
+  it('answers undefined for a ciphertext the keyring cannot open, and false for a store that cannot be written', async () => {
+    const store = createMemoryStore()
+    const sealing = createPageVault({ store, secrets: keyring() })
+    await sealing.ready()
+    await sealing.put('fk-1', 'the key')
+    const broken: SecretsApi = { ...keyring(), decrypt: async () => { throw new Error('locked') } }
+    const reading = createPageVault({ store, secrets: broken })
+    await reading.ready()
+    expect(await reading.get('fk-1')).toBeUndefined()
+    const full = { ...createMemoryStore(), put: async () => { throw new Error('full') } }
+    expect(await createPageVault({ store: full, secrets: keyring() }).put('fk-2', 'x')).toBe(false)
+  })
+
+  it('leaves the files of the node alone, whatever else the store holds', async () => {
+    const store = createMemoryStore()
+    await store.put('config.yaml', new Uint8Array([1]))
+    const vault = createPageVault({ store, secrets: keyring() })
+    await vault.ready()
+    expect(vault.ids()).toEqual([])
+  })
+})
