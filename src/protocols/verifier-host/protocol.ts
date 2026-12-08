@@ -10,7 +10,7 @@ import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { NameOutcome } from '../name-outcome.js'
-import type { LightClientNetwork } from './chain-params.js'
+import type { LightClientNetwork } from '../../packages/helios/integration/chain-params.js'
 import type { LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
@@ -228,8 +228,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true
-  /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
-  readonly fixtureEthRpc?: string
   /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
   readonly ethProviders?: readonly EthProviderEntry[]
   /**
@@ -329,8 +327,6 @@ export type HostRequest =
   | { readonly kind: 'ipfs-publish', readonly partition: string, readonly keys: string, readonly publish: IpfsPublishOp, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
   | { readonly kind: 'name-forget', readonly host: string }
-  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. `unprovenHistory`: the caller asked for the answer with its proof when there is one, so `eth_getLogs` and `eth_getTransactionByHash`, which the light client cannot prove for blocks older than it follows, may be answered by the execution servers instead, marked unproven (`EthAnsweredBy.proven` false); absent, only the light client answers. */
-  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number, readonly unprovenHistory?: true }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
   | NameOutcomeRequest
@@ -345,7 +341,6 @@ export type HostRequest =
 export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
-  'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<ServedFile>
   'ipfs-folder': CodeReply<FolderEntries>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>

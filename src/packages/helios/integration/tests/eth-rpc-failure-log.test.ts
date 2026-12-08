@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import type { Hex } from 'viem'
-import { ResolutionError } from '../../resolution/records.js'
-import { EgressRefused } from '../egress.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import { EgressRefused } from '../../../../protocols/verifier-host/egress.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import { createSingleSend } from '../light-client/single-send.js'
-import type { HostRequest, LightClientState } from '../protocol.js'
-import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
+import { createSingleSend } from '../../../../protocols/verifier-host/light-client/single-send.js'
+import type { HostRequest, LightClientState } from '../../../../protocols/verifier-host/protocol.js'
+import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 

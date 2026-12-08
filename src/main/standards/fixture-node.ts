@@ -1,16 +1,23 @@
 // Test builds only: a stand-in for the nodes a suite serves from a loopback JSON-RPC endpoint. For each module code a suite lists (`ORIVON_TEST_NODE_RPC`) the router asks it first
 // among the rows of the code (`FIXTURE_NODE_IN_PLACE_OF`), so a call of the code is answered by the endpoint, with the rows behind it for a call the endpoint cannot answer, and a code no suite lists is never
-// asked of it. It answers as a node of the module does, over the same function table, with the endpoint's word and nothing it checked, unless the suite names a block its answers about a contract's code
-// and storage read as proven at. It sets no `servesTunnel`, so a call that serves a website in a tunnel's profile goes on to the rows, whose reads leave by that tunnel. Gated on the same compiled-in flag as the
+// asked of it. How a code's functions become requests to the endpoint, and its replies the answers of the module, is the kind of node that serves the code (`FixtureNodeKind`): a package that implements a
+// node gives it (`FIXTURE_NODE_KINDS`, `src/packages/preinstalled.ts`), so this file names no chain. It answers with the endpoint's word and nothing it checked, unless the suite names a block. It sets no `servesTunnel`, so a call that serves a website in a tunnel's profile goes on to the rows, whose reads leave by that tunnel. Gated on the same compiled-in flag as the
 // developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the names below in the output.
 
 import { fail } from '../../broker/errors.js'
-import { answerEthRpc, fixtureEthSource } from '../../protocols/verifier-host/eth-rpc.js'
-import { ethTestSeam, provenAt } from '../verifier/test-seam.js'
+import { FIXTURE_NODE_KINDS } from '../../packages/preinstalled.js'
+import { ethTestSeam } from '../verifier/test-seam.js'
 import type { FixtureNode, FixtureNodes } from '../verifier/test-seam.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
-import { createEthNetProvider } from './builtin-providers/eth-net.js'
+import type { BuiltinEnvironment } from './builtin-providers/environment.js'
 import type { CodeProvider } from './standard-router.js'
+
+export type { FixtureNode }
+
+/** How a kind of node answers the codes it serves from the endpoint a suite gave: `answers` says which codes, `provider` the provider of one code's node. */
+export interface FixtureNodeKind {
+  readonly answers: (code: string) => boolean
+  readonly provider: (node: FixtureNode, env: BuiltinEnvironment) => CodeProvider
+}
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -24,18 +31,12 @@ export const FIXTURE_NODE_ID = 'orivon-dev-fixture-node'
  */
 export const FIXTURE_NODE_IN_PLACE_OF = (rows: readonly CodeProvider[]): CodeProvider | undefined => rows[0]
 
-/** The host's request for a read, answered by the endpoint of `node` in the host's own way and marked proven at the block the suite named, if it named one. */
-function askNode (node: FixtureNode): BuiltinVerifier['verifierEthRpc'] {
-  const source = fixtureEthSource(node.endpoint, fetch)
-  return async (_origin, method, params, deadlineMs, ccipRead, signal) => {
-    const reply = await answerEthRpc({ kind: 'eth-rpc', method, params, deadlineMs, ...(ccipRead === false && { ccipRead }) }, source, signal)
-    return node.provenBlock === undefined ? reply : provenAt(method, reply, node.provenBlock)
-  }
-}
-
-/** The provider that answers each code of `nodes` from its endpoint, and no other code: a call of a code it does not list is `unavailable`. */
-export function createFixtureNodeProvider (nodes: FixtureNodes, env: BuiltinEnvironment): CodeProvider {
-  const answering = new Map(Object.entries(nodes).map(([code, node]) => [code, createEthNetProvider({ verifierEthRpc: askNode(node) }, env)]))
+/** The provider that answers each code of `nodes` from its endpoint, and no other code: a call of a code it does not list, or that no kind of node serves, is `unavailable`. */
+export function createFixtureNodeProvider (nodes: FixtureNodes, env: BuiltinEnvironment, kinds: readonly FixtureNodeKind[] = FIXTURE_NODE_KINDS): CodeProvider {
+  const answering = new Map(Object.entries(nodes).flatMap(([code, node]): Array<[string, CodeProvider]> => {
+    const kind = kinds.find((each) => each.answers(code))
+    return kind === undefined ? [] : [[code, kind.provider(node, env)]]
+  }))
   return {
     id: FIXTURE_NODE_ID,
     name: 'Test node',

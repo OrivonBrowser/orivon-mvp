@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import { SendFailure, createSingleSend } from '../light-client/single-send.js'
-import type { EthRpcReply, HostRequest } from '../protocol.js'
-import { SEND_KNOWN, SEND_MINED, SEND_OUTRUN, SEND_REFUSED, ethRpcHandler, hashOfRaw, startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.ts'
-import type { EthRpcFixtureOptions, Reply } from '../../../../test/support/eth-rpc-fixture.ts'
+import { SendFailure, createSingleSend } from '../../../../protocols/verifier-host/light-client/single-send.js'
+import type { EthRpcReply, HostRequest } from '../../../../protocols/verifier-host/protocol.js'
+import { SEND_KNOWN, SEND_MINED, SEND_OUTRUN, SEND_REFUSED, ethRpcHandler, hashOfRaw, startEthRpcFixture } from '../../../../../test/support/eth-rpc-fixture.ts'
+import type { EthRpcFixtureOptions, Reply } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 const send = (...params: unknown[]): Read => ({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params })

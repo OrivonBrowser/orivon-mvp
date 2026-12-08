@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../../main/verifier/checkpoint-fetch.js'
 import type { FetchOutcome } from '../../../../main/verifier/checkpoint-fetch.js'
-import { GNOSIS_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
-import { CHAIN_PARAMS } from '../../chain-params.js'
+import { GNOSIS_ENDPOINTS } from '../../../../packages/helios/integration/endpoints.js'
+import { CHAIN_PARAMS } from '../../../../packages/helios/integration/chain-params.js'
 import { checkChain } from '../chain-check.js'
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run --silent=false --reporter=verbose src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../endpoints.js'
 import { CARRY_KEY, GNOSIS_SETTINGS_KEY, ORIVON_SERVERS, SETTINGS_KEY, isOrivonsChoice, settingsKeyOf, ServersWaiting, effectiveServers, holdsSettings, parseSettings, readCarryNote, readSettings, sameServers, saveSettings } from '../servers.js'
 import { addressProblem, isReached, isThisComputer, settingsProblem } from '../server-checks.js'
 
@@ -41,12 +41,12 @@ describe('the settings the page keeps', () => {
 
 describe('the servers a client asks', () => {
   it('asks Orivon\'s with the choice of Orivon\'s servers, whatever text the fields hold', () => {
-    const asked = effectiveServers({ ...own, choice: 'orivon' }, DEFAULT_ENDPOINTS)
-    expect(asked).toMatchObject({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpointBeaconApis: DEFAULT_ENDPOINTS.checkpointBeaconApis, own: { execution: false, consensus: false } })
+    const asked = effectiveServers({ ...own, choice: 'orivon' }, ETHEREUM_ENDPOINTS)
+    expect(asked).toMatchObject({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpointBeaconApis: ETHEREUM_ENDPOINTS.checkpointBeaconApis, own: { execution: false, consensus: false } })
   })
 
   it('asks the person\'s servers in place of Orivon\'s for the field they fill, never added to them', () => {
-    const asked = effectiveServers(own, DEFAULT_ENDPOINTS)
+    const asked = effectiveServers(own, ETHEREUM_ENDPOINTS)
     expect(asked.executionRpcs).toEqual(['https://rpc.example.com/key', 'https://two.example.org'])
     expect(asked.own).toEqual({ execution: true, consensus: true })
     // The trailing slash is dropped, and the person's beacon server is the only voice for a checkpoint.
@@ -55,27 +55,27 @@ describe('the servers a client asks', () => {
   })
 
   it('keeps Orivon\'s servers for a field the person left empty', () => {
-    const onlyExecution = effectiveServers({ ...own, beacon: '' }, DEFAULT_ENDPOINTS)
-    expect(onlyExecution.consensusRpc).toBe(DEFAULT_ENDPOINTS.consensusRpc)
-    expect(onlyExecution.checkpointBeaconApis).toEqual(DEFAULT_ENDPOINTS.checkpointBeaconApis)
+    const onlyExecution = effectiveServers({ ...own, beacon: '' }, ETHEREUM_ENDPOINTS)
+    expect(onlyExecution.consensusRpc).toBe(ETHEREUM_ENDPOINTS.consensusRpc)
+    expect(onlyExecution.checkpointBeaconApis).toEqual(ETHEREUM_ENDPOINTS.checkpointBeaconApis)
     expect(onlyExecution.own).toEqual({ execution: true, consensus: false })
-    const onlyBeacon = effectiveServers({ ...own, rpcs: '  ' }, DEFAULT_ENDPOINTS)
-    expect(onlyBeacon.executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    const onlyBeacon = effectiveServers({ ...own, rpcs: '  ' }, ETHEREUM_ENDPOINTS)
+    expect(onlyBeacon.executionRpcs).toEqual(ETHEREUM_ENDPOINTS.executionRpcs)
     expect(onlyBeacon.own).toEqual({ execution: false, consensus: true })
   })
 
   it('asks nothing while a field the person filled has no address, and says what to do without naming an address', () => {
     for (const pending of [['execution'], ['beacon'], ['execution', 'beacon']] as const) {
-      expect(() => effectiveServers({ ...own, pending }, DEFAULT_ENDPOINTS)).toThrow(ServersWaiting)
+      expect(() => effectiveServers({ ...own, pending }, ETHEREUM_ENDPOINTS)).toThrow(ServersWaiting)
     }
-    expect(() => effectiveServers({ ...own, pending: ['beacon'] }, DEFAULT_ENDPOINTS)).toThrow(/choose servers on the Helios page/)
+    expect(() => effectiveServers({ ...own, pending: ['beacon'] }, ETHEREUM_ENDPOINTS)).toThrow(/choose servers on the Helios page/)
   })
 
   it('says whether two choices ask the same servers in the same order', () => {
-    const a = effectiveServers(own, DEFAULT_ENDPOINTS)
-    expect(sameServers(a, effectiveServers(own, DEFAULT_ENDPOINTS))).toBe(true)
-    expect(sameServers(a, effectiveServers({ ...own, rpcs: 'https://two.example.org\nhttps://rpc.example.com/key' }, DEFAULT_ENDPOINTS))).toBe(false)
-    expect(sameServers(a, effectiveServers({ ...own, beacon: '' }, DEFAULT_ENDPOINTS))).toBe(false)
+    const a = effectiveServers(own, ETHEREUM_ENDPOINTS)
+    expect(sameServers(a, effectiveServers(own, ETHEREUM_ENDPOINTS))).toBe(true)
+    expect(sameServers(a, effectiveServers({ ...own, rpcs: 'https://two.example.org\nhttps://rpc.example.com/key' }, ETHEREUM_ENDPOINTS))).toBe(false)
+    expect(sameServers(a, effectiveServers({ ...own, beacon: '' }, ETHEREUM_ENDPOINTS))).toBe(false)
   })
 })
 

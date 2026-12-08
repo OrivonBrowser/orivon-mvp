@@ -2,28 +2,22 @@
 // must have. The host refuses anything else before it asks a light client: another method that writes, one that names
 // a block the client cannot prove, or a parameter large enough to be a request in its own right.
 
-import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from './protocol.js'
+import { HEX_BLOCK_NUMBER } from '../../../protocols/verifier-host/lookup-following.js'
+import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from '../../../protocols/verifier-host/protocol.js'
+import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../../main/standards/page-words.js'
+
+export { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS }
 
 const ADDRESS = /^0x[0-9a-f]{40}$/i
 const HASH = /^0x[0-9a-f]{64}$/i
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
 /** A quantity of at most 256 bits (64 hex digits), without leading zeros. The standard modules hold an amount to the same form (`QUANTITY`, src/standards/type-spec.ts); a test keeps the two together. */
 export const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i
-/** A block number: a quantity of at most 64 bits, which no chain's blocks pass. */
-export const HEX_BLOCK_NUMBER = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
 const NAMED_BLOCKS: ReadonlySet<unknown> = new Set(['latest', 'finalized', 'safe', 'earliest'])
-
-/** The wording of the refusals a caller may act on; the built-in provider matches these rather than its own copy. */
-export const LOG_RANGE_TOO_WIDE = 'the range is wider than'
-/** A range inside the span limit whose logs cannot all be checked in the call's time, and one whose logs are more than an answer holds; both end in what a caller does about them. */
-export const LOG_RANGE_TOO_SLOW = 'the logs of this range cannot be checked in time'
-export const LOG_RANGE_TOO_LARGE = 'the logs of this range are more than one answer can hold'
-export const ASK_SMALLER_RANGE = 'ask a smaller range of blocks'
 
 /** The most bytes of call data or input a call may carry. */
 export const MAX_CALL_DATA_BYTES = 128 * 1024
-/** The widest span of blocks a log query may cover, and the most addresses, topic positions and alternatives per position it may name. */
-export const MAX_LOG_BLOCKS = 1024
+/** The most addresses, topic positions and alternatives per position a log query may name (its widest span of blocks is `MAX_LOG_BLOCKS`). */
 export const MAX_LOG_ADDRESSES = 32
 export const MAX_LOG_TOPICS = 4
 export const MAX_TOPIC_ALTERNATIVES = 32

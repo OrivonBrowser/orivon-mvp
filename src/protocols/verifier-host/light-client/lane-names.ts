@@ -2,7 +2,7 @@
 // process's one global fetch, so each client is told names that resolve nowhere (`.invalid`) and a dispatcher maps them to the
 // real servers (light-client.ts). A name Helios never holds the real address of can not quote it, in an error or anywhere.
 
-import type { LightClientNetwork } from '../chain-params.js'
+import type { LightClientNetwork } from '../../../packages/helios/integration/chain-params.js'
 import type { LightClientConfig, TunnelRoute } from '../protocol.js'
 import { displayEndpoint, maskText } from '../../servers/endpoint-mask.js'
 

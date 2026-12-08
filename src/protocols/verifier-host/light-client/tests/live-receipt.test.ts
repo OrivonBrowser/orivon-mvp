@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { formatTransactionReceipt } from 'viem'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
-import { NET_FUNCTIONS } from '../../../../main/standards/builtin-providers/eth-net.js'
+import { ETHEREUM_ENDPOINTS } from '../../../../packages/helios/integration/endpoints.js'
+import { NET_FUNCTIONS } from '../../../../packages/helios/integration/eth-answers.js'
 import { readResult } from '../../../../wallet/compat/eip1193-reads.js'
 import { allowlisted } from '../../egress.js'
-import { answerEthRpc } from '../../eth-rpc.js'
-import type { EthSource } from '../../eth-rpc.js'
+import { answerEthRpc } from '../../../../packages/helios/integration/eth-rpc.js'
+import type { EthSource } from '../../../../packages/helios/integration/eth-rpc.js'
 import { notYetInABlock } from '../helios-errors.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
@@ -17,7 +17,7 @@ import type { LightClient } from '../../service.js'
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
 const nodeFetch = globalThis.fetch
 /** A full node, asked only for what Helios is checked against. */
-const NODE = DEFAULT_ENDPOINTS.executionRpcs[2]
+const NODE = ETHEREUM_ENDPOINTS.executionRpcs[2]
 
 async function node (method: string, params: readonly unknown[]): Promise<unknown> {
   const response = await nodeFetch(NODE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
@@ -25,7 +25,7 @@ async function node (method: string, params: readonly unknown[]): Promise<unknow
 }
 
 async function checkpoint (): Promise<string> {
-  const body = await (await nodeFetch(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
+  const body = await (await nodeFetch(`${ETHEREUM_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
   return body.data.finalized.root
 }
 
@@ -44,8 +44,8 @@ describe.skipIf(!LIVE)('a transaction read through the light client, live', () =
 
   beforeAll(async () => {
     const root = await checkpoint()
-    const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
-    client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const fetch = allowlisted([...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
+    client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 180_000)
     source = { provider: client.provider, status: () => client.status(), ccipRequest: async () => { throw new Error('no offchain lookup expected') }, by: 'helios' }
   }, 240_000)

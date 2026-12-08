@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../../../.
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
-import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
 import { openHeliosPage, shownWords } from './helios-page-support.js'
 import { KEY, closeServer, hasBuild, hostsOf, logText, readChain, reportPreview, startBeaconFixture, startCounter, startExecutionFixture } from './helios-fixtures.test-helpers.js'
 

@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLIENT_FACTORIES } from '../../../protocols/verifier-host/light-client/client-factories.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { createStandardRegistry } from '../../../standards/registry.js'
-import { ACCOUNT, ANSWER, CODE, PLAIN_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
-import { loadAnswers } from '../../../../test/support/gnosis-replay-support.ts'
-import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import type { CodeProvider, ProviderContext } from '../standard-router.js'
+import { CLIENT_FACTORIES } from '../../../../protocols/verifier-host/light-client/client-factories.js'
+import type { EthRpcReply } from '../../integration/eth-rpc.js'
+import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../../standards/registry.js'
+import { ACCOUNT, ANSWER, CODE, PLAIN_CALL, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
+import { loadAnswers } from '../../../../../test/support/gnosis-replay-support.ts'
+import type { BuiltinEnvironment } from '../../../../main/standards/builtin-providers/environment.js'
+import { createChainStandIn } from '../fixture-node.js'
+import type { NodeAsk } from '../fixture-node.js'
+import type { CodeProvider, ProviderContext } from '../../../../main/standards/standard-router.js'
+
+/** The stand-in over a mocked ask, the way a verifier's request for a read used to be handed to it. */
+type BuiltinVerifier = { readonly verifierEthRpc: NodeAsk }
+const createEthNetProvider = (verifier: BuiltinVerifier, env: BuiltinEnvironment): ReturnType<typeof createChainStandIn> => createChainStandIn(verifier.verifierEthRpc, env)
 
 // What the module promises a page is the same whatever answers the host's read: amounts of wei are hexadecimal strings, counts and block numbers are integers, addresses
 // and hashes are 0x and hexadecimal. The shape language says only "a string" of an amount, so nothing but this file notices a provider that gives a decimal one. Each

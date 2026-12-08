@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-import type { BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
-import type { ProviderContext } from '../standard-router.js'
+import type { EthRpcReply } from '../../integration/eth-rpc.js'
+import { createChainStandIn } from '../fixture-node.js'
+import type { NodeAsk } from '../fixture-node.js'
+import type { BuiltinEnvironment } from '../../../../main/standards/builtin-providers/environment.js'
+import type { ProviderContext } from '../../../../main/standards/standard-router.js'
+
+/** The stand-in over a mocked ask, the way a verifier's request for a read used to be handed to it. */
+type BuiltinVerifier = { readonly verifierEthRpc: NodeAsk }
+const createEthNetProvider = (verifier: BuiltinVerifier, env: BuiltinEnvironment): ReturnType<typeof createChainStandIn> => createChainStandIn(verifier.verifierEthRpc, env)
 
 // The browser's own proven read goes through the router with proof (`routed-proven-read.test.ts`: the flag and block, an answer nobody proved, a test network by name, the party's route).
 const ADDRESS = '0x00000000000000000000000000000000000000aa'

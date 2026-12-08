@@ -14,7 +14,7 @@ import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.
 import { assertNoElectronSurvivors, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
 import { bytesOf, openSite, runCode } from '../../../../test/integrations/code-support.js'
 import type { AppServer, CodeStep } from '../../../../test/integrations/code-support.js'
 

@@ -8,8 +8,8 @@
 // checkpoint and the stored file are of. A chain that ships none, such as
 // Gnosis, starts from the one fetched at run time alone (chooseRunTimeCheckpoint).
 
-import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
-import type { ChainParams } from '../../protocols/verifier-host/chain-params.js'
+import { CHAIN_PARAMS } from '../../packages/helios/integration/chain-params.js'
+import type { ChainParams } from '../../packages/helios/integration/chain-params.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 
 export const MAINNET_GENESIS_SECONDS = CHAIN_PARAMS.mainnet.genesisSeconds

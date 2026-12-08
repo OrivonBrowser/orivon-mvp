@@ -1,6 +1,6 @@
 // The two documents of the package: the hidden page the node runs in, which loads its script from the bundle and nothing from anywhere else, and the package's own page, where the person
 // chooses the servers Ethereum's and Gnosis Chain's clients ask. Each loads one script of the bundle and holds none of its own; the page's script (`gui.ts`) fills in what is the person's.
-import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { HELIOS_GUI_SCRIPT_PATH, HELIOS_NAME, HELIOS_SCRIPT_PATH } from './declaration.js'
 import type { ServerChain } from './servers.js'
 
@@ -23,7 +23,7 @@ export const GNOSIS_BEACON_HELP = "Optional. Helios starts from a recent checkpo
 
 /** What the page says of the servers of one chain: its name, the words beside its choices and the servers Orivon asks. */
 const CHAIN_PAGE: Readonly<Record<ServerChain, { readonly name: string, readonly help: string, readonly rpcs: string, readonly beacon: string, readonly defaults: { readonly executionRpcs: readonly string[], readonly consensusRpc: string } }>> = {
-  ethereum: { name: 'Ethereum', help: SERVERS_HELP, rpcs: RPCS_HELP, beacon: BEACON_HELP, defaults: DEFAULT_ENDPOINTS },
+  ethereum: { name: 'Ethereum', help: SERVERS_HELP, rpcs: RPCS_HELP, beacon: BEACON_HELP, defaults: ETHEREUM_ENDPOINTS },
   gnosis: { name: 'Gnosis Chain', help: GNOSIS_SERVERS_HELP, rpcs: GNOSIS_RPCS_HELP, beacon: GNOSIS_BEACON_HELP, defaults: GNOSIS_ENDPOINTS }
 }
 

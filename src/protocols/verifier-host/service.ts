@@ -53,7 +53,6 @@ import { createNameKeeper } from './ipns-keeping.js'
 import { RecentRecords } from './kept-names.js'
 import { failingClosed } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
-import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
 import { listenOnRoutes } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
@@ -64,8 +63,6 @@ import { dohTxtResolver } from './doh.js'
 import { allowlisted } from './egress.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
-import type { EthSource } from './eth-rpc.js'
-import type { LightClientNetwork } from './chain-params.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
@@ -349,13 +346,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, nameRow, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
     ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else nothing: the host runs no Ethereum light client. A chain the Helios package serves, and a test network, are no network of this host. */
-  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
-    if (network !== undefined && network !== 'mainnet') return offEthSource(`${String(network)} is not a network this browser reads`)
-    if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
-    return offEthSource('this host runs no Ethereum light client: Ethereum is read through the nodes the person ordered')
-  }
-
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
   /** Keeps the names sites hand in (`namePut` with `every`) put again through the node, unless the person switched them off. Nothing feeds it a name a page's read proved, so none is kept for a read. */
   const nameKeeper = createNameKeeper(keep, new RecentRecords(), { on: false, ...(config.ipfsNode?.siteNames !== undefined && { siteNames: config.ipfsNode.siteNames }), changed: (count) => { deps.post({ type: 'names-kept', count }) }, heldChanged: (held) => { deps.post({ type: 'names-held', held }) } })
@@ -366,7 +356,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'name-outcome': {
         if (typeof request.host !== 'string') throw new Error('not a host name')

@@ -2,8 +2,8 @@
 // another chain (a testnet's address pasted by mistake) would answer every proof request with a block the light client refuses, which reads
 // as a server that lies; asking its chain id first turns that into a plain sentence. Pure apart from the fetch it is given.
 
-import { CHAIN_PARAMS } from '../chain-params.js'
-import type { ChainParams } from '../chain-params.js'
+import { CHAIN_PARAMS } from '../../../packages/helios/integration/chain-params.js'
+import type { ChainParams } from '../../../packages/helios/integration/chain-params.js'
 import type { WebFetch } from '../egress.js'
 import { withTimeout } from '../../resolution/timing.js'
 import { maskEndpoint } from '../../servers/endpoint-mask.js'

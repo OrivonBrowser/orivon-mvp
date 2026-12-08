@@ -1,7 +1,7 @@
 // The checkpoint Gnosis Chain's client starts from. The release ships none: a Gnosis checkpoint is past the age it may be (ten hours, `chain-params.ts`) before anyone installs the release, so
 // each start fetches one by the rule Ethereum's renewal follows (`fetchAgreedCheckpoint`): Orivon's two beacon servers must give the same finalized head, or, when the person named a
 // consensus server of their own, that server alone, and then no other is asked. A root past its age is never started from. The page's `fetch` asks; nothing is kept between starts.
-import { CHAIN_PARAMS } from '../../../protocols/verifier-host/chain-params.js'
+import { CHAIN_PARAMS } from './chain-params.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { chooseRunTimeCheckpoint } from '../../../main/verifier/checkpoint.js'
 import { CheckpointFetcher, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'

@@ -82,7 +82,6 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   }
   const verifier: BuiltinVerifier = {
     verifierCodePartition: vi.fn(() => 'code:test'),
-    verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
@@ -294,7 +293,6 @@ describe('installing the standards', () => {
     const { standards, verifier, node } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
     expect(node.call).toHaveBeenCalledWith('ETH_NET_0_1', 'chainId', [], expect.objectContaining({ deadlineAt: expect.any(Number) }))
-    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
@@ -305,14 +303,12 @@ describe('installing the standards', () => {
     expect(await code(routed.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
-    expect(routed.verifier.verifierEthRpc).not.toHaveBeenCalled()
     expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
     const direct = setup(undefined, routesOf([APP], []))
     expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
     const website = setup(undefined, routesOf([], [SITE]))
     expect(await website.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
     expect(website.node.call).toHaveBeenCalledOnce()
-    expect(website.verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('fetches content by its address as the site that asked, never lets a page call the group a source answers, and refuses a record that is not content', async () => {
@@ -362,7 +358,6 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(HASH)
     expect(node.call).toHaveBeenCalledOnce()
     expect(node.call).toHaveBeenCalledWith('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])], expect.objectContaining({ deadlineAt: expect.any(Number) }))
-    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('answers the score provider, which has no row, whatever the registry holds, and no row of the Gnosis Chain client in core', async () => {

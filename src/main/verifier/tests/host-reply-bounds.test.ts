@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { guardedCcipRequest } from '../../../protocols/verifier-host/egress.js'
-import { answerEthRpc } from '../../../protocols/verifier-host/eth-rpc.js'
-import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
+import { answerEthRpc } from '../../../packages/helios/integration/eth-rpc.js'
+import type { EthSource } from '../../../packages/helios/integration/eth-rpc.js'
 import { MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
 import type { HostRequest } from '../../../protocols/verifier-host/protocol.js'
 import { CONTRACT, LOOKUP_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'

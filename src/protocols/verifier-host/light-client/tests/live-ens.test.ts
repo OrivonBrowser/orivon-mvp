@@ -6,7 +6,7 @@ import type { Server } from 'node:http'
 import { createEnsResolver } from '../../../../packages/ens/integration/resolver.js'
 import type { CcipRequest } from '../../../resolution/eth-call.js'
 import { lightClientOnly } from '../../lookup-following.js'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../../../../packages/helios/integration/endpoints.js'
 import { allowlisted, guardedCcipRequest } from '../../egress.js'
 import { createDirectFetch } from '../../direct-fetch.js'
 import { startHeliosLightClient } from '../light-client.js'
@@ -28,7 +28,7 @@ const nodeFetch = globalThis.fetch
 
 /** The configured beacon API's finalized root: this test is about resolution, not about choosing a checkpoint. */
 async function checkpoint (): Promise<string> {
-  const body = await (await nodeFetch(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
+  const body = await (await nodeFetch(`${ETHEREUM_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
   return body.data.finalized.root
 }
 
@@ -51,7 +51,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
       req.on('data', (chunk: Buffer) => { body += chunk.toString() })
       req.on('end', () => {
         void (async () => {
-          const upstream = await nodeFetch(DEFAULT_ENDPOINTS.executionRpcs[0], { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+          const upstream = await nodeFetch(ETHEREUM_ENDPOINTS.executionRpcs[0], { method: 'POST', headers: { 'content-type': 'application/json' }, body })
           let text = await upstream.text()
           if (body.includes('eth_getProof')) text = text.replace(/"(0x[0-9a-f]{40,})"/, (_m, hex: string) => `"${hex.slice(0, -1)}${hex.endsWith('0') ? '1' : '0'}"`)
           res.writeHead(upstream.status, { 'content-type': 'application/json' }).end(text)
@@ -65,8 +65,8 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
 
   it('resolves the five names to the kinds their contenthashes name', async () => {
     const root = await checkpoint()
-    const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const fetch = allowlisted([...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
     const fallbacks: string[] = []
     const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, ccipRequest), log: (m) => { fallbacks.push(m) } })
@@ -85,8 +85,8 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
 
   it("answers ENS's readiness names: an offchain name through CCIP-Read, and a missing subname of a v1 name as not found", async () => {
     const root = await checkpoint()
-    const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const fetch = allowlisted([...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
     const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, ccipRequest) })
     await expect(resolver.resolve('test.offchaindemo.eth')).resolves.toEqual([])
@@ -95,8 +95,8 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
 
   it('refuses the answer when the RPC alters a proof', async () => {
     const root = await checkpoint()
-    const fetch = allowlisted([proxyUrl, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: [proxyUrl], consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const fetch = allowlisted([proxyUrl, ETHEREUM_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
+    const client = startHeliosLightClient({ executionRpcs: [proxyUrl], consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
     const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, async () => { throw new Error('no offchain lookup expected') }) })
     await expect(resolver.resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable' })

@@ -1,10 +1,10 @@
 // The checkpoint a light client starts from, chosen in the page. The release ships one for each network; after each sync the client reports a newer one, which the page keeps in its
 // own storage; when both have aged out, one fetched from beacon servers that agree on it (`checkpoint-fetch.ts`) is kept in the same place. The newest not past its age is used.
 // The rules that decide what a checkpoint is worth are the verifier's (`../../../main/verifier/checkpoint*.ts`); what is the page's own is where it asks and where it keeps.
-import { CHAIN_PARAMS } from '../../../protocols/verifier-host/chain-params.js'
-import type { LightClientNetwork } from '../../../protocols/verifier-host/chain-params.js'
+import { CHAIN_PARAMS } from './chain-params.js'
+import type { LightClientNetwork } from './chain-params.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
@@ -26,7 +26,7 @@ export interface NetworkServers {
 }
 
 export const SERVERS: Readonly<Record<HeliosNetwork, NetworkServers>> = {
-  mainnet: DEFAULT_ENDPOINTS,
+  mainnet: ETHEREUM_ENDPOINTS,
   gnosis: GNOSIS_ENDPOINTS,
   sepolia: TESTNET_ENDPOINTS.sepolia,
   hoodi: TESTNET_ENDPOINTS.hoodi

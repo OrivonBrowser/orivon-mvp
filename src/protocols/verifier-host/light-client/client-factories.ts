@@ -1,7 +1,7 @@
 // How a Helios client is made for each chain a light client follows. `light-client.ts` starts, restarts and watches whichever client the
 // chain's factory makes, and holds nothing of the chain itself, so a chain whose client is built differently only adds an entry here.
 
-import type { LightClientNetwork } from '../chain-params.js'
+import type { LightClientNetwork } from '../../../packages/helios/integration/chain-params.js'
 import { inRpcForm } from './rpc-form.js'
 
 /** The part of a Helios client the light client uses. */

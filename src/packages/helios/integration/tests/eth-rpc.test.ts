@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
-import { ASK_FEE_HISTORY_METHOD } from '../light-client/server-ask.js'
+import { ASK_FEE_HISTORY_METHOD } from '../../../../protocols/verifier-host/light-client/server-ask.js'
 import type { EthSource } from '../eth-rpc.js'
-import type { EthRpcReply, HostRequest, LightClientState } from '../protocol.js'
-import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
+import type { EthRpcReply, HostRequest, LightClientState } from '../../../../protocols/verifier-host/protocol.js'
+import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 const read = (method: string, params: readonly unknown[] = [], extra: Partial<Read> = {}): Read => ({ kind: 'eth-rpc', method, params, ...extra })

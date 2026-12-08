@@ -2,12 +2,12 @@
 // can carry a value past what 64 bits hold (about 18.4 ether). A block number stays a quantity of 64 bits: no chain has a block past them.
 
 import { describe, expect, it } from 'vitest'
-import { QUANTITY } from '../../../standards/type-spec.js'
+import { QUANTITY } from '../../../../standards/type-spec.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
 import { ethRpcRefusal, HEX_BLOCK_NUMBER, HEX_QUANTITY } from '../eth-rpc-params.js'
-import type { HostRequest } from '../protocol.js'
-import { ANSWER, CONTRACT, PLAIN_CALL } from '../../../../test/support/eth-rpc-fixture.ts'
+import type { HostRequest } from '../../../../protocols/verifier-host/protocol.js'
+import { ANSWER, CONTRACT, PLAIN_CALL } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 const ADDRESS = '0x00000000000000000000000000000000000000a1'
 const hexOf = (digits: number, digit = 'f'): string => `0x${digit.repeat(digits)}`

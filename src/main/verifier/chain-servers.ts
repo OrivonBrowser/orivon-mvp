@@ -2,7 +2,7 @@
 // Ethereum package carries them, for the log and report scrub. Which servers are asked is the Helios package's.
 
 import type { SettingsStore } from '../settings/settings-store.js'
-import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './eth-servers.js'
+import { noteEthSecrets } from './eth-servers.js'
 
 export interface ChainServers {
   /** Tells `note` the addresses of the person's own servers: called now and at each change of their settings, so a key in one is never printed. The Ethereum ones are the earlier settings the package has not carried yet. */
@@ -12,8 +12,8 @@ export interface ChainServers {
 
 /** The secrets of both chains' servers in `settings` are noted once here, before anything is printed. */
 export function chainServers (settings: Pick<SettingsStore, 'get'>, note: (secret: string, shown: string) => void): ChainServers {
-  const noteEthServers = (): void => { noteEthSecrets(effectiveEthServers({ choice: 'custom', rpcs: settings.get('web3.ethRpcs'), beacon: settings.get('web3.ethBeacon') }), note) }
-  const noteGnosisServers = (): void => { noteEthSecrets(effectiveGnosisServers({ choice: 'custom', rpcs: settings.get('web3.gnosisRpcs'), beacon: settings.get('web3.gnosisBeacon') }), note) }
+  const noteEthServers = (): void => { noteEthSecrets({ choice: 'custom', rpcs: settings.get('web3.ethRpcs'), beacon: settings.get('web3.ethBeacon') }, note) }
+  const noteGnosisServers = (): void => { noteEthSecrets({ choice: 'custom', rpcs: settings.get('web3.gnosisRpcs'), beacon: settings.get('web3.gnosisBeacon') }, note) }
   noteEthServers()
   noteGnosisServers()
   return { noteEthServers, noteGnosisServers }

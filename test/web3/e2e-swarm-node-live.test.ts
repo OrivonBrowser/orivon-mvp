@@ -21,7 +21,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { SWARM_NODE_IDENTITY } from '../../src/protocols/swarm-node/protocol.js'
 import type { ChainResult, LocalNodeConfig, PinnedFile } from '../../src/protocols/local-node/protocol.js'
-import { array, bytes, integer, log, text, transactionParam } from '../../src/main/standards/builtin-providers/eth-values.js'
+import { array, bytes, integer, log, text, transactionParam } from '../../src/packages/helios/integration/eth-values.js'
 import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import { verifyArtifact } from '../../src/main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../src/main/verifier/local-node-artifact.js'

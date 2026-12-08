@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAIN_PARAMS } from '../../chain-params.js'
+import { CHAIN_PARAMS } from '../../../../packages/helios/integration/chain-params.js'
 import { checkChain, checkMainnet, wrongChainText } from '../chain-check.js'
 
 const A = 'https://a.rpc/v3/FAKE-KEY-0123456789'

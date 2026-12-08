@@ -3,8 +3,8 @@
 // the person set on the package's page, once the carry of the earlier settings has ended; the test networks' clients ask Orivon's.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { pinGnosisClock } from '../../../protocols/verifier-host/light-client/clock.js'
-import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
-import { answerEthRpc } from '../../../protocols/verifier-host/eth-rpc.js'
+import { GNOSIS_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
+import { answerEthRpc } from './eth-rpc.js'
 import { carryGate, importOffered } from './carry.js'
 import { GNOSIS_FUNCTIONS, createChainImplementation } from './chain-implementation.js'
 import { createChainSource } from './chain-source.js'
@@ -61,7 +61,7 @@ const serversOf = (chain: ServerChain, defaults: NetworkServers) => async () => 
   return effectiveServers(choiceUnder(held, chain, readSettings(storage, chain)), defaults)
 }
 
-const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', DEFAULT_ENDPOINTS) })
+const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS) })
 // Gnosis Chain's client is Orivon's own build of Helios, served beside this page; a test build may set the instant it reads as the time, so answers recorded from the chain are replayed.
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)

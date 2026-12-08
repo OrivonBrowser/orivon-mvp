@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, NETWORKS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
 import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
-import { DEFAULT_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../src/main/verifier/endpoints.js'
+import { TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from '../../../src/packages/helios/integration/endpoints.js'
 import { slotTimestamp } from '../../../src/main/verifier/checkpoint.js'
 
 const ROOT = '0x' + 'a'.repeat(64)
@@ -112,8 +112,8 @@ describe('agreedCheckpoint', () => {
 
 describe('the release script and the browser', () => {
   it('ask the same two beacon APIs, and take the same server to be the consensus one', () => {
-    expect([...DEFAULT_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
-    expect(DEFAULT_CONSENSUS_RPC).toBe(DEFAULT_ENDPOINTS.consensusRpc)
+    expect([...ETHEREUM_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
+    expect(DEFAULT_CONSENSUS_RPC).toBe(ETHEREUM_ENDPOINTS.consensusRpc)
   })
 
   it('ask a test network\'s servers for its checkpoint, bootstrapping from the one its light client does', () => {

@@ -3,27 +3,67 @@
 // (`egress.ts`), and the page never reaches a gateway itself. A signed transaction is the one write, sent once by the source.
 
 import type { Hex } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
-import { causes } from '../resolution/eth-call.js'
-import type { CcipRequest } from '../resolution/eth-call.js'
-import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
-import { EgressRefused, allowlisted } from '../gateways/allowlisted-fetch.js'
-import type { WebFetch } from '../gateways/allowlisted-fetch.js'
-import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import { causes } from '../../../protocols/resolution/eth-call.js'
+import type { CcipRequest } from '../../../protocols/resolution/eth-call.js'
+import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-selection.js'
+import { EgressRefused, allowlisted } from '../../../protocols/gateways/allowlisted-fetch.js'
+import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
+import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from '../../../protocols/verifier-host/lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { leastGas } from './least-gas.js'
+import { leastGas } from '../../../protocols/verifier-host/least-gas.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
 import type { LogReadDeps } from './log-reads.js'
-import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
-import { displayEndpoint } from '../servers/endpoint-mask.js'
-import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-ask.js'
-import { SERVER_READ_METHODS } from './light-client/server-reads.js'
-import { SERVER_LOG_BLOCKS } from '../servers/log-window.js'
-import { serverTroublesOf } from './light-client/server-troubles.js'
-import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
-import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
+import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from '../../../protocols/verifier-host/protocol.js'
+import { displayEndpoint } from '../../../protocols/servers/endpoint-mask.js'
+import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from '../../../protocols/verifier-host/light-client/server-ask.js'
+import { SERVER_READ_METHODS } from '../../../protocols/verifier-host/light-client/server-reads.js'
+import { SERVER_LOG_BLOCKS } from '../../../protocols/servers/log-window.js'
+import { serverTroublesOf } from '../../../protocols/verifier-host/light-client/server-troubles.js'
+import { SEND_METHOD, SendFailure, createSingleSend } from '../../../protocols/verifier-host/light-client/single-send.js'
+import type { LightClientState, TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
+import type { LightClientNetwork } from './chain-params.js'
 
-type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
+/**
+ * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
+ * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
+ * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
+ */
+export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
+
+/** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
+export interface EthAnsweredBy {
+  readonly provider: 'helios' | 'fixture'
+  readonly proven: boolean
+  readonly block?: number
+  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
+  readonly network?: EthTestNetwork | 'gnosis'
+  /** How many pieces a log query was checked in, when it was more than one (`log-reads.ts`). */
+  readonly pieces?: number
+}
+
+export type EthRpcReply =
+  /** `offchainLookup`: the revert data of an EIP-3668 lookup that a call was told not to follow (`ccipRead` false); `result` is then null. */
+  | { readonly ok: true, readonly result: unknown, readonly answeredBy: EthAnsweredBy, readonly offchainLookup?: string }
+  /** `data`: the revert data of a `reverted` call. */
+  | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
+
+/**
+ * A read of Ethereum a page asked for, or `eth_sendRawTransaction`, sent once to one execution server and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup
+ * answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and `gnosis` by Gnosis Chain's. `unprovenHistory`: the caller asked for the answer with its
+ * proof when there is one, so `eth_getLogs` and `eth_getTransactionByHash`, which the light client cannot prove for blocks older than it follows, may be answered by the execution servers instead, marked unproven
+ * (`EthAnsweredBy.proven` false); absent, only the light client answers.
+ */
+export interface EthRpcRequest {
+  readonly kind: 'eth-rpc'
+  readonly method: string
+  readonly params: readonly unknown[]
+  readonly route?: TunnelRoute
+  readonly ccipRead?: boolean
+  readonly network?: LightClientNetwork
+  readonly deadlineMs?: number
+  readonly unprovenHistory?: true
+}
 
 /** What answers a page's read: a light client's provider, the state it is in, and where a call's offchain lookups go. */
 export interface EthSource {

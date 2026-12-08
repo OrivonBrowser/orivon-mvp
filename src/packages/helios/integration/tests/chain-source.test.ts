@@ -9,7 +9,7 @@ import { createChainSource } from '../chain-source.js'
 import { storedCheckpoints } from '../checkpoints.js'
 import { ServersWaiting, effectiveServers } from '../servers.js'
 import type { ServerSettings } from '../servers.js'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../endpoints.js'
 
 const SHIPPED = mainnetShipped as { root: string, timestamp: number }
 const NOW = (SHIPPED.timestamp + 60 * 60) * 1000
@@ -142,7 +142,7 @@ describe('the source of one network in the page', () => {
     const fetch = async (url: string): Promise<Response> => { asked.push(url); throw new TypeError('no beacon server answers') }
     const clock = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
     let settings: ServerSettings = { choice: 'orivon', rpcs: '', beacon: '', pending: [] }
-    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start, servers: async () => effectiveServers(settings, DEFAULT_ENDPOINTS) })
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start, servers: async () => effectiveServers(settings, ETHEREUM_ENDPOINTS) })
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
     const before = asked.length
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
@@ -173,20 +173,20 @@ describe('the servers of Ethereum\'s client, read at each start', () => {
     const asked: string[] = []
     const fetch = async (url: string): Promise<Response> => { asked.push(url); throw new TypeError('no network in this test') }
     const late = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
-    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => late, start, servers: async () => effectiveServers(own, DEFAULT_ENDPOINTS) })
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => late, start, servers: async () => effectiveServers(own, ETHEREUM_ENDPOINTS) })
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.every((url) => url.startsWith('https://beacon.example.com'))).toBe(true)
-    const early = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers(own, DEFAULT_ENDPOINTS) })
+    const early = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers(own, ETHEREUM_ENDPOINTS) })
     await early.provider.request({ method: 'eth_blockNumber' })
     expect(started[0]?.config).toMatchObject({ executionRpcs: ['https://rpc.example.com/key'], consensusRpc: 'https://beacon.example.com', ownServers: { execution: true, consensus: true } })
   })
 
   it('asks Orivon\'s servers and says nothing of ownership for the choice of Orivon\'s servers', async () => {
     const { start, started } = standIn()
-    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers({ ...own, choice: 'orivon' }, DEFAULT_ENDPOINTS) })
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers({ ...own, choice: 'orivon' }, ETHEREUM_ENDPOINTS) })
     await source.provider.request({ method: 'eth_blockNumber' })
-    expect(started[0]?.config.executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    expect(started[0]?.config.executionRpcs).toEqual(ETHEREUM_ENDPOINTS.executionRpcs)
     expect(started[0]?.config.ownServers).toBeUndefined()
   })
 
@@ -195,7 +195,7 @@ describe('the servers of Ethereum\'s client, read at each start', () => {
     let waiting = true
     const servers = vi.fn(async () => {
       if (waiting) throw new ServersWaiting('the carry of your servers is not finished')
-      return effectiveServers(own, DEFAULT_ENDPOINTS)
+      return effectiveServers(own, ETHEREUM_ENDPOINTS)
     })
     const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers })
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toMatchObject({ failure: 'unavailable', message: 'the carry of your servers is not finished' })
@@ -209,7 +209,7 @@ describe('the servers of Ethereum\'s client, read at each start', () => {
   it('reads the servers again after the client was given back, so a changed choice reaches the next client, and gives the client back at once on release', async () => {
     const { start, started } = standIn()
     let settings: ServerSettings = own
-    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers(settings, DEFAULT_ENDPOINTS) })
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers: async () => effectiveServers(settings, ETHEREUM_ENDPOINTS) })
     await source.provider.request({ method: 'eth_blockNumber' })
     settings = { ...own, rpcs: 'https://other.example.com' }
     await source.provider.request({ method: 'eth_blockNumber' })
@@ -229,12 +229,12 @@ describe('the servers of Ethereum\'s client, read at each start', () => {
     await source.provider.request({ method: 'eth_blockNumber' })
     expect(started).toHaveLength(1)
     expect(started[0]?.config.ownServers).toBeUndefined()
-    expect(started[0]?.config.executionRpcs).not.toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    expect(started[0]?.config.executionRpcs).not.toEqual(ETHEREUM_ENDPOINTS.executionRpcs)
   })
 })
 
 describe('renewing a checkpoint the consensus server will not bootstrap', () => {
-  const [FIRST, SECOND] = DEFAULT_ENDPOINTS.checkpointBeaconApis as [string, string]
+  const [FIRST, SECOND] = ETHEREUM_ENDPOINTS.checkpointBeaconApis as [string, string]
   const ROOT = `0x${'c'.repeat(64)}`
   const STORED_ROOT = `0x${'d'.repeat(64)}`
   const BOOTSTRAP_404 = 'could not fetch bootstrap: rpc error on method: bootstrap, message: status: 404, message: NOT_FOUND: Sync committee branch for block root not found'
@@ -260,7 +260,7 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
       throw new TypeError('unreachable')
     }
     /** Both servers vouch for `root` as the first block of the epoch `ageSeconds` before `now`, and the consensus server bootstraps it. */
-    const serve = (root: string, now: number, ageSeconds: number, vouching: readonly string[] = [FIRST, SECOND], bootstrapping: string = DEFAULT_ENDPOINTS.consensusRpc): void => {
+    const serve = (root: string, now: number, ageSeconds: number, vouching: readonly string[] = [FIRST, SECOND], bootstrapping: string = ETHEREUM_ENDPOINTS.consensusRpc): void => {
       const slot = epochStart(now, ageSeconds)
       for (const server of vouching) {
         answers.set(server, { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } })
@@ -288,7 +288,7 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
   it('says its checkpoint is the release\'s while that stands, and asks the servers a test build lends, with the release taken to be as old as it says, when it has aged out', async () => {
     const { started, servers, clock, source } = launch()
     await source.provider.request({ method: 'eth_blockNumber' })
-    expect(source.checkpointReading()).toMatchObject({ ok: true, source: 'release', asked: DEFAULT_ENDPOINTS.checkpointBeaconApis })
+    expect(source.checkpointReading()).toMatchObject({ ok: true, source: 'release', asked: ETHEREUM_ENDPOINTS.checkpointBeaconApis })
     expect(started).toHaveLength(1)
     const lent = ['http://127.0.0.1:41001', 'http://127.0.0.1:41002']
     const standing = standIn()

@@ -4,8 +4,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import type { EthRpcReply } from '../protocol.js'
-import { ACCOUNT, CONTRACT, REVERTING_CALL, REVERT_DATA } from '../../../../test/support/eth-rpc-fixture.ts'
+import type { EthRpcReply } from '../../../../protocols/verifier-host/protocol.js'
+import { ACCOUNT, CONTRACT, REVERTING_CALL, REVERT_DATA } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
 

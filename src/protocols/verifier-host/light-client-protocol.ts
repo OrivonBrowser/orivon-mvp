@@ -1,7 +1,7 @@
 // What the shell and the verifier host say of a light client: the config one is started with, the state it reports, and the bound
 // that belongs to Gnosis Chain's, which runs only while something reads the chain. `protocol.ts` re-exports it, so the host's whole
 // vocabulary stays one import.
-import type { LightClientNetwork } from './chain-params.js'
+import type { LightClientNetwork } from '../../packages/helios/integration/chain-params.js'
 
 /** How long Gnosis Chain's light client keeps running after the last read of the chain: the Helios package's page stops it then. */
 export const GNOSIS_IDLE_MS = 5 * 60_000

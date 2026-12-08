@@ -94,30 +94,6 @@ export type EthNetwork = typeof ETH_NETWORKS[number]
 export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
 export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
 
-/**
- * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
- * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
- * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
- */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
-
-/** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
-export interface EthAnsweredBy {
-  readonly provider: 'helios' | 'fixture'
-  readonly proven: boolean
-  readonly block?: number
-  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
-  readonly network?: EthTestNetwork | 'gnosis'
-  /** How many pieces a log query was checked in, when it was more than one (`log-reads.ts`). */
-  readonly pieces?: number
-}
-
-export type EthRpcReply =
-  /** `offchainLookup`: the revert data of an EIP-3668 lookup that a call was told not to follow (`ccipRead` false); `result` is then null. */
-  | { readonly ok: true, readonly result: unknown, readonly answeredBy: EthAnsweredBy, readonly offchainLookup?: string }
-  /** `data`: the revert data of a `reverted` call. */
-  | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
-
 /** Why a read or a keep for a principal's code got no answer: `refused` for what the host never does, `unavailable` for no source that could serve, `unverifiable` for a source that lied, `not-found` for a path or content that is not there, `limit` for past a size. */
 export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
 

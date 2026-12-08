@@ -4,7 +4,15 @@
 // what the refusal says was wrong. The words of an `unavailable` are no part of this set: the provider that failed says them (`failure-words.ts`).
 
 import type { SendRefusalReason } from '../../protocols/verifier-host/light-client/send-refusal.js'
-import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
+
+/** The widest span of blocks a log query may cover. */
+export const MAX_LOG_BLOCKS = 1024
+/** The wording of the refusals of a log query that a caller may act on: a node's refusal says one of these, and `logRefusalWords` turns it into the words a page reads. */
+export const LOG_RANGE_TOO_WIDE = 'the range is wider than'
+/** A range inside the span limit whose logs cannot all be checked in the call's time, and one whose logs are more than an answer holds; both end in what a caller does about them. */
+export const LOG_RANGE_TOO_SLOW = 'the logs of this range cannot be checked in time'
+export const LOG_RANGE_TOO_LARGE = 'the logs of this range are more than one answer can hold'
+export const ASK_SMALLER_RANGE = 'ask a smaller range of blocks'
 
 /** A range of more blocks than a query may span. */
 export const LOG_RANGE_WORDS = `a log query may span at most ${MAX_LOG_BLOCKS} blocks: ${ASK_SMALLER_RANGE}`

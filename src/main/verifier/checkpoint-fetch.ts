@@ -4,8 +4,8 @@
 // consensus server can bootstrap from, used only if every server answers and they agree exactly (ADR-0092, ADR-0098).
 // No `electron` import: the request, the clock and the servers come in.
 
-import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
-import type { ChainParams } from '../../protocols/verifier-host/chain-params.js'
+import { CHAIN_PARAMS } from '../../packages/helios/integration/chain-params.js'
+import type { ChainParams } from '../../packages/helios/integration/chain-params.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 import { FUTURE_TOLERANCE_SECONDS, slotTimestamp } from './checkpoint.js'
 

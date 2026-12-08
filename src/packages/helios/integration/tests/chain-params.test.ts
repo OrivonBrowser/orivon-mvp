@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHAIN_PARAMS } from '../chain-params.js'
 import type { LightClientNetwork } from '../chain-params.js'
-import { ETH_NETWORKS } from '../protocol.js'
+import { ETH_NETWORKS } from '../../../../protocols/verifier-host/protocol.js'
 
 const DAY = 24 * 60 * 60
 

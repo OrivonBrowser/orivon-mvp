@@ -7,7 +7,7 @@
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
-import { CHAIN_PARAMS } from '../chain-params.js'
+import { CHAIN_PARAMS } from '../../../packages/helios/integration/chain-params.js'
 import type { WebFetch } from '../egress.js'
 import { CLIENT_FACTORIES } from './client-factories.js'
 import type { ClientFactory } from './client-factories.js'

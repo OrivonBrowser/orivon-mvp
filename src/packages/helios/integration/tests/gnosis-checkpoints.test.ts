@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CHAIN_PARAMS } from '../../../../protocols/verifier-host/chain-params.js'
+import { CHAIN_PARAMS } from '../chain-params.js'
 import { slotTimestamp } from '../../../../main/verifier/checkpoint.js'
-import { GNOSIS_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS } from '../endpoints.js'
 import { gnosisCheckpoints } from '../gnosis-checkpoints.js'
 import type { GnosisCheckpointDeps } from '../gnosis-checkpoints.js'
 

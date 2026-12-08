@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { encodeFunctionData, parseAbi } from 'viem'
 import type { Hex } from 'viem'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../../../../packages/helios/integration/endpoints.js'
 import { allowlisted } from '../../egress.js'
-import { answerEthRpc } from '../../eth-rpc.js'
+import { answerEthRpc } from '../../../../packages/helios/integration/eth-rpc.js'
 import { failedInTheCall } from '../../least-gas.js'
-import type { EthSource } from '../../eth-rpc.js'
+import type { EthSource } from '../../../../packages/helios/integration/eth-rpc.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
 
@@ -16,7 +16,7 @@ import type { LightClient } from '../../service.js'
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
 const nodeFetch = globalThis.fetch
 /** A full node, asked only for what the answer is checked against. */
-const NODE = DEFAULT_ENDPOINTS.executionRpcs[2]
+const NODE = ETHEREUM_ENDPOINTS.executionRpcs[2]
 const USDC: Hex = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
 const MULTICALL3: Hex = '0xca11bde05977b3631167028862be2a173976ca11'
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
@@ -40,7 +40,7 @@ async function node (method: string, params: readonly unknown[]): Promise<unknow
 }
 
 async function checkpoint (): Promise<string> {
-  const body = await (await nodeFetch(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
+  const body = await (await nodeFetch(`${ETHEREUM_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
   return body.data.finalized.root
 }
 
@@ -81,8 +81,8 @@ describe.skipIf(!LIVE)('eth_estimateGas through the light client, live', () => {
 
   beforeAll(async () => {
     const root = await checkpoint()
-    const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
-    client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const fetch = allowlisted([...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
+    client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 180_000)
     // Every request the host makes of the client is counted and timed.
     source = {

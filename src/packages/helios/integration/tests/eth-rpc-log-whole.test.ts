@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import { ASK_LOGS_METHOD } from '../light-client/server-ask.js'
+import { ASK_LOGS_METHOD } from '../../../../protocols/verifier-host/light-client/server-ask.js'
 import { FIRST_PIECE_BLOCKS, PIECE_OVERHEAD_MS, REPLY_MARGIN_MS, WHOLE_RETRY_MS, namedBlocks, planPiece, readLogs } from '../log-reads.js'
-import { ResolutionError } from '../../resolution/records.js'
-import type { EthRpcReply, HostRequest } from '../protocol.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import type { EthRpcReply, HostRequest } from '../../../../protocols/verifier-host/protocol.js'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 const ADDRESS = '0x'.padEnd(42, '1')

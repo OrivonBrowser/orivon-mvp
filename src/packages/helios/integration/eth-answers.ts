@@ -4,8 +4,8 @@
 
 import { notYetInABlock } from '../../../protocols/verifier-host/light-client/helios-errors.js'
 import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../page-words.js'
+import type { EthRpcReply } from './eth-rpc.js'
+import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../../../main/standards/page-words.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 /** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */

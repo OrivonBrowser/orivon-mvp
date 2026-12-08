@@ -1,17 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fail } from '../../../broker/errors.js'
-import { topLevel } from '../../../standards/call-context.js'
-import type { StandardModule } from '../../../standards/module-format.js'
-import { createStandardRegistry } from '../../../standards/registry.js'
-import { moduleJson } from '../../../standards/tests/module-fixture.js'
-import { LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createLogReadCounts, type LogReadChain, type LogReadOutcome } from '../builtin-providers/log-reads.js'
-import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, logRefusalWords, pageLimitWords } from '../page-words.js'
-import { createStandardRouter } from '../standard-router.js'
-import type { CodeProvider, ProviderContext } from '../standard-router.js'
+import { fail } from '../../../../broker/errors.js'
+import { topLevel } from '../../../../standards/call-context.js'
+import type { StandardModule } from '../../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../../standards/registry.js'
+import { moduleJson } from '../../../../standards/tests/module-fixture.js'
+import { LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE } from '../../integration/eth-rpc-params.js'
+import type { EthRpcReply } from '../../integration/eth-rpc.js'
+import type { BuiltinEnvironment } from '../../../../main/standards/builtin-providers/environment.js'
+import { createChainStandIn } from '../fixture-node.js'
+import type { NodeAsk } from '../fixture-node.js'
+import { createLogReadCounts, type LogReadChain, type LogReadOutcome } from '../../../../main/standards/builtin-providers/log-reads.js'
+import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_WORDS, logRefusalWords, pageLimitWords } from '../../../../main/standards/page-words.js'
+import { createStandardRouter } from '../../../../main/standards/standard-router.js'
+import type { CodeProvider, ProviderContext } from '../../../../main/standards/standard-router.js'
+
+/** The stand-in over a mocked ask, the way a verifier's request for a read used to be handed to it. */
+type BuiltinVerifier = { readonly verifierEthRpc: NodeAsk }
+const createEthNetProvider = (verifier: BuiltinVerifier, env: BuiltinEnvironment): ReturnType<typeof createChainStandIn> => createChainStandIn(verifier.verifierEthRpc, env)
 
 const SITE = 'https://bisq.eth'
 const NOW = 1_000_000

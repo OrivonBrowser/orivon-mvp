@@ -10,7 +10,7 @@
 // servers asked agree on the time. The worst a lie does is hand it older,
 // validly signed data, as a stale server can.
 
-import type { LightClientNetwork } from '../chain-params.js'
+import type { LightClientNetwork } from '../../../packages/helios/integration/chain-params.js'
 import type { WebFetch } from '../egress.js'
 
 /** Wall-clock time-zone mistakes are the common cause, and reach 14 hours either way. */

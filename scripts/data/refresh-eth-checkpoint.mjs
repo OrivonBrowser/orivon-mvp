@@ -16,7 +16,7 @@ import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 
-/** The server the light client bootstraps from (`DEFAULT_ENDPOINTS.consensusRpc`). */
+/** The server the light client bootstraps from (`ETHEREUM_ENDPOINTS.consensusRpc` in the Helios package). */
 export const DEFAULT_CONSENSUS_RPC = 'https://ethereum-beacon-api.publicnode.com'
 export const DEFAULT_BEACON_APIS = [
   DEFAULT_CONSENSUS_RPC,
@@ -25,7 +25,7 @@ export const DEFAULT_BEACON_APIS = [
 
 /**
  * What differs between the networks: the time of the first slot, the beacon API the light client bootstraps from, the second API that vouches for the
- * block, and the file the release ships. A test network's servers are `TESTNET_ENDPOINTS` in src/main/verifier/endpoints.ts, which a test compares with these.
+ * block, and the file the release ships. A test network's servers are `TESTNET_ENDPOINTS` in src/packages/helios/integration/endpoints.ts, which a test compares with these.
  */
 export const NETWORKS = {
   mainnet: { genesis: 1_606_824_023, consensus: DEFAULT_CONSENSUS_RPC, apis: DEFAULT_BEACON_APIS, file: 'mainnet-checkpoint.json' },

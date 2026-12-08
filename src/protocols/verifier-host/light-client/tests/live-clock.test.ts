@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../../../../packages/helios/integration/endpoints.js'
 import { allowlisted } from '../../egress.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON } from '../helios-errors.js'
@@ -16,7 +16,7 @@ const BEHIND_MS = 120_000
 const AHEAD_MS = 120_000
 
 async function checkpoint (): Promise<string> {
-  const body = await (await nodeFetch(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
+  const body = await (await nodeFetch(`${ETHEREUM_ENDPOINTS.consensusRpc}/eth/v1/beacon/states/head/finality_checkpoints`)).json() as { data: { finalized: { root: string } } }
   return body.data.finalized.root
 }
 
@@ -34,10 +34,10 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is behind, li
 
   it('is refused by Helios itself when it cannot allow for the clock, and says so in plain words', async () => {
     const root = await checkpoint()
-    const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
+    const servers = [...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc]
     const reach = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
     // HEAD is how the clock is measured; with it refused there is no lead to lend, and Helios's own refusal is what remains.
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
     await until(client, 'failed', 120_000)
     expect(client.status()).toMatchObject({ state: 'failed', reason: CLOCK_BEHIND_REASON })
     expect(heliosClockLead()).toBe(0)
@@ -45,9 +45,9 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is behind, li
 
   it('syncs and follows the chain, with the servers\' time lent to Helios alone', async () => {
     const root = await checkpoint()
-    const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
+    const servers = [...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc]
     const fetch = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 'synced', 120_000)
     expect(heliosClockLead()).toBeGreaterThan(BEHIND_MS - 10_000)
     expect(heliosClockLead()).toBeLessThan(BEHIND_MS + 10_000)
@@ -65,9 +65,9 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is ahead, liv
 
   it('is refused by Helios itself when it cannot allow for the clock, and says so in plain words', async () => {
     const root = await checkpoint()
-    const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
+    const servers = [...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc]
     const reach = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
     await until(client, 'failed', 120_000)
     expect(client.status()).toMatchObject({ state: 'failed', reason: CLOCK_AHEAD_REASON })
     expect(heliosClockLead()).toBe(0)
@@ -75,9 +75,9 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is ahead, liv
 
   it('syncs and follows the chain, with the servers\' time lent to Helios alone', async () => {
     const root = await checkpoint()
-    const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
+    const servers = [...ETHEREUM_ENDPOINTS.executionRpcs, ETHEREUM_ENDPOINTS.consensusRpc]
     const fetch = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
+    const client = startHeliosLightClient({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 'synced', 120_000)
     expect(heliosClockLead()).toBeLessThan(-(AHEAD_MS - 10_000))
     expect(heliosClockLead()).toBeGreaterThan(-(AHEAD_MS + 10_000))

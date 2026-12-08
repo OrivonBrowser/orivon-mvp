@@ -15,7 +15,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-hel
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
-import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
 import { HELIOS_ORIGIN } from '../integration/declaration.js'
 import { HELD_WORDS } from '../integration/held.js'
 import { GNOSIS_SETTINGS_KEY } from '../integration/servers.js'

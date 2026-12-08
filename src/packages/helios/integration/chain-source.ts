@@ -3,7 +3,7 @@
 // leave through the broker as any request of this page does, so the declaration's patterns bound them. Nothing here proves anything: an answer is proven when the client says it is.
 import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-selection.js'
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
-import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
+import type { EthSource } from './eth-rpc.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { startHeliosLightClient } from '../../../protocols/verifier-host/light-client/light-client.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../../../protocols/verifier-host/pace.js'
