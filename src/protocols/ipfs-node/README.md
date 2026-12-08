@@ -37,7 +37,7 @@ host does not trust the manifest for this. It reads `x-orivon-node-features` on 
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
 **Publishing is a feature of the build and needs a way to be reached.** There are three, and the person needs none of them set up first. The first is a port:
-the node's page holds a `tcp.router` grant, asks the router to forward one port at each start and hands the kind the option `publishPort` (a whole number from 1024 to 65535, chosen once per profile) ([`../../packages/ipfs/node/README.md`](../../packages/ipfs/node/README.md)). The second is
+the node's page holds a `tcp.router` grant, asks the router to forward one port at each start and hands the kind the option `publishPort` (1024 to 65535, chosen once per profile) ([`../../packages/ipfs/node/README.md`](../../packages/ipfs/node/README.md)). The second is
 the package's relay, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
 a way in only if the person chose it. The third is a hole punched in the router, for a router that maps no port: the node dials from one port the host chose (`punchPort`) and listens nowhere, and finds the introducers it needs among the public relays it
 meets, so the person names and pays nobody; it sends the agent string it always has. The order is the router's mapping, then punching, then listening: a node that says punching cannot work
