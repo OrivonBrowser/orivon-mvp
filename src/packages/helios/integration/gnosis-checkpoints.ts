@@ -6,12 +6,15 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { chooseRunTimeCheckpoint } from '../../../main/verifier/checkpoint.js'
 import { CheckpointFetcher, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
 import type { FetchOutcome } from '../../../main/verifier/checkpoint-fetch.js'
-import { FAILURE_WAIT, REUSE_MS } from '../../../main/verifier/gnosis-checkpoint.js'
 import { beaconJson } from './checkpoints.js'
 import type { Checkpoints, NetworkServers } from './checkpoints.js'
 
 /** How long the beacon servers are given: a client waits for the answer as it starts. */
 const FETCH_DEADLINE_MS = 10_000
+/** A checkpoint fetched this recently is given again: a client that retries over and over does not cost the servers an attempt each time. */
+const REUSE_MS = 5_000
+/** After a failed attempt, none for this long (doubling to the longest), so a person who is offline is not asked of the servers at each retry of a client. */
+const FAILURE_WAIT = { firstMs: 10_000, maxMs: 60_000 } as const
 
 export interface GnosisCheckpointDeps {
   /** The page's `fetch`. */

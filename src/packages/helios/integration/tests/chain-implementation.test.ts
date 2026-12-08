@@ -8,7 +8,7 @@ import { GNOSIS_FUNCTIONS, createChainImplementation } from '../chain-implementa
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
 const HASH = `0x${'cd'.repeat(32)}`
-const host = { refusal: (reason: string): Error => Object.assign(new Error(reason), { code: 'invalid' }), unavailable: (words: string): Error => Object.assign(new Error(words), { code: 'unavailable', words }) }
+const host = { refusal: (reason: string): Error => Object.assign(new Error(reason), { code: 'invalid' }), limit: (reason: string): Error => Object.assign(new Error(reason), { code: 'limit', madeBy: 'limit' }), unavailable: (words: string): Error => Object.assign(new Error(words), { code: 'unavailable', words }) }
 
 type Request = { method: string, params?: unknown, report?: (words: string) => void }
 
@@ -101,6 +101,7 @@ describe('the functions of ETH_NET_0_1 in the page', () => {
     const { source, asked } = rig(() => { throw new Error('the client was touched') })
     const { error } = await call(createChainImplementation({ host, source }), 'getLogs', [{ fromBlock: '0x1', toBlock: '0x2000' }])
     expect(error?.code).toBe('limit')
+    expect((error as { madeBy?: string }).madeBy, 'the error is the one `host.limit` makes, which the asker reads as `limit`').toBe('limit')
     expect(error?.message).toContain('ask a smaller range')
     expect(asked).toEqual([])
   })
