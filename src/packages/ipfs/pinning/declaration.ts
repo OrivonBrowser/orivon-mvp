@@ -7,6 +7,9 @@ import { IPFS_ICON } from '../node/declaration.js'
 export const IPFS_PINNING_DECLARATION_ID = 'ipfs-pinning'
 export const IPFS_PINNING_NAME = 'Pinning service'
 
+/** The port the usual pinning service of this computer listens on (IPFS Cluster's pinning service API): the one address the declaration holds, because an address asked for at use is added to a list that is not empty. */
+export const LOCAL_PINNING_PORT = 9097
+
 export const PINNING_ENTRY = 'pinning.html'
 /** The one script of the page, as the path it is served at. */
 export const PINNING_SCRIPT_PATH = '/pinning.js'
@@ -29,8 +32,8 @@ export const IPFS_PINNING_DECLARATION: NetworkNodeIntegration = {
   icon: IPFS_ICON,
   codes: [PINNING_CODE],
   capabilities: {
-    // Any server the person chooses for pinning, at the https port; and, asked at the moment of use, one on this computer or a home network.
-    net: { https: { connect: ['*:443'] }, tcp: { askConnect: true } },
+    // Any server the person chooses for pinning, at the https port; the port a pinning service on this computer listens on by default; and, asked at the moment of use, any other one on this computer or a home network, or at plain http.
+    net: { https: { connect: ['*:443'] }, tcp: { connect: [`localhost:${String(LOCAL_PINNING_PORT)}`], askConnect: true } },
     secrets: {}
   }
 }

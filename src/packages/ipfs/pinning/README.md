@@ -5,8 +5,8 @@ service speaks the IPFS Pinning Service API (a bearer token, `POST /pins`, `GET 
 declaration asks it nothing until the person named it, and the browser asks it to keep a folder only after the person said yes to publishing that folder and the announce succeeded.
 
 The declaration is `network-node` with `hosting: 'page'` and answers the standard code `PINNING_0_1` ([`../../../standards/official/pinning-0-1.json`](../../../standards/official/pinning-0-1.json)).
-Its grants are the install question's: `https.connect *:443`, `secrets`, and `tcp.askConnect`, which lets it be asked, at the moment it is used, for the one address of a service on this
-computer, a home network or plain `http`, which no install-time list names.
+Its grants are the install question's: `https.connect *:443`, `tcp.connect localhost:9097` (the usual port of a pinning service on this computer: a list that asks at use is never empty), `secrets`,
+and `tcp.askConnect`, which lets it be asked, at the moment it is used, for the one address of any other service on this computer, a home network or plain `http`.
 
 | File | What it is |
 |---|---|
