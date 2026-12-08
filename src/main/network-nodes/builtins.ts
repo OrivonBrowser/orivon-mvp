@@ -3,11 +3,14 @@
 // levels all come from this list.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { failing, WORKING } from '../integrations/own-conditions.js'
+import type { OwnConditions } from '../integrations/own-conditions.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, StandardRouter } from '../standards/standard-router.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
-import type { NodeReport } from './node-conditions.js'
+import { nodeConditions } from './node-conditions.js'
+import type { NodeConditions, NodeReport } from './node-conditions.js'
 
 export const ETHFS_NODE_ID = 'builtin:ethfs'
 
@@ -42,6 +45,21 @@ export const NETWORK_NODES: readonly NetworkNode[] = [ETHFS]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)
+
+/**
+ * Takes the condition of the rows of these nodes: a node of the main process works until three calls inside ten minutes found no server (or, for the price
+ * node, no Ethereum read) to answer them, and works again once it answers. Returns the removal.
+ */
+export function registerNodeConditions (conditions: Pick<OwnConditions, 'register'>, record: Pick<NodeConditions, 'failingOf' | 'onChange'> = nodeConditions): () => void {
+  return conditions.register({
+    matches: (entry) => isNetworkNodeRow(entry.id),
+    read: (entry) => {
+      const failure = record.failingOf(entry.id)
+      return failure === undefined ? WORKING : failing(failure.reason, failure.since, failure.strikes)
+    },
+    onChange: record.onChange
+  })
+}
 
 /** The provider that answers for each node's row. */
 export const NETWORK_NODE_PROVIDERS: Readonly<Record<string, string>> = Object.fromEntries(NETWORK_NODES.map((node) => [node.row.id, node.providerId]))

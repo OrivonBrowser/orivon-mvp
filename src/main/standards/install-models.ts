@@ -11,6 +11,7 @@ import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fet
 import { installHostedRoads } from '../route/install-hosted-roads.js'
 import { captureRedirect } from '../shell/redirect-capture.js'
 import type { OpenedTab } from '../shell/redirect-capture.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { publishModels } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import { CLAUDE_CODE_KIND } from '../diagnostics/agent-model-calls.js'
@@ -22,6 +23,7 @@ import { createConnectionStore } from './model-providers/connection-store.js'
 import { createCredentialVault } from './model-providers/credential-vault.js'
 import { ledgerFile } from './model-providers/ledger-file.js'
 import { guardedFetch } from './model-providers/guarded-fetch.js'
+import { registerModelConditions } from './model-providers/model-conditions.js'
 import { createModelHealth } from './model-providers/model-health.js'
 import { createModelService } from './model-providers/model-service.js'
 import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
@@ -126,6 +128,7 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
     return agentModelCalls(ledger.entries(), callers, (id) => id === CLAUDE_CODE_ID ? CLAUDE_CODE_KIND : kinds.get(id))
   })
   publishModels(ctx, service)
+  registerModelConditions(ownConditionsOf(ctx), service)
   exposeModelsForTests(service, () => ledger.entries())
   const siteKey = createSiteKey(vault)
   const catalogue = knownModels(runner)

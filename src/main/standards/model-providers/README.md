@@ -26,6 +26,7 @@ the items of the code, written in a record that holds no content, and tells the 
 | `plan-output.ts` | the output limit of a request to the plan, kept on the stream because the route takes none: items are passed, shortened where the limit falls or dropped, and a cut call is recorded as the router counts one that ends with no report |
 | `plan-connection.ts`, `plan-words.ts` | the plan as a connection (its address, name and models) and the sentences the sign-in and the plan's state are shown with, in one place |
 | `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome; the model is an id the connection lists, else `unlisted`), per profile, bounded in size and in age (thirty days, or the person's shorter history retention); and the count of the calls sites made, by outcome, which a report states |
+| `model-conditions.ts` | `registerModelConditions`: a connection's row waits for the person when its key is refused or missing and fails when the service fails it, registered with `../../integrations/own-conditions.ts` by the service that holds the connections |
 | `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing; a spent plan is paused and asked again only at a spacing or when the person asks |
 | `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, choose a model and an effort, each one's registry row, and what a bug report says of them |
 
@@ -40,7 +41,7 @@ The wiring tied to Electron is [`../install-models.ts`](../install-models.ts) al
 [`../../../broker/errors.ts`](../../../broker/errors.ts), [`../../route/hosted-road.ts`](../../route/hosted-road.ts) (the refusal a hosted road raises, read by `guarded-fetch.ts`), [`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts),
 [`../../keyring/seed-store.ts`](../../keyring/seed-store.ts) (the storage type and whether a real keyring is behind it),
 [`../../../standards/meter.ts`](../../../standards/meter.ts) and the official registry (`plan-output.ts`: the weight of a request, for a call that was cut), [`../../../integrations/registry-edit.ts`](../../../integrations/registry-edit.ts) (the row type), [`../../../protocols/servers/endpoint-mask.ts`](../../../protocols/servers/endpoint-mask.ts)
-(which addresses are this computer's or a home network's) and the model library, in `pi-bridge.ts` alone: its core, the three adapters it speaks (chat completions, Responses, Messages) and its catalogues of the models of four services.
+(which addresses are this computer's or a home network's) and the model library, in `pi-bridge.ts` alone: its core, the three adapters it speaks (chat completions, Responses, Messages) and its catalogues of the models of four services. Also [`../integrations/own-conditions.ts`](../integrations/own-conditions.ts), the registry that draws every row's health and that this folder registers the condition of its rows with.
 
 **What it must never import.** `electron`; the library anywhere but `pi-bridge.ts`; a file that opens a connection of its own. Nothing here makes a request except through the
 `fetch` the service is given for a connection, and nothing reads a key from anywhere but the vault.

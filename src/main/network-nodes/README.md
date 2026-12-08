@@ -11,7 +11,7 @@ calls the Ethereum and wallet codes through the router and the wallet's shared s
 
 **What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider, the router's `callInternal` and its mark of a `limit` that is a wait for the account),
 [`../wallet/series-sender.ts`](../wallet/series-sender.ts) (the loop that sends a signed series, which the EthFS record words and concludes) and
-[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended: the type the record passes on), [`../../protocols/`](../../protocols/).
+[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended: the type the record passes on), [`../../protocols/`](../../protocols/). Also [`../integrations/own-conditions.ts`](../integrations/own-conditions.ts), the registry that draws every row's health and that this folder registers the condition of its rows with.
 
 **What it must never import.** The verifier host's code, or anything that opens a connection by itself: a node here reaches a network only through the router's calls.
 
@@ -30,4 +30,4 @@ A series takes the account's next nonces, so one account has one record awaiting
 record of an upload is in memory, answered to the site that started it alone.
 
 **Health.** A node is failing after three failed calls inside ten minutes, and works again on its next
-answer (`node-conditions.ts`).
+answer (`node-conditions.ts`); `registerNodeConditions` (`builtins.ts`) gives that to the registry of conditions that draws every row's health.

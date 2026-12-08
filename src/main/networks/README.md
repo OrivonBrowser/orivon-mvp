@@ -12,7 +12,7 @@ Nine files, from the facts to the window:
 | `networks-source.ts` | gathers the facts from injected sources, builds the view, notes each node's card that failed and each integration that failed, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; also the default tunnel and the active tunnel integration as the routes read them, which the cards name; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()`; it also tells diagnostics where to read the nodes' state for a report |
-| `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
+| `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`), over the conditions each service registered for the rows it runs |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`; it registers `networks-ipc.ts` on the popup it builds |
 | `networks-ipc.ts` | the popup's command channel: the cards, a card's switch, and the pushes while it is open |
 | `integration-actions.ts` | what Review and Remove do on the card of an integration that waits for the person to accept its publisher: Review is the update service's, Remove asks first and then removes |

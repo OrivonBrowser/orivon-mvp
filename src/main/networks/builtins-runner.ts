@@ -1,29 +1,22 @@
-// Wires the built-in integrations to the live things they report on and follow: the settings, and the same nodes, light client
-// and Nym tunnel the Available networks popup reads. The decisions are
+// Wires the built-in integrations to the live things they report on and follow: the settings, the hosts and the registry. What a service
+// says of the rows it runs it registers itself (`../integrations/own-conditions.ts`). The decisions are
 // `../integrations/builtin-health.ts`'s and `../integrations/seed-builtins.ts`'s.
 
 import { useEngineSource } from '../browsing/search-engines.js'
-import { nodeConditions } from '../network-nodes/node-conditions.js'
-import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
-import type { HealthSettingKey } from '../integrations/builtin-health.js'
 import { nodeSwitchOf, nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
-import { claudeCodeSlot } from '../registry-claude-code.js'
-import { modelsSlot } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { onVerifierChange } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
-import { nymSourceFor } from './nym-watch.js'
 
 /** Whether the light client may run: the reading every consumer of the row's switch shares, handed to the boot with the mirror that writes it. */
 export { nodeSwitchRuns }
-
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting and publishes the health every row reports. The search engines the address bar
@@ -52,10 +45,9 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   readIcons()
   mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, lightClient: nodeSwitchOf(settings), ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
 
-  const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({
-    settings: { get: (key) => settings.get(key) },
-    nym,
+    ownConditions: ownConditionsOf(ctx),
+    waitWordsOf: (code) => ctx.standards?.view.lookup(code)?.waitWords,
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
@@ -63,19 +55,10 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     lacksOf: (principal) => ctx.integrationHost?.lifetime.lacksOf(principal) ?? [],
     keysHeldBack: (principal) => accountKeyPinsOf(ctx).heldBack(principal),
     stopOf: (principal) => integrations.grants.get(principal)?.stopped,
-    nodeCondition: nodeConditions.failingOf,
-    modelCondition: (rowId) => modelsSlot.get(ctx)?.conditionOf(rowId) ?? claudeCodeSlot.get(ctx)?.conditionOf(rowId),
-    paymentCondition: paymentsFeed.stuckOf,
     onChange: (listener) => {
       const stops = [
-        settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
         onVerifierChange(listener),
-        nym.onChange(listener),
         integrations.onChange(listener),
-        nodeConditions.onChange(listener),
-        modelsSlot.get(ctx)?.onChange(listener) ?? (() => {}),
-        claudeCodeSlot.get(ctx)?.onChange(listener) ?? (() => {}),
-        paymentsFeed.onChange(listener),
         ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {}),
         ctx.integrationHost?.tunnelHealth.onChange(listener) ?? (() => {})
       ]

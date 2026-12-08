@@ -26,6 +26,7 @@ import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { capabilityRowsOf } from './planned-grants.js'
+import type { RowActionLookup } from './row-actions.js'
 import { siteOf } from './page-rows.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import { groupRowsOf } from './use-groups.js'
@@ -71,9 +72,9 @@ export interface DetailFacts {
   /** Whether the provider that answers for a row is switched off now (`CodeProvider.switchedOff`), the fact the consent sheet reads to skip it. */
   readonly switchedOff?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
-  readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  readonly restarts: RowActionLookup
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
-  readonly clears?: ReadonlyMap<string, () => Promise<void>>
+  readonly clears?: RowActionLookup
   /** What the modules of the browser-only codes a network node provides say it learns, one line for each; undefined for a declaration that provides none. Absent, the grant shows its words alone. */
   readonly browserCallsDetail?: (declaration: Integration) => string | undefined
   /** The names of the USB devices the person approved for an installed Account. */

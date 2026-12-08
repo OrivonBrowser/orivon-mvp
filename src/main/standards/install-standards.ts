@@ -14,6 +14,7 @@ import type { WindowRegistry } from '../shell/window-registry.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { packageAnswered } from '../integrations/package-use.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
@@ -22,7 +23,7 @@ import type { IntegrationLifetime } from '../integration-host/lifetime-manager.j
 import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
-import { createNetworkNodes } from '../network-nodes/builtins.js'
+import { createNetworkNodes, registerNodeConditions } from '../network-nodes/builtins.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import { spelledAsContenthash } from '../announce/published-addresses.js'
 import type { PortWay } from '../announce/install-announcer.js'
@@ -156,6 +157,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // A test build's suite may map names to records, owners and accounts, answered at the turn of the last resolver of the name's namespace.
   for (const { provider, inPlaceOf } of fixtureNamesProviders(verifier, env)) standards.providers.add(provider, { inPlaceOf })
   const made = createNetworkNodes({ ...env, report: nodeConditions.reporter, callInternal: async (...call) => await standards.router.callInternal(...call) })
+  registerNodeConditions(ownConditionsOf(ctx), nodeConditions)
   for (const node of made) {
     standards.providers.add(node.provider)
     if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
