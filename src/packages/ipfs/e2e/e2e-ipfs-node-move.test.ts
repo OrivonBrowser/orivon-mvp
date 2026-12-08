@@ -14,7 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { createFakeKeyring } from '../../../main/passwords/dev-password-storage.js'
 import { PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, MOVE_STATE_FILE } from '../main/move/previous-node.js'
-import { NODE_API_PORT } from '../node/declaration.js'
+import { IPFS_ADDRESS, NODE_API_PORT, NODE_ENTRY } from '../node/declaration.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
@@ -27,6 +27,9 @@ const BLOCK = process.env['ORIVON_EARLIER_NODE_BLOCK']
 const MOVED_BY_MS = 60_000
 // The launch, the wait for the move (MOVED_BY_MS) and the reads of the node page: more than vitest's 5 s default for a test.
 const TEST_TIMEOUT_MS = 180_000
+
+// The Swarm package's node page is `node.html` too, and which of the two pages starts first depends on the load of the run: the IPFS node's page is the one of the IPFS package's site.
+const NODE_PAGE_URL = `https://${IPFS_ADDRESS}/${NODE_ENTRY}`
 
 const SYNTHETIC: Readonly<Record<string, string>> = { 'blocks.db': 'blocks of the earlier node', 'keys.db': 'its sealed keys', 'blocks.db-wal': 'journal' }
 
@@ -74,13 +77,13 @@ describe('an earlier profile\'s IPFS node', () => {
     expect(await readFile(state, 'utf8')).not.toContain(SECRET)
 
     // The node page's storage holds the files, and the page holds the key sealed for itself, never plain.
-    const held = await app.evaluate(async ({ webContents }, script) => {
-      const host = webContents.getAllWebContents().find((contents) => contents.getURL().endsWith('/node.html'))
+    const held = await app.evaluate(async ({ webContents }, { script, url }) => {
+      const host = webContents.getAllWebContents().find((contents) => contents.getURL() === url)
       return host === undefined ? undefined : await host.executeJavaScript(script) as Array<[string, number]>
-    }, LIST_STORAGE)
+    }, { script: LIST_STORAGE, url: NODE_PAGE_URL })
     expect(held, 'the node page runs').toBeDefined()
     if (EARLIER_DIR === undefined) expect((held ?? []).map(([path]) => path).sort()).toEqual(Object.keys(SYNTHETIC).sort())
-    const sealed = await app.evaluate(async ({ webContents }) => await webContents.getAllWebContents().find((contents) => contents.getURL().endsWith('/node.html'))?.executeJavaScript('window.localStorage.getItem("key-secret")') as string | null)
+    const sealed = await app.evaluate(async ({ webContents }, url) => await webContents.getAllWebContents().find((contents) => contents.getURL() === url)?.executeJavaScript('window.localStorage.getItem("key-secret")') as string | null, NODE_PAGE_URL)
     expect(sealed).not.toBeNull()
     expect(sealed).not.toContain(SECRET)
   }, TEST_TIMEOUT_MS)

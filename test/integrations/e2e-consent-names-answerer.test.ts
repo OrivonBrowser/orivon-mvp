@@ -1,9 +1,8 @@
 // The question a page's first call of a read-only code opens names the provider that would answer it now, and the path over the code's rows says the same. A node loaded from a folder on this
 // computer (test/apps/integrations/node-pages/) answers the code, and the run turns the light client off, so the question and the path name the folder's node and never the client that cannot answer.
 //
-// Two light clients are off in a run (`ORIVON_ETH_LIGHT_CLIENT=off`) in two ways. Ethereum's is the Helios package, whose rows a test build adds off (`ORIVON_TEST_ROWS_OFF`): a row that is off is no
-// provider, so it is no step of the path of the code it would serve. Gnosis Chain's is the browser's own, a row that is on while its provider is switched off for the run, which Integrations
-// shows as "Turned off for this run" and the path draws as a step the router goes past.
+// The light clients of Ethereum and of Gnosis Chain are both the Helios package's, whose rows a test build adds off (`ORIVON_TEST_ROWS_OFF`): a row that is off is no provider, so it is no step of the path
+// of any code it would serve, and the question never names it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-consent-names-answerer.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -71,14 +70,12 @@ it('[consent-names-answerer] the question for an Ethereum code names the node th
   })
 }, 4 * QA_TEST_TIMEOUT_MS)
 
-it('[consent-names-answerer] the question for a Gnosis Chain code names the node that answers it, not the browser\'s own light client that is turned off', async () => {
-  await consentNames('consent names the answerer of a Gnosis Chain code', 'GNOSIS_NET_0_1_READONLY', 'names-gnosis-site', gnosisNodePageSiteFiles(), 'Gnosis node', (detail) => detail.includes('Answered by Gnosis node') && !detail.includes('light client'), async (check, page) => {
-    const client = rowNamed(page, 'Gnosis Chain light client').first()
-    check(`the light client reads as turned off for this run (${String(await client.locator('.row-health').textContent().catch(() => null))})`, await waitFor(async () => ((await client.locator('.row-health').textContent().catch(() => null)) ?? '').includes('Turned off for this run')))
-
-    // The path over the group reads the same fact as the question: the light client is skipped and the folder's node answers.
+it('[consent-names-answerer] the question for a Gnosis Chain code names the node that answers it, and the path over its rows has no step for the light client package that is off', async () => {
+  await consentNames('consent names the answerer of a Gnosis Chain code', 'GNOSIS_NET_0_1_READONLY', 'names-gnosis-site', gnosisNodePageSiteFiles(), 'Gnosis node', (detail) => detail.includes('Answered by Gnosis node') && !detail.includes('Helios') && !detail.includes('light client'), async (check, page) => {
+    // The light client of Gnosis Chain is the Helios package's, which is off in this run: the path over the code holds the folder's node alone.
     const strip = page.locator('.nodes > .path-strip')
     check(`the path names the node that answers (${String(await strip.getAttribute('aria-label'))})`, await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Gnosis node.')))
-    check('and says the light client is switched off', await strip.locator('.path-chip.skipped').first().getAttribute('title') === 'Gnosis Chain light client is switched off')
+    const steps = await strip.locator('.path-chip').evaluateAll((chips) => chips.map((chip) => chip.getAttribute('title') ?? ''))
+    check(`and has no step for the light client (${JSON.stringify(steps)})`, steps.length > 0 && steps.every((title) => !title.includes('Helios') && !title.includes('light client')))
   })
 }, 4 * QA_TEST_TIMEOUT_MS)
