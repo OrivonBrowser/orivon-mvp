@@ -29,6 +29,7 @@ export const STANDARDS_PURE_FILES = [
   'src/standards/canonical-json.ts',
   'src/standards/validate-support.ts',
   'src/standards/validate-decoder.ts',
+  'src/standards/validate-confirm.ts',
   'src/standards/validate-meter.ts',
   'src/standards/validate-module.ts',
   'src/standards/wasm-limits.ts',

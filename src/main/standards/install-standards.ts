@@ -11,6 +11,7 @@ import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { installConfirmEachCall } from './confirm-each-call/install-confirm-each-call.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
@@ -190,6 +191,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
+  // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes.
+  installConfirmEachCall(ctx, standards, { yes: announcer.yes, retirementsOf })
   // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
   if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 

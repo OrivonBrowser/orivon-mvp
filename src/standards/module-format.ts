@@ -75,6 +75,23 @@ export interface MeterSpec {
   readonly input?: MeterInput
 }
 
+/** The most functions one group may list under `confirmEachCall`. */
+export const MAX_CONFIRMED_FUNCTIONS = 8
+
+/**
+ * What the browser asks of the person, in the tab, before a call of the listed functions reaches whoever answers it, worded from the group's own `words`, `learns` and
+ * `privacy`. The answer No sends the integration nothing. A Yes is kept for the site, the group's standard and the address the call names, for the run of the browser,
+ * so the same site naming the same address again is not asked twice; a call that names no address is asked every time.
+ */
+export interface ConfirmEachCallSpec {
+  /** The functions of the group the question is asked for. A function of the group that is not listed (a list, a withdrawal) is answered with no question. None may stream its result. */
+  readonly functions: readonly string[]
+  /** The argument, of each listed function that takes one by this name, that holds the address the call publishes or names: the question shows it and a Yes is kept for it. It is a string. */
+  readonly address?: string
+  /** The address names content the calling site keeps on this computer and the call publishes: the browser checks it before publishing, and asks the question only when the check lets it go on. Needs `address`. */
+  readonly scan?: true
+}
+
 export interface GroupSpec {
   /** The plain-words line the grant prompt shows for this group. */
   readonly words: string
@@ -91,6 +108,8 @@ export interface GroupSpec {
   readonly coreAnswered?: true
   /** Every grant of this group carries a daily budget in `meter.unit`; the browser counts what each call used and refuses past it. */
   readonly meter?: MeterSpec
+  /** The person confirms each call of the functions it lists, in the tab, before an integration answers it (`ConfirmEachCallSpec`). A call of a group the core answers itself is confirmed by the core's own answer, which asks once. */
+  readonly confirmEachCall?: ConfirmEachCallSpec
 }
 
 export interface ArgSpec {

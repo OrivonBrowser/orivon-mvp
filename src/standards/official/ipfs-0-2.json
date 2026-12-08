@@ -43,7 +43,14 @@
       "section": "write",
       "learns": "which folders the site announces and when, and the files it keeps, held in that site's own space on this computer; it never learns of another site's folders",
       "privacy": "that this computer serves these files to the relay you set and to the peers that fetch them; an announce cannot be taken back",
-      "coreAnswered": true
+      "coreAnswered": true,
+      "confirmEachCall": {
+        "functions": [
+          "provide"
+        ],
+        "address": "cid",
+        "scan": true
+      }
     },
     "address": {
       "words": "Keep a lasting IPFS address for your site",
@@ -51,7 +58,14 @@
       "section": "write",
       "learns": "the keys the site makes and the names they publish, held in that site's own space on this computer, and the folder each name points at",
       "privacy": "that this computer publishes records under these names to the relay you set and to peers; a record can be replaced but not taken back",
-      "coreAnswered": true
+      "coreAnswered": true,
+      "confirmEachCall": {
+        "functions": [
+          "namePublish"
+        ],
+        "address": "cid",
+        "scan": true
+      }
     }
   },
   "functions": {
