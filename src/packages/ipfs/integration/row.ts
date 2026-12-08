@@ -231,7 +231,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
         // The node's gatherer counts every forget of a space, whichever row the mount reads through: a row another integration brought has a gatherer made for this call, which a forget never reaches.
         const began = keyed === undefined ? 0 : node.epoch(keyed)
-        const begin = async (): Promise<MountedSite> => await gatherer.mount(written, [record], context.signal, keyed, { fallback: true, ...(gatherer === node ? {} : { patienceMs: callPatienceMs(context) }), report: (line) => { context.progress(line) } })
+        const begin = async (): Promise<PatientSite> => await gatherer.mount(written, [record], context.signal, keyed, { fallback: true, ...(gatherer === node ? {} : { patienceMs: callPatienceMs(context) }), report: (line) => { context.progress(line) } })
         const site = await (server === undefined ? begin() : server.serving(context, begin)).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
         // The space was retired while the mount awaited: nothing is registered under it, and what the mount fetched was not kept.
         if (keyed !== undefined && node.epoch(keyed) !== began) throw new ResolutionError('unavailable', 'the space this load was kept for was cleared while it loaded: load it again')
