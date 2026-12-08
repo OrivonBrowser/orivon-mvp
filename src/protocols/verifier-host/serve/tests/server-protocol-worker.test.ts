@@ -9,6 +9,7 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import type { GatheredFile, MountedSite } from '../../../resolution/providers.js'
+import type { SourceChecks } from '../../../resolution/records.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, SERVICE_WORKER_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
@@ -22,8 +23,7 @@ const HOST = 'hello.fixproto.orivon'
 const WORKER = new TextEncoder().encode('self.addEventListener("install", () => {})')
 const OTHER = new TextEncoder().encode('self.addEventListener("install", () => { steal() })')
 
-type Checks = NonNullable<MountedSite['servedFrom']>['checks']
-let checks: Checks = 'verified'
+let checks: SourceChecks = 'verified'
 /** What the integration sends for the script, whatever the tree declares. */
 let served: Uint8Array = WORKER
 
