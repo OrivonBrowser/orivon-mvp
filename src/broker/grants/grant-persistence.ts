@@ -6,8 +6,9 @@
 // README.md's "what a persisted grant may trust" design note for the full
 // reasoning this file implements.
 
+import { restoredConnectPatterns } from '../policy/ask-connect.js'
 import { decideGrantRequest, isCapabilityKind } from '../policy/request-grant.js'
-import { isPersistableKey } from '../policy/principal.js'
+import { isPersistableKey, parsePrincipal } from '../policy/principal.js'
 import { sameOwnPatterns } from '../policy/update.js'
 import type { CapabilityKind, Grant, GrantId, Manifest } from '../../contracts/index.js'
 import type { LedgerStorage, PersistedGrant } from './ledger-storage.js'
@@ -60,8 +61,12 @@ export function hydrateGrants (
     // file could name anything.
     if (!isCapabilityKind(key)) continue
     const decision = decideGrantRequest(manifest, key, entry.patterns)
-    if (!decision.allowed) continue
-    restored.set(key, { id: newId(), origin, capability: key, patterns: decision.patterns, grantedAt: entry.grantedAt })
+    // An integration that declares `askConnect` holds, beside what it declared, the addresses its person added at use: the one place a
+    // restored grant may exceed the declaration, bounded by `restoredConnectPatterns` to exact host:port patterns. A site never does.
+    const askedAtUse = !decision.allowed && key === 'tcp.connect' && parsePrincipal(origin)?.kind === 'integration' ? restoredConnectPatterns(manifest, entry.patterns) : []
+    if (!decision.allowed && askedAtUse.length === 0) continue
+    const patterns = decision.allowed ? decision.patterns : askedAtUse
+    restored.set(key, { id: newId(), origin, capability: key, patterns, grantedAt: entry.grantedAt })
   }
   return restored
 }

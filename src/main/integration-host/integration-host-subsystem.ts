@@ -53,6 +53,9 @@ import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
 import { createRouterOfHost } from './host-router.js'
+import { createConnectAsker } from '../consent/ask-connect.js'
+import { createConnectPrompt } from '../consent/ask-connect-prompt.js'
+import type { ConnectAskBroker } from '../consent/ask-connect.js'
 import { createHostSecrets, secretsDoor } from './secrets-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
@@ -128,6 +131,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
         if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
         return ctx.broker
       }
+      /** The one asker of an address an integration's page names that its declaration does not cover (`askConnect`), over the broker as it is when a page asks. */
+      const askBroker: ConnectAskBroker = {
+        app: { manifest: async (principal) => await liveBroker().app.manifest(principal), grants: async (principal) => await liveBroker().app.grants(principal) },
+        grant: async (principal, capability, patterns) => await liveBroker().grant(principal, capability, patterns)
+      }
+      const askConnect = createConnectAsker({ broker: askBroker, consent: createConnectPrompt(askBroker), log: warn })
       /** The local ports each route's hosts listen on: a host never connects to one that a host on another route holds. */
       const loopback = createLoopbackRule(nodesMayServeTunnelSites)
       /**
@@ -209,7 +218,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), log: warn })), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), log: warn })), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: async (host: string, port: number, abandoned: AbortSignal) => await askConnect(spec.principal, host, port, abandoned) }) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
