@@ -1,9 +1,10 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { InstallBegin } from '../../../broker/transport/install-host.js'
 import type { InstallRunRequest, InstallRunResult } from '../../integrations/install-runner.js'
 import type { PageSheetAsk } from '../../integrations/page-install.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { scoreDeclaration } from '../../integrations/tests/install-rig.js'
 import { createPageInstallHost } from '../page-install-host.js'
 import type { PageInstallDeps } from '../page-install-host.js'
@@ -18,9 +19,12 @@ let added: PageSheetAsk
 let updated: PageSheetAsk
 
 beforeAll(async () => {
+  claimIpfsAndSwarm()
   added = (await capturedAsk()).ask
   updated = (await capturedAsk({ held: [scoreDeclaration()], version: '1.1.0' })).ask
 })
+
+afterAll(() => { releaseSchemes() })
 
 interface Setup {
   readonly deps: PageInstallDeps

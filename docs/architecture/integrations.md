@@ -839,8 +839,9 @@ that code), the namespace its names belong to and up to 16 functions. A function
 `claim-name`, `give-name`, `set-record`, `clear-record`, `set-manager`, `clear-manager`, `set-primary`, `clear-primary`, `prepare-wrap`,
 `wrap` and `unwrap`. It also names the part each argument plays (`name` as a label, a DNS name or a full name; `key`; `account`; `token`;
 `value` as an address, text, a contenthash or a `bytes32`) and, for a shape that changes something, the view function that reads what is
-there now. Without a declaration a call to such a contract reads 'Contract call (unknown function)'; with one the signing sheet reads what
-the call does, in the browser's own words for the shape. The integration supplies no text: the headline, the rows and the chips are the
+there now. Without a declaration a call to such a contract reads as any other contract call: in the words of the person's Web3 Score
+providers when they explain its function ([web3-score-provider.md](web3-score-provider.md) section Functions), and 'Contract call (unknown
+function)' when none does; with one the signing sheet reads what the call does, in the browser's own words for the shape. The integration supplies no text: the headline, the rows and the chips are the
 browser's, and what the contract holds now is the browser's own read through the person's Ethereum node, marked `(not verified)` when the
 node cannot prove it, never the resolver's answer.
 

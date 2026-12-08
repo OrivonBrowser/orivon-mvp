@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { contentName, isBundleHash } from '../install-address.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const REFERENCE = 'ab'.repeat(32)
 
 describe('the address a page names a bundle by', () => {
+  beforeEach(() => { claimIpfsAndSwarm() })
+  afterEach(() => { releaseSchemes() })
+
   it('is an IPFS content identifier, served at the origin of that content', () => {
     expect(contentName(`ipfs://${CID}`)).toEqual({ origin: `https://${CID}.ipfs.orivon`, cid: CID })
   })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SiteInfoController } from '../site-info-controller.js'
 import type { SiteInfo } from '../site-info.js'
 import type { CodeUseRow } from '../site-uses.js'
+import { foldUseRows } from '../site-uses.js'
 
 // The Uses page's switch over the site-info popup's channel: it moves the popup's own origin only, off for a row the site holds
 // and on only for a row the person switched off in this popup, and a row switched off stays in the list, off, until the popup closes.
@@ -125,6 +126,75 @@ describe('registerSiteInfoIpc -- useSwitch', () => {
     open(controllerHolding([]))
     const info = await dispatch({ type: 'get' }) as unknown as SiteInfo
     expect(info.uses).toEqual([])
+  })
+})
+
+describe('registerSiteInfoIpc -- useSwitch on a row that stands for several groups', () => {
+  /** Three versions of one group that say the same, as the real rows carry what they learn. */
+  const versions = ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'].map((code): CodeUseRow => ({ ...row(code, 'read'), icon: 'code-storage', words: 'IPFS (read)', detail: 'Read files from IPFS', learns: `what ${code} learns`, provider: 'Orivon node' }))
+
+  /** The unfolded rows are the controller's `usesFor`; the info it builds carries them folded, as the real one does. */
+  function controllerFolding (rows: CodeUseRow[], refuse: ReadonlySet<string> = new Set()): SiteInfoController {
+    const held = [...rows]
+    return {
+      siteInfoFor: vi.fn(async () => ({ ...BASE, uses: foldUseRows(held) })),
+      inSession: vi.fn((info: SiteInfo) => info),
+      withBrowserTunnel: vi.fn((info: SiteInfo) => info),
+      usesFor: vi.fn(() => [...held]),
+      useSwitch: vi.fn((_origin: string, code: string, group: string, on: boolean) => {
+        if (refuse.has(code)) return 'refused' as const
+        const at = held.findIndex((entry) => entry.code === code && entry.group === group)
+        if (!on && at >= 0) held.splice(at, 1)
+        if (on && at < 0) held.push(versions.find((entry) => entry.code === code) as CodeUseRow)
+        return 'ok' as const
+      })
+    } as unknown as SiteInfoController
+  }
+
+  it('is drawn as one row, and its switch takes back every group it covers, one by one through the controller', async () => {
+    const controller = controllerFolding(versions)
+    open(controller)
+    const drawn = await dispatch({ type: 'get' }) as unknown as SiteInfo
+    expect(drawn.uses.map((entry) => entry.tag)).toEqual(['IPFS_0_1 +2'])
+    const reply = await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'read', on: false })
+    expect(reply?.ok).toBe(true)
+    expect((controller.useSwitch as ReturnType<typeof vi.fn>).mock.calls.map((call) => `${String(call[1])} ${String(call[2])} ${String(call[3])}`)).toEqual(['IPFS_0_1 read false', 'IPFS_0_2 read false', 'IPFS_0_3 read false'])
+    expect(states(reply)).toEqual(['IPFS_0_1 read off'])
+    expect(reply?.info.uses[0]).toMatchObject({ tag: 'IPFS_0_1 +2', on: false })
+  })
+
+  it('answers a switch that names any group the row covers, not only its first', async () => {
+    const controller = controllerFolding(versions)
+    open(controller)
+    const reply = await dispatch({ type: 'useSwitch', code: 'IPFS_0_3', group: 'read', on: false })
+    expect(reply?.ok).toBe(true)
+    expect(controller.useSwitch).toHaveBeenCalledTimes(3)
+  })
+
+  it('puts the whole row back on, granting each group it covered, and draws it as the grants then are', async () => {
+    const controller = controllerFolding(versions)
+    open(controller)
+    await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'read', on: false })
+    ;(controller.useSwitch as ReturnType<typeof vi.fn>).mockClear()
+    const reply = await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'read', on: true })
+    expect(reply?.ok).toBe(true)
+    expect((controller.useSwitch as ReturnType<typeof vi.fn>).mock.calls.map((call) => `${String(call[1])} ${String(call[3])}`)).toEqual(['IPFS_0_1 true', 'IPFS_0_2 true', 'IPFS_0_3 true'])
+    expect(reply?.info.uses.map((entry) => [entry.tag, entry.on])).toEqual([['IPFS_0_1 +2', true]])
+  })
+
+  it('does not remember the row as switched off when a group of it could not be taken back, and draws what is still held', async () => {
+    const controller = controllerFolding(versions, new Set(['IPFS_0_2']))
+    open(controller)
+    const reply = await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'read', on: false })
+    expect(reply?.ok).toBe(false)
+    expect(reply?.info.uses.map((entry) => [entry.code, entry.tag, entry.on])).toEqual([['IPFS_0_2', 'IPFS_0_2', true]])
+  })
+
+  it('does not switch on a group of a row that was not switched off here', async () => {
+    const controller = controllerFolding([])
+    open(controller)
+    expect((await dispatch({ type: 'useSwitch', code: 'IPFS_0_2', group: 'read', on: true }))?.ok).toBe(false)
+    expect(controller.useSwitch).not.toHaveBeenCalled()
   })
 })
 

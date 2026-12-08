@@ -8,7 +8,7 @@ import type { CarriedOffers } from './carried-offers.js'
 import type { ShippedLook } from './icon-vetting.js'
 import { createInstalledIcons } from './installed-icons.js'
 import type { InstalledIcons } from './installed-icons.js'
-import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
+import { createInstallEntryPoints, installedFrom, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
 import type { CarriedRow } from './registry-assembly.js'
@@ -97,7 +97,16 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const icons = createInstalledIcons(deps.bundles, deps.packageNames, deps.shipped)
-  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
+  // Runs inside the install's own turn, so it takes the removal's steps and not `remove`, which waits for the turn.
+  const replace = async (origin: string): Promise<boolean> => {
+    const known = libraryIdsOf(deps.integrations, origin)
+    for (const entry of installedFrom(deps.integrations.entries(), origin)) {
+      if (!(await removeIntegration(removing, entry.id, known)).ok) return false
+    }
+    await releaseIfLast(removing, origin, known)
+    return !deps.integrations.entries().some((entry) => entry.origin === origin)
+  }
+  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons, replace } : { ...deps, icons, replace, updates }, turns)
   const offers = deps.siteExtensions === undefined ? undefined : createCarriedOffers({ ...deps, siteExtensions: deps.siteExtensions, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {
     install,
