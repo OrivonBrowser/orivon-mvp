@@ -1,4 +1,4 @@
-// How a report reads what publishing to Swarm did, without importing it: src/main/swarm-publish/ fills the reader once, when the publisher is
+// How a report reads what publishing to Swarm did, without importing it: src/packages/swarm/main/publishing/ fills the reader once, when the publisher is
 // installed. Before that, and in a unit test, nothing has been published.
 import type { SwarmPublishingReading } from './publishing-stated.js'
 

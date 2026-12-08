@@ -34,7 +34,7 @@ import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/i
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
-import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
+import { installSwarmPublisher } from '../../packages/swarm/main/index.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'

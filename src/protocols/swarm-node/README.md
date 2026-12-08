@@ -26,7 +26,7 @@ in ([`../../packages/swarm/integration/`](../../packages/swarm/integration/)) is
 session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)),
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
 serves reads until the person buys storage (no upload endpoint works without a postage batch), and the routes that write (`/bzz`,
-`/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's. A reply from a
+`/soc`, `/feeds`) are called only by [`../../packages/swarm/publisher/`](../../packages/swarm/publisher/), each stamped with a batch of the person's. A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
 The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
 else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
