@@ -190,15 +190,15 @@ function checksOf (root: ContentRoot | ContentIdentity | undefined, record: Reco
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 
-/** Whether a verified answer rests on the word of the installed row that gave it: the check is the identity the row reported, and no hash of the host's own covers its bytes. */
 /**
  * Whether an answer is the identity an installed reader that hashes every block reported for a record that fixes none (a key whose latest value only a reader could read): that identity is the reader's word
  * alone, so it is no check of the bytes (`checksOf` leaves the answer `unchecked`), and the walk names the reader beside it (`ServedFrom.keyedBy`) so that what it is rated at limits what a page or a pin of it shows.
  */
-function keyedReader (root: ContentRoot | ContentIdentity | undefined, report: ReportCheck, row: string, installed: InstalledRows): boolean {
+export function keyedReader (root: ContentRoot | ContentIdentity | undefined, report: ReportCheck, row: string, installed: InstalledRows): boolean {
   return root !== undefined && 'identity' in root && report.ok && !report.fixed && Object.hasOwn(installed, row) && installed[row]?.checksIdentity === true
 }
 
+/** Whether a verified answer rests on the word of the installed row that gave it: the check is the identity the row reported, and no hash of the host's own covers its bytes. */
 function readersWord (root: ContentRoot | ContentIdentity | undefined, checks: SourceChecks, row: string, installed: InstalledRows): boolean {
   return checks === 'verified' && root !== undefined && 'identity' in root && Object.hasOwn(installed, row)
 }

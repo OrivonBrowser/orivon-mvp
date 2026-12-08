@@ -14,6 +14,7 @@ import type { SchemeHost, SchemeMounter, SchemeWalk } from '../serve/scheme-moun
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
+const KEY = 'k51qzi5uqu5dh5cst47qh9hqj7d4qcriblas3khgrekrinvp2hqmth7qf59p5h'
 const ROW = 'https://reader.example#reader@ipfs'
 const SECOND = 'https://reader.example#reader@ipfs-second'
 const CLAIM: SchemeClaim = { scheme: 'ipfs', followsNames: false, identity: 'ipfs', by: { row: 'pclaim000001', name: 'Mynet reader' } }
@@ -99,6 +100,37 @@ describe('a typed address read through a row that checks the identity of its con
   })
 })
 
+describe('a typed key read through a row that checks the identity of its content', () => {
+  it('is the reader\'s word and no check of the bytes: unchecked, naming the reader whose rating limits the page, with the key as the first hop a pin keeps the content by', async () => {
+    const { through } = rig([[ROW, true]], () => `cid:${CID}`)
+    const site = await through(KEY, walkOf(order(ROW)))
+    expect(site.servedFrom).toEqual({ checks: 'unchecked', record: 'ipfs', keyedBy: { id: ROW, name: 'IPFS Mynet reader' } })
+    expect(site.pointers).toEqual([{ step: 'contenthash', name: KEY, pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'address' } }])
+  })
+
+  it('names no reader and records no hop when the row does not say it checks, or reported no identity', async () => {
+    for (const rigged of [rig([[ROW, false]], () => `cid:${CID}`), rig([[ROW, true]], () => undefined)]) {
+      const site = await rigged.through(KEY, walkOf(order(ROW)))
+      expect(site.servedFrom?.keyedBy).toBeUndefined()
+      expect(site.pointers).toEqual([])
+    }
+  })
+
+  it('names the row that served it when an earlier row could not', async () => {
+    const { through } = rig([[ROW, true], [SECOND, true]], () => `cid:${CID}`, new Set([ROW]))
+    const site = await through(KEY, walkOf(order(ROW, SECOND)))
+    expect(site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: SECOND } })
+  })
+
+  it('is no key when the address is a DNS name or a word that names none', async () => {
+    for (const name of ['docs.example', 'hello']) {
+      const site = await rig([[ROW, true]], () => `cid:${CID}`).through(name, walkOf(order(ROW)))
+      expect(site.servedFrom?.keyedBy).toBeUndefined()
+      expect(site.pointers).toEqual([])
+    }
+  })
+})
+
 describe('a typed address read through a row that does not say it checks the identity', () => {
   it('is not checked, though it reports the very identity the address names', async () => {
     const { through } = rig([[ROW, false]], () => `cid:${CID}`)
@@ -146,6 +178,10 @@ describe('the record a typed address becomes', () => {
   it('keeps the record type the walk read the address as, which the pin of an install checks the hop against', () => {
     expect(recordOf({ checks: 'verified', record: 'ipfs', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', record: 'ipfs', checks: 'verified', checkedBy: CHECKER })
     expect(recordOf({ checks: 'unchecked', record: 'ipfs' })).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
+  })
+
+  it('keeps the reader of a key and the record type, which the pin of an install checks the key\'s hop against', () => {
+    expect(recordOf({ checks: 'unchecked', record: 'ipfs', keyedBy: CHECKER })).toEqual({ source: 'pclaim000001', record: 'ipfs', checks: 'unchecked', keyedBy: CHECKER })
   })
 
   it('is never checked without the row that checked it, which no level could then limit', () => {
