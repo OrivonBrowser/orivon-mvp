@@ -5,7 +5,7 @@ import { ROUTING_OPTION } from '../../../../protocols/ipfs-node/protocol.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../../lookup-service-offer.js'
 import { nodeArguments, routingModeOf } from '../config.js'
 import { WATCH_MS, createRoutingChoice, lookupChoiceOf } from '../routing-choice.js'
-import type { ValuesFetch, WatchedNode } from '../routing-choice.js'
+import type { ValuesFetch } from '../routing-choice.js'
 
 const lent = (text: unknown, status = 200): ValuesFetch => async () => ({ status, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: text } }) })
 
@@ -88,7 +88,7 @@ describe('the node while the switch is turned', () => {
   afterEach(() => { vi.useRealTimers() })
 
   /** A node that runs, as the lifecycle says it does, and counts how often it was ended and started again. */
-  function node (running = true): WatchedNode & { restarts: number, runs: boolean } {
+  function node (running = true): { restarts: number, runs: boolean, running: () => boolean, restart: () => Promise<void> } {
     const watched = {
       restarts: 0,
       runs: running,
