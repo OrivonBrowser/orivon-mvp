@@ -13,7 +13,7 @@ import { storedCheckpoints } from './checkpoints.js'
 import type { NetworkServers } from './checkpoints.js'
 import { ETHEREUM_CODE, GNOSIS_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
 import { pageGnosisFactory } from './gnosis-build.js'
-import { choiceUnder, heldChains } from './held.js'
+import { choiceUnder, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
 import { heliosTestFrom, offerRead, offerReading } from './test-seam.js'
@@ -43,13 +43,21 @@ const clientOf = createClientCondition((words) => {
   else surface.condition(CLIENT_CONDITION, words, { standing: true })
 })
 
+/** The chains the browser holds the choice of, asked of the host and kept for the package's page, which reaches nothing and reads it from the storage. */
+const holdNow = async (): Promise<ReadonlySet<ServerChain>> => {
+  const held = await heldChains(async (path) => await routed(path))
+  keepHeld(storage, held)
+  return held
+}
+void holdNow()
+
 /**
  * The servers a client of `chain` started now asks: the person's choice, which waits for a carry that has not ended. A choice the browser holds (a private window held to Nym) is Orivon's whatever
  * the storage says, so a key the person typed elsewhere is never sent from such a window.
  */
 const serversOf = (chain: ServerChain, defaults: NetworkServers) => async () => {
   if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your earlier servers did not finish: restart Orivon to try again')
-  const held = await heldChains(async (path) => await routed(path))
+  const held = await holdNow()
   return effectiveServers(choiceUnder(held, chain, readSettings(storage, chain)), defaults)
 }
 

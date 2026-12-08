@@ -96,6 +96,8 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   if (hasBuild) expect(await waitFor(() => counter.connections.length > 0, 60_000), `Orivon's Gnosis servers were not asked (the read: ${reading})`).toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect([execution.paths, beacon.paths], 'a server of the person\'s was asked in a held window').toEqual([[], []])
+  // The hidden page takes a held chain's choice away, so the person's address is kept nowhere in the window.
+  expect(await waitFor(async () => await savedChoice(page, 'gnosis') === null), 'the choice of a held chain was kept').toBe(true)
 
   // The key the person typed is in no log, process output or bug report preview.
   expect(await logText(app)).not.toContain(KEY)

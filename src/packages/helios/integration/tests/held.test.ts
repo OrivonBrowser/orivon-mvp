@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_VALUES } from '../../../../integrations/host-offer-wire.js'
-import { HELD_VALUE, HELD_WORDS, choiceUnder, chainsOfText, heldChains, heldText } from '../held.js'
-import { effectiveServers } from '../servers.js'
+import { HELD_KEY, HELD_VALUE, HELD_WORDS, choiceUnder, chainsOfText, heldChains, heldText, keepHeld, readHeld } from '../held.js'
+import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, effectiveServers } from '../servers.js'
 import type { ServerSettings } from '../servers.js'
 import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
 
@@ -61,5 +61,37 @@ describe('the servers a client is started on', () => {
   it('does not wait on an earlier choice that could not be carried when the browser holds the chain', () => {
     const waiting: ServerSettings = { choice: 'custom', rpcs: '', beacon: '', pending: ['execution'] }
     expect(() => effectiveServers(choiceUnder(new Set(['ethereum' as const]), 'ethereum', waiting), DEFAULT_ENDPOINTS)).not.toThrow()
+  })
+})
+
+describe('what the hidden page keeps for the package\'s page', () => {
+  const storage = (start: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { readonly values: Map<string, string> } => {
+    const values = new Map(Object.entries(start))
+    return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) }, removeItem: (key) => { values.delete(key) } }
+  }
+  const choice = JSON.stringify({ choice: 'custom', rpcs: 'https://rpc.example.com/KEY', beacon: '', pending: [] })
+
+  it('is read as none before the hidden page has said, and as the chains it said after', () => {
+    const kept = storage()
+    expect(readHeld(kept)).toEqual(new Set())
+    keepHeld(kept, new Set(['gnosis', 'ethereum']))
+    expect(kept.values.get(HELD_KEY)).toBe('ethereum gnosis')
+    expect(readHeld(kept)).toEqual(BOTH)
+    keepHeld(kept, new Set())
+    expect(kept.values.get(HELD_KEY)).toBe('')
+    expect(readHeld(kept)).toEqual(new Set())
+  })
+
+  it('takes away the choice kept for a held chain and leaves the other chain\'s alone', () => {
+    const kept = storage({ [SETTINGS_KEY]: choice, [GNOSIS_SETTINGS_KEY]: choice })
+    keepHeld(kept, new Set(['gnosis']))
+    expect(kept.values.has(GNOSIS_SETTINGS_KEY)).toBe(false)
+    expect(kept.values.get(SETTINGS_KEY)).toBe(choice)
+  })
+
+  it('reads a text that is not chains as every chain held, and a storage that refuses as none read', () => {
+    expect(readHeld(storage({ [HELD_KEY]: 'ethereum bitcoin' }))).toEqual(BOTH)
+    expect(readHeld({ getItem: () => { throw new Error('refused') } })).toEqual(new Set())
+    expect(() => { keepHeld({ getItem: () => { throw new Error('refused') }, setItem: () => {}, removeItem: () => {} }, BOTH as ReadonlySet<'ethereum' | 'gnosis'>) }).not.toThrow()
   })
 })

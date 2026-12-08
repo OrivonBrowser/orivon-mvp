@@ -2,7 +2,7 @@
 // the hidden page reads at its next client's start. The page has no preload and no more than the integration has; only the storage is its own. A whole address is shown only in the
 // person's own text field, and the carry's note holds masked ones.
 import { displayEndpoint } from '../../../protocols/servers/endpoint-mask.js'
-import { heldChains } from './held.js'
+import { HELD_KEY, readHeld } from './held.js'
 import { carryLines, submitted } from './settings-model.js'
 import { linesOf } from './server-checks.js'
 import { SERVER_CHAINS, readCarryNote, readSettings, saveSettings } from './servers.js'
@@ -21,13 +21,9 @@ function show (chain: ServerChain): void {
   found(`${chain}-saved`).textContent = settings.choice === 'custom' ? `Asking: ${[...linesOf(settings.rpcs), ...(settings.beacon === '' ? [] : [settings.beacon])].map(displayEndpoint).join(', ')}` : ''
 }
 
-/** The chains whose choice the browser holds, asked of the host as the page's own fetch can: nothing the page cannot read is taken for free. */
-const heldNow = async (): Promise<ReadonlySet<ServerChain>> => await heldChains(async (path) => await window.fetch(path))
-
-async function showCarry (): Promise<void> {
+function showCarry (): void {
   const notes = found('carry')
-  const held = await heldNow()
-  notes.replaceChildren(...carryLines(readCarryNote(window.localStorage), readSettings(window.localStorage), readSettings(window.localStorage, 'gnosis'), held).map((words) => Object.assign(document.createElement('p'), { textContent: words })))
+  notes.replaceChildren(...carryLines(readCarryNote(window.localStorage), readSettings(window.localStorage), readSettings(window.localStorage, 'gnosis'), readHeld(window.localStorage)).map((words) => Object.assign(document.createElement('p'), { textContent: words })))
 }
 
 for (const chain of SERVER_CHAINS) {
@@ -35,22 +31,27 @@ for (const chain of SERVER_CHAINS) {
 
   found(`${chain}-servers`).addEventListener('submit', (event) => {
     event.preventDefault()
-    void (async () => {
-      const picked = choices(chain).find((input) => input.checked)
-      const result = submitted({ choice: picked?.value === 'custom' ? 'custom' : 'orivon', rpcs: found<HTMLTextAreaElement>(`${chain}-rpcs`).value, beacon: found<HTMLInputElement>(`${chain}-beacon`).value }, (await heldNow()).has(chain))
-      found(`${chain}-problem`).textContent = result.ok ? '' : result.problem
-      if (!result.ok) return
-      try {
-        saveSettings(window.localStorage, result.settings, chain)
-      } catch {
-        found(`${chain}-problem`).textContent = 'The servers could not be saved.'
-        return
-      }
-      show(chain)
-      await showCarry()
-    })()
+    const picked = choices(chain).find((input) => input.checked)
+    const result = submitted({ choice: picked?.value === 'custom' ? 'custom' : 'orivon', rpcs: found<HTMLTextAreaElement>(`${chain}-rpcs`).value, beacon: found<HTMLInputElement>(`${chain}-beacon`).value }, readHeld(window.localStorage).has(chain))
+    found(`${chain}-problem`).textContent = result.ok ? '' : result.problem
+    if (!result.ok) return
+    try {
+      saveSettings(window.localStorage, result.settings, chain)
+    } catch {
+      found(`${chain}-problem`).textContent = 'The servers could not be saved.'
+      return
+    }
+    show(chain)
+    showCarry()
   })
 
   show(chain)
 }
-void showCarry()
+// The hidden page says which choices are held when it has asked the browser, which may be after this page is drawn, and takes the choice of a held chain away: both are shown as they arrive, and a form
+// the person is filling in is left alone unless its chain is held.
+window.addEventListener('storage', (event) => {
+  if (event.key !== HELD_KEY && event.key !== null) return
+  for (const chain of readHeld(window.localStorage)) show(chain)
+  showCarry()
+})
+showCarry()
