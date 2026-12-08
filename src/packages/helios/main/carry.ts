@@ -25,6 +25,8 @@ export interface EarlierSettings {
   readonly set: (key: EarlierKey, value: boolean) => void
   /** Whether the settings file has been read: before that every setting reads as its default, so the switch is not carried. */
   readonly loaded: () => boolean
+  /** Whether this process is held to the value of a setting for its whole life, as a private window held to Nym is held to Orivon's servers. A process that holds nothing leaves it out. */
+  readonly held?: (key: EarlierKey) => boolean
 }
 
 export interface CarryDeps {
@@ -41,7 +43,7 @@ export interface CarryDeps {
 const SERVER_KEYS: readonly EarlierKey[] = ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon', 'web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon']
 
 /** The three settings of one chain's servers. */
-const KEYS_OF = {
+export const KEYS_OF = {
   ethereum: ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon'],
   gnosis: ['web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon']
 } as const
