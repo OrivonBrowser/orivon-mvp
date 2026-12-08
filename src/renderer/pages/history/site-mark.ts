@@ -14,6 +14,9 @@ export interface Badge {
   readonly title: string
 }
 
+/** The most characters a badge draws at full size inside the mark; a longer one is drawn smaller (`style.css`). */
+const LONGEST_PLAIN_BADGE = 4
+
 /** The colour of every badge, which `controls.css` names once. */
 const BADGE_COLOR = 'address'
 
@@ -65,7 +68,7 @@ export function siteMark (url: string, icon?: string | null, badges: HistoryBadg
     protocol = ''
   }
   const badge = schemeBadgeOf(protocol, badges.schemes) ?? nameBadgeOf(hostOf(url), badges.domains)
-  if (badge !== undefined) return withColor(h('span', { className: 'mark site-mark protocol', textContent: badge.text, title: badge.title }), badge.color)
+  if (badge !== undefined) return withColor(h('span', { className: badge.text.length > LONGEST_PLAIN_BADGE ? 'mark site-mark protocol long' : 'mark site-mark protocol', textContent: badge.text, title: badge.title }), badge.color)
 
   const host = hostOf(url)
   const letter = (host.replace(/^www\./, '')[0] ?? '?').toUpperCase()
