@@ -294,3 +294,35 @@ describe('a row\'s mount asked what a path is, and the entries of a folder', () 
     expect((await site.open('/a')).listing).toBeUndefined()
   })
 })
+
+describe('a row\'s mount reports DDOC from what the browser refused of its answers', () => {
+  const lied = { status: 502, headers: [], size: null, bytes: new Uint8Array(0), end: true, problem: 'unverifiable', detail: 'Block 2 does not hash.' }
+
+  it('is failed, naming the path, once a read is refused as unverifiable, whoever asked for it and wherever in the file it was', async () => {
+    const body = bytesOf(2 * MIB)
+    const { site } = harness({}, { read: (call) => call.path === '/bad.js' ? lied : call.path === '/late.js' && call.offset > 0 ? lied : { status: 200, headers: [], size: body.length, bytes: body.subarray(call.offset, call.offset + call.length), end: call.offset + call.length >= body.length } })
+    await expect(site.open('/good.js')).resolves.toBeDefined()
+    expect(site.ddoc()).toEqual({ status: 'unchecked', refusals: [] })
+    await expect(site.open('/bad.js')).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(site.ddoc()).toEqual({ status: 'failed', resource: '/bad.js', refusals: [{ source: 'p0123456789ab', resource: '/bad.js' }] })
+    await expect(drain(await site.open('/late.js'))).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(site.ddoc()).toEqual({ status: 'failed', resource: '/bad.js', refusals: [{ source: 'p0123456789ab', resource: '/bad.js' }, { source: 'p0123456789ab', resource: '/late.js' }] })
+  })
+
+  it('is failed by a folder or a path the row answered as unverifiable, and by an answer that breaks the contract', async () => {
+    const listed = harness({}, { read: () => lied })
+    await expect(listed.site.folder?.('/docs')).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(listed.site.ddoc()).toMatchObject({ status: 'failed', resource: '/docs' })
+    const broken = harness({ '/s': { status: 206, body: bytesOf(5) } })
+    await expect(broken.site.open('/s')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(broken.site.ddoc()).toMatchObject({ status: 'failed', resource: '/s' })
+  })
+
+  it('stays unchecked for a path that is not there, a row that could not be reached, and a path it is not asked about', async () => {
+    const { site } = harness({}, { read: (call) => { if (call.path === '/gone') throw new ResolutionError('unavailable', 'the integration did not answer'); return { status: 404, headers: [], size: 0, bytes: new Uint8Array(0), end: true } } })
+    await expect(site.open('/missing')).rejects.toMatchObject({ failure: 'not-found' })
+    await expect(site.open('/gone')).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(site.open('no-slash')).rejects.toMatchObject({ failure: 'not-found' })
+    expect(site.ddoc()).toEqual({ status: 'unchecked', refusals: [] })
+  })
+})

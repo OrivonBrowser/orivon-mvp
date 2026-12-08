@@ -42,6 +42,9 @@ export function refusedReport (provenance: SiteProvenance): string | undefined {
   return check === undefined || check.ok ? undefined : check.reason
 }
 
+/** The file of a mount the browser refused as failing its check, when one was: the page is then no higher than Level 1, whatever read it and however it is known (`website-level.ts`). */
+const failedOf = (provenance: SiteProvenance): { readonly failedResource?: string } => provenance.ddoc.status === 'failed' ? { failedResource: provenance.ddoc.resource } : {}
+
 /** A contract a name's `web3` record names, read by the integration that serves web3:// addresses: filed under the subject that integration's own page of the same contract has (`protocol-evidence.ts`; `DESIGN.md`). */
 function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
   const first = provenance.pointers[0]
@@ -50,7 +53,7 @@ function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefi
   const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
   const named = recordAddressOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
   if (named === undefined || via.scheme === undefined || via.spelling === undefined || !named.spelledAs(via.spelling) || identity === undefined || !named.identifies(identity)) return undefined
-  return { source: 'live', address: `${via.scheme}://${via.spelling}`, integration: via.name, identity }
+  return { source: 'live', address: `${via.scheme}://${via.spelling}`, integration: via.name, identity, ...failedOf(provenance) }
 }
 
 /**
@@ -80,17 +83,16 @@ export function contentOf (provenance: SiteProvenance, pointersVerified: boolean
   if (refusedReport(provenance) !== undefined) return undefined
   const unprovenBy = unprovenNode(provenance)
   const provenBy = provenFirstResolver(provenance.pointers)
-  const said = { ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(provenBy === undefined ? {} : { provenBy }) }
+  const said = { ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(provenBy === undefined ? {} : { provenBy }), ...failedOf(provenance) }
   const check = 'identity' in root ? reportCheck(provenance) : undefined
   const reader = 'identity' in root ? readersCid(provenance, root.identity, check) : undefined
   if ('identity' in root && reader === undefined && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
   if (reader !== undefined) return { source: 'live', cid: reader.cid, pointersVerified: pointersVerified && reader.keyedBy === undefined, ...(reader.keyedBy === undefined ? {} : { keyedBy: reader.keyedBy }), ...said }
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
-  const evidence = root.kind === 'ddoc'
+  return root.kind === 'ddoc'
     ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
     : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
-  return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
 /**

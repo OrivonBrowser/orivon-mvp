@@ -4,7 +4,7 @@
 
 import { ResolutionError } from '../../resolution/records.js'
 import type { EntryStat, FolderEntries } from '../../resolution/folder.js'
-import type { GatheredFile, GatherRange, MountedSite } from '../../resolution/providers.js'
+import type { DdocReport, GatheredFile, GatherRange, MountedSite, Refusal } from '../../resolution/providers.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { MAX_PROTOCOL_QUERY, PROTOCOL_PATH, PROTOCOL_QUERY, clipMessage } from '../protocol.js'
 import type { ProtocolForm } from '../protocol.js'
@@ -17,6 +17,8 @@ const KEPT_CHUNKS = 4
 const KEPT_MS = 10_000
 /** How long an answer read whole waits for room in the budget. */
 const BUDGET_WAIT_MS = 10_000
+/** The most paths one mount lists as refused: the report goes to the page's evidence, which is bounded. */
+const MAX_REFUSED = 16
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
@@ -88,6 +90,21 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     if (held === undefined) return
     kept.delete(id)
     deps.budget.release(deps.partition, held.charged)
+  }
+  /** The paths the browser refused as `unverifiable`, in the order it refused them: bytes that fail their check, or an answer that breaks the contract, and nothing of them was served. */
+  const refused: string[] = []
+  /** Notes `path` when `error` is a refusal as `unverifiable`; any other failure (a path that is not there, a row that could not be reached, a stopped read) says nothing of the page's files. */
+  const noted = (path: string, error: unknown): void => {
+    if (error instanceof ResolutionError && error.failure === 'unverifiable' && !refused.includes(path) && refused.length < MAX_REFUSED) refused.push(path)
+  }
+  /** `run`, with a refusal as `unverifiable` noted against `path`. */
+  const seen = async <T>(path: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run()
+    } catch (error) {
+      noted(path, error)
+      throw error
+    }
   }
   const remember = (): void => {
     clearTimeout(forget)
@@ -179,6 +196,9 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
         chunk = await following
         if (chunk.answer.bytes.length === 0) throw fault(`${path} stopped while it was read`)
       }
+    } catch (error) {
+      noted(path, error)
+      throw error
     } finally {
       stop.abort()
     }
@@ -198,45 +218,57 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     return answer.entry
   }
 
+  /** One open of a file, as `open` answers it. */
+  const opened = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, report: StepReport | undefined, query: string): Promise<GatheredFile> => {
+    const signal = openSignal ?? deps.signal
+    if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
+    if (query.length > MAX_PROTOCOL_QUERY || !PROTOCOL_QUERY.test(query)) throw new ResolutionError('not-found', clipMessage('the query is longer than this site is asked about'))
+    const start = range?.start ?? 0
+    const wanted = range === undefined ? MAX_READ_BYTES : Math.max(1, Math.min(MAX_READ_BYTES, range.end - range.start + 1))
+    const first = await chunkAt({ path, query, offset: start, length: wanted }, signal, report)
+    const { head } = first
+    // A 404 with no byte and no type says only that the content holds nothing at the path: the browser's own not-found page answers it, as for a path any content lacks.
+    // A row's own 404 page, which has bytes or a type, is served whole below.
+    if ((head.status === 404 || head.status === 410) && first.answer.end && first.answer.bytes.length === 0 && head.contentType === undefined) {
+      throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
+    }
+    if (head.size === null) {
+      // The row did not say how long the answer is: it is read to its end from the start, and the range, if any, is cut from what was read.
+      const { head: whole, bytes, release } = await heldWhole(path, query, signal, report)
+      const from = Math.min(range?.start ?? 0, bytes.length)
+      const part = range === undefined ? bytes : bytes.subarray(from, Math.min(range.end + 1, bytes.length))
+      return sizedFile(path, whole, bytes.length, heldBody(part, release), first.answer.listing)
+    }
+    if (first.answer.bytes.length === 0 && start < head.size) throw fault(`${path} was read from ${String(start)} and no byte came`)
+    const end = Math.min(range?.end ?? head.size - 1, head.size - 1)
+    return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report), first.answer.listing)
+  }
+
   return {
     gatherer: deps.row,
     root: mount.identity === undefined ? undefined : { identity: mount.identity },
     pointers: [],
     async open (path: string, range?: GatherRange, openSignal?: AbortSignal, report?: StepReport, query = ''): Promise<GatheredFile> {
-      const signal = openSignal ?? deps.signal
-      if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
-      if (query.length > MAX_PROTOCOL_QUERY || !PROTOCOL_QUERY.test(query)) throw new ResolutionError('not-found', clipMessage('the query is longer than this site is asked about'))
-      const start = range?.start ?? 0
-      const wanted = range === undefined ? MAX_READ_BYTES : Math.max(1, Math.min(MAX_READ_BYTES, range.end - range.start + 1))
-      const first = await chunkAt({ path, query, offset: start, length: wanted }, signal, report)
-      const { head } = first
-      // A 404 with no byte and no type says only that the content holds nothing at the path: the browser's own not-found page answers it, as for a path any content lacks.
-      // A row's own 404 page, which has bytes or a type, is served whole below.
-      if ((head.status === 404 || head.status === 410) && first.answer.end && first.answer.bytes.length === 0 && head.contentType === undefined) {
-        throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
-      }
-      if (head.size === null) {
-        // The row did not say how long the answer is: it is read to its end from the start, and the range, if any, is cut from what was read.
-        const { head: whole, bytes, release } = await heldWhole(path, query, signal, report)
-        const from = Math.min(range?.start ?? 0, bytes.length)
-        const part = range === undefined ? bytes : bytes.subarray(from, Math.min(range.end + 1, bytes.length))
-        return sizedFile(path, whole, bytes.length, heldBody(part, release), first.answer.listing)
-      }
-      if (first.answer.bytes.length === 0 && start < head.size) throw fault(`${path} was read from ${String(start)} and no byte came`)
-      const end = Math.min(range?.end ?? head.size - 1, head.size - 1)
-      return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report), first.answer.listing)
+      return await seen(path, async () => await opened(path, range, openSignal, report, query))
     },
     async folder (path: string, signal?: AbortSignal): Promise<FolderEntries> {
-      const entry = await entryAt(path, 'list', signal)
-      if (entry.kind === 'file') return { kind: 'file', entries: [], more: false }
-      if (entry.entries === undefined) throw fault('it listed a folder without its entries')
-      return { kind: 'folder', entries: entry.entries, more: entry.more === true }
+      return await seen(path, async () => {
+        const entry = await entryAt(path, 'list', signal)
+        if (entry.kind === 'file') return { kind: 'file' as const, entries: [], more: false }
+        if (entry.entries === undefined) throw fault('it listed a folder without its entries')
+        return { kind: 'folder' as const, entries: entry.entries, more: entry.more === true }
+      })
     },
     async stat (path: string, signal?: AbortSignal): Promise<EntryStat> {
-      const entry = await entryAt(path, 'stat', signal)
-      if (entry.size === undefined) throw fault('it said what a path is without its size')
-      return { kind: entry.kind === 'folder' ? 'directory' : 'file', size: entry.size }
+      return await seen(path, async () => {
+        const entry = await entryAt(path, 'stat', signal)
+        if (entry.size === undefined) throw fault('it said what a path is without its size')
+        return { kind: entry.kind === 'folder' ? 'directory' as const : 'file' as const, size: entry.size }
+      })
     },
-    ddoc: () => ({ status: 'unchecked', refusals: [] })
+    ddoc: (): DdocReport => {
+      const [first] = refused
+      return first === undefined ? { status: 'unchecked', refusals: [] } : { status: 'failed', resource: first, refusals: refused.map((resource): Refusal => ({ source: deps.row, resource })) }
+    }
   }
 }

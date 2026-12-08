@@ -126,6 +126,12 @@ describe('websiteLevel, for a page an integration served for an address of a sch
   it('is told apart from a server and a CID by the key it is written with', () => {
     expect(websiteLevel({ ...served, identity: 'eip155:1:0xabc@1' }, NOT_CHECKED, HASH, true)).toMatchObject({ level: 2, assessable: { kind: 'address', value: 'fixproto://hello' } })
   })
+
+  it('is Level 1 once a file of it failed its check, and still names the address for a provider', () => {
+    const failed = websiteLevel({ ...served, failedResource: '/app.js' }, NOT_CHECKED, undefined, false)
+    expect(failed).toMatchObject({ level: 1, assessable: { kind: 'address', value: 'fixproto://hello' } })
+    expect(failed.because).toContain('(/app.js)')
+  })
 })
 
 describe('sourceCapBinds', () => {
