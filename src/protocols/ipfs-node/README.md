@@ -28,7 +28,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes and answers the key and name routes on every start; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
@@ -61,7 +61,7 @@ IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed unde
 hexadecimal characters; `KEY_SECRET` in [`config.ts`](../../packages/ipfs/node/config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
 takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
 (`secrets`); the secret reaches the arguments of
-this start and nowhere else, and the page asks the keyring for those starts only. The key routes need a second header, `x-orivon-keys`
+this start and nowhere else. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../verifier-host/partition-key.ts`](../verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
 of cached data and every Delete. The key file's lock directory is removed at each start like the cache's (`prepareDataDir`). A key file the secret does not open is
