@@ -26,6 +26,10 @@ type Made = Omit<Partial<GatheredFile>, 'body'> & { body?: Uint8Array }
 let answer: (path: string) => Made = () => ({})
 let mounting: () => Promise<void> = async () => {}
 let identity: string | undefined = 'fixproto:hello'
+/** The version the row names for its mount, when it names one. */
+let version: string | undefined = 'u1'
+/** The mount the table holds: every request is served from it, as from a cached site, until the test makes another. Unset, each request is a mount of its own. */
+let held: MountedSite | undefined
 const canonicalCalls: string[] = []
 const canonicalPartitions: Array<string | undefined> = []
 let canonicalAnswer: (written: string) => Promise<string> = async (written) => written.toLowerCase()
@@ -35,6 +39,7 @@ function siteOf (): MountedSite {
     gatherer: 'p0123456789ab',
     servedFrom: { source: 'p0123456789ab', checks: 'unchecked' },
     root: identity === undefined ? undefined : { identity },
+    ...(version === undefined ? {} : { version }),
     pointers: [],
     ddoc: () => ({ status: 'unchecked', refusals: [] }),
     open: async (path, range, _signal, _report, query) => {
@@ -52,7 +57,7 @@ const sites: ServedSites = {
   get: async (host, _partition, _route, _retry, _fresh, choice): Promise<SiteRecord> => {
     choices.push({ host, scope: choice?.scope })
     await mounting()
-    return { site: siteOf(), resolver: 'p0123456789ab', mountedAt: Date.now(), candidates: [], recordTypes: [] }
+    return { site: held ?? siteOf(), resolver: 'p0123456789ab', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   },
   latest: async (): Promise<SiteRecord> => await sites.get('', undefined)
 }
@@ -102,7 +107,7 @@ describe('a page of a scheme an integration claims', () => {
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self', default-src 'none'")
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['cache-control']).toBe('no-cache')
-    expect(reply.headers['etag']).toBe('"p0123456789ab/fixproto:hello"')
+    expect(reply.headers['etag']).toBe('"p0123456789ab/fixproto:hello@u1"')
     expect(reply.headers['accept-ranges']).toBe('bytes')
     expect(reply.headers['content-length']).toBe('10')
     expect(reply.headers['x-orivon-loaded-under']).toBe('unchecked-https')
@@ -120,9 +125,48 @@ describe('a page of a scheme an integration claims', () => {
 
   it('answers a revalidation of the row\'s identity with 304 and asks the row for nothing', async () => {
     seen.length = 0
-    const reply = await get(HOST, '/page', { 'if-none-match': '"p0123456789ab/fixproto:hello"' })
+    const reply = await get(HOST, '/page', { 'if-none-match': '"p0123456789ab/fixproto:hello@u1"' })
     expect(reply.status).toBe(304)
     expect(seen).toHaveLength(0)
+  })
+
+  it('tells two mounts of a row that names no version apart: its own mount\'s tag answers 304, and no other mount is answered from it', async () => {
+    version = undefined
+    held = siteOf()
+    answer = () => ({ status: 200 })
+    try {
+      const first = await get(HOST, '/page')
+      expect(first.headers['etag']).toMatch(/^"p0123456789ab\/fixproto:hello#[A-Za-z0-9_-]+"$/)
+      expect((await get(HOST, '/page', { 'if-none-match': String(first.headers['etag']) })).status).toBe(304)
+      held = siteOf()
+      const remounted = await get(HOST, '/page', { 'if-none-match': String(first.headers['etag']) })
+      expect(remounted.status).toBe(200)
+      expect(remounted.text).toBe('0123456789')
+      expect(remounted.headers['etag']).not.toBe(first.headers['etag'])
+    } finally {
+      version = 'u1'
+      held = undefined
+    }
+  })
+
+  it('tells two versions of one identity apart, and answers 304 to the tag of a mount that read the same version', async () => {
+    held = siteOf()
+    answer = () => ({ status: 200 })
+    try {
+      const first = await get(HOST, '/page')
+      expect(first.headers['etag']).toBe('"p0123456789ab/fixproto:hello@u1"')
+      version = 'u2'
+      held = siteOf()
+      const newer = await get(HOST, '/page', { 'if-none-match': String(first.headers['etag']) })
+      expect(newer.status).toBe(200)
+      expect(newer.headers['etag']).toBe('"p0123456789ab/fixproto:hello@u2"')
+      version = 'u1'
+      held = siteOf()
+      expect((await get(HOST, '/page', { 'if-none-match': String(first.headers['etag']) })).status).toBe(304)
+    } finally {
+      version = 'u1'
+      held = undefined
+    }
   })
 
   it('serves a range of a plain answer as 206 from the offsets it is made of, and 416 past the end', async () => {

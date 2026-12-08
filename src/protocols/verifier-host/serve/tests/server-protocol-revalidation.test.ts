@@ -25,12 +25,25 @@ const opened: Array<{ row: string, path: string }> = []
 /** Which row the table's mount belongs to: what `Sites` would hold for the host. */
 let mountedBy = ROW_A
 
-function siteOf (row: string): MountedSite {
+/** The mount the table holds for each row, as `Sites` caches one: every request of a test is served from it. */
+const mounts = new Map<string, MountedSite>()
+/** The version the row names for its mount, when it names one. */
+let version: string | undefined
+const siteOf = (row: string): MountedSite => {
+  const held = mounts.get(row)
+  if (held !== undefined) return held
+  const made = mountOf(row)
+  mounts.set(row, made)
+  return made
+}
+
+function mountOf (row: string): MountedSite {
   const body = new TextEncoder().encode(BODIES[row])
   return {
     gatherer: row,
     servedFrom: { source: row, checks: 'unchecked' },
     root: { identity: 'fixproto:hello' },
+    ...(version === undefined ? {} : { version }),
     pointers: [],
     ddoc: () => ({ status: 'unchecked', refusals: [] }),
     open: async (path) => {
@@ -56,6 +69,8 @@ beforeAll(async () => {
 afterAll(() => { server.close() })
 beforeEach(() => {
   opened.length = 0
+  mounts.clear()
+  version = 'v1'
   mountedBy = ROW_A
   registry.addresses.claimSchemes([claimOf(ROW_A, 'First')])
 })
@@ -94,7 +109,7 @@ describe('a revalidated page of a claimed scheme', () => {
 
   it('is tagged with the row that served it as well as the identity the row chose', async () => {
     const first = await get()
-    expect(first.headers['etag']).toBe(`"${ROW_A}/fixproto:hello"`)
+    expect(first.headers['etag']).toBe(`"${ROW_A}/fixproto:hello@v1"`)
     expect(first.headers['cache-control']).toBe('no-cache')
   })
 
@@ -104,7 +119,7 @@ describe('a revalidated page of a claimed scheme', () => {
     const again = await get({ 'if-none-match': String(first.headers['etag']) })
     expect(again.status).toBe(200)
     expect(again.text).toBe(BODIES[ROW_B])
-    expect(again.headers['etag']).toBe(`"${ROW_B}/fixproto:hello"`)
+    expect(again.headers['etag']).toBe(`"${ROW_B}/fixproto:hello@v1"`)
     expect(opened.at(-1)).toEqual({ row: ROW_B, path: '/narrowed' })
   })
 
@@ -135,7 +150,16 @@ describe('a revalidated page of a name that an integration read for a row a prot
   let reader = ROW_A
   /** The integrations the table holds as readers of the rows protocols brought, as the host's start leaves them: the handles `servedFrom.via` is checked against. */
   const holdReaders = (...handles: string[]): void => { named.readers.clear(); for (const handle of handles) named.readers.add(handle) }
-  const read = async (): Promise<SiteRecord> => ({ site: { ...siteOf(reader), root: { identity: 'eip155:1:ab@1' }, servedFrom: { source: 'web3', checks: 'unchecked', via: { id: reader, name: 'Reader' } } }, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
+  /** The mount the table holds for the name through each reader, as `Sites` caches one. */
+  const viaMounts = new Map<string, MountedSite>()
+  const mountedThrough = (row: string): MountedSite => {
+    const held = viaMounts.get(row)
+    if (held !== undefined) return held
+    const made = { ...siteOf(row), root: { identity: 'eip155:1:ab@1' }, servedFrom: { source: 'web3', checks: 'unchecked' as const, via: { id: row, name: 'Reader' } } }
+    viaMounts.set(row, made)
+    return made
+  }
+  const read = async (): Promise<SiteRecord> => ({ site: mountedThrough(reader), resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
   let namedServer: Server
   let namedPort: number
 
@@ -147,7 +171,7 @@ describe('a revalidated page of a name that an integration read for a row a prot
     namedPort = (namedServer.address() as AddressInfo).port
   })
   afterAll(() => { namedServer.close(); routeNothing() })
-  beforeEach(() => { reader = ROW_A; holdReaders(ROW_A) })
+  beforeEach(() => { reader = ROW_A; viaMounts.clear(); holdReaders(ROW_A) })
 
   async function visit (headers: Record<string, string> = {}): Promise<Reply> {
     return await new Promise((resolve, reject) => {
@@ -162,7 +186,7 @@ describe('a revalidated page of a name that an integration read for a row a prot
   }
 
   it('is tagged with the integration it was read through as well as the identity it reported', async () => {
-    expect((await visit()).headers['etag']).toBe(`"${ROW_A}/eip155:1:ab@1"`)
+    expect((await visit()).headers['etag']).toBe(`"${ROW_A}/eip155:1:ab@1@v1"`)
   })
 
   it('keeps the policy its integration narrowed the core\'s with: the 304 carries no policy of its own', async () => {
@@ -178,7 +202,7 @@ describe('a revalidated page of a name that an integration read for a row a prot
     holdReaders(ROW_A, ROW_B)
     const again = await visit({ 'if-none-match': String(first.headers['etag']) })
     expect(again.status).toBe(200)
-    expect(again.headers['etag']).toBe(`"${ROW_B}/eip155:1:ab@1"`)
+    expect(again.headers['etag']).toBe(`"${ROW_B}/eip155:1:ab@1@v1"`)
   })
 
   it('is not served from a mount an integration made once the table holds another as a reader, nor once it holds none, even to a request that carries its tag', async () => {

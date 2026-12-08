@@ -2,7 +2,8 @@
 // it can never replace. The one the two share is the content security policy: the answer's is sent beside the core's, and a browser enforces both.
 // The validator of such a page is the core's too, and names the row that served it (README.md's Design notes).
 
-import type { GatheredFile } from '../../resolution/providers.js'
+import { randomBytes } from 'node:crypto'
+import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
 
 /** `core`, with the headers `file` carries added where `core` sets none of that name, and its policy joined to the core's. */
 export function withAnswerHeaders (core: Readonly<Record<string, string>>, file: Pick<GatheredFile, 'headers'>): Record<string, string> {
@@ -15,9 +16,26 @@ export function withAnswerHeaders (core: Readonly<Record<string, string>>, file:
   return merged
 }
 
-/** The entity tag of a page whose mount names `root`; `row` is the handle of the integration's row that served it, absent for a page no row served. */
-export function entityTagOf (root: string, row: string | undefined): string {
-  return row === undefined ? `"${root}"` : `"${row}/${root}"`
+/** What names one mount in the tag of a page its row served and named no version for: a token drawn when the mount is first tagged, that no other mount of this process or of an earlier run has. */
+const mountTokens = new WeakMap<object, string>()
+const mountTokenOf = (site: object): string => {
+  let token = mountTokens.get(site)
+  if (token === undefined) {
+    token = randomBytes(12).toString('base64url')
+    mountTokens.set(site, token)
+  }
+  return token
+}
+
+/**
+ * The entity tag of a page whose mount names `root`; `row` is the handle of the integration's row that served it, absent for a page no row served. A row's root is text it chose and may stay
+ * the same while its content moves (a feed), so the tag also says which state the mount read: the `version` the row named, or, when it named none, the mount itself. A browser that holds
+ * the page of one mount is then answered 304 only by a request of a mount that read the same version, and a row that names no version costs a fetch of its pages after each mount, never a page
+ * taken from an earlier one. A version and a mount's token take different separators (`@` and `#`).
+ */
+export function entityTagOf (root: string, row: string | undefined, site: Pick<MountedSite, 'version'>): string {
+  if (row === undefined) return `"${root}"`
+  return `"${row}/${root}${site.version === undefined ? `#${mountTokenOf(site)}` : `@${site.version}`}"`
 }
 
 /**

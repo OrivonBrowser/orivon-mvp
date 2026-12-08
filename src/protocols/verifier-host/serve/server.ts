@@ -368,7 +368,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
-    const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
+    const etag = root === undefined ? undefined : entityTagOf(root, servedBy, site)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return

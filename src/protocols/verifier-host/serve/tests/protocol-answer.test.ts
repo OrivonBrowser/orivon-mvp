@@ -74,6 +74,21 @@ describe('the answer of mount', () => {
   })
 })
 
+describe('the answer of mount: the version', () => {
+  it('takes the version a row names for what it mounted, and none when it leaves it out or says null', () => {
+    expect(mountOf({ mountId: 'm1', identity: 'fixproto:hello', version: 'update-2', problem: null, detail: null })).toEqual({ mountId: 'm1', identity: 'fixproto:hello', version: 'update-2' })
+    expect(mountOf({ mountId: 'm1', identity: 'fixproto:hello', version: null, problem: null, detail: null })).toEqual({ mountId: 'm1', identity: 'fixproto:hello' })
+    expect(mountOf({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null })).toEqual({ mountId: 'm1', identity: 'fixproto:hello' })
+    expect(mountOf({ mountId: 'm1', identity: null, version: 'v'.repeat(128), problem: null, detail: null })).toMatchObject({ version: 'v'.repeat(128) })
+  })
+
+  it('refuses a version an entity tag cannot hold: empty, longer than 128, with a space, a quote or a character beyond ASCII, or not text', () => {
+    for (const bad of ['', 'v'.repeat(129), 'has space', 'a"b', 'caf\u00e9', 'a\u0000b', 7, true, {}]) {
+      expectFault(() => mountOf({ mountId: 'm1', identity: null, version: bad, problem: null, detail: null }), /version/)
+    }
+  })
+})
+
 describe('the answer of read: shape and bounds', () => {
   it('takes a status, headers, a size or none, bytes and whether the answer ends', () => {
     const answer = readOf(read({ headers: [{ name: 'Content-Type', value: 'text/html' }], size: null, end: true }), asked)
@@ -82,6 +97,14 @@ describe('the answer of read: shape and bounds', () => {
     expect(answer.size).toBeNull()
     expect(answer.bytes).toHaveLength(5)
     expect(answer.end).toBe(true)
+  })
+
+  it('takes whether the row found a newer version than the one mounted, false when it leaves it out', () => {
+    expect(readOf(read(), asked).newer).toBe(false)
+    expect(readOf(read({ newer: false }), asked).newer).toBe(false)
+    expect(readOf(read({ newer: true }), asked).newer).toBe(true)
+    expectFault(() => readOf(read({ newer: 'yes' }), asked), /newer/)
+    expectFault(() => readOf(read({ newer: 1 }), asked), /newer/)
   })
 
   it('refuses what is not an object with these fields', () => {

@@ -144,6 +144,12 @@ export interface MountedSite {
   readonly root: ContentRoot | ContentIdentity | undefined
   readonly pointers: readonly PointerStep[]
   /**
+   * Set by a row that names the state of the content its mount reads, for a root that stays the same while the content moves (a feed): it tells two mounts of one
+   * root apart in the entity tag of a page, so a browser that holds the page of one never takes it for the page of the other. A row-served site that sets none is
+   * told apart by mount instead (`entityTagOf`). The version is never the score's identity: that stays the root.
+   */
+  readonly version?: string
+  /**
    * True once a check made after this mount found a newer version of the content than the one it was mounted from, and kept
    * it. A page load the person starts then mounts again; every other request is served from this mount for as long as the host
    * holds it as the site's entry (2 minutes), so the check does not swap a version under an open page. Once the entry is mounted

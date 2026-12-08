@@ -31,13 +31,13 @@ async function drain (file: GatheredFile): Promise<Uint8Array> {
   return out
 }
 
-function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRead) => unknown, reserve?: boolean } = {}) {
+function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRead) => unknown, reserve?: boolean, version?: string } = {}) {
   const calls: ProtocolRead[] = []
   const reserved: number[] = []
   const released: number[] = []
   /** What the chunks kept for the next request were charged, by `reserve`. */
   const kept: number[] = []
-  const site = createProtocolSite({ mountId: 'm1', identity: 'fixproto:hello' }, {
+  const site = createProtocolSite({ mountId: 'm1', identity: 'fixproto:hello', ...(over.version === undefined ? {} : { version: over.version }) }, {
     row: 'p0123456789ab',
     served: (address) => /^fixproto:\/\/([a-z0-9]+)$/.exec(address) === null ? undefined : `https://${address.slice(11)}.fixproto.orivon/`,
     budget: {
@@ -70,6 +70,32 @@ describe('a row\'s mount served as a site', () => {
     expect(site.pointers).toEqual([])
     expect(site.ddoc()).toEqual({ status: 'unchecked', refusals: [] })
     expect(createProtocolSite({ mountId: 'm', identity: undefined }, { row: 'r', served: () => undefined, budget: { reserve: () => true, reserveWithin: async () => true, release: () => {} }, partition: undefined, read: async () => ({}) }).root).toBeUndefined()
+  })
+
+  it('reports the version the row named for its mount, and none when it named none', () => {
+    expect(harness({}, { version: 'update-2' }).site.version).toBe('update-2')
+    expect(harness({}).site.version).toBeUndefined()
+  })
+
+  it('holds a newer version once a read of the row is answered newer, from then on, whatever the later reads say', async () => {
+    let newer = false
+    const { site } = harness({}, { read: (call) => ({ status: 200, headers: [], size: 3, bytes: new Uint8Array(3).subarray(call.offset), end: true, ...(newer ? { newer: true } : {}) }) })
+    expect(site.hasNewer?.()).toBe(false)
+    await drain(await site.open('/a'))
+    expect(site.hasNewer?.()).toBe(false)
+    newer = true
+    await drain(await site.open('/b'))
+    expect(site.hasNewer?.()).toBe(true)
+    newer = false
+    await drain(await site.open('/c'))
+    expect(site.hasNewer?.()).toBe(true)
+  })
+
+  it('takes the newer of a read that asked what a path is, as of any other', async () => {
+    const { site } = harness({}, { read: () => ({ status: 200, headers: [], size: null, bytes: new Uint8Array(0), end: true, newer: true, entry: { kind: 'file', size: 4 } }) })
+    expect(site.hasNewer?.()).toBe(false)
+    await site.stat?.('/a')
+    expect(site.hasNewer?.()).toBe(true)
   })
 
   it('hands the server no verifier-page header whatever the row\'s answer says, so a page of the row\'s own can never read as one of the verifier\'s', async () => {
