@@ -82,8 +82,7 @@ import { installHeldSources } from './shell/install-held-sources.js'
 import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { nodeSwitchRuns, startBuiltins } from './networks/builtins-runner.js'
-import { ownConditionsOf } from './integrations/own-conditions.js'
-import { registerTunnelConditions } from './route/tunnel-conditions.js'
+import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, modeOfEarlier, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateCarriedSettings } from './integrations/migrate-carried-settings.js'
 import { carryAndMigrateLoadOrder } from './integrations/migrate-load-order.js'
@@ -324,10 +323,9 @@ export function boot (runtime: Runtime): void {
       shell.session.carry(() => shell.closedTabs.list().flatMap((entry) => entry.kind === 'window' && seeded.includes(entry.id) ? [entry.window] : []))
     }
     applyThemeSetting(shell.settings, nativeTheme)
-    // The proxy an app can be routed through is the saved one until now; from here the setting itself.
+    // The proxy an app can be routed through is the saved one until now; from here the setting itself, and the rows of the tunnels report their own condition.
     ctx.routes?.followSettings(shell.settings)
-    // The rows of the tunnels the browser runs report their own condition from here.
-    if (ctx.routes !== undefined) registerTunnelConditions(ownConditionsOf(ctx), { settings: shell.settings, routes: ctx.routes })
+    registerTunnelConditionsOf(ctx, shell.settings)
     // The domains found for a proxy go with its address.
     foundDomains()?.followProxy(shell.settings)
     // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.

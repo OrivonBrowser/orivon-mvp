@@ -3,6 +3,8 @@
 import { NYM_ID, SOCKS5_ID } from '../integrations/builtins/tunnels.js'
 import { failing, needsSetup, STARTING, WORKING } from '../integrations/own-conditions.js'
 import type { Own, OwnConditions } from '../integrations/own-conditions.js'
+import { ownConditionsOf } from '../integrations/own-conditions.js'
+import type { SubsystemContext } from '../registry.js'
 import type { RouteService } from './route-service.js'
 
 export const TURNED_OFF = 'Turned off in Settings'
@@ -48,4 +50,9 @@ export function registerTunnelConditions (conditions: Pick<OwnConditions, 'regis
     conditions.register({ matches: (entry) => entry.id === SOCKS5_ID, read: () => socks5Condition(sources), onChange })
   ]
   return () => { for (const stop of stops) stop() }
+}
+
+/** Takes the tunnels' conditions into the registry of this process, once the routes and the settings exist. */
+export function registerTunnelConditionsOf (ctx: SubsystemContext, settings: TunnelConditionSources['settings']): () => void {
+  return ctx.routes === undefined ? () => {} : registerTunnelConditions(ownConditionsOf(ctx), { settings, routes: ctx.routes })
 }
