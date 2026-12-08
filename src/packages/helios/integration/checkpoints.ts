@@ -4,7 +4,7 @@
 import { CHAIN_PARAMS } from '../../../protocols/verifier-host/chain-params.js'
 import type { LightClientNetwork } from '../../../protocols/verifier-host/chain-params.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { DEFAULT_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
@@ -13,8 +13,10 @@ import hoodiShipped from '../../../main/verifier/hoodi-checkpoint.json'
 import mainnetShipped from '../../../main/verifier/mainnet-checkpoint.json'
 import sepoliaShipped from '../../../main/verifier/sepolia-checkpoint.json'
 
-/** The networks the package reads: Gnosis Chain's client has no checkpoint in the release and is the package's later piece. */
+/** The networks whose clients start from a checkpoint the release ships. Gnosis Chain's has none: one would be past its age before anyone installs the release (`gnosis-checkpoints.ts`). */
 export type EthereumNetwork = Exclude<LightClientNetwork, 'gnosis'>
+/** Every chain a client of the package follows. */
+export type HeliosNetwork = LightClientNetwork
 
 /** What a network is asked of: its execution servers, its consensus server and the beacon servers that vouch for a checkpoint together. */
 export interface NetworkServers {
@@ -23,8 +25,9 @@ export interface NetworkServers {
   readonly checkpointBeaconApis: readonly string[]
 }
 
-export const SERVERS: Readonly<Record<EthereumNetwork, NetworkServers>> = {
+export const SERVERS: Readonly<Record<HeliosNetwork, NetworkServers>> = {
   mainnet: DEFAULT_ENDPOINTS,
+  gnosis: GNOSIS_ENDPOINTS,
   sepolia: TESTNET_ENDPOINTS.sepolia,
   hoodi: TESTNET_ENDPOINTS.hoodi
 }

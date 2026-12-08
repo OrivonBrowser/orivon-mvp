@@ -20,7 +20,7 @@ import type { EarlierKey, SwitchRow } from '../helios/main/carry.js'
 const ORIGIN = originOf(HELIOS_PACKET)
 const ROW: SwitchRow = { id: `${ORIGIN}#helios`, key: 'ETH_NET_0_1', origin: ORIGIN, builtIn: false }
 const KEY = 'GNOSIS_NET_0_1_READONLY'
-const DEFAULTS: Record<EarlierKey | 'web3.nodeLightClient' | 'web3.nodeLightClientCarried', string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false, 'web3.nodeLightClient': true, 'web3.nodeLightClientCarried': false }
+const DEFAULTS: Record<EarlierKey | 'web3.nodeLightClientCarried', string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '', 'web3.nodeLightClient': true, 'web3.lightClient': true, 'web3.lightClientCarried': false, 'web3.nodeLightClientCarried': false }
 
 /** A profile as an earlier version left it, and what core reads of it: the light client's gate, and the provider of Gnosis Chain that stands behind it. */
 function profile (held: Partial<Record<keyof typeof DEFAULTS, string | boolean>>) {

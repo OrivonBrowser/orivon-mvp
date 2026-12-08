@@ -9,7 +9,7 @@ import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from '../index.j
 import type { HeliosInputs } from '../index.js'
 import type { EarlierKey, SwitchRow } from '../carry.js'
 
-const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false }
+const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '', 'web3.nodeLightClient': true, 'web3.lightClient': true, 'web3.lightClientCarried': false }
 const ORIGIN = originOf(HELIOS_PACKET)
 const PRINCIPAL = integrationPrincipal(ORIGIN, HELIOS_DECLARATION_ID) as string
 

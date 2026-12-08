@@ -1,10 +1,17 @@
-// The servers Ethereum's light client asks, as the person set them on the package's own page and as the hidden page reads them. The person's replace Orivon's for the field they fill, are never
+// The servers Ethereum's and Gnosis Chain's light clients ask, as the person set them on the package's own page and as the hidden page reads them. The person's replace Orivon's for the field they fill, are never
 // added to them, and Orivon's are not asked when theirs fail; a field the person filled that an earlier setting could not carry is waiting for them (`pending`), and nothing asks Orivon's servers
 // in its place. Pure: the storage is handed in, and nothing here names a Node module, so the page's two scripts bundle it.
 import type { NetworkServers } from './checkpoints.js'
 
-/** Where the page keeps the person's choice: one JSON text in the host's own storage, which the hidden page and the package's page both read. */
+/** The chains whose servers the person chooses: each has a choice of its own, and a choice for one never reaches the other. */
+export type ServerChain = 'ethereum' | 'gnosis'
+export const SERVER_CHAINS: readonly ServerChain[] = ['ethereum', 'gnosis']
+
+/** Where the page keeps the person's choice for Ethereum: one JSON text in the host's own storage, which the hidden page and the package's page both read. */
 export const SETTINGS_KEY = 'helios.settings'
+/** Where it keeps the choice for Gnosis Chain. */
+export const GNOSIS_SETTINGS_KEY = 'helios.gnosis-settings'
+export const settingsKeyOf = (chain: ServerChain): string => chain === 'gnosis' ? GNOSIS_SETTINGS_KEY : SETTINGS_KEY
 /** Where the page keeps what the carry of the earlier settings said, for the package's page to show. */
 export const CARRY_KEY = 'helios.carry'
 
@@ -42,16 +49,19 @@ export function parseSettings (text: string | null): ServerSettings {
   }
 }
 
-/** The settings the page's storage holds. */
-export const readSettings = (storage: Pick<Storage, 'getItem'>): ServerSettings => parseSettings(storage.getItem(SETTINGS_KEY))
+/** The settings the page's storage holds for `chain`. */
+export const readSettings = (storage: Pick<Storage, 'getItem'>, chain: ServerChain = 'ethereum'): ServerSettings => parseSettings(storage.getItem(settingsKeyOf(chain)))
 
-/** Whether the storage holds a choice at all, which an offer of earlier settings never writes over. */
-export const holdsSettings = (storage: Pick<Storage, 'getItem'>): boolean => storage.getItem(SETTINGS_KEY) !== null
+/** Whether the storage holds a choice for `chain` at all, which an offer of earlier settings never writes over. */
+export const holdsSettings = (storage: Pick<Storage, 'getItem'>, chain: ServerChain = 'ethereum'): boolean => storage.getItem(settingsKeyOf(chain)) !== null
 
-/** Keeps `settings`, whole and in one write. */
-export function saveSettings (storage: Pick<Storage, 'setItem'>, settings: ServerSettings): void {
-  storage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+/** Keeps `settings` for `chain`, whole and in one write. */
+export function saveSettings (storage: Pick<Storage, 'setItem'>, settings: ServerSettings, chain: ServerChain = 'ethereum'): void {
+  storage.setItem(settingsKeyOf(chain), JSON.stringify(settings))
 }
+
+/** Whether `settings` is what nothing chosen reads as: Orivon's servers and nothing waiting. */
+export const isOrivonsChoice = (settings: ServerSettings): boolean => settings.choice === 'orivon' && settings.rpcs === '' && settings.beacon === '' && settings.pending.length === 0
 
 /** The carry's note the storage holds, or undefined. */
 export function readCarryNote (storage: Pick<Storage, 'getItem'>): CarryNote | undefined {

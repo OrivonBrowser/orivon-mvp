@@ -1,23 +1,23 @@
 // What the page says of its light clients to the browser (`orivonIntegration.condition`, standing): while a client has failed to start, the package's row reads failing at once, in
-// the client's own reason, and it reads well again when that client has synced or been given back. One matter covers all three networks, so the page holds one of the integration's
+// the client's own reason, and it reads well again when that client has synced or been given back. One matter covers every network, so the page holds one of the integration's
 // four ids for its clients. A client that tries again begins each try as `syncing` and may fail the same way: the row keeps failing between the tries, and says the reason once.
 import type { LightClientState } from '../../../protocols/verifier-host/protocol.js'
-import type { EthereumNetwork } from './checkpoints.js'
+import type { HeliosNetwork } from './checkpoints.js'
 
 export const CLIENT_CONDITION = 'client'
 
 /** The order the failures are told in: Ethereum's first, since the person's reads are Ethereum's. */
-const ORDER: readonly EthereumNetwork[] = ['mainnet', 'sepolia', 'hoodi']
-const NAMES: Readonly<Record<Exclude<EthereumNetwork, 'mainnet'>, string>> = { sepolia: 'Sepolia', hoodi: 'Hoodi' }
+const ORDER: readonly HeliosNetwork[] = ['mainnet', 'gnosis', 'sepolia', 'hoodi']
+const NAMES: Readonly<Record<Exclude<HeliosNetwork, 'mainnet'>, string>> = { gnosis: 'Gnosis Chain', sepolia: 'Sepolia', hoodi: 'Hoodi' }
 
-const wordsOf = (network: EthereumNetwork, reason: string): string => network === 'mainnet' ? `it could not start: ${reason}` : `its ${NAMES[network]} client could not start: ${reason}`
+const wordsOf = (network: HeliosNetwork, reason: string): string => network === 'mainnet' ? `it could not start: ${reason}` : `its ${NAMES[network]} client could not start: ${reason}`
 
 /**
  * The function each network's source calls with the state its client reports. `say` is called with the words of the first failed client, or with none when no client is failing, and
  * only when they change.
  */
-export function createClientCondition (say: (words: string | undefined) => void): (network: EthereumNetwork) => (state: LightClientState) => void {
-  const failed = new Map<EthereumNetwork, string>()
+export function createClientCondition (say: (words: string | undefined) => void): (network: HeliosNetwork) => (state: LightClientState) => void {
+  const failed = new Map<HeliosNetwork, string>()
   let said: string | undefined
 
   const tell = (): void => {

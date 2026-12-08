@@ -1,6 +1,6 @@
 // The earlier server settings, lent to the package's page once (`../../../main/integration-host/host-offer.ts` is the door). A profile of an earlier version holds the servers the person chose for
-// Ethereum as three settings of the browser, and Helios's on/off switch as a fourth; the package keeps its servers in its own page's storage and its switch is its row. What is offered here is the
-// three settings, with each address the package's declaration reaches, and the browser forgets its copy only once the page says it holds them. An address the declaration cannot reach (a server
+// Ethereum as three settings of the browser, the same three for Gnosis Chain, and the on/off switches of the light clients; the package keeps its servers in its own page's storage and its switch is its row.
+// What is offered here is the six settings, with each address the package's declaration reaches, and the browser forgets its copy only once the page says it holds them. An address the declaration cannot reach (a server
 // on a home network) is not offered: it is named in the offer by its masked form, so the page can say so, and a choice left with no server to ask waits for the person (`pending`) and never falls
 // back to Orivon's. The switch is carried as a row that is added off. No Electron: the settings, the log and the report are given. Nothing is sealed: these are server addresses the settings
 // file already holds in plain text, and the offer is answered only to the host page's own same-origin fetch, so no browser secret is needed and the offer is never "not ready".
@@ -9,13 +9,13 @@ import { lendHostOffer } from '../../../main/integration-host/host-offer-hook.js
 import type { HostOffer, OfferMaker } from '../../../main/integration-host/host-offer.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { displayEndpoint } from '../../../protocols/servers/endpoint-mask.js'
-import { SETTINGS_VALUE } from '../integration/carry.js'
+import { GNOSIS_VALUE, SETTINGS_VALUE } from '../integration/carry.js'
 import { HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { isReached, linesOf } from '../integration/server-checks.js'
 import type { PendingField } from '../integration/servers.js'
 
 /** The browser's settings an earlier version kept for Helios. They stay in its schema as long as this carry reads them. */
-export type EarlierKey = 'web3.ethServers' | 'web3.ethRpcs' | 'web3.ethBeacon' | 'web3.lightClient' | 'web3.lightClientCarried'
+export type EarlierKey = 'web3.ethServers' | 'web3.ethRpcs' | 'web3.ethBeacon' | 'web3.gnosisServers' | 'web3.gnosisRpcs' | 'web3.gnosisBeacon' | 'web3.lightClient' | 'web3.nodeLightClient' | 'web3.lightClientCarried'
 
 export interface EarlierSettings {
   readonly get: (key: EarlierKey) => string | boolean
@@ -37,8 +37,14 @@ export interface CarryDeps {
   readonly refuse: (why: string) => void
 }
 
-/** The three servers settings of an earlier version, forgotten together. */
-const SERVER_KEYS: readonly EarlierKey[] = ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon']
+/** The six servers settings of an earlier version, forgotten together. */
+const SERVER_KEYS: readonly EarlierKey[] = ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon', 'web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon']
+
+/** The three settings of one chain's servers. */
+const KEYS_OF = {
+  ethereum: ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon'],
+  gnosis: ['web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon']
+} as const
 
 export interface Classified {
   /** The addresses the declaration reaches, one a line. */
@@ -70,18 +76,42 @@ export function classify (choice: 'orivon' | 'custom', rpcs: string, beacon: str
   }
 }
 
-/** The offer for the package's page, made at each of its starts: nothing while the three settings are at their defaults (before the carry, and after it), else the settings. */
+/** One chain's three settings as the browser holds them, classified; undefined while they are at their defaults or are not settings of that shape. */
+function earlierChoice (deps: CarryDeps, chain: keyof typeof KEYS_OF): { readonly choice: 'orivon' | 'custom', readonly found: Classified } | undefined {
+  const [serversKey, rpcsKey, beaconKey] = KEYS_OF[chain]
+  const chosen = deps.settings.get(serversKey)
+  const rpcs = deps.settings.get(rpcsKey)
+  const beacon = deps.settings.get(beaconKey)
+  if (typeof rpcs !== 'string' || typeof beacon !== 'string' || (chosen !== 'orivon' && chosen !== 'custom')) return undefined
+  if (chosen === 'orivon' && rpcs === '' && beacon === '') return undefined
+  return { choice: chosen, found: classify(chosen, rpcs, beacon) }
+}
+
+const textOf = ({ choice, found }: { readonly choice: 'orivon' | 'custom', readonly found: Classified }, skipped: readonly string[] | undefined): string =>
+  JSON.stringify({ choice, rpcs: found.rpcs, beacon: found.beacon, pending: found.pending, ...(skipped === undefined ? {} : { skipped }) })
+
+/** The offer for the package's page, made at each of its starts: nothing while the six settings are at their defaults (before the carry, and after it), else the settings of each chain that holds a choice. */
 export function earlierSettingsOffer (deps: CarryDeps): OfferMaker {
   const { settings } = deps
   return async () => {
-    const chosen = settings.get('web3.ethServers')
-    const rpcs = settings.get('web3.ethRpcs')
-    const beacon = settings.get('web3.ethBeacon')
-    if (typeof rpcs !== 'string' || typeof beacon !== 'string' || (chosen !== 'orivon' && chosen !== 'custom')) return undefined
-    if (chosen === 'orivon' && rpcs === '' && beacon === '') return undefined
-    const found = classify(chosen, rpcs, beacon)
+    const ethereum = earlierChoice(deps, 'ethereum')
+    const gnosis = earlierChoice(deps, 'gnosis')
+    if (ethereum === undefined && gnosis === undefined) return undefined
+    // A chain that holds no choice is offered as Orivon's servers, which the page does not write.
+    const chains = [ethereum, gnosis].flatMap((each) => each === undefined ? [] : [each.found])
+    const found: Classified = {
+      rpcs: '', beacon: '', pending: [],
+      skipped: chains.flatMap((each) => each.skipped),
+      carried: chains.reduce((count, each) => count + each.carried, 0)
+    }
     const offer: HostOffer = {
-      offered: { files: [], values: { [SETTINGS_VALUE]: JSON.stringify({ choice: chosen, rpcs: found.rpcs, beacon: found.beacon, pending: found.pending, skipped: found.skipped }) } },
+      offered: {
+        files: [],
+        values: {
+          [SETTINGS_VALUE]: textOf(ethereum ?? { choice: 'orivon', found: { rpcs: '', beacon: '', pending: [], skipped: [], carried: 0 } }, found.skipped),
+          ...(gnosis === undefined ? {} : { [GNOSIS_VALUE]: textOf(gnosis, undefined) })
+        }
+      },
       read: async () => undefined,
       imported: async (said) => {
         if (!said.ok) {
@@ -94,7 +124,7 @@ export function earlierSettingsOffer (deps: CarryDeps): OfferMaker {
         }
         for (const key of SERVER_KEYS) settings.reset(key)
         deps.say(`[orivon][helios] the earlier server settings were carried into the package's page (${String(found.carried)} servers, ${String(found.skipped.length)} not carried)`)
-        if (found.pending.length > 0 || found.skipped.length > 0) deps.refuse('carry-partial')
+        if (chains.some((each) => each.pending.length > 0) || found.skipped.length > 0) deps.refuse('carry-partial')
       }
     }
     return offer
@@ -127,13 +157,14 @@ export interface SwitchDeps {
 }
 
 /**
- * Carries the earlier switch: Helios was switched off, so its rows are. The earlier setting is not reset and nothing else writes it: core's own node row carries the same "off" once, under a flag
- * of its own, and may do it after this carry or before, so it stays as the person had it. That the carry happened is recorded apart, once every row of the package is off, which is what makes it happen once (a row the person turns on later is never switched off again);
+ * Carries the earlier switch: the light client was switched off, or Gnosis Chain's was, so the package's rows are. One row answers both chains, so either "off" switches it, and nothing a person did not
+ * switch off is left running for them. The earlier settings are not reset and nothing writes them. That the carry happened is recorded apart, once every row of the package is off, which is what makes it happen once (a row the person turns on later is never switched off again);
  * a profile whose packet is not added yet records nothing, and the next start carries it. Before the settings file is read every setting reads as its default (the light client on), so nothing
  * is carried and nothing recorded until it is: a carry that ran earlier would leave the rows on for a person who had them off.
  */
 export function carryEarlierSwitch (deps: SwitchDeps): void {
-  if (!deps.settings.loaded() || deps.settings.get('web3.lightClient') !== false || deps.settings.get('web3.lightClientCarried') === true) return
+  if (!deps.settings.loaded() || deps.settings.get('web3.lightClientCarried') === true) return
+  if (deps.settings.get('web3.lightClient') !== false && deps.settings.get('web3.nodeLightClient') !== false) return
   const rows = deps.rows().filter((row) => row.origin === deps.origin && !row.builtIn)
   if (rows.length === 0 || !rows.every((row) => deps.switchOff(row))) return
   deps.settings.set('web3.lightClientCarried', true)

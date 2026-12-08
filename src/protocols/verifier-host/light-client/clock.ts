@@ -77,13 +77,16 @@ export async function measureClockLead (servers: readonly string[], fetch: WebFe
   return clockLead(readings.filter((reading): reading is ClockReading => reading !== undefined), origins.length)
 }
 
-/** The name Gnosis Chain's build gives the frames of its glue (`gnosis-build.ts`): it is loaded from bytes, so it has no path under `node_modules`, and its URL carries this name. */
+/**
+ * The name Gnosis Chain's build gives the frames of its glue. Loaded from bytes (`gnosis-build.ts`) it has no path under `node_modules`, and its `data:` URL carries this name;
+ * served from a page's own files, the name is the folder the glue is served from.
+ */
 export const GNOSIS_FRAME = 'orivon-helios-gnosis'
 
 const GNOSIS_FRAME_PATTERN = `;name=${GNOSIS_FRAME};`
 /** Where Ethereum's Helios shows in a stack: its WebAssembly glue reads the time from there. */
 const ETHEREUM_FRAME = /[\\/]@a16z[\\/]helios[\\/]/
-const GNOSIS_ONLY_FRAME = new RegExp(GNOSIS_FRAME_PATTERN)
+const GNOSIS_ONLY_FRAME = new RegExp(`${GNOSIS_FRAME_PATTERN}|[\\\\/]${GNOSIS_FRAME}[\\\\/]`)
 
 /**
  * The two builds of Helios in this process, which read the time from frames of their own. Ethereum's test networks run the same build as Ethereum's mainnet,

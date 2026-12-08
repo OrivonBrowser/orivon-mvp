@@ -1,5 +1,6 @@
 // What the package's page shows and does, apart from the page's elements: the words of the carry, the form's values and what saving one does. Pure, so a unit test reads it whole;
 // `gui.ts` only joins it to the document.
+import { ORIVON_SERVERS } from './servers.js'
 import type { CarryNote, ServerSettings } from './servers.js'
 import { HOME_NETWORK_WORDS, settingsProblem } from './server-checks.js'
 
@@ -13,11 +14,14 @@ export const TUNNEL_WORDS = "Your servers are not used for a site that runs on i
 const hasOwnServers = (settings: ServerSettings): boolean =>
   settings.choice === 'custom' && (settings.rpcs.trim() !== '' || settings.beacon.trim() !== '' || settings.pending.length > 0)
 
-/** The lines the page says of the carry, of a choice that waits for the person and of what their own servers do not reach: nothing when there is nothing to say. */
-export function carryLines (note: CarryNote | undefined, settings: ServerSettings): string[] {
+/**
+ * The lines the page says of the carry, of a choice that waits for the person and of what their own servers do not reach: nothing when there is nothing to say. A site on its own tunnel reads
+ * Ethereum only, so the tunnel's words follow Ethereum's choice alone.
+ */
+export function carryLines (note: CarryNote | undefined, settings: ServerSettings, gnosis: ServerSettings = ORIVON_SERVERS): string[] {
   return [
     ...(note === undefined ? [] : [CARRIED_WORDS, ...note.skipped.map((address) => `${NOT_CARRIED_WORDS} (${address})`)]),
-    ...(settings.pending.length > 0 ? [WAITING_WORDS] : []),
+    ...(settings.pending.length > 0 || gnosis.pending.length > 0 ? [WAITING_WORDS] : []),
     ...(hasOwnServers(settings) ? [TUNNEL_WORDS] : [])
   ]
 }
