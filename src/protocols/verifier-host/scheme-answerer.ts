@@ -21,8 +21,12 @@ import type { MountAnswer } from './serve/protocol-answer.js'
 import { createProtocolSite } from './serve/protocol-site.js'
 import type { ProtocolRead, SiteBudget } from './serve/protocol-site.js'
 import { BufferBudget } from './serve/buffer-budget.js'
+import { callDeadlineMs } from './pace.js'
+import { DIRECT_ROUTE } from '../route-pace.js'
+import type { RoutePace } from '../route-pace.js'
 
 const CANONICAL_DEADLINE_MS = 5_000
+/** What a mount and a read are waited on, written for a direct connection: a call on a route waits as long as the route's pace stretches them to (`callDeadlineMs`), and a direct one exactly this. */
 const MOUNT_DEADLINE_MS = 30_000
 const READ_DEADLINE_MS = 30_000
 
@@ -65,6 +69,8 @@ export interface SchemeAnswererDeps {
   readonly served: (address: string) => string | undefined
   /** What the bytes of an answer held whole, and of the chunks kept for the next request, are charged to: the server's, so the one limit on what a partition holds covers them. */
   readonly budget?: SiteBudget
+  /** The pace of the route a call is answered on (`pace.ts`): the host's own for `'direct'`, a tunnel's meter for a tunnel. Absent: every route is as fast as a direct connection. */
+  readonly paceOf?: (route: FetchRoute) => RoutePace
 }
 
 export interface SchemeAnswerer {
@@ -108,10 +114,12 @@ const SPELLINGS = '\nspellings'
 /** Whether the profile space is one that many pages share, so that its calls are not "for this page". */
 const sharedSpace = (space: string): boolean => space === NO_SPACE || space === SPELLINGS
 
-export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared }: SchemeAnswererDeps): SchemeAnswerer {
+export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared, paceOf }: SchemeAnswererDeps): SchemeAnswerer {
   const salt = given ?? randomBytes(32).toString('hex')
   const budget = shared ?? new BufferBudget()
   const turns = new CallTurns()
+  const mountMs = (route: FetchRoute): number => callDeadlineMs(paceOf?.(route) ?? DIRECT_ROUTE, MOUNT_DEADLINE_MS, true)
+  const readMs = (route: FetchRoute): number => callDeadlineMs(paceOf?.(route) ?? DIRECT_ROUTE, READ_DEADLINE_MS)
 
   const ask = async (claim: SchemeClaim, call: ProtocolCall, load: Load, party: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
     // A scheme held for one site's pages has no row for a load the shell did not put in a scope of it: nothing is asked.
@@ -199,7 +207,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       }
       const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
       try {
-        const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report)
+        const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, mountMs(route), signal, loading?.report)
         const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         // The mount a read names is the row's, and the row ends the mounts of a space the browser retires (a Delete of the site, a Clear), while this site stays cached here for a later load of the same address.
@@ -209,7 +217,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
         const remake = async (gone: string): Promise<void> => {
           if (held !== gone) return
           remaking ??= (async () => {
-            const again = mountOf(carrier === undefined ? await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal) : await carrier(async () => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal)))
+            const again = mountOf(carrier === undefined ? await ask(claim, { fn: 'mount', name, partition: key }, load, party, mountMs(route), signal) : await carrier(async () => await ask(claim, { fn: 'mount', name, partition: key }, load, party, mountMs(route), signal)))
             if ('problem' in again) throw problemOf(claim, again, name)
             if (again.identity !== answer.identity) throw unavailable(`${nameOf(claim)} reads another content at ${claim.scheme}://${name} than it did`)
             held = again.mountId
@@ -223,7 +231,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           partition,
           ...(signal === undefined ? {} : { signal }),
           read: async (call: ProtocolRead, readSignal, readReport) => {
-            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, readReport)
             const carried = async (): Promise<unknown> => carrier === undefined ? await read() : await carrier(read)
             const used = held
             try {

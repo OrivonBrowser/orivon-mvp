@@ -155,6 +155,12 @@ export interface InternalCallOptions {
   readonly progress?: LineSink
   /** Told by the provider that answers in a host of its own which host it asked, as `CallContext.hostAsked` says; ignored when a `parent` is given. */
   readonly hostAsked?: CallContext['hostAsked']
+  /**
+   * How long the call may take when its caller waits longer than the function declares, as a call served on a route slower than a direct connection does: the call's deadline is the longer of
+   * this and the function's own, and never more than `USE_LIMITS.maxCallMs`. It lengthens and never shortens, so a call that sets none, or a shorter one, keeps the function's deadline exactly.
+   * Ignored when a `parent` is given, which holds what is left of its own, and for a function that declares no deadline or streams its result.
+   */
+  readonly deadlineMs?: number
 }
 
 /** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */

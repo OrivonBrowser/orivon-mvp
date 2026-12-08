@@ -243,7 +243,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The pages of a claimed scheme are read from its row, through main, in whichever table the site's profile uses; a table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
-  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
+  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered, paceOf: (travels) => travels === 'direct' ? route : tunnelSet(travels).route })
   // Whether main says the word of the reader behind `row` counts: a host given no way to ask, a failed ask and a read stopped meanwhile are a word that does not count.
   const readerCounts = failingClosed(deps.readerCounts)
   // What a row's mount is made with, for a website's walk (`throughRows`) and for a principal's code read (`byRows`).

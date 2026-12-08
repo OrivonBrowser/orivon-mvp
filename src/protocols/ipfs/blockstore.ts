@@ -12,6 +12,7 @@ import type { FetchDeps } from './block-fetch.js'
 import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory } from '../gateways/cache.js'
 import type { Fetch, GatewayPool } from '../gateways/gateways.js'
+import { lengthened } from './limits.js'
 import type { IpfsLimits } from './limits.js'
 import type { PieceTally } from '../resolution/piece-tally.js'
 
@@ -42,6 +43,11 @@ export class BlockSource implements BlockReader {
   /** The same source counting into `tally`, or counting nowhere: a document's read is counted apart from the files its page reads after it. */
   counting (tally?: PieceTally): BlockSource {
     return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, tally, this.isBehind)
+  }
+
+  /** The same source waiting `patienceMs` for a block's first byte when that is longer than it waits (`lengthened`): the blocks, memory and tally are shared. */
+  within (patienceMs: number): BlockSource {
+    return new BlockSource(this.fetch, this.pool, lengthened(this.limits, patienceMs), this.cache, this.partition, this.tally, this.isBehind)
   }
 
   /** This source for a read only being kept for later: the same blocks and memory, giving way at the gateways to a read something waits on. */

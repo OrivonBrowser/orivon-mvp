@@ -14,7 +14,7 @@ import type { Fetch } from '../gateways/gateways.js'
 import { resolveIpnsKey } from './ipns.js'
 import type { SequenceStore, VerifiedIpnsRecord } from './ipns.js'
 import { retryOn } from './block-fetch.js'
-import { DEFAULT_LIMITS } from './limits.js'
+import { DEFAULT_LIMITS, lengthened } from './limits.js'
 import type { IpfsLimits } from './limits.js'
 import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
@@ -110,8 +110,12 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => LOADABLE.has(r.pointer.kind))
 }
 
+/** A mounted site that can also be read with more patience: `within` is the same site (its blocks, memory and verdicts) waiting `patienceMs` for a block's first byte when that is longer than the gatherer waits (`lengthened`). */
+export type PatientSite = MountedSite & { readonly within: (patienceMs: number) => MountedSite }
+
 /** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition, or for every one. */
-export type IpfsGatherer = DataGatherer & {
+export type IpfsGatherer = Omit<DataGatherer, 'mount'> & {
+  readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<PatientSite>
   readonly forget: (partition: string) => void
   readonly forgetAll: () => void
   /** Changes whenever the blocks kept for `partition` are dropped, so a caller that began before a forget can tell (`BlockCache.epoch`). */
@@ -147,13 +151,13 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
   const sourceNamed = (answeredBy: string | undefined): string =>
     options.sourceName ?? (local ? NODE_SOURCE_NAME : answeredBy === undefined ? GATEWAYS_NAME : hostOf(answeredBy) ?? GATEWAYS_NAME)
 
-  const resolversFor = (fetch: Fetch, report: StepReport | undefined): PointerResolvers => ({
+  const resolversFor = (fetch: Fetch, report: StepReport | undefined, waits: IpfsLimits): PointerResolvers => ({
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
       report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
-      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [] }, options.ipnsSequences, limits, signal, onRefusal)
+      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [] }, options.ipnsSequences, waits, signal, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
-      return limits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(limits.blockRetry, pool.route), () => pool.now(), signal)
+      return waits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
     },
     resolveTxt: report === undefined
       ? options.resolveTxt
@@ -170,16 +174,17 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
     forgetAll: () => { cache.forgetAll() },
     epoch: (partition) => cache.epoch(partition),
     supports: (records) => loadable(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<PatientSite> {
       const fetch = fetchFor(partition)
+      const waits = lengthened(limits, hints?.patienceMs)
       const report = hints?.report
       const tally = report === undefined ? undefined : new PieceTally(report, BLOCKS, sourceNamed, options.now)
-      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT, tally) : new BlockSource(fetch, pool, limits, keptWhileUnforgotten(partition), partition, tally)
+      let source = partition === undefined ? new BlockSource(fetch, pool, waits, NO_BLOCK_MEMORY, UNKEPT, tally) : new BlockSource(fetch, pool, waits, keptWhileUnforgotten(partition), partition, tally)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []
       const onRefusal = (refusal: Refusal): void => { refusals.push(refusal) }
-      const { root, steps } = await followPointer(record.pointer, resolversFor(fetch, report), signal, onRefusal)
+      const { root, steps } = await followPointer(record.pointer, resolversFor(fetch, report, waits), signal, onRefusal)
       try {
         checkCidAccepted(root)
       } catch (error) {
@@ -190,12 +195,12 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
         report?.(`Asking ${sourceNamed(undefined)} for the first block`)
         const held = await probeRoot(source, root, record.pointer.kind === 'dnslink' ? record.pointer.target : undefined, signal, onRefusal)
         tally?.flush()
-        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT, tally)
+        if (partition === undefined) source = new BlockSource(fetch, pool, waits, holdingBlock(root.toString(), held), UNKEPT, tally)
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
       // The mount's step ends with the mount: a read handed no report counts nowhere, and nothing the site keeps holds the load's step alive.
-      const reading = source.counting(undefined)
+      const counted = source.counting(undefined)
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
       const noteFailure = (error: unknown, path: string): never => {
@@ -203,7 +208,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
         throw error
       }
 
-      return {
+      const siteOver = (reading: BlockSource): MountedSite => ({
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
@@ -256,7 +261,8 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
           if (failedResource !== undefined) return { status: 'failed', resource: failedResource, refusals: seen }
           return { status: 'met', refusals: seen }
         }
-      }
+      })
+      return Object.assign(siteOver(counted), { within: (patienceMs: number): MountedSite => siteOver(counted.within(patienceMs)) })
     }
   }
 }

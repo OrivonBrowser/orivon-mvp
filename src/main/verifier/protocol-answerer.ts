@@ -167,7 +167,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         // Only the two calls that name an address serve a row; a read serves the mount a call of one made. A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`):
         // it stays in this process, and the integration's channel carries the document only the server's name and origin.
         const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, key, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }), ...(hostAsked === undefined ? {} : { hostAsked }) })
+        // A call on a route is given the time the host waits for it, which the route's pace stretched (`deadlineMs`, at most the longest a call may take); a direct call keeps the function's own deadline.
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route, deadlineMs: message.deadlineMs }), ...(hostAsked === undefined ? {} : { hostAsked }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.

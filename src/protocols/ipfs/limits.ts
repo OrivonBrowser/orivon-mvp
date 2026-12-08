@@ -44,3 +44,15 @@ export const DEFAULT_LIMITS: IpfsLimits = {
   hedgeDelayMs: 2_000,
   maxPointerHops: 4
 }
+
+/**
+ * `limits` with each wait for a first byte lengthened to `patienceMs` when that is longer: for a call that is allowed more time than a gatherer's own waits assume, as one on a route slower than a
+ * direct connection is. It only lengthens. A call with less time left than the gatherer waits keeps the gatherer's own wait, which the call's own signal still cuts short.
+ */
+export function lengthened (limits: IpfsLimits, patienceMs: number | undefined): IpfsLimits {
+  if (patienceMs === undefined) return limits
+  const block = Math.max(limits.blockTimeoutMs, patienceMs)
+  const record = limits.recordTimeoutMs === undefined ? undefined : Math.max(limits.recordTimeoutMs, patienceMs)
+  if (block === limits.blockTimeoutMs && record === limits.recordTimeoutMs) return limits
+  return { ...limits, blockTimeoutMs: block, ...(record !== undefined && { recordTimeoutMs: record }) }
+}
