@@ -409,7 +409,7 @@ export const verifierSubsystem: Subsystem = {
           console.error(`[verifier] ${reason}`)
           changed()
         },
-        ...hostKeeps({ store: verifierStore }),
+        ...hostKeeps({ store: verifierStore, changed }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
