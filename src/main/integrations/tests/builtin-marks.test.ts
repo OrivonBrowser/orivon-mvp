@@ -1,4 +1,5 @@
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MARK_ID } from '../../../integrations/registry-identity.js'
 import { describeBuiltins } from '../builtins/index.js'
@@ -60,6 +61,18 @@ describe('the marks of the built-in rows', () => {
   it('never put a third party service on a standard, a link scheme row or a load source, which are Orivon\'s own', () => {
     for (const row of rows.filter((each) => each.type === 'standard' || each.type === 'link-scheme')) expect(row.icon, row.id).toBe(ORIVON_MARK)
     for (const row of rows.filter((each) => each.type === 'data-gathering')) expect(row.icon, row.id).toBe(ORIVON_MARK)
+  })
+})
+
+describe('the files that read the marks', () => {
+  /** What a file of the registry's built-ins imports from the folders of the services the browser still runs. */
+  const SERVICE_FOLDERS = /from '[^']*\/(?:route|network-nodes|payments|builtin-agent|model-providers)\//u
+
+  it('import nothing from a service\'s folder: a row names its own mark, and the file that reads them knows none', () => {
+    for (const file of ['marks.ts', '../installed-icons.ts']) {
+      const source = readFileSync(new URL(`../builtins/${file}`, import.meta.url), 'utf8')
+      expect(source.split('\n').filter((line) => SERVICE_FOLDERS.test(line)), file).toEqual([])
+    }
   })
 })
 
