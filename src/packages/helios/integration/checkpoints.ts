@@ -1,17 +1,17 @@
 // The checkpoint a light client starts from, chosen in the page. The release ships one for each network; after each sync the client reports a newer one, which the page keeps in its
 // own storage; when both have aged out, one fetched from beacon servers that agree on it (`checkpoint-fetch.ts`) is kept in the same place. The newest not past its age is used.
-// The rules that decide what a checkpoint is worth are the verifier's (`../../../main/verifier/checkpoint*.ts`); what is the page's own is where it asks and where it keeps.
+// The rules that decide what a checkpoint is worth are this folder's (`checkpoint.ts`, `checkpoint-fetch.ts`); what is the page's own is where it asks and where it keeps.
 import { CHAIN_PARAMS } from './chain-params.js'
 import type { LightClientNetwork } from './chain-params.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
-import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from '../../../main/verifier/checkpoint.js'
-import type { Checkpoint, StoredCheckpoint } from '../../../main/verifier/checkpoint.js'
-import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
-import type { FetchOutcome, FetchProblem } from '../../../main/verifier/checkpoint-fetch.js'
-import hoodiShipped from '../../../main/verifier/hoodi-checkpoint.json'
-import mainnetShipped from '../../../main/verifier/mainnet-checkpoint.json'
-import sepoliaShipped from '../../../main/verifier/sepolia-checkpoint.json'
+import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
+import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
+import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import type { FetchOutcome, FetchProblem } from './checkpoint-fetch.js'
+import hoodiShipped from './hoodi-checkpoint.json'
+import mainnetShipped from './mainnet-checkpoint.json'
+import sepoliaShipped from './sepolia-checkpoint.json'
 
 /** The networks whose clients start from a checkpoint the release ships. Gnosis Chain's has none: one would be past its age before anyone installs the release (`gnosis-checkpoints.ts`). */
 export type EthereumNetwork = Exclude<LightClientNetwork, 'gnosis'>

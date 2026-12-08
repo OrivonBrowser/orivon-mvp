@@ -487,39 +487,10 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
   })
 })
 
-describe('isFromHost status, for how far the computer\'s clock is behind or ahead', () => {
-  const synced = { state: 'synced', block: 1, at: 2 }
-
-  it.each([undefined, 0, 90_000, -90_000])('accepts a lead of %j', (clockLeadMs) => {
-    expect(isFromHost({ type: 'status', status: { ...synced, ...(clockLeadMs === undefined ? {} : { clockLeadMs }) } })).toBe(true)
-  })
-
-  it.each(['x', Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, null])('refuses a lead of %j', (clockLeadMs) => {
-    expect(isFromHost({ type: 'status', status: { ...synced, clockLeadMs } })).toBe(false)
-  })
-})
-
-describe('isFromHost status, for a failure caused by a missing bootstrap', () => {
-  const failed = { state: 'failed', reason: 'x', retryAt: 1 }
-
-  it.each([undefined, true])('accepts bootstrapMissing %j', (bootstrapMissing) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ...(bootstrapMissing === undefined ? {} : { bootstrapMissing }) } })).toBe(true)
-  })
-
-  it.each([false, 'yes', 1, null])('refuses bootstrapMissing %j', (bootstrapMissing) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, bootstrapMissing } })).toBe(false)
-  })
-})
-
-describe('isFromHost status, for a failure that is the person\'s servers\'', () => {
-  const failed = { state: 'failed', reason: 'x', retryAt: 1 }
-
-  it.each([undefined, true])('accepts ownServersFailed %j', (ownServersFailed) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ...(ownServersFailed === undefined ? {} : { ownServersFailed }) } })).toBe(true)
-  })
-
-  it.each([false, 'yes', 1, null])('refuses ownServersFailed %j', (ownServersFailed) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ownServersFailed } })).toBe(false)
+describe('isFromHost, for what the host no longer posts', () => {
+  it('refuses a light client\'s status and a checkpoint: the host runs no light client', () => {
+    expect(isFromHost({ type: 'status', status: { state: 'off' } })).toBe(false)
+    expect(isFromHost({ type: 'checkpoint', root: `0x${'ab'.repeat(32)}`, timestamp: 5 })).toBe(false)
   })
 })
 

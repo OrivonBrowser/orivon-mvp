@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, NETWORKS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
-import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
+import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/packages/helios/integration/checkpoint-fetch.js'
 import { TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from '../../../src/packages/helios/integration/endpoints.js'
-import { slotTimestamp } from '../../../src/main/verifier/checkpoint.js'
+import { slotTimestamp } from '../../../src/packages/helios/integration/checkpoint.js'
 
 const ROOT = '0x' + 'a'.repeat(64)
 const OTHER = '0x' + 'b'.repeat(64)

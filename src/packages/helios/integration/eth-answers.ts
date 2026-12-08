@@ -2,8 +2,8 @@
 // browser runs (`eth-net.ts`) and by the page of the package that answers the same codes. Pure: nothing here imports Electron or a Node module, so a page bundles it.
 // A reply that does not have the module's shape throws what `eth-values.ts` throws (an `invalid` the browser made).
 
-import { notYetInABlock } from '../../../protocols/verifier-host/light-client/helios-errors.js'
-import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
+import { notYetInABlock } from './light-client/helios-errors.js'
+import { sendRefusalOf } from './light-client/send-refusal.js'
 import type { EthRpcReply } from './eth-rpc.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../../../main/standards/page-words.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'

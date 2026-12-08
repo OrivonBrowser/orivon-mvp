@@ -9,7 +9,7 @@ import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-wo
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
 import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
-import { SEND_REFUSAL_REASONS } from '../../../protocols/verifier-host/light-client/send-refusal.js'
+import { SEND_REFUSAL_REASONS } from '../../../packages/helios/integration/light-client/send-refusal.js'
 import { SEND_REFUSAL_WORDS, pageInvalidWords } from '../page-words.js'
 import { failedSaying, wordsSaid } from '../failure-words.js'
 import { failedWith } from '../builtin-providers/environment.js'

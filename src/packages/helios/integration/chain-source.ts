@@ -5,12 +5,12 @@ import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-sele
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import { startHeliosLightClient } from '../../../protocols/verifier-host/light-client/light-client.js'
-import { DIRECT_LIGHT_CLIENT_PACE } from '../../../protocols/verifier-host/pace.js'
-import { GNOSIS_IDLE_MS, NO_CHECKPOINT } from '../../../protocols/verifier-host/protocol.js'
-import type { FromHost, LightClientConfig, LightClientState } from '../../../protocols/verifier-host/protocol.js'
-import type { ClientFactory } from '../../../protocols/verifier-host/light-client/client-factories.js'
-import type { LightClient } from '../../../protocols/verifier-host/service.js'
+import { startHeliosLightClient } from './light-client/light-client.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from './light-client/pace.js'
+import { GNOSIS_IDLE_MS, NO_CHECKPOINT } from './light-client/protocol.js'
+import type { LightClientReport, LightClientConfig, LightClientState } from './light-client/protocol.js'
+import type { ClientFactory } from './light-client/client-factories.js'
+import type { LightClient } from './light-client/protocol.js'
 import { createCcipRequest } from './ccip.js'
 import { SERVERS, checkpointsOf } from './checkpoints.js'
 import type { CheckpointReading, CheckpointStore, HeliosNetwork, NetworkServers } from './checkpoints.js'
@@ -81,7 +81,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     deps.onState?.(next)
   }
 
-  const report = (message: FromHost): void => {
+  const report = (message: LightClientReport): void => {
     if (message.type === 'status') {
       setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()

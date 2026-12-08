@@ -6,7 +6,6 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { ProtocolRegistry } from '../registry.js'
-import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
@@ -24,11 +23,9 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ANSWERED_ROUTES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
-import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
-import type { LightClientPace } from './pace.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
 import { TunnelLatch } from './tunnel-latch.js'
@@ -80,16 +77,6 @@ import type { SchemeClaim } from '../scheme-claims.js'
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly latch: TunnelLatch }
 
-export interface LightClient {
-  /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
-  readonly provider: Eip1193Provider
-  /** Logs and transactions of history older than `provider` proves, asked of the same servers through the same route and failover, unproven. */
-  readonly serverReads: Eip1193Provider
-  status: () => LightClientState
-  /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
-  readonly stop?: () => Promise<void>
-}
-
 export interface HostDeps {
   readonly fetch: WebFetch
   readonly resolveHost: (host: string) => Promise<readonly string[]>
@@ -103,8 +90,6 @@ export interface HostDeps {
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
   readonly readerCountsNow?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
-  /** `route` a lane other than the shared client's: a tunnel, for the client that answers the page reads of the websites in that tunnel's profile; it reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only

@@ -23,7 +23,7 @@ class FakeHost extends EventEmitter implements HostProcess {
 
 function harness (repliedReaders?: SupervisorEvents['repliedReaders']): { supervisor: HostSupervisor, host: () => FakeHost } {
   const hosts: FakeHost[] = []
-  const events: SupervisorEvents = { integrationNames: () => new Set(['Web2 names']), listening: () => {}, down: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, ...(repliedReaders === undefined ? {} : { repliedReaders }) }
+  const events: SupervisorEvents = { integrationNames: () => new Set(['Web2 names']), listening: () => {}, down: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, ...(repliedReaders === undefined ? {} : { repliedReaders }) }
   const supervisor = new HostSupervisor({ fork: () => { const host = new FakeHost(); hosts.push(host); return host }, config: () => CONFIG, events, setTimer: () => {} })
   supervisor.start()
   return { supervisor, host: () => hosts[hosts.length - 1] as FakeHost }

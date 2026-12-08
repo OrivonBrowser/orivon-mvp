@@ -253,7 +253,7 @@ Settings shows what it is doing.
 | `ORIVON_UPDATE_CHECK=off` | Stops the daily look for a newer release (on by default), so the run asks GitHub nothing. `test/support/launch-electron.mjs` sets it for every smoke and e2e launch unless a test asks otherwise |
 | `ORIVON_SECURE_DNS=off` | Replaces the default secure DNS (Quad9, with this computer's DNS as the fallback) with off, so the run asks no DNS provider; a profile that names its own choice keeps it. Set for every smoke and e2e launch like the one above |
 | `ORIVON_VERIFIER_LOG=1`, `ORIVON_IPFS_NODE_LOG=1`, `ORIVON_SWARM_NODE_LOG=1`, `ORIVON_NYM_TUNNEL_LOG=1`, `ORIVON_DECODER_HOST_LOG=1` | Writes everything that host prints to the browser's log, where it is otherwise held to 60 lines a minute, a line printed again and again written once with a count and, for the Nym tunnel, only the host's own `[nym-tunnel]` lines kept. The node hosts and the Nym tunnel also print their own debug lines then. Read when the browser starts (`src/main/diagnostics/README.md`) |
-| `ORIVON_LIVE_ETH=1` | Runs `src/protocols/verifier-host/light-client/tests/live-ens.test.ts`, which resolves real names through the light client against mainnet. Skipped otherwise |
+| `ORIVON_LIVE_ETH=1` | Runs `src/packages/helios/integration/light-client/tests/live-ens.test.ts`, which resolves real names through the light client against mainnet. Skipped otherwise |
 | `ORIVON_OG_LIVE=1` | Runs `test/web3/e2e-og-domains-live.test.ts`, which opens real `.og` names in a tab through the light client, the default Ethereum servers and the IPFS network, and prints what each tab showed and how long it took. Run it after `node scripts/build/build-e2e.mjs`, through `node scripts/run/run-headless.mjs`; it skips, and exits 0, without the variable |
 | `ORIVON_TEST_ETH_FIXTURES`, `ORIVON_TEST_DOH` | Test builds only (`npm run test:e2e` builds one): `.eth` names mapped to content with no light client, and the DNS-over-HTTPS endpoint to fetch it from (the IPFS reader's gateways are remapped by `ORIVON_TEST_INTEGRATION_SERVERS`). A name maps to its contenthash as a string (`"a.eth": "ipfs://<cid>"`), or to an object of its records: `contenthash` and the text keys `content.ipfs`, `content.bzz`, `content.arw`, `content.magnet`, `content.https`, `content.http`, `content.ddoc` and `url`, each in the form an ENS text record has it. A malformed entry fails the launch. An ordinary build contains none of this (`npm run check:dev-grant-absent`) |
 | `ORIVON_TEST_ETH_PROVEN_BLOCK=<n>` | Test builds only: the fixture node's `eth_getCode` and `eth_getStorageAt` answers read as proven at block `n` (a whole number of at most 15 digits), so a spec can have a contract rated by its code with no light client. Needs the fixture node (`ORIVON_TEST_ETH_RPC`), whose answers it marks, and changes no other method or network. An ordinary build contains none of this (`npm run check:dev-grant-absent`) |
@@ -269,7 +269,7 @@ Settings shows what it is doing.
 
 Each release ships a checkpoint for the light client, and one for each test network behind Settings, Developer
 (`node scripts/data/refresh-eth-checkpoint.mjs --network sepolia --write`, and `--network hoodi`; they write
-`src/main/verifier/sepolia-checkpoint.json` and `hoodi-checkpoint.json`, and the browser asks the same servers,
+`src/packages/helios/integration/sepolia-checkpoint.json` and `hoodi-checkpoint.json`, and the browser asks the same servers,
 `TESTNET_ENDPOINTS`). The Ethereum package's page asks those servers for an agreed fresh checkpoint each time a test network's light client starts or starts again, because Sepolia's consensus server bootstraps only a checkpoint finalized minutes ago; the shipped file is
 the fallback, and one over 14 days old with no fresh one at hand leaves that network `unavailable`, with the reason. `node scripts/data/refresh-eth-checkpoint.mjs --write`
 refreshes it and refuses unless two beacon APIs agree on the block at the first slot of the newest finalized epoch whose bootstrap the light client's consensus server serves (publicnode, or the API `--consensus <url>` names); the scheduled workflow
@@ -281,7 +281,7 @@ this script asks) for a finalized header when the verifier host starts, and keep
 ([`ADR-0092`](../decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)),
 the same way when the light client reports that the beacon server has no bootstrap for the checkpoint it started
 from ([`ADR-0098`](../decisions/ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md)).
-The script and `src/main/verifier/checkpoint-fetch.ts` hold the same rule, and a unit test compares them.
+The script and `src/packages/helios/integration/checkpoint-fetch.ts` hold the same rule, and a unit test compares them.
 
 ---
 

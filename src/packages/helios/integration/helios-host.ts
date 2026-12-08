@@ -2,7 +2,7 @@
 // node a site offers. Nothing starts at load: a client starts at the first call of a code and is given back when it has been idle for a while. Ethereum's and Gnosis Chain's clients ask the servers
 // the person set on the package's page, once the carry of the earlier settings has ended; the test networks' clients ask Orivon's.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
-import { pinGnosisClock } from '../../../protocols/verifier-host/light-client/clock.js'
+import { pinGnosisClock } from './light-client/clock.js'
 import { GNOSIS_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { answerEthRpc } from './eth-rpc.js'
 import { carryGate, importOffered } from './carry.js'

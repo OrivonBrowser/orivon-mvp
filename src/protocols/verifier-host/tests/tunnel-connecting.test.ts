@@ -45,7 +45,6 @@ function deps (down: () => boolean = () => false): HostDeps & { readonly posted:
     routedFetch: () => serve,
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: (message) => { posted.push(message) },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

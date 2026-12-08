@@ -10,9 +10,6 @@ import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { NameOutcome } from '../name-outcome.js'
-import type { LightClientNetwork } from '../../packages/helios/integration/chain-params.js'
-import type { LightClientConfig, LightClientState } from './light-client-protocol.js'
-import type { CheckpointFound } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
@@ -29,9 +26,7 @@ import type { CallProgressMessage } from './call-progress-protocol.js'
 import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
 import type { ReaderWordAnswer, ReaderWordAsk } from './reader-word-protocol.js'
 
-export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
-export * from './light-client-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
@@ -398,11 +393,8 @@ export type FromHost =
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
-  /** A light client's own report of its state, as `startHeliosLightClient` hands it to whoever runs the client. The host runs none, so main takes none. */
-  | { readonly type: 'status', readonly status: LightClientState }
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
-  | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | NamesKeptMessage
   | NamesHeldMessage

@@ -5,8 +5,8 @@ import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { EgressRefused } from '../../../../protocols/verifier-host/egress.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthRpcRequest, EthSource } from '../eth-rpc.js'
-import { createSingleSend } from '../../../../protocols/verifier-host/light-client/single-send.js'
-import type { LightClientState } from '../../../../protocols/verifier-host/protocol.js'
+import { createSingleSend } from '../light-client/single-send.js'
+import type { LightClientState } from '../light-client/protocol.js'
 import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = EthRpcRequest

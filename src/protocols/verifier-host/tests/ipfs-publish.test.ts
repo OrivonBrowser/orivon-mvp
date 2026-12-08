@@ -41,7 +41,6 @@ async function started (options: { features?: string, network?: Network, interce
     fetch: async (url, init) => options.intercept?.(new URL(String(url))) ?? await fetch(url, init),
     resolveHost: async () => ['93.184.216.34'],
     post: () => {},
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

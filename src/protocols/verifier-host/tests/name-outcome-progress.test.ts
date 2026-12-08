@@ -29,7 +29,6 @@ async function hostThatPosts (holdMs = 0, answer: unknown = SAID): Promise<{ rea
       if (message.type !== 'code-call' || !message.code.startsWith('NAMES_')) return
       setTimeout(() => { started?.codeReply({ type: 'code-reply', id: message.id, ok: true, value: answer }) }, holdMs)
     },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

@@ -44,7 +44,6 @@ function deps (overrides: Partial<HostDeps> = {}): Spied {
     routedFetch: () => async (url, init) => { routed.push(url); return await serve(url, init) },
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: (message) => { posted.push(message) },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

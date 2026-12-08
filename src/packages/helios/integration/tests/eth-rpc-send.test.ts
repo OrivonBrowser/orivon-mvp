@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from '../eth-rpc.js'
 import type { EthRpcReply, EthRpcRequest, EthSource } from '../eth-rpc.js'
-import { SendFailure, createSingleSend } from '../../../../protocols/verifier-host/light-client/single-send.js'
+import { SendFailure, createSingleSend } from '../light-client/single-send.js'
 import { SEND_KNOWN, SEND_MINED, SEND_OUTRUN, SEND_REFUSED, ethRpcHandler, hashOfRaw, startEthRpcFixture } from '../../../../../test/support/eth-rpc-fixture.ts'
 import type { EthRpcFixtureOptions, Reply } from '../../../../../test/support/eth-rpc-fixture.ts'
 

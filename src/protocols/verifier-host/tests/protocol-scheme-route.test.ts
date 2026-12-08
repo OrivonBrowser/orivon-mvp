@@ -35,7 +35,6 @@ async function started (over: Partial<HostConfig> = {}): Promise<{ host: Running
       calls.push(message)
       queueMicrotask(() => { host?.protocolReply({ type: 'protocol-reply', id: message.id, ok: true, value: answer(message.call) }) })
     },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

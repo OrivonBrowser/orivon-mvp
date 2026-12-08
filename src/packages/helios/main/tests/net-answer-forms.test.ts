@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLIENT_FACTORIES } from '../../../../protocols/verifier-host/light-client/client-factories.js'
+import { CLIENT_FACTORIES } from '../../integration/light-client/client-factories.js'
 import type { EthRpcReply } from '../../integration/eth-rpc.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../../standards/registry.js'

@@ -3,15 +3,14 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import shippedCheckpoint from '../mainnet-checkpoint.json'
-import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
 const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
 
 // The harness is verifier-subsystem.test.ts's, cut to what a host start needs.
-const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
+/** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
+const SHIPPED_AT_MS = Date.UTC(2026, 10, 1)
 const DAY_MS = 24 * 60 * 60 * 1000
 
 class FakeProcess extends EventEmitter {

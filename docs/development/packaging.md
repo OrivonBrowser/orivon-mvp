@@ -94,7 +94,7 @@ a published release beside them.
    route that is not set up yet.
 4. Before any of that, the `preflight` job ([`scripts/release/release-preflight.mjs`](../../scripts/release/release-preflight.mjs))
    refuses, in seconds and naming every reason, a tag that is not `v<semver>` and an `.eth` light-client checkpoint
-   (`src/main/verifier/mainnet-checkpoint.json`) over 7 days old (`MAX_CHECKPOINT_AGE_DAYS` in the workflow): the app
+   (`src/packages/helios/integration/mainnet-checkpoint.json`) over 7 days old (`MAX_CHECKPOINT_AGE_DAYS` in the workflow): the app
    rejects one over 14, and an install of a release past that has to fetch a fresh one from two beacon servers, which
    it cannot when they are unreachable or disagree. `refresh-eth-checkpoint.yml` proposes a fresh one twice a week;
    merge it before tagging ([`release-checklist.md`](release-checklist.md)). It also warns when `CHANGELOG.md` has no

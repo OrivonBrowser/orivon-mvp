@@ -25,7 +25,7 @@ function harness (): { host: FakeHost, told: Array<[string, string, string, Load
   const supervisor = new HostSupervisor({
     fork: () => host,
     config: () => ({} as HostConfig),
-    events: { listening: () => {}, down: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, loadProgress: (hostName, partition, route, steps) => { told.push([hostName, partition, route, steps]) } },
+    events: { listening: () => {}, down: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, loadProgress: (hostName, partition, route, steps) => { told.push([hostName, partition, route, steps]) } },
     setTimer: () => {}
   })
   supervisor.start()
@@ -75,7 +75,7 @@ describe('HostSupervisor: the steps of a load', () => {
 
   it('ignores a load-progress when nothing listens', () => {
     const host = new FakeHost()
-    const supervisor = new HostSupervisor({ fork: () => host, config: () => ({} as HostConfig), events: { listening: () => {}, down: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {} }, setTimer: () => {} })
+    const supervisor = new HostSupervisor({ fork: () => host, config: () => ({} as HostConfig), events: { listening: () => {}, down: () => {}, ipnsSequence: () => {}, nameScheme: () => {} }, setTimer: () => {} })
     supervisor.start()
     expect(() => { host.emit('message', OK) }).not.toThrow()
   })
