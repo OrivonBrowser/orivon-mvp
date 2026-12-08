@@ -14,7 +14,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-environment.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -29,10 +29,10 @@ const OTHER = 'http://other.test:8080/'
 /** A desktop Chromium reads no proxy settings of its own for, so it reads the environment. */
 const XFCE = { XDG_CURRENT_DESKTOP: 'XFCE' }
 
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 
 beforeAll(async () => {
-  gateway = await startFixtureGateway({ site: SITE })
+  gateway = await startNamedGateway({ site: SITE })
 })
 
 afterAll(async () => {

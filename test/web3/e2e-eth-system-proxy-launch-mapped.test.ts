@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { bridgePort, exactly, launchShellOn, proxyEnvironment, reportedMirror, resolved, startLoggingProxy, UNSURE_SHEET, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -24,10 +24,10 @@ const HERE = 'launch-here.test'
 const PUBLIC = 'launch-public.test'
 const ETH = 'launch-mapped.eth'
 
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 
 beforeAll(async () => {
-  gateway = await startFixtureGateway({ site: { 'index.html': '<!doctype html><title>fixture</title>' } })
+  gateway = await startNamedGateway({ site: { 'index.html': '<!doctype html><title>fixture</title>' } })
 })
 
 afterAll(async () => {

@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
@@ -38,12 +38,12 @@ const LINUX = process.platform === 'linux'
 const WINDOWS = process.platform === 'win32'
 const SETUP_TIMEOUT_MS = 240_000
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 let tls: { port: number, connections: () => number, requests: () => number, close: () => Promise<void> }
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-proxy-'))
-  gateway = await startFixtureGateway({ site: SITE })
+  gateway = await startNamedGateway({ site: SITE })
   // A TLS server that answers for decoy.eth with a certificate of its own, as a proxy that terminates TLS for a name would.
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=decoy.eth', '-addext', 'subjectAltName=DNS:decoy.eth',
     '-keyout', join(scratch, 'key.pem'), '-out', join(scratch, 'cert.pem')], { stdio: 'ignore' })
@@ -266,7 +266,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, the wh
     proxy.serve('offsite.test:8080', 'off site via the proxy')
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
-    socks = await startSocks5Fixture({ preferAuth: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
+    socks = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(gateway), 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
     running = await launchShell(desktopProxy(proxy.port).env, (dir) => {
       writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
       writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], via: {}, off: ['https://direct.eth', 'http://offsite.test:8080'], apart: [], apartProxy: [], apartDirect: [] }))
@@ -299,6 +299,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, the wh
   it('a .eth name loads in the shared session, which the tunnel\'s front serves, and is not refused', () => {
     expect(facts.eth.result, JSON.stringify(facts.eth)).toBe('page')
     expect(facts.fromMain).toBe('status 200')
+    expect(socks.requests.some((request) => request.destination === READER_HOST), 'the IPFS reader asked its gateway through the tunnel').toBe(true)
   })
 
   it('a .eth name of a website set to off, which runs in the direct profile on the desktop\'s proxy, loads, and the proxy is never asked about it', () => {
@@ -324,7 +325,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     proxy.serve('offsite.test:8080', 'off site via the proxy')
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
-    socks = await startSocks5Fixture({ preferAuth: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
+    socks = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(gateway), 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
     running = await launchShell(proxyEnvironment(proxy.url), (dir) => {
       writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
       writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], via: {}, off: ['https://direct.eth', 'http://offsite.test:8080'], apart: [], apartProxy: [], apartDirect: [] }))
@@ -358,6 +359,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     expect(facts.eth.result, JSON.stringify(facts.eth)).toBe('page')
     expect(facts.sessions['eth']!['default'], 'the tunnel\'s front answers it, never DIRECT').toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
     expect(facts.sessions['ordinary']!['default']).toMatch(/^PROXY 127\.0\.0\.1:/)
+    expect(socks.requests.some((request) => request.destination === READER_HOST), 'the IPFS reader asked its gateway through the tunnel').toBe(true)
   })
 
   it('a .eth name of a website set to off loads in the direct profile\'s session, and the proxy is never asked about it', () => {

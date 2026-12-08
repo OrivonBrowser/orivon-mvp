@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -39,11 +39,11 @@ const WINDOWS_EXCEPTIONS = '<local>;*.lan.test'
 const MACOS_EXCEPTIONS = ['*.local', '169.254/16', '*.lan.test']
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-proxy-mirror-'))
-  gateway = await startFixtureGateway({ site: SITE })
+  gateway = await startNamedGateway({ site: SITE })
 })
 
 afterAll(async () => {

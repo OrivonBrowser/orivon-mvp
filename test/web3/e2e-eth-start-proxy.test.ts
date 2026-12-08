@@ -6,7 +6,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-start-proxy.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
@@ -18,9 +18,9 @@ const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verifi
 const LINUX = process.platform === 'linux'
 const SETUP_TIMEOUT_MS = 240_000
 
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 
-beforeAll(async () => { gateway = await startFixtureGateway({ site: SITE }) })
+beforeAll(async () => { gateway = await startNamedGateway({ site: SITE }) })
 
 afterAll(async () => {
   await gateway.close()
