@@ -367,8 +367,8 @@ export function boot (runtime: Runtime): void {
       portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
       ipfsLookupService: () => nodeSettings().lookupService(),
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
-      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(), ipfsKeepReadNames: () => shell.settings.get('web3.ipfsKeepReadNames'),
-      ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
+      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
+      ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'), settings: shell.settings,
       swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
       ethServers: () => ethServers(),
@@ -384,7 +384,7 @@ export function boot (runtime: Runtime): void {
     const watched = ctx.integrations
     if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') } else if (key === 'web3.ipfsKeepReadNames') ipfsSettingsChanged('names')
+      if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.nodeLightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
