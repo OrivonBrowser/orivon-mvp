@@ -39,7 +39,7 @@ import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
 import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
-import { expectedLeafOf } from './leaf-check.js'
+import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
@@ -354,19 +354,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
     loadedUnderWord = wordCounts ? loadedUnderOf(site) : 'unchecked-https'
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
-    // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
-    // The word of an integration that served a claimed scheme's page is never a check of its own, so such a worker is installed only when the request names the leaf the
-    // app's declared tree gives that script, and the file is then hashed against it before a byte is sent (`sendChecked` below). The leaf is the shell's: it stamps it on the requests of an app the person
-    // allowed, and no page can add a header to the browser's own request to register a worker. A request without one, as the website's own page makes before the person has allowed it, is refused.
-    // How the reader's word counts is held to the rule of a page's own: asked of main afresh for a worker (`outlives`), and a reader the person's providers rate Level 1 is refused.
-    const checks = site.servedFrom?.checks
-    if (req.headers[SERVICE_WORKER_HEADER] === 'script') {
-      const unvouched = !wordCounts || checks === 'unchecked' || checks === 'unprotected'
-      const unnamed = integration !== undefined && expectedLeaf === undefined
-      if (unvouched || unnamed) {
-        res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(integration === undefined || unvouched ? 'a page Orivon could not check cannot install a service worker' : 'a page an integration serves cannot install a service worker unless its declared tree names the script')
-        return
-      }
+    // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(site.servedFrom?.checks, wordCounts, integration !== undefined, expectedLeaf) : undefined
+    if (refusal !== undefined) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
+      return
     }
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
     // The page of a typed DNS name is the one other kind: the browser read what the name publishes and a row of the record's type loaded it (`via`, held to the check below).
