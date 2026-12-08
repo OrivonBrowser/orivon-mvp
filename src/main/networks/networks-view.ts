@@ -4,7 +4,8 @@
 
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import { markOf } from '../integrations/builtins/marks.js'
+import { rowOf } from '../integrations/builtins/marks.js'
+import { tunnelsSource } from '../integrations/builtins/tunnels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 
@@ -31,7 +32,7 @@ export interface NetworkCard {
   readonly note?: string
   /** What the node does for the person, in one sentence. */
   readonly does: string
-  /** The id of the bundled mark of the service the node is (`builtins/marks.ts`); absent for a card with none. */
+  /** The id of the bundled mark of the service the node is (the file the renderer bundles for it); absent for a card with none. */
   readonly icon?: string
   /** Only the rows known: a node that does not run has no memory to show. */
   readonly metrics: readonly Metric[]
@@ -52,7 +53,7 @@ export interface IntegrationCard {
   readonly needsOk?: true
   /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
   readonly canReport?: true
-  /** The id of the bundled mark of a built-in row (`builtins/marks.ts`); an installed integration has none. */
+  /** The id of the bundled mark of a built-in row (`NewBuiltIn.icon`); an installed integration has none. */
   readonly icon?: string
 }
 
@@ -126,7 +127,7 @@ const MARK_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { ipfs: 'ipfs
 
 function withMark (card: NetworkCard): NetworkCard {
   const row = ROW_OF_CARD[card.id]
-  const icon = (row === undefined ? undefined : markOf(row)) ?? MARK_OF_CARD[card.id]
+  const icon = (row === undefined ? undefined : rowOf(tunnelsSource(), row).icon) ?? MARK_OF_CARD[card.id]
   return icon === undefined ? card : { ...card, icon }
 }
 

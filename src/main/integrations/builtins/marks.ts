@@ -1,57 +1,28 @@
-// The mark each built-in shows beside its name: the id of a file the renderer bundles (`src/renderer/assets/integrations/`, and the
-// tunnel list's Nym logo). It is listed here by row id, so the file that describes a feature's rows says what they do and not how
-// they look. A package that declares its own rows (`src/packages/`) names the mark of each beside it. A service shows its own mark; a feature of Orivon's own shows Orivon's, never a third party's. A row not listed keeps
-// the letter tile, and no row this build ships is left out (a test lists any that is).
+// The mark a built-in row shows beside its name is the id of a file the renderer bundles (`src/renderer/assets/integrations/`, and
+// the tunnel list's logo), and each row names its own in the literal that describes it (`NewBuiltIn.icon`), so the file that describes a
+// feature's rows says what they do and how they look. A feature of Orivon's own shows Orivon's mark, never a third party's. A row of a
+// family Orivon makes with no table to list it (one for each standard, two for each link scheme) is given Orivon's mark here; a row that
+// names none keeps the letter tile, and a test lists any that is left without one.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 
-const ORIVON = 'orivon'
-
-const MARK_OF_ROW: Readonly<Record<string, string>> = {
-  'builtin:ethfs': 'ethereum',
-  'builtin:thorchain': 'thorchain',
-  'builtin:boltz-swap': 'boltz',
-  'builtin:uniswap': 'uniswap',
-  'builtin:nym': 'nym',
-  'builtin:load-owner': ORIVON,
-  'builtin:load-https': ORIVON,
-  'builtin:load-http': ORIVON,
-  'builtin:socks5': ORIVON,
-  'builtin:newtab': ORIVON,
-  'builtin:featured': ORIVON,
-  'builtin:saved-passwords': ORIVON,
-  'builtin:passwords': ORIVON,
-  'builtin:direct-transfer': ORIVON,
-  'builtin:orivon-agent': ORIVON
-}
-
-/**
- * The stand-ins that hold the place of a record type no source gathers yet show the type's own mark. They are kept out of `MARK_IDS`: a
- * stand-in is a place and no source, so an installed integration that is Arweave's or BitTorrent's keeps its own icon and its name.
- */
-const MARK_OF_PLACE: Readonly<Record<string, string>> = {
-  'builtin:no-source-arw': 'arweave',
-  'builtin:no-source-magnet': 'bittorrent'
-}
-
-/** The row ids this table names, so a test can tell one that no longer exists. */
-export const MARKED_ROW_IDS: readonly string[] = [...Object.keys(MARK_OF_ROW), ...Object.keys(MARK_OF_PLACE)]
-
-/** The ids of the marks the built-ins show: the services and features an installed integration may not be named as. A package names the marks of its own rows. */
-export const MARK_IDS: readonly string[] = [...new Set(Object.values(MARK_OF_ROW))]
+/** The mark of the features Orivon makes itself. */
+export const ORIVON_MARK = 'orivon'
 
 /** The rows made one for each standard and two for each link scheme (asking each time, and sending its links to the system) are all Orivon's own. */
 const ORIVON_PREFIXES: readonly string[] = ['builtin:std-', 'builtin:ask-', SYSTEM_LINK_ROW_PREFIX]
 
-/** The mark of the built-in row `id`: listed above, Orivon's for a row of a family that is its own, else none. */
-export function markOf (id: string): string | undefined {
-  return MARK_OF_ROW[id] ?? MARK_OF_PLACE[id] ?? (ORIVON_PREFIXES.some((prefix) => id.startsWith(prefix)) ? ORIVON : undefined)
+/** The row of `rows` with the id `id`: a table that lists a row by its id (a package, a card) reads the mark the row names from the source that describes it. A row that is not there is a build mistake. */
+export function rowOf (rows: readonly NewBuiltIn[], id: string): NewBuiltIn {
+  const row = rows.find((each) => each.id === id)
+  if (row === undefined) throw new Error(`the build describes no built-in row ${id}`)
+  return row
 }
 
-/** `rows`, each with the mark it shows; a row that already names one keeps it. */
+/** `rows`, each with the mark it shows: the one it names, else Orivon's for a row of a family that is Orivon's own, else none. */
 export function withMarks (rows: readonly NewBuiltIn[]): NewBuiltIn[] {
   return rows.map((row) => {
-    const icon = row.icon ?? markOf(row.id)
+    const icon = row.icon ?? (ORIVON_PREFIXES.some((prefix) => row.id.startsWith(prefix)) ? ORIVON_MARK : undefined)
     return icon === undefined ? row : { ...row, icon }
   })
 }
