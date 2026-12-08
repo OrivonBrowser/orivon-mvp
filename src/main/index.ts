@@ -60,7 +60,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, ethereumNodesChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
@@ -345,8 +345,8 @@ export function boot (runtime: Runtime): void {
     webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
-    // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
-    const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
+    // Gnosis Chain's servers as the person chose them. The addresses of those and of the Ethereum servers an earlier version kept in the settings may hold a key: each is noted for the log and report scrub before anything is printed.
+    const { gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
     const fromTheBuild = preinstalledOrigins()
@@ -371,7 +371,6 @@ export function boot (runtime: Runtime): void {
       ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
       swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
-      ethServers: () => ethServers(),
       gnosisServers: () => gnosisServers()
     })
     // The IPFS node is started at launch, without a page asking, when it held something published the last time: the settings it starts by are read now.
@@ -387,7 +386,7 @@ export function boot (runtime: Runtime): void {
       if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.nodeLightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
-      else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
+      else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') noteEthServers()
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })

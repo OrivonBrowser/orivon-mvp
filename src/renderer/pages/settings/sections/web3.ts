@@ -96,21 +96,9 @@ export const web3: Section = {
       visible: (state) => state.value('web3.gnosisServers') === 'custom'
     },
     {
-      id: 'web3-checkpoint',
-      label: 'Where it started from',
-      keywords: ['checkpoint', 'trust', 'age'],
-      control: { type: 'info', text: (state) => state.web3.status?.view.checkpoint ?? '' }
-    },
-    {
-      id: 'web3-about',
-      label: 'What the servers learn',
-      keywords: ['privacy', 'servers', 'lookup'],
-      control: { type: 'info', text: (state) => state.web3.status?.view.about ?? '' }
-    },
-    {
       id: 'web3-servers',
       label: 'Servers it asks',
-      help: 'Asked while it runs. Their answers are checked before use, except where the text above says otherwise.',
+      help: 'Asked while the node or light client behind each runs, and they learn which addresses and content you look up. Their answers are checked before use, except a DNSLink record, which is used as given and marked unverified.',
       keywords: ['servers', 'endpoints', 'rpc', 'gateway', 'beacon', 'dns', 'privacy'],
       control: { type: 'info', text: (state) => (state.web3.status?.view.endpoints ?? []).map((group) => `${group.label}: ${group.urls.join(', ')}`).join('\n') }
     }

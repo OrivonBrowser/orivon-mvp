@@ -57,7 +57,7 @@ export interface NetworksEnv {
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
   readonly lightClient: {
-    readonly view: () => LightClientView
+    readonly view: () => Pick<LightClientView, 'gnosis'>
     readonly forcedOff: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }

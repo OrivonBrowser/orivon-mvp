@@ -6,7 +6,7 @@ import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 
 const NOW = 1_000_000_000_000
-const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ state: 'waiting', summary: 'On, and waiting.', checkpoint: '', about: '', endpoints: [], ...over })
+const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ endpoints: [], ...over })
 
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {

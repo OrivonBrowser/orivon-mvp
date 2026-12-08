@@ -1,6 +1,5 @@
 // What the verifier keeps in the profile between runs: the salt the IPFS
-// node's partition keys are made with, the newest
-// checkpoint the light client verified, the highest IPNS sequence seen per
+// node's partition keys are made with, the highest IPNS sequence seen per
 // key, and what each top-level-domain
 // name is shown under: the scheme of the source its records were last tried on. A
 // missing or corrupt file reads as empty, never as an error.
@@ -17,8 +16,6 @@ import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { KeyedPrincipals } from './keyed-principals.js'
-import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
-import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
 
 export { DECIMAL } from './floor-file.js'
 
@@ -67,7 +64,6 @@ function readJson (path: string): unknown {
 }
 
 export class VerifierStore {
-  private readonly checkpointPath: string
   private readonly saltPath: string
   private readonly keyScopeSaltPath: string
   private readonly dir: string
@@ -84,7 +80,6 @@ export class VerifierStore {
   }
 
   constructor (dir: string) {
-    this.checkpointPath = join(dir, 'checkpoint.json')
     this.saltPath = join(dir, 'ipfs-node-partition-salt.json')
     this.keyScopeSaltPath = join(dir, 'key-scope-salt')
     this.dir = dir
@@ -93,36 +88,6 @@ export class VerifierStore {
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.keyedPrincipals = new KeyedPrincipals(dir)
-  }
-
-  checkpoint (): StoredCheckpoint | undefined {
-    return parseStoredCheckpoint(readJson(this.checkpointPath))
-  }
-
-  /**
-   * Keeps only a newer one: a host reporting an older checkpoint must not
-   * age the install. One dated after `nowSeconds` is refused, since it would
-   * block every later save and then age out with nothing to replace it.
-   */
-  saveCheckpoint (checkpoint: Checkpoint, nowSeconds: number): void {
-    this.write(checkpoint, undefined, nowSeconds)
-  }
-
-  /**
-   * The same, for a checkpoint fetched at run time: kept with the servers that agreed on it, until the light client stores a
-   * newer one of its own. A stored checkpoint whose root is in `unserved` (the beacon server has no bootstrap for it) is
-   * replaced even by one that is not newer, since it can start nothing.
-   */
-  saveFetchedCheckpoint (checkpoint: Checkpoint, servers: readonly string[], nowSeconds: number, unserved: ReadonlySet<string> = new Set()): void {
-    this.write(checkpoint, servers, nowSeconds, unserved)
-  }
-
-  private write (checkpoint: Checkpoint, fetchedFrom: readonly string[] | undefined, nowSeconds: number, unserved: ReadonlySet<string> = new Set()): void {
-    if (parseCheckpoint(checkpoint) === undefined || checkpoint.timestamp > nowSeconds + FUTURE_TOLERANCE_SECONDS) return
-    const current = this.checkpoint()
-    if (current !== undefined && current.timestamp >= checkpoint.timestamp && !unserved.has(current.root)) return
-    mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.checkpointPath, JSON.stringify(fetchedFrom === undefined ? { root: checkpoint.root, timestamp: checkpoint.timestamp } : { root: checkpoint.root, timestamp: checkpoint.timestamp, fetchedFrom }))
   }
 
   /** The IPNS floors, from memory once loaded (see `FloorFile.all`). */

@@ -1,15 +1,15 @@
-// Where the Ethereum servers come from and whether the host was built with them: the settings are read through `read`, each
+// Where a chain's servers come from and whether the host was built with them: the settings are read through `read`, each
 // time one is needed, and a change restarts the host only when it changes the servers a request would go to.
 
-import { effectiveEthServers, sameEthServers } from './eth-servers.js'
+import { sameEthServers } from './eth-servers.js'
 import type { EthServers } from './eth-servers.js'
 
 export class EthServersSource {
   private read: () => EthServers
   private applied: EthServers | undefined
 
-  /** `orivons`: the servers asked until `configure` is called; Ethereum's by default, Gnosis Chain's for its own source. */
-  constructor (orivons: () => EthServers = () => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })) {
+  /** `orivons`: the servers asked until `configure` is called. */
+  constructor (orivons: () => EthServers) {
     this.read = orivons
   }
 

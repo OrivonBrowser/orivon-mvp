@@ -15,7 +15,8 @@ export type { HostProcess }
 
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
-  checkpoint: (root: string, timestamp: number) => void
+  /** A newer checkpoint a light client of the host verified. Main keeps none: no light client the host runs starts from a stored one. */
+  checkpoint?: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
@@ -191,7 +192,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       // A light client's own report: the host forwards Gnosis Chain's as `gnosis-status`, and the host runs no other client.
       case 'status': break
       case 'gnosis-status': events.gnosisStatus?.(message.status); break
-      case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
+      case 'checkpoint': events.checkpoint?.(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break

@@ -41,8 +41,6 @@ export function createLightClientSwitches (deps: LightClientSwitchesDeps) {
       deps.idleHost()
       deps.startHost()
     },
-    /** The person's Ethereum servers changed (or were carried into the package that runs the client): the host holds none of them, so it keeps running and only a view that shows them follows. */
-    ethServersChanged: (): void => { deps.changed() },
     /** The person changed which Gnosis Chain servers are asked, or an address in their list: the host sleeps when the servers are not the same ones, and the client starts again with them at the next read of the chain. */
     gnosisServersChanged: (): void => {
       if (!deps.gnosisServers.changed()) return

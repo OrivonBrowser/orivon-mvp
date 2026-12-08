@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { app, session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
-import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource, HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
@@ -24,7 +24,6 @@ import { releaseAtService } from '../announce/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
-import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
@@ -42,9 +41,8 @@ import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListen
 import { VerifierStore } from './verifier-store.js'
 import { createGnosisWiring } from './gnosis-wiring.js'
 import { createLightClientSwitches } from './light-client-switches.js'
-import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
-import { createVerifierView } from './verifier-view.js'
+import { createVerifierView, hostConditionWords } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -99,8 +97,6 @@ let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
 let choices: LoadChoicesStore | undefined
 let choiceWorkers: ChoiceWorkers | undefined
-/** The host runs no Ethereum light client, so there is no state of one to report. */
-const lightClient: LightClientState = { state: 'off' }
 let hostDown: string | undefined
 /** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
 const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now(), note: (line) => { console[line.level](`[verifier] ${line.text}`) } })
@@ -140,8 +136,6 @@ const listeners = new Set<() => void>()
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => [], ipfsLookupServiceChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
-/** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
-const ethServers = new EthServersSource()
 /** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. A read in flight is asked again by the code that made it (`verifier-requests.ts`), unless `forgetting`: the person's own clear of what the host held, which no read starts the host again to answer. */
 export function idleHost (cause?: IdleCause): void { supervisor?.idle(cause) }
 export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
@@ -162,7 +156,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, gnosisServers?: () => EthServers }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -180,7 +174,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
-  if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
   lightClientSwitches.enableBy(options.lightClientEnabled)
   options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
@@ -245,7 +238,7 @@ export async function forgetNodeData (): Promise<void> {
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
 const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, gnosisServers: gnosis.servers })
-export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, ethServersChanged, gnosisServersChanged } = lightClientSwitches
+export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, gnosisServersChanged } = lightClientSwitches
 
 function changed (): void { for (const listener of listeners) listener() }
 
@@ -292,9 +285,6 @@ export function verifierStore (): VerifierStore {
   return store
 }
 
-// The host runs no Ethereum light client, so no checkpoint is renewed: the renewal is switched off for good and is read only by the status view.
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => true, changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
-
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
 export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
@@ -312,7 +302,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by (what a proving node named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
 export const { ethereumNodes: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
@@ -350,7 +340,7 @@ export function nodeTraffic (node: string): { readonly active: number, readonly 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
+export const verifierView = createVerifierView({ gnosis: gnosis.state, gnosisServers: gnosis.servers, loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
@@ -443,7 +433,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         gnosisStatus: (value) => { for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`); changed() },
-        ...hostKeeps({ store: verifierStore, choose: () => { renewal.choose() }, changed }),
+        ...hostKeeps({ store: verifierStore }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
@@ -462,13 +452,9 @@ export const verifierSubsystem: Subsystem = {
       start: () => { host.start() },
       idle: () => { host.idle() },
       tabShowsVerifiedOrigin: () => tabsOnVerifiedOrigin(),
-      checkpointAgeSeconds: () => renewal.usableAgeSeconds(),
-      startDelayMs: verifierStartDelayMs,
-      privateSession: ctx.privateSession
+      startDelayMs: verifierStartDelayMs
     })
     startHost = () => {
-      // A running host started with no checkpoint, so without a light client: once the servers may be asked again, it sleeps and this start renews.
-      if (!hostAsleep && renewal.due()) idleHost()
       lifecycle.request()
     }
     provideVerifierAccess({
@@ -478,7 +464,6 @@ export const verifierSubsystem: Subsystem = {
       servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || (hostConfigInputs.ethProviders()?.length ?? 0) > 0
     })
     exposeVerifierStart(() => { startHost() }, () => { host.idle() }, async (network, method, params) => await verifierEthRpc('https://test-network.invalid', method, params, 60_000, undefined, undefined, network))
-    lifecycle.refreshAtLaunch()
     app.on('will-quit', () => {
       lifecycle.dispose()
       host.stop()

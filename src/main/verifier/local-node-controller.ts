@@ -148,7 +148,6 @@ export class LocalNodeController {
       idle: () => { this.supervisor.idle() },
       tabShowsVerifiedOrigin: () => false,
       held: () => this.holding,
-      checkpointAgeSeconds: () => undefined,
       startDelayMs: () => 0,
       ...(deps.now === undefined ? {} : { now: deps.now })
     })

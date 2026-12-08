@@ -98,7 +98,7 @@ export interface NetworkFacts {
   readonly integrations: readonly IntegrationFacts[]
   /** What the Gnosis Chain light client's report reading needs (`gnosisReading`); it has no card. */
   readonly lightClient: {
-    readonly view: LightClientView
+    readonly view: Pick<LightClientView, 'gnosis'>
     /** The person's switch (`web3.nodeLightClient`). */
     readonly enabled: boolean
     /** The run was started with the light client forced off from outside: the switch cannot change it. */

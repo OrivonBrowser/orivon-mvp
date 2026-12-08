@@ -6,7 +6,7 @@ import { buildNetworksView } from '../networks-view.js'
 import type { NetworkFacts } from '../networks-view.js'
 
 const NOW = 1_000_000_000_000
-const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ state: 'waiting', summary: 'On, and waiting.', checkpoint: 'Checkpoint 2 hours old, shipped with this release.', about: '', endpoints: [], ...over })
+const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ endpoints: [], ...over })
 
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {

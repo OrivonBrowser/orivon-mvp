@@ -10,6 +10,7 @@ import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
 import { EthServersSource } from '../eth-servers-source.js'
+import { effectiveGnosisServers } from '../eth-servers.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
 import { ethTestSeam } from '../test-seam.js'
@@ -145,7 +146,7 @@ describe('buildHostConfig', () => {
     protocolSchemes: () => [],
     store: () => store,
     lightClientSwitchedOff: () => true,
-    gnosis: { servers: new EthServersSource(), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
+    gnosis: { servers: new EthServersSource(() => effectiveGnosisServers({ choice: 'orivon', rpcs: '', beacon: '' })), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
     ethProviders: () => undefined,
     throughTunnel: () => {}
   })

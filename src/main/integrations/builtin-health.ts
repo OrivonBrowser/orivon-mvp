@@ -29,7 +29,7 @@ export type HealthSettingKey = 'web3.nodeLightClient' | 'web3.nodeLightClientCar
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary' | 'gnosis'>, readonly forcedOff: () => boolean }
+  readonly lightClient: { readonly view: () => Pick<LightClientView, 'gnosis'>, readonly forcedOff: () => boolean }
   readonly nym: { readonly state: () => NymState }
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */

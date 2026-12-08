@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
-import { effectiveEthServers } from '../eth-servers.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
@@ -14,7 +13,6 @@ const routeEth = async (): Promise<void> => { (await import('../../../protocols/
 // The harness is verifier-subsystem.test.ts's, cut to what a host start needs.
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-const RPC = 'https://rpc.example.com'
 
 class FakeProcess extends EventEmitter {
   readonly sent: unknown[] = []
@@ -58,37 +56,26 @@ vi.mock('../../dev/eth-resolver.js', () => ({ devEthNames: () => ({ names: [], r
 await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
-type Started = { config?: { lightClient?: { executionRpcs?: string[] } } }
-const started = (index: number): Started | undefined => (forks()[index]?.sent as Array<{ type: string } & Started>).find((message) => message.type === 'start')
 
-/** The subsystem with a host running, and a way to name the person's execution RPC. */
+/** The subsystem with a host running. */
 async function launched (lightClientEnabled: () => boolean) {
   vi.resetModules()
   vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
   const subsystem = await import('../verifier-subsystem.js')
   await routeEth()
   await subsystem.verifierSubsystem.afterReady?.({} as never)
-  let rpcs = ''
   subsystem.configureVerifier({
     lightClientEnabled,
     windows: () => [],
-    servedFromCache: () => false,
-    ethServers: () => effectiveEthServers({ choice: rpcs === '' ? 'orivon' : 'custom', rpcs, beacon: '' })
+    servedFromCache: () => false
   })
   void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
   await vi.advanceTimersByTimeAsync(0)
   forks()[0]?.listens()
-  return { subsystem, name: (next: string) => { rpcs = next } }
+  return { subsystem }
 }
 
-/** The host that was put to sleep exits, and the next ask starts another. */
-async function startAgain (subsystem: { verifierContentAddress: (origin: string) => Promise<unknown> }): Promise<void> {
-  forks()[0]?.emit('exit', 0)
-  void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
-  await vi.advanceTimersByTimeAsync(0)
-}
-
-describe('the Ethereum servers the person named, as the verifier subsystem applies them', () => {
+describe('the verifier host\'s log, as the verifier subsystem forwards it', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     electron.forks.length = 0
@@ -97,19 +84,6 @@ describe('the Ethereum servers the person named, as the verifier subsystem appli
     delete process.env['ORIVON_TEST_ETH_FIXTURES']
   })
   afterEach(() => { vi.useRealTimers(); delete process.env['ORIVON_VERIFIER_LOG'] })
-
-  // The host runs no Ethereum client: the package's page reads the servers when it starts one (`src/packages/helios/integration/tests/chain-source.test.ts`).
-  it('leaves a running host alone when the Ethereum servers change, and a view that shows them follows', async () => {
-    const { subsystem, name } = await launched(() => true)
-    expect(started(0)?.config?.lightClient).toBeUndefined()
-    const heard = vi.fn()
-    subsystem.onVerifierChange(heard)
-    name(RPC)
-    subsystem.ethServersChanged()
-    expect(forks()[0]?.killed).toBe(false)
-    expect(heard).toHaveBeenCalled()
-    expect(subsystem.verifierView().endpoints[0]?.urls).toEqual([RPC])
-  })
 
   it('forks the host with piped output, and what it prints becomes lines of main\'s own log', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
