@@ -57,6 +57,11 @@ describe('nodeArguments', () => {
     expect(PIN_CAP_BYTES).toBeLessThan(STORE_CAP_BYTES / 2)
   })
 
+  it('lets one site pin 512 MiB, and keeps room for seven more sites at that size before the shared pin budget is spent', () => {
+    expect(PIN_CAP_BYTES).toBe(512 * 1024 * 1024)
+    expect(STORE_CAP_BYTES / 2 / PIN_CAP_BYTES).toBeGreaterThanOrEqual(8)
+  })
+
   it('starts the node with --publish and the person\'s relay only when the build can publish and the relay is an address, and otherwise as it always started', () => {
     const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
     const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }

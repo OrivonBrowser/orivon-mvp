@@ -7,7 +7,7 @@ import type { IpfsKept, IpfsKey, IpfsPageOp, IpfsProvided, IpfsPublished } from 
 import { PAUSED_WORDS } from '../../protocols/verifier-host/keep-words.js'
 import type { NodeReach } from '../../protocols/ipfs-node/reach.js'
 import { MAX_RECORD_BYTES, putNameOf } from '../../protocols/ipfs/put-name.js'
-import { failedWith, outcomeOf, refused, stop } from './stops.js'
+import { failedWith, outcomeOf, refused, stopSaying } from './stops.js'
 import type { AnnounceStats } from './stats.js'
 
 /** What a caller is told of a put: the standard's fields, each left out when the node or the host did not say it. */
@@ -66,7 +66,7 @@ export interface NameKeeping {
 export function createNameKeeping (deps: NameKeepingDeps): NameKeeping {
   const { stats } = deps
   const switchedOn = (): void => {
-    if (!deps.announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+    if (!deps.announcing()) stopSaying('paused', PAUSED_WORDS)
   }
 
   /** What the caller announces, or undefined for a node that announces nothing: a node that has not been given the person's first yes runs without the routes of an announce, which is no failure of the call. */

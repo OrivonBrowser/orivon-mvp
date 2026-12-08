@@ -1,6 +1,6 @@
 # `src/main/announce/`: announcing a kept folder, and naming it
 
-**What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s and `IPFS_0_3`'s `publish` and `address` groups (groups
+**What lives here.** `provide`, `unprovide`, `published`, `publishedAddresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s and `IPFS_0_3`'s `publish` and `address` groups, and `IPFS_0_3`'s `namePut`, `nameKept`, `nameUnkeep`, `keys` and `peerAddresses` (groups
 only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no integration is asked). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
 Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
 
@@ -8,6 +8,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 |---|---|
 | `published-addresses.ts` | `publishedAddresses`: what this computer published for a site (keys, folders, Swarm feeds), and `spelledAsContenthash` |
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
+| `name-keeping.ts`, `kept-names-store.ts`, `kept-names-record.ts` | The names a site keeps, its keys, where the node can be dialled (DESIGN.md); the profile's `ipfs-kept-names.json` |
 | `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
 | `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. |
 | `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
@@ -68,7 +69,7 @@ restart; [`reach-watch.ts`](reach-watch.ts) keeps looking while the node says `c
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
 one content id at a time, what it holds; with announcing off or no way to be reached no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
-confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
+confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `publishedAddresses()` is for the browser's own
 use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
 points can say whether the new value was published here (`../names/`); it is not counted in the report.
 

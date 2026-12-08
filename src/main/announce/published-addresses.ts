@@ -6,7 +6,7 @@ import type { Announcer, AnnounceCall } from './announcer.js'
 
 /** What lists them: the announcer's own list, and the feeds of the Swarm publisher when the build has one. */
 export interface PublishedSources {
-  readonly announcer: Pick<Announcer, 'addresses'>
+  readonly announcer: Pick<Announcer, 'publishedAddresses'>
   /** The feeds the browser made for a site on Swarm, when it publishes there. */
   readonly swarmFeeds?: Pick<FeedKeys, 'manifests'> | undefined
 }
@@ -14,7 +14,7 @@ export interface PublishedSources {
 /** The addresses published for `call.caller`, as the sources spell them. A feed manifest is an address too: the name keeps pointing at it as the site publishes again. */
 export function publishedAddresses ({ announcer, swarmFeeds }: PublishedSources): (call: AnnounceCall) => Promise<readonly string[]> {
   return async (call) => {
-    const here = await announcer.addresses(call)
+    const here = await announcer.publishedAddresses(call)
     const feeds = await swarmFeeds?.manifests(call.caller).catch(() => []) ?? []
     return [...here, ...feeds.map((reference) => `bzz://${reference}`)]
   }

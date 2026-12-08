@@ -128,7 +128,7 @@ A resolver is third-party code: the provenance is built here from the registry r
 checked like the partition; for the three key operations (`key-create`, `keys`, `name-publish`) the host sends the node `x-orivon-keys`, which is `keyScopeOf` of
 `HostConfig.ipfsNode.keyScopeSalt` and that name ([`partition-key.ts`](partition-key.ts)), and for no other operation. The cache partition's key changes with every
 clear of cached data and every Delete; the scope does not, so a name made before either is still the site's after. A key operation needs a node that advertises `ipns` and
-`sealed-keys` and a config that has the salt, and answers `unavailable` otherwise; a node that answers `503 keys-locked` is `unavailable` too and is asked once.
+`sealed-keys` and a config that has the salt, and answers `unavailable` otherwise; a node that answers `503 keys-locked` is `unavailable` too and is asked once. The names a site keeps: [`ipfs-names.ts`](ipfs-names.ts) (DESIGN.md).
 The one question that names no principal, `publishing` (how the node's keys are kept and what it holds, in counts), is asked under the partition name `code:orivon-internal` and sends no scope; main
 makes it, and no page's call has a way to.
 
