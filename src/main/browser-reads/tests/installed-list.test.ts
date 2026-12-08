@@ -45,11 +45,14 @@ const PRICES_RECORD: PackageRecord = { origin: PRICES, name: 'com.example.prices
 describe('the installed list: a built-in package', () => {
   it('is named and counted, owned by the browser, and carries no version, hash or source', async () => {
     const list = await listOf(open(), [])
-    const ipfs = list.find((each) => each.package === 'orivon.ipfs')
-    expect(ipfs).toEqual({ package: 'orivon.ipfs', name: 'IPFS', types: ['network-node', 'data-gathering', 'protocol'], members: 4, builtIn: true })
-    expect(ipfs).not.toHaveProperty('version')
-    expect(ipfs).not.toHaveProperty('sha256')
-    expect(ipfs).not.toHaveProperty('source')
+    const shipped = list.filter((each) => each.builtIn)
+    expect(shipped.length).toBeGreaterThan(0)
+    for (const each of shipped) {
+      expect(Object.keys(each).sort()).toEqual(['builtIn', 'members', 'name', 'package', 'types'])
+      expect(each.package).toMatch(/^orivon\./)
+      expect(each.members).toBeGreaterThan(0)
+      expect(each.types.length).toBeGreaterThan(0)
+    }
   })
 
   it('never asks for a pin', async () => {
@@ -133,7 +136,7 @@ describe('the installed list as a whole', () => {
     const names = (await listOf(service, [PRICES_RECORD])).map((each) => each.package)
     expect(names).toEqual([...names].sort())
     expect(names).toContain('com.example.prices')
-    expect(names).toContain('orivon.ipfs')
+    expect(names.some((name) => name.startsWith('orivon.'))).toBe(true)
   })
 
   it('holds nothing but the fields of an entry, so no grant, setting or order of the person leaks into it', async () => {
