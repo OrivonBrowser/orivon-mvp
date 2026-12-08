@@ -6,7 +6,7 @@ import type { InstallRequest } from '../../contracts/index.js'
 /** `integrations.install`: the request, and nothing else. */
 export interface InstallParams { readonly request: InstallRequest }
 
-/** An `ipfs://` or `bzz://` address is far shorter; a page that sends more is not asking for a package. */
+/** An address of immutable content is far shorter; a page that sends more is not asking for a package. */
 const MAX_ADDRESS = 300
 const MAX_HASH = 80
 const MAX_PACKAGE = 253

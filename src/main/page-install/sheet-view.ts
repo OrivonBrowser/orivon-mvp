@@ -52,7 +52,7 @@ export interface SheetView {
 
 /** What the sheet is told that the install did not find out: where the files are and who asked. */
 export interface SheetFacts {
-  /** The address the page gave, as `ipfs://<cid>` or `bzz://<reference>`. */
+  /** The address of content the page gave. */
   readonly address: string
   /** The origin of the page that asked. */
   readonly askedBy: string

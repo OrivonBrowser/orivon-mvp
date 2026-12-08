@@ -30,7 +30,7 @@ function typesOf (detail: PackageDetail): IntegrationType[] {
   return [...new Set(detail.members.map((member) => member.type))].sort((a, b) => (TYPE_ORDER.get(a) ?? 0) - (TYPE_ORDER.get(b) ?? 0))
 }
 
-/** Where a package was fetched from: the content address when the pin names one (a Swarm reference or a CID), else the origin of the site. */
+/** Where a package was fetched from: the content address when the pin names one, else the origin of the site. */
 function sourceOf (origin: string, pin: PinFacts | null): string {
   const content = pin?.content
   if (content === undefined) return origin

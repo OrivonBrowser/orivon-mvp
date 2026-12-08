@@ -34,9 +34,9 @@ export interface InstalledPackage {
   /** How many integrations the package holds, counting each member its page lists. */
   readonly members: number
   /**
-   * Where the browser installed it from: `ipfs://<cid>` or `bzz://<reference>`
-   * when it was fetched from content, else the origin of the site that offered
-   * it. Absent for a built-in package.
+   * Where the browser installed it from: the address of the content it was
+   * fetched from, else the origin of the site that offered it. Absent for a
+   * built-in package.
    */
   readonly source?: string
   /** True for a package the browser ships (`orivon.*`). */
@@ -50,8 +50,8 @@ export interface InstalledPackage {
  */
 export interface InstallRequest {
   /**
-   * An immutable address of the package's files: `ipfs://<cid>` or
-   * `bzz://<reference>`. A name, a path, a query and a fragment are refused.
+   * An immutable address of the package's files: the address of content by its
+   * own identifier. A name, a path, a query and a fragment are refused.
    */
   readonly address: string
   /**

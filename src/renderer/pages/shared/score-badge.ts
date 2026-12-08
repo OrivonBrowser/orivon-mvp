@@ -6,7 +6,7 @@ import { withQualifier } from './provider-name-view.js'
 import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionBadge } from '../../../main/shell/question/question-rows.js'
 
-/** What the badge says: `L4 · Attila`, `L2` for a level nobody judged, `Not rated`. */
+/** What the badge says: `L4 · <provider>`, `L2` for a level nobody judged, `Not rated`. */
 export function badgeText (badge: QuestionBadge): string {
   if (badge.level === null) return 'Not rated'
   return badge.by === undefined ? `L${String(badge.level)}` : `L${String(badge.level)} · ${badge.by}`

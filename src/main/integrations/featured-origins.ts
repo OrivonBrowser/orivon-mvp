@@ -8,7 +8,7 @@ import { FEATURED_APPS } from './builtins/catalogue.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
-/** `https://<host>` for each Featured app: the origin of a page at the app's `ipfs://<host>` address. */
+/** `https://<host>` for each Featured app: the origin of a page at the app's own address. */
 const shipped = (): readonly string[] => FEATURED_APPS.map((app) => `https://${app.host}`)
 
 let held: ReadonlySet<string> | undefined
