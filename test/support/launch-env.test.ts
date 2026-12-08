@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRowsOff, withIpfsNodeStandIn, withIpfsRetryWait, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, emptyDesktopTables, withIpfsNodeStandIn, withIpfsRetryWait, withWalletTestValue } from './launch-env.mjs'
 
 describe('the test values a launch hands to the integration hosts', () => {
   it('carry the wallet phrase under the package name, keeping what a spec handed over', () => {
@@ -56,5 +56,16 @@ describe('the packages whose rows a launch starts off', () => {
     expect(defaultRowsOff({ ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })).toBe('orivon.helios')
     expect(defaultRowsOff({ ORIVON_TEST_IPFS_NODE: ' ' })).toBe('orivon.helios,orivon.ipfs/network-node:ipfs-node,orivon.ipfs/data-gathering:node')
     expect(defaultRowsOff({ ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_REAL_IPFS_NODE: 'on' })).toBe('')
+  })
+})
+
+describe('the desktop tables of a launch with no test seam', () => {
+  it('are all four XDG base directories, set to one empty folder, on Linux', () => {
+    expect(emptyDesktopTables('/tmp/none', 'linux')).toEqual({ XDG_CONFIG_HOME: '/tmp/none', XDG_DATA_HOME: '/tmp/none', XDG_CONFIG_DIRS: '/tmp/none', XDG_DATA_DIRS: '/tmp/none' })
+  })
+
+  it('are left as the system keeps them on every other system', () => {
+    expect(emptyDesktopTables('/tmp/none', 'darwin')).toEqual({})
+    expect(emptyDesktopTables('C:\\none', 'win32')).toEqual({})
   })
 })
