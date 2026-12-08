@@ -1,14 +1,14 @@
-// An ipfs:// address when the person reads IPFS from the node Orivon runs and the node's files are not there:
+// An ipfs:// address when the person reads IPFS from the node Orivon runs and the node is not installed:
 // IPFS is not blocked on the node. The page ends at once in the unavailable page, which offers to load the site
 // through public gateways and never says the content loads only from the node, no gateway is asked, and Settings
-// says in plain words why the node is not in use. ORIVON_IPFS_NODE_DIR names an empty directory so
-// the answer does not depend on whether this checkout has fetched the node.
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// says in plain words why the node is not in use. The launch is given a list of pre-installed packets that holds only the IPFS package's reader, so the answer
+// does not depend on whether this checkout has fetched the node.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
+import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+import { withOnlyPackets } from '../support/preinstalled-packets.js'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import type { Page } from 'playwright'
@@ -23,10 +23,10 @@ afterAll(async () => {
 
 it('answers at once with an offer of the gateways, never blocking on the node, and tells Settings why the node is not in use', async () => {
   await runPhase('ipfs-node-unavailable', async (check) => {
-    const empty = await mkdtemp(join(tmpdir(), 'orivon-no-ipfs-node-'))
+    const listing = withOnlyPackets({ [IPFS_PACKET.name]: [IPFS_DECLARATION_ID] })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ...REAL_IPFS_NODE, ORIVON_IPFS_NODE_DIR: empty } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ...listing.env } })
       const running = app
       await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(app)
@@ -49,11 +49,11 @@ it('answers at once with an offer of the gateways, never blocking on the node, a
       const row = settings.locator('#row-web3-ipfs-node .value')
       let text = ''
       const said = await waitFor(async () => { text = (await row.textContent().catch(() => '')) ?? ''; return text.startsWith('Not in use:') }, 15_000)
-      check(`Settings says why the node is not in use, and that no gateway is used unless chosen (${JSON.stringify(text)})`, said && text.includes('ipfs-node.js is missing') && text.includes('IPFS pages do not load meanwhile'))
+      check(`Settings says why the node is not in use, and that no gateway is used unless chosen (${JSON.stringify(text)})`, said && text.includes("IPFS node is not installed") && text.includes('IPFS pages do not load meanwhile'))
       expect(shown.ok && said && !words.includes('loads only from the IPFS node')).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await rm(empty, { recursive: true, force: true })
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)
