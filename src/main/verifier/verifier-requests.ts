@@ -11,6 +11,7 @@ import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.
 import type { LoadsInFlight } from './loads-in-flight.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
+import { ETH_READ_METHODS } from '../../protocols/verifier-host/eth-rpc-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition, EVERY_PARTITION } from './code-partitions.js'
@@ -20,6 +21,7 @@ import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protoco
 import { contentAddressOf, namesKey } from './content-address.js'
 import { withoutReadersCheck } from './name-evidence.js'
 import { checkerWordCounts } from './reader-word.js'
+import { HostIdleError } from './host-supervisor.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
 import { fixtureProvenReply } from './test-seam.js'
@@ -28,6 +30,40 @@ export { codePartition }
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
+
+/** How many times a read is asked again when the host was put to sleep under it. Provisional: the launch pass of the installed packages sleeps the host once for each that changes its sources, so a read can meet a few in a row. */
+export const IDLE_RETRIES = 4
+
+/** The time a call has left of its deadline, which a read asked again is given in place of the whole; `bound` is the deadline the call was given. */
+type TimeLeft = (bound: number) => number
+
+/**
+ * Asks again, up to `IDLE_RETRIES` times, a read the browser put the host to sleep under (`HostIdleError`: a source, a setting or a checkpoint changed), within the deadline
+ * the call was first given. `ask` is the whole of the read, from the routes and choices it reads to the request it sends, and is run anew for each try: a try never sends the old
+ * request again, so it takes the route, the load choice, the partition and the grants that hold now, and what the person switched Off while it waited is not asked. `ask` takes
+ * the time left of its deadline from `left`. A caller that gave up (`signal`) and a sleep the person asked for to clear what the host held (`forgetting`) are not asked again,
+ * nor is anything but the sleep: a host that failed or did not answer is a real outage, and says why. `again` false, for a call that writes: it asks once.
+ */
+async function readAgainOnIdle<T> (signal: AbortSignal | undefined, again: boolean, ask: (left: TimeLeft) => Promise<T>): Promise<T> {
+  let askedAt: number | undefined
+  let idled: HostIdleError | undefined
+  for (let tries = 0; ; tries += 1) {
+    const left: TimeLeft = (bound) => {
+      askedAt ??= Date.now()
+      if (idled === undefined) return bound
+      const remaining = bound - (Date.now() - askedAt)
+      // Past its deadline the call fails with the sleep that ended its last try.
+      if (remaining <= 0) throw idled
+      return remaining
+    }
+    try {
+      return await ask(left)
+    } catch (error) {
+      if (!again || !(error instanceof HostIdleError) || error.forgetting || signal?.aborted === true || tries >= IDLE_RETRIES) throw error
+      idled = error
+    }
+  }
+}
 
 /** The outcomes no group needs to allow: a page the verifier serves. */
 const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kind === 'content' || outcome.kind === 'stop'
@@ -184,21 +220,24 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
     if (!servedByVerifier(origin)) return undefined
-    // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
-    const supervisor = await readySupervisor()
-    const routed = routeForProfile(inputs.profileOf(origin))
-    const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
-    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    const mounting = partition ?? new URL(origin).origin
-    const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
-    if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
-    try {
-      const mounted = await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs)
-      // The CID a key leads to is the reader's word alone, so a reader the person's providers rate Level 1 (`checkerWordCounts`) pins nothing; a CID a record names is the record's own, whoever read the bytes.
-      return contentAddressOf(namesKey(mounted) && !await checkerWordCounts(mounted) ? withoutReadersCheck(mounted) : mounted, inputs.resolverRowOf)
-    } finally {
-      if (noted !== undefined) inputs.loads?.end(noted)
-    }
+    // A mount is a read, so one the host's sleep ended is asked again, from the route, the pin and the person's choice that hold then.
+    return await readAgainOnIdle(undefined, true, async (left) => {
+      // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
+      const supervisor = await readySupervisor()
+      const routed = routeForProfile(inputs.profileOf(origin))
+      const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
+      const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
+      const mounting = partition ?? new URL(origin).origin
+      const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
+      if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
+      try {
+        const mounted = await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, left(ceilingMs))
+        // The CID a key leads to is the reader's word alone, so a reader the person's providers rate Level 1 (`checkerWordCounts`) pins nothing; a CID a record names is the record's own, whoever read the bytes.
+        return contentAddressOf(namesKey(mounted) && !await checkerWordCounts(mounted) ? withoutReadersCheck(mounted) : mounted, inputs.resolverRowOf)
+      } finally {
+        if (noted !== undefined) inputs.loads?.end(noted)
+      }
+    })
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
@@ -224,8 +263,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * host runs no light client of, is answered `unavailable`. `tunnel`: the read serves the load of a website in that tunnel's profile, which no origin names (the host walked its name), so it leaves by that tunnel whatever the origin's own route is. `unprovenHistory`: the caller asked for proof, so a read of history the light client cannot prove may be answered by the execution servers, marked unproven.
    */
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean): Promise<EthRpcReply> {
-    const supervisor = await readySupervisor()
-    return fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }), ...(unprovenHistory === true && { unprovenHistory: true as const }) }, deadlineMs, signal))
+    // Only a method the host lists as a read is asked again: a broadcast is sent once, and a method nobody listed is no read.
+    return await readAgainOnIdle(signal, ETH_READ_METHODS.includes(method), async (left) => {
+      const supervisor = await readySupervisor()
+      const remainingMs = left(deadlineMs)
+      return fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs: remainingMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }), ...(unprovenHistory === true && { unprovenHistory: true as const }) }, remainingMs, signal))
+    })
   }
 
   /**
@@ -234,8 +277,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * down or silent rejects. `ccipRead` false: the lookup follows no offchain gateway, as `verifierEthRpc` does when told, so a name that one answers is `unavailable`.
    */
   async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-records']> {
-    const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const supervisor = await readySupervisor()
+      return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, left(deadlineMs), signal)
+    })
   }
 
   /** The origin a host is asked about as, or undefined for a host that is not one a URL can hold. */
@@ -249,10 +294,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   async function askOutcome (host: string, route: TunnelRoute | undefined, signal?: AbortSignal): Promise<NameOutcome> {
     if (originOfHost(host) === undefined) return { kind: 'stop', reason: 'invalid-name' }
-    const supervisor = await readySupervisor()
-    // The tunnel flag is read once the host is up, as a mount's is: the ceiling must match the one the host itself waits for.
-    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || route !== undefined) + MOUNT_GRACE_MS
-    const outcome = await supervisor.request({ kind: 'name-outcome', host, ...(route === undefined ? {} : { route }) }, ceilingMs, signal)
+    const outcome = await readAgainOnIdle(signal, true, async (left) => {
+      const supervisor = await readySupervisor()
+      // The tunnel flag is read once the host is up, as a mount's is: the ceiling must match the one the host itself waits for.
+      const ceilingMs = mountCeilingMs(inputs.throughTunnel() || route !== undefined) + MOUNT_GRACE_MS
+      return await supervisor.request({ kind: 'name-outcome', host, ...(route === undefined ? {} : { route }) }, left(ceilingMs), signal)
+    })
     if (!(inputs.outcomeAdmitted ?? servedOnly)(host, outcome)) {
       console.error('[verifier] dropped a name-outcome reply from the host that the groups main sent it do not allow')
       throw new Error('the verifier host answered name-outcome with something that is not one')
@@ -262,8 +309,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /** The DNSLink values of `domain`, the DNS name the site at `origin` is served from, read on the route that origin's requests travel. DNS is not proven, and the reply says nothing of it. */
   async function verifierDnslinkValues (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['dnslink-values']> {
-    const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'dnslink-values', domain, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const supervisor = await readySupervisor()
+      return await supervisor.request({ kind: 'dnslink-values', domain, ...routeForProfile(profileFor(origin)) }, left(deadlineMs), signal)
+    })
   }
 
   /**
@@ -271,7 +320,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * `keys` is the same name at generation 0, which a Delete does not retire: the scope the principal's IPNS keys are kept under.
    */
   async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly keys: string, readonly route: { readonly route?: TunnelRoute } }> {
-    // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
+    // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of. A read asked again after the host's sleep (`readAgainOnIdle`) names them anew, together.
     const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
     const route = routeForProfile(profile)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
@@ -309,18 +358,24 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
   async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-get']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+      return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, left(deadlineMs), signal)
+    })
   }
 
   async function verifierIpfsFolder (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-folder']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-folder', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+      return await supervisor.request({ kind: 'ipfs-folder', cid, ...(path !== undefined && { path }), partition, ...route }, left(deadlineMs), signal)
+    })
   }
 
   async function verifierRecordFetch (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['record-fetch']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+      return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, left(deadlineMs), signal)
+    })
   }
 
   async function verifierIpfsPublish (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-publish']> {
@@ -354,8 +409,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
+    return await readAgainOnIdle(signal, true, async (left) => {
+      const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+      return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, left(deadlineMs), signal)
+    })
   }
 
   /**

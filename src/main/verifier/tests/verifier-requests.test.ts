@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountCeilingMs } from '../../../protocols/verifier-host/pace.js'
+import { HostIdleError } from '../host-supervisor.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import type { Profile } from '../../route/site-partition.js'
 import { ListeningGate } from '../listening-gate.js'
-import { codePartition, createVerifierRequests } from '../verifier-requests.js'
+import { IDLE_RETRIES, codePartition, createVerifierRequests } from '../verifier-requests.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 /** A CID written the one way a read of content by id spells it. */
@@ -477,5 +478,139 @@ describe('a request nobody waits for any more', () => {
     expect(lastSignal()).toBe(left.signal)
     await requests.verifierIpfsPins('app.example', 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)
+  })
+})
+
+describe('a read the browser put the host to sleep under', () => {
+  const asleep = (forgetting = false): HostIdleError => new HostIdleError('the verifier host is idle', forgetting)
+
+  /** A host whose answer to the nth request (from 1) is `script(n)`: a thrown error rejects. */
+  function scripted (script: (call: number) => unknown, inputs: { readonly profileOf?: (origin: string) => Profile | undefined, readonly choiceOf?: (origin: string) => object, readonly generationOf?: () => number } = {}) {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    let started = 0
+    const request = vi.fn(async (_message: unknown, _timeoutMs: number, _signal?: AbortSignal): Promise<unknown> => {
+      const answer = script(request.mock.calls.length)
+      if (answer instanceof Error) throw answer
+      return answer
+    })
+    const requests = createVerifierRequests({
+      startHost: () => { started += 1 },
+      listeningGate: gate,
+      supervisor: () => ({ request }) as unknown as HostSupervisor,
+      choiceOf: inputs.choiceOf ?? (() => ({})),
+      profileOf: inputs.profileOf ?? (() => undefined),
+      throughTunnel: () => false,
+      generationOf: inputs.generationOf ?? (() => 0),
+      noteKept: () => {}
+    })
+    return { request, requests, started: () => started }
+  }
+  const messageOf = (request: { readonly mock: { readonly calls: ReadonlyArray<readonly unknown[]> } }, call: number): Record<string, unknown> => request.mock.calls[call - 1]?.[0] as Record<string, unknown>
+
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is asked again and answered, and the host is asked to be awake for each try', async () => {
+    const { request, requests, started } = scripted((call) => call === 1 ? asleep() : { ok: true })
+    await expect(requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).resolves.toEqual({ ok: true })
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(started()).toBe(2)
+  })
+
+  it('is asked again for every read there is, and each try is the same question', async () => {
+    const outcome = { kind: 'stop', reason: 'no-record' }
+    const calls: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>, unknown]> = [
+      ['mount', async (r) => await r.verifierContentAddress('https://vitalik.eth'), new Error('stop here')],
+      ['eth-rpc', async (r) => await r.verifierEthRpc('https://x.example', 'eth_call', [], 5_000), { ok: true }],
+      ['name-records', async (r) => await r.verifierNameRecords('https://x.example', 'a.eth', 5_000), { ok: true }],
+      ['dnslink-values', async (r) => await r.verifierDnslinkValues('https://x.example', 'a.example', 5_000), { ok: true }],
+      ['name-outcome', async (r) => await r.askOutcome('a.eth', undefined), outcome],
+      ['ipfs-get', async (r) => await r.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000), { ok: true }],
+      ['ipfs-folder', async (r) => await r.verifierIpfsFolder('app.example', READ_CID, undefined, 5_000), { ok: true }],
+      ['ipfs-pins', async (r) => await r.verifierIpfsPins('app.example', 5_000), { ok: true }],
+      ['record-fetch', async (r) => await r.verifierRecordFetch('app.example', 'ipfs', READ_CID, undefined, 10, 5_000), { ok: true }]
+    ]
+    for (const [kind, ask, answer] of calls) {
+      const { request, requests } = scripted((call) => call === 1 ? asleep() : answer)
+      const result = ask(requests)
+      if (answer instanceof Error) await expect(result).rejects.toThrow('stop here')
+      else await expect(result).resolves.toEqual(answer)
+      expect(request, kind).toHaveBeenCalledTimes(2)
+      expect(messageOf(request, 2), kind).toEqual(messageOf(request, 1))
+      expect(messageOf(request, 1).kind, kind).toBe(kind)
+    }
+  })
+
+  it('is asked from the route, the partition and the choice that hold at the try, never from the old message', async () => {
+    let profile: Profile | undefined
+    let generation = 0
+    let choice: object = {}
+    const { request, requests } = scripted((call) => call === 1 ? asleep() : { ok: true }, { profileOf: () => profile, generationOf: () => generation, choiceOf: () => choice })
+    const asked = requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000, 'https://site.example')
+    // The person switched the tab to a tunnel and deleted the site while the host slept.
+    profile = 'nym'
+    generation = 1
+    await asked
+    expect(messageOf(request, 1)).toMatchObject({ kind: 'ipfs-get', partition: codePartition('app.example', 0, undefined) })
+    expect(messageOf(request, 1)).not.toHaveProperty('route')
+    expect(messageOf(request, 2)).toMatchObject({ kind: 'ipfs-get', partition: codePartition('app.example', 1, 'nym'), route: 'nym' })
+
+    const mounts = scripted((call) => call === 1 ? asleep() : new Error('stop here'), { choiceOf: () => choice })
+    choice = { loadFrom: 'ipfs-node' }
+    const mounting = mounts.requests.verifierContentAddress('https://pick.eth')
+    // The person switched the row it was read through Off meanwhile.
+    choice = { loadFrom: 'swarm-node', crossCheck: true }
+    await expect(mounting).rejects.toThrow('stop here')
+    expect(messageOf(mounts.request, 2)).toMatchObject({ kind: 'mount', loadFrom: 'swarm-node', crossCheck: true })
+  })
+
+  it('is never asked again when it writes: a publish, an unpin, a forget of a name and a broadcast fail with the sleep', async () => {
+    const writes: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>]> = [
+      ['provide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'provide', cid: 'bafy' }, 5_000)],
+      ['unprovide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'unprovide', cid: 'bafy' }, 5_000)],
+      ['key-create', async (r) => await r.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 5_000)],
+      ['unpin', async (r) => await r.verifierIpfsUnpinIn('app.example', undefined, 'bafy', 5_000)],
+      ['name-forget', async (r) => await r.verifierNameForget('a.eth', 5_000)],
+      ['eth_sendRawTransaction', async (r) => await r.verifierEthRpc('https://x.example', 'eth_sendRawTransaction', ['0x02'], 5_000)],
+      ['a method nobody listed', async (r) => await r.verifierEthRpc('https://x.example', 'eth_sendTransaction', [{}], 5_000)]
+    ]
+    for (const [what, ask] of writes) {
+      const { request, requests } = scripted(() => asleep())
+      await expect(ask(requests), what).rejects.toBeInstanceOf(HostIdleError)
+      expect(request, what).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('is never asked again when the person asked for the sleep to clear what the host held, nor after its caller gave up, nor when the host failed', async () => {
+    const forgetting = scripted(() => asleep(true))
+    await expect(forgetting.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toMatchObject({ forgetting: true })
+    expect(forgetting.request).toHaveBeenCalledTimes(1)
+
+    const left = new AbortController()
+    const gaveUp = scripted(() => { left.abort(); return asleep() })
+    await expect(gaveUp.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000, undefined, left.signal)).rejects.toBeInstanceOf(HostIdleError)
+    expect(gaveUp.request).toHaveBeenCalledTimes(1)
+
+    const down = scripted(() => new Error('the verifier host exited with code 9'))
+    await expect(down.requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toThrow('exited with code 9')
+    expect(down.request).toHaveBeenCalledTimes(1)
+  })
+
+  it('is asked again a few times and no more, then fails with the sleep', async () => {
+    const { request, requests } = scripted(() => asleep())
+    await expect(requests.verifierIpfsGet('app.example', READ_CID, undefined, 10, 5_000)).rejects.toThrow('the verifier host is idle')
+    expect(request).toHaveBeenCalledTimes(1 + IDLE_RETRIES)
+  })
+
+  it('is asked again only within the deadline it was given, each try with what is left of it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const { request, requests } = scripted(() => { vi.setSystemTime(Date.now() + 3_000); return asleep() })
+    await expect(requests.verifierEthRpc('https://x.example', 'eth_call', [], 5_000)).rejects.toBeInstanceOf(HostIdleError)
+    // 5 000 ms for the first try; 3 000 ms passed, so 2 000 ms for the second; 6 000 ms passed, and the deadline is over.
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.map((call) => call[1])).toEqual([5_000, 2_000])
+    expect(request.mock.calls.map((call) => (call[0] as { deadlineMs: number }).deadlineMs)).toEqual([5_000, 2_000])
   })
 })
