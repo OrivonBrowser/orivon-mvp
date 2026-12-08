@@ -130,6 +130,18 @@ describe('limitNet', () => {
     expect(await net.lookup({ hostname: 'many.test' })).toHaveLength(MAX_ANSWERS)
   })
 
+  it('hands the net the options it was given, and passes what the net refuses on as it refused it: a connect, a listen, a datagram bind and a lookup', async () => {
+    const refusal = Object.assign(new Error('refused'), { code: 'denied' })
+    const given: unknown[] = []
+    const refusing = async (options: unknown): Promise<never> => { given.push(options); throw refusal }
+    const net = limitNet({ connect: refusing, listen: refusing, udpBind: refusing, lookup: refusing })
+    await expect(net.connect({ host: '8.8.8.8', port: 80 })).rejects.toBe(refusal)
+    await expect(net.listen({ port: 24_242, scope: 'local' })).rejects.toBe(refusal)
+    await expect(net.udpBind({ port: 0, scope: 'network' })).rejects.toBe(refusal)
+    await expect(net.lookup({ hostname: 'peer.test' })).rejects.toBe(refusal)
+    expect(given).toEqual([{ host: '8.8.8.8', port: 80 }, { port: 24_242, scope: 'local' }, { port: 0, scope: 'network' }, { hostname: 'peer.test' }])
+  })
+
   it('passes the source-port rule of the adapter through, and has none when the adapter has none', () => {
     const rule = vi.fn(() => true)
     const base: SocketNet = { connect: async () => socket(), listen: async () => server(), udpBind: async () => datagramSocket(), lookup: async () => [] }

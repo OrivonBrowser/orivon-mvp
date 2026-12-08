@@ -1,7 +1,6 @@
 // What a node's network is held to whatever it runs on: how many sockets, listeners and accepted connections it may have and how many answers a lookup
-// returns, as a wrapper over any `SocketNet`, and the datagram rule of a node that asks a public resolver and nobody else. `node-net.ts` is the Node adapter
-// with these rules and the address rules that stand in for grants; a node that runs in a package's page goes through the broker, where the grants are the
-// address rules, and takes only these, over `socketNetOf(orivonIntegration.net)`.
+// returns, as a wrapper over any `SocketNet`, and the datagram rule of a node that asks a public resolver and nobody else. A node runs in a package's page and
+// goes through the broker, where the grants decide which addresses, ports and scopes it may reach; it takes only these rules, over `socketNetOf(orivonIntegration.net)`.
 
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { Datagram, Handle, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../contracts/index.js'

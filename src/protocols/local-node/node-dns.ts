@@ -1,11 +1,12 @@
-// How a local node turns a host name into addresses: over DNS-over-HTTPS
-// first, so a resolver that hijacks a name cannot steer the node's TLS at a
-// server that is not the one named, and through the system resolver only when
-// no DoH endpoint answered, so a network that blocks DoH still works. A node
-// that runs through a tunnel has no system resolver (`system` absent): a name
+// How a name is turned into addresses over DNS-over-HTTPS first, so a resolver
+// that hijacks a name cannot steer a TLS connection at a server that is not
+// the one named, and through the system resolver only when no DoH endpoint
+// answered, so a network that blocks DoH still works. A route that has no
+// name resolution of its own has no system resolver (`system` absent): a name
 // DoH could not answer is unresolved, never asked of this computer. This
-// file only fetches addresses; node-net.ts decides which of them may be
-// dialled, exactly as for the system resolver's answers.
+// file only fetches addresses; the broker's `net.lookup` and connect checks
+// (`broker/policy/connect.ts`) decide which of them may be used, exactly as
+// for the system resolver's answers.
 
 import type { LookupAddress } from '../../contracts/index.js'
 import { allowlisted } from '../gateways/allowlisted-fetch.js'

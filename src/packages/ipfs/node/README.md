@@ -6,8 +6,8 @@ The node is the build `resources/ipfs-node/ipfs-node.json` pins, and its argumen
 [`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/). The package's packet is listed in [`../../preinstalled.ts`](../../preinstalled.ts), so every profile adds it, and the page answers no code yet.
 
 **How it runs.** The page runs the component with the WASI host of `@orivon/shim` on its own thread: a socket or file wait suspends through JSPI, so no Worker runs the node. Its sockets are the browser's
-(`orivonIntegration.net`), under the grants the declaration asks for: connect to any public address and, by name, to port 53 of `1.1.1.1` and `1.0.0.1` ([`NODE_RESOLVERS`](declaration.ts): the node resolves the names in its peers' addresses itself, and a wildcard never reaches a reserved port), listen on the one loopback API port ([`NODE_API_PORT`](declaration.ts)), 300 sockets. The limits the
-utility process puts on the node (sockets, listeners, accepted connections, answers per lookup) are held by [`limitNet`](../../../protocols/local-node/node-net-policy.ts); the address rules are the
+(`orivonIntegration.net`), under the grants the declaration asks for: connect to any public address and, by name, to port 53 of `1.1.1.1` and `1.0.0.1` ([`NODE_RESOLVERS`](declaration.ts): the node resolves the names in its peers' addresses itself, and a wildcard never reaches a reserved port), listen on the one loopback API port ([`NODE_API_PORT`](declaration.ts)), 300 sockets. The limits on
+the node (sockets, listeners, accepted connections, answers per lookup) are held by [`limitNet`](../../../protocols/local-node/node-net-policy.ts); the address rules are the
 broker's, since a grant of `*` means public addresses only. Its files are the origin's private file system, in a Worker that holds them with synchronous access handles (`storage/`), because a database
 that writes in pages cannot go through a file stream. The glue and the core modules are served by the bundle and checked against the pins before they run ([`packed.ts`](packed.ts)).
 

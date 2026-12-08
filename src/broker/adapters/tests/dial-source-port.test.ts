@@ -1,5 +1,5 @@
 // The port a dial comes from, against real sockets: `dialTcp` binds each attempt to the port it is given, on the wildcard address, and
-// with none gives the system's choice as it always did. Whether a caller may name one is that caller's rule (../../../protocols/local-node/node-net.ts).
+// with none gives the system's choice as it always did. Whether a caller may name one is that caller's rule.
 
 import { createServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'

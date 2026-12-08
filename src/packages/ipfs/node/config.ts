@@ -94,13 +94,13 @@ function portOf (text: string | undefined): number | undefined {
   return port >= 1024 && port <= 65_535 ? port : undefined
 }
 
-/** The one port a node of this config may listen on beyond its API port, or none: what `node-net.ts` allows on the network. */
+/** The one port a node of this config may listen on beyond its API port, or none. */
 export function publishListenPort (config: Pick<LocalNodeConfig, 'options' | 'routed'>): number | undefined {
   return publishPlanOf(config.options, config.routed)?.port
 }
 
 /**
- * The one port a node of this config may dial from, or none: what `node-net.ts` honours as a source port. Only a node that is started to punch a hole has
+ * The one port a node of this config may dial from, or none. Only a node that is started to punch a hole has
  * one, and it is the port the node is given as `--punch-port`; a node that listens, or follows a tunnel, or has no way to be reached dials from the ports
  * the system picks.
  */
@@ -116,7 +116,7 @@ function keyArguments (secret: LocalNodeConfig['secret']): string[] {
   return secret?.kept === true && KEY_SECRET.test(secret.value) ? ['--key-secret', secret.value] : ['--keys-in-memory']
 }
 
-/** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes (none while it punches), which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. A build that keeps its keys sealed is given the key argument on every start, publishing or not (`keyedStartOf`). The secret is an argument of this start alone: it is in no option and no file. */
+/** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes (none while it punches); the lookup services are named only when the person allows them. A build that keeps its keys sealed is given the key argument on every start, publishing or not (`keyedStartOf`). The secret is an argument of this start alone: it is in no option and no file. */
 export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'routed' | 'secret'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')
   const routing = routingModeOf(config.options)
