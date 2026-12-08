@@ -20,7 +20,7 @@ import { launchShell, visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { bucketOf, listen } from './score-provider-support.js'
+import { bucketOf, listen, namesNoPage, shippedSourceBuckets } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Trust e2e provider'
 const SCORED_ETH_LEVEL = 4
@@ -177,9 +177,9 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
         check(`[app:score-counts-only-at-listed-names] another name pointing at the same files answers level null (${JSON.stringify(answers[11])})`, answers[11]?.value?.provider === PROVIDER_NAME && level(11) === null)
         check(`[app:score-counts-only-at-listed-names] and the files' own ipfs:// address answers the judged level, listed or not (${JSON.stringify(answers[12])})`, answers[12]?.value?.provider === PROVIDER_NAME && level(12) === SCORED_ETH_LEVEL)
 
-        const bucketRequests = /^\/score\/(provider\.json|website\/[0-9a-f]{2}\.json)$/
+        const sourceBuckets = await shippedSourceBuckets()
         const named = Object.values(roots).flatMap((root) => [root, root.slice(-12)])
-        check(`the provider was asked only for its description and buckets, never for a site (${asked.join(', ')})`, asked.every((url) => bucketRequests.test(url)) && !asked.some((url) => named.some((part) => url.includes(part))) && !asked.some((url) => url.includes('eth')))
+        check(`the provider was asked only for its description and buckets, never for a site (${asked.join(', ')})`, asked.every((url) => namesNoPage(url, sourceBuckets)) && !asked.some((url) => named.some((part) => url.includes(part))) && !asked.some((url) => url.includes('eth')))
 
         // A page that loops is refused past its bucket.
         const drained = await pageCall(granted, grantedView, untilLimit, 'https://example.com/', 140)

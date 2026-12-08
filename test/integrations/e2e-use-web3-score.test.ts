@@ -15,7 +15,7 @@ import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { bucketOf, listen } from '../web3/score-provider-support.js'
+import { bucketOf, listen, namesNoPage, shippedSourceBuckets } from '../web3/score-provider-support.js'
 import { openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -140,9 +140,9 @@ async function firstTest (app: ElectronApplication, chrome: Page): Promise<void>
   ])
 
   // The provider was asked for its description and for buckets, never for the address of a site.
-  const bucketRequests = /^\/score\/(provider\.json|website\/[0-9a-f]{2}\.json)$/
+  const sourceBuckets = await shippedSourceBuckets()
   expect(asked.length).toBeGreaterThan(0)
-  expect(asked.filter((url) => !bucketRequests.test(url))).toEqual([])
+  expect(asked.filter((url) => !namesNoPage(url, sourceBuckets))).toEqual([])
   const named = Object.values(roots).flatMap((root) => [root, root.slice(-12)])
   expect(asked.filter((url) => named.some((part) => url.includes(part)) || url.includes('eth'))).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
