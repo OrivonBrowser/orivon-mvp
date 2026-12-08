@@ -12,8 +12,16 @@ import { WAITING_CONDITION, WAITING_CONDITION_WORDS, importWhenReady } from '../
 import { keySecretOf } from '../../../node/secret.js'
 import { createPageFs } from '../../../node/storage/page-fs.js'
 import { memoryBackend } from '../../../node/tests/memory-backend.test-helpers.js'
-import { HELD_WORDS, MOVE_STATE_FILE, NOT_MOVED_WORDS, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, previousNodeOffer } from '../previous-node.js'
-import type { PreviousNodeDeps } from '../previous-node.js'
+import { HELD_WORDS, NOT_MOVED_WORDS, NotReady, carryOffer } from '../../../../../main/integration-host/carry-offer.js'
+import type { CarryDeps } from '../../../../../main/integration-host/carry-offer.js'
+import { EARLIER_NODE_FOLDER, EARLIER_NODE_KEY, EARLIER_NODE_STATE } from '../../../earlier-node.js'
+
+const PREVIOUS_FOLDER = EARLIER_NODE_FOLDER
+const MOVE_STATE_FILE = EARLIER_NODE_STATE
+const PREVIOUS_KEY_FILE = EARLIER_NODE_KEY.slice(0, EARLIER_NODE_KEY.indexOf('#'))
+const PREVIOUS_KEY_ID = EARLIER_NODE_KEY.slice(EARLIER_NODE_KEY.indexOf('#') + 1)
+const previousNodeOffer = carryOffer
+type PreviousNodeDeps = CarryDeps
 
 const ORIGIN = 'https://ipfs.example'
 const SECRET = 'ab'.repeat(24)
@@ -42,7 +50,10 @@ interface Seen { says: string[], refusals: string[], held: string[], noted: stri
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
     folder,
-    vault: () => ({ has: (id) => id === PREVIOUS_KEY_ID, get: async () => SECRET }),
+    files: [EARLIER_NODE_FOLDER],
+    secrets: [{ secret: EARLIER_NODE_KEY, encoding: 'hex' }],
+    state: EARLIER_NODE_STATE,
+    vault: () => ({ has: (id) => id === PREVIOUS_KEY_ID, get: async () => SECRET, remove: async () => undefined }),
     seal: async (plain) => { seen.sealed.push(plain.slice()); return xor(plain) },
     open: async (sealed) => xor(sealed),
     note: (secret) => { seen.noted.push(secret) },
@@ -109,8 +120,8 @@ describe('moving an earlier node into the node page', () => {
     expect(everything).not.toContain(SECRET)
     expect(everything).not.toContain(Buffer.from(SECRET, 'hex').toString('base64'))
     expect(seen.noted).toEqual([SECRET])
-    expect(offer.offered.values[KEY_SECRET_NAME]).toBe(Buffer.from(xor(Buffer.from(SECRET, 'hex'))).toString('base64'))
-    expect(offer.offered.files.map((file) => file.path).sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
+    expect(offer.offered.values[EARLIER_NODE_KEY]).toBe(Buffer.from(xor(Buffer.from(SECRET, 'hex'))).toString('base64'))
+    expect(offer.offered.files.map((file) => file.path).sort()).toEqual(['ipfs-node/blocks.db', 'ipfs-node/keys.db', 'ipfs-node/more/extra.bin'])
     // The plain bytes handed to the sealer are cleared after, never kept.
     expect(seen.sealed).toHaveLength(1)
   })
@@ -123,7 +134,7 @@ describe('moving an earlier node into the node page', () => {
     expect(noKey.kept.size).toBe(0)
     expect(existsSync(repository())).toBe(false)
     rmSync(join(folder, MOVE_STATE_FILE))
-    writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{}')
+    writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
     const keyOnly = await pageStart(previousNodeOffer(depsOf(seenOf())))
     expect(keyOnly.outcome).toBe('imported')
     expect(keyOnly.kept.has(KEY_SECRET_NAME)).toBe(true)
@@ -167,9 +178,9 @@ describe('moving an earlier node into the node page', () => {
 
   it('refuses the whole move, leaving every file, when the key cannot be had or sealed', async () => {
     const cases: [string, Partial<PreviousNodeDeps>][] = [
-      ['key-locked', { vault: () => ({ has: () => true, get: async () => undefined }) }],
-      ['key-file-unreadable', { vault: () => ({ has: () => false, get: async () => undefined }) }],
-      ['key-unusable', { vault: () => ({ has: () => true, get: async () => 'not hex' }) }],
+      ['key-locked', { vault: () => ({ has: () => true, get: async () => undefined, remove: async () => undefined }) }],
+      ['key-file-unreadable', { vault: () => ({ has: () => false, get: async () => undefined, remove: async () => undefined }) }],
+      ['key-unusable', { vault: () => ({ has: () => true, get: async () => 'not hex', remove: async () => undefined }) }],
       ['seal-denied', { seal: async () => { throw Object.assign(new Error('denied'), { code: 'denied' }) } }],
       ['seal-mismatch', { open: async () => new Uint8Array(24) }],
       ['prepare-failed', { seal: async () => { throw new Error('no') } }]
@@ -177,6 +188,8 @@ describe('moving an earlier node into the node page', () => {
     for (const [why, over] of cases) {
       rmSync(join(folder, MOVE_STATE_FILE), { force: true })
       earlierProfile()
+      // A vault file this build cannot read is no proof that the key is gone: a readable one without the id owes nothing.
+      if (why === 'key-file-unreadable') writeFileSync(join(folder, PREVIOUS_KEY_FILE), 'not json')
       const seen = seenOf()
       expect(await previousNodeOffer(depsOf(seen, over))(), why).toEqual({ failed: why })
       expect(seen.refusals, why).toEqual([why])
@@ -371,7 +384,7 @@ describe('moving an earlier node into the node page', () => {
     earlierProfile()
     const seen = seenOf()
     const offer = (await previousNodeOffer(depsOf(seen))()) as HostOffer
-    await expect(offer.imported({ ok: true, files: [{ path: 'blocks.db', size: 1 }] })).rejects.toThrow()
+    await expect(offer.imported({ ok: true, files: [{ path: 'ipfs-node/blocks.db', size: 1 }] })).rejects.toThrow()
     expect(seen.held).toEqual(['page-files-differ'])
     expect(seen.refusals).toEqual([])
     expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
@@ -429,9 +442,9 @@ describe('a move the browser refused leaves the node down', () => {
   }
 
   const cases: Array<[string, Partial<PreviousNodeDeps>]> = [
-    ['key-locked', { vault: () => ({ has: () => true, get: async () => undefined }) }],
-    ['key-file-unreadable', { vault: () => ({ has: () => false, get: async () => undefined }) }],
-    ['key-unusable', { vault: () => ({ has: () => true, get: async () => 'not hex' }) }],
+    ['key-locked', { vault: () => ({ has: () => true, get: async () => undefined, remove: async () => undefined }) }],
+    ['key-file-unreadable', { vault: () => ({ has: () => false, get: async () => undefined, remove: async () => undefined }) }],
+    ['key-unusable', { vault: () => ({ has: () => true, get: async () => 'not hex', remove: async () => undefined }) }],
     ['seal-denied', { seal: async () => { throw Object.assign(new Error('denied at /home/person'), { code: 'denied' }) } }],
     ['seal-mismatch', { open: async () => new Uint8Array(24) }],
     ['prepare-failed', { seal: async () => { throw new Error('no') } }]
@@ -442,6 +455,7 @@ describe('a move the browser refused leaves the node down', () => {
       rmSync(folder, { recursive: true, force: true })
       mkdirSync(folder, { recursive: true })
       earlierProfile()
+      if (why === 'key-file-unreadable') writeFileSync(join(folder, PREVIOUS_KEY_FILE), 'not json')
       const first = await pageOver(previousNodeOffer(depsOf(seenOf(), over)))
       expect(first.outcome, why).toBe('failed')
       expect(nodeMayStart(first.outcome as 'failed'), why).toBe(false)
@@ -461,7 +475,7 @@ describe('a move the browser refused leaves the node down', () => {
 
   it('looks again at each start: once what refused is gone the earlier node is carried, and only then does the node start', async () => {
     earlierProfile()
-    const locked = { vault: () => ({ has: () => true, get: async () => undefined }) }
+    const locked = { vault: () => ({ has: () => true, get: async () => undefined, remove: async () => undefined }) }
     expect((await pageOver(previousNodeOffer(depsOf(seenOf(), locked)))).outcome).toBe('failed')
     expect(stateOf()).toEqual({ state: 'failed', why: 'key-locked' })
     const { outcome, backend } = await pageOver(previousNodeOffer(depsOf(seenOf())))
@@ -474,7 +488,7 @@ describe('a move the browser refused leaves the node down', () => {
   it('tells the report once for each look why the browser kept the earlier node, in fixed words with the code and no secret', async () => {
     earlierProfile()
     const seen = seenOf()
-    await pageOver(previousNodeOffer(depsOf(seen, { vault: () => ({ has: () => true, get: async () => undefined }) })))
+    await pageOver(previousNodeOffer(depsOf(seen, { vault: () => ({ has: () => true, get: async () => undefined, remove: async () => undefined }) })))
     expect(seen.refusals).toEqual(['key-locked'])
     expect(NOT_MOVED_WORDS).toMatch(/stays down/)
     expect(NOT_MOVED_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
@@ -483,7 +497,7 @@ describe('a move the browser refused leaves the node down', () => {
 
   it('leaves the node to start when the earlier files were taken away on purpose after a refusal: nothing is owed then', async () => {
     earlierProfile()
-    expect(await previousNodeOffer(depsOf(seenOf(), { vault: () => ({ has: () => true, get: async () => undefined }) }))()).toEqual({ failed: 'key-locked' })
+    expect(await previousNodeOffer(depsOf(seenOf(), { vault: () => ({ has: () => true, get: async () => undefined, remove: async () => undefined }) }))()).toEqual({ failed: 'key-locked' })
     rmSync(repository(), { recursive: true, force: true })
     rmSync(join(folder, PREVIOUS_KEY_FILE), { force: true })
     expect((await pageOver(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('none')
