@@ -50,6 +50,12 @@ export interface HostNetDeps {
    * The integration is told the code alone; this is for the browser's own record of why a tunnel fails.
    */
   readonly refused?: (host: string) => void
+  /**
+   * Called before a `net.connect` is answered, with the host and port it names, for an integration whose declaration says it may be asked about an address it does not
+   * cover (`askConnect`): resolves once the person has answered, or at once when nothing is asked. The connect is then decided by the broker over what the integration holds
+   * now, whatever this resolves to, so a yes only ever adds the one pattern the broker then checks as it checks every other. Never rejects; ends when `abandoned` aborts.
+   */
+  readonly askConnect?: (host: string, port: number, abandoned: AbortSignal) => Promise<unknown>
 }
 
 export interface HostNet {
@@ -109,6 +115,20 @@ export function createHostNet (deps: HostNetDeps): HostNet {
     }
   }
 
+  /**
+   * The question an address the integration holds nothing for may put to the person, before the connect that named it; the time it took is out of the budget of the call, so a
+   * page that waits for its connect waits no longer than it said it would. Anything but a `net.connect` naming a host and a port goes through with its budget as it came.
+   */
+  async function askedFirst (method: string, payload: unknown, timeoutMs: number): Promise<number> {
+    if (method !== 'net.connect' || deps.askConnect === undefined) return timeoutMs
+    const { host, port } = (payload ?? {}) as { host?: unknown, port?: unknown }
+    if (typeof host !== 'string' || typeof port !== 'number') return timeoutMs
+    const started = Date.now()
+    const limited = Number.isFinite(timeoutMs) && timeoutMs > 0
+    await deps.askConnect(host, port, limited ? AbortSignal.any([ended.signal, AbortSignal.timeout(timeoutMs)]) : ended.signal)
+    return limited ? Math.max(1, timeoutMs - (Date.now() - started)) : timeoutMs
+  }
+
   return {
     handle: async (event, envelope) => {
       if (!isRequestEnvelope(envelope)) return { id: envelopeId(envelope), ok: false, code: 'invalid', message: 'malformed request envelope' }
@@ -119,7 +139,8 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       if (OPENS.has(method) && !deps.runs()) return { id: envelope.id, ok: false, code: 'denied', message: 'this integration is off' }
       if (!(await admitControlCall(deps.limiter, principal, method))) return { id: envelope.id, ok: false, code: 'limit', message: 'this integration is calling too frequently; wait and retry' }
       try {
-        return { id: envelope.id, ok: true, result: await run(event, method as NetControlMethod, envelope.id, envelope.payload, envelope.timeoutMs) }
+        const budget = await askedFirst(method, envelope.payload, envelope.timeoutMs)
+        return { id: envelope.id, ok: true, result: await run(event, method as NetControlMethod, envelope.id, envelope.payload, budget) }
       } catch (error) {
         const code = (error as { code?: unknown } | null)?.code
         if (code === undefined) deps.log?.(`[integration-host] a net request failed: ${String(error)}`)
