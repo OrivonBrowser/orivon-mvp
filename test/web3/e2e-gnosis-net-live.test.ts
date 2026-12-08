@@ -47,9 +47,7 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
       appPath: '.',
       env: {
         ORIVON_ETH_LIGHT_CLIENT: 'on',
-        // The seam makes the test build ask no beacon server unless this says so; the test networks' and Gnosis Chain's checkpoints are the ones it opts in.
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-        ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1',
         ...(dir === undefined ? {} : { ORIVON_GNOSIS_LIGHT_CLIENT_DIR: dir })
       }
     })

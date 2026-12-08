@@ -2,7 +2,7 @@
 // its health, its grants (a mandatory one labelled, an optional one a switch), what it uses from the browser and the provider
 // the person gave it alone, the sites that use it, its update, and 'Allow in private windows', which is off for an installed
 // integration, settable in a normal window only and kept across a relaunch. A built-in has the same page with a switch and no
-// Remove, and a node Orivon runs has Restart. Two providers of the Ethereum code are added through the dev hook, one for each of the
+// Remove. Two providers of the Ethereum code are added through the dev hook, one for each of the
 // two nodes the spec seeds, so an override changes who answers the integration's calls and nobody else's.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
@@ -39,8 +39,8 @@ const DESK_PRINCIPAL = integrationPrincipal(SITE, 'desk') ?? ''
 // Core ships no Ethereum node (the light client is the row of its own package, which the e2e build does not install), so the first node that works is the browser's default.
 const FIRST: NewBuiltIn = { ...builtIn('First node', 'network-node', READ), provides: [READ] }
 const SPARE: NewBuiltIn = { ...builtIn('Spare node', 'network-node', READ), provides: [READ] }
-/** A built-in network node whose page these cases read: Gnosis Chain's light client, the one built-in node left that answers a chain. */
-const BUILT_IN_NODE = 'builtin:gnosis-light-client'
+/** A built-in network node whose page these cases read: the first node. */
+const BUILT_IN_NODE = 'builtin:first-node'
 const BUILT_INS: readonly NewBuiltIn[] = [...ALL_BUILT_INS, FIRST, SPARE]
 const RAN = { passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: Date.UTC(2026, 9, 3) }
 
@@ -326,16 +326,16 @@ it('says why Orivon turned an integration off, and gives it no switch and no way
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('gives a built-in the same page with its switch and no Remove, the sites that use it, and Restart for a node Orivon runs', async () => {
+it('gives a built-in the same page with its switch and no Remove, and the sites that use it', async () => {
   const { app, chrome } = await launch()
   try {
     await registerBareSite(app, 'https://used.example', 'used')
     expect(await app.evaluate(() => (globalThis as unknown as { __orivonDevGrantCode?: unknown }).__orivonDevGrantCode !== undefined)).toBe(true)
     expect(await grantCode(app, 'https://used.example', READ, ['read'])).toEqual(['read'])
     const page = await openEntry(app, chrome, BUILT_IN_NODE)
-    expect(await page.locator('h2.type-title').textContent()).toBe('Gnosis Chain light client')
+    expect(await page.locator('h2.type-title').textContent()).toBe('First node')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
-    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', 'GNOSIS_NET_0_1_READONLY', 'GNOSIS_NET_0_1'])
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ])
     expect(await page.locator('#section-provides .connection').textContent()).toMatch(/^Integration L\d · Orivon$/)
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)
@@ -348,16 +348,8 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await box.isChecked()).toBe(true)
     expect(await page.locator('#section-private-windows').textContent()).toContain('Orivon runs it there too.')
 
-    // A node Orivon runs on this computer can be restarted from its page.
-    const restart = page.locator('#section-health').getByRole('button', { name: 'Restart' })
-    expect(await restart.count()).toBe(1)
-    await restart.click()
-    expect(await waitFor(async () => (await restart.count()) === 1)).toBe(true)
-
-    // The sites that use a built-in are the ones holding a code grant it answers: the Gnosis light client answers no Ethereum code, the first node does.
-    const first = await openEntry(app, chrome, 'builtin:first-node')
-    expect(await first.locator('.entry-origin').textContent()).toBe('Built in')
-    expect(await waitFor(async () => (await texts(first, '#section-used-by .entry-site-name')).join() === 'used.example')).toBe(true)
+    // The sites that use a built-in are the ones holding a code grant it answers: the first node answers the Ethereum read the site holds.
+    expect(await waitFor(async () => (await texts(page, '#section-used-by .entry-site-name')).join() === 'used.example')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
