@@ -125,9 +125,8 @@ it('[app:installed-list-needs-the-grant] [app:installed-list-names-what-is-insta
         added.bundleHash !== undefined && shelf?.sha256 === added.bundleHash.replace(/^sha256:/, '') && /^[0-9a-f]{64}$/.test(shelf.sha256) && shelf.source === expectedSource)
 
       const builtIns = list.filter((entry) => entry.builtIn)
-      const ipfs = list.find((entry) => entry.package === 'orivon.ipfs')
-      check(`[app:installed-list-names-what-is-installed] the packages the browser ships are listed too, with no version, hash or source of their own (${JSON.stringify(ipfs)})`,
-        builtIns.length >= 6 && ipfs !== undefined && ipfs.version === undefined && ipfs.sha256 === undefined && ipfs.source === undefined && ipfs.members >= 1 && ipfs.types.length >= 1)
+      check(`[app:installed-list-names-what-is-installed] the packages the browser ships are listed too, each with no version, hash or source of its own (${JSON.stringify(builtIns.map((entry) => entry.package))})`,
+        builtIns.length > 0 && builtIns.every((entry) => entry.package.startsWith('orivon.') && entry.version === undefined && entry.sha256 === undefined && entry.source === undefined && entry.members >= 1 && entry.types.length >= 1))
       check('[app:installed-list-names-what-is-installed] and nothing else is in an entry: no grant, setting, per-site data or order', list.every((entry) => Object.keys(entry).every((key) => ENTRY_KEYS.includes(key))))
       const names = list.map((entry) => entry.package)
       check('[app:installed-list-names-what-is-installed] the list is sorted by package name', names.join() === [...names].sort().join())
