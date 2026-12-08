@@ -82,7 +82,7 @@ async function openHeliosPage (app: ElectronApplication): Promise<Page> {
   let drawn: Page | undefined
   await waitFor(() => { drawn = drawnPage(app, HELIOS_PAGE_URL); return drawn !== undefined }, 30_000)
   if (drawn === undefined) throw new Error('the Helios package page was not drawn')
-  await drawn.waitForSelector('#servers')
+  await drawn.waitForSelector('#ethereum-servers')
   return drawn
 }
 
@@ -114,16 +114,16 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
 
       // The package's page: choose Your own servers, then give the fixtures' addresses.
       const page = await openHeliosPage(app)
-      check('the fields for the addresses are hidden while Orivon\'s servers are chosen', await page.locator('#own').isHidden())
-      await page.locator('input[name="choice"][value="custom"]').check()
-      await page.waitForSelector('#own', { state: 'visible' })
-      await page.locator('#rpcs').fill(fixture.address)
-      await page.locator('#beacon').fill(beacon.address)
-      await page.locator('#servers button[type="submit"]').click()
+      check('the fields for the addresses are hidden while Orivon\'s servers are chosen', await page.locator('#ethereum-own').isHidden())
+      await page.locator('input[name="ethereum-choice"][value="custom"]').check()
+      await page.waitForSelector('#ethereum-own', { state: 'visible' })
+      await page.locator('#ethereum-rpcs').fill(fixture.address)
+      await page.locator('#ethereum-beacon').fill(beacon.address)
+      await page.locator('#ethereum-servers button[type="submit"]').click()
       const masked = `127.0.0.1:${String(fixture.port)}/${MASK}`
       const beaconMasked = `127.0.0.1:${String(beacon.port)}/${MASK}`
       let saved = ''
-      const listed = await waitFor(async () => { saved = (await page.locator('#saved').textContent()) ?? ''; return saved.includes(masked) && saved.includes(beaconMasked) }, 15_000)
+      const listed = await waitFor(async () => { saved = (await page.locator('#ethereum-saved').textContent()) ?? ''; return saved.includes(masked) && saved.includes(beaconMasked) }, 15_000)
       check(`the page says what it asks, masked, with no key (${saved})`, listed && !saved.includes(KEY))
 
       // Opening a .eth name makes the first call of the package's codes: the client starts on the person's server, whose chain id is asked on the key path.
@@ -146,9 +146,9 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       const before = fixture.paths.length
       const beaconBefore = beacon.paths.length
       const again = await openHeliosPage(app)
-      await again.locator('input[name="choice"][value="orivon"]').check()
-      await again.locator('#servers button[type="submit"]').click()
-      const cleared = await waitFor(async () => ((await again.locator('#saved').textContent()) ?? '') === '', 15_000)
+      await again.locator('input[name="ethereum-choice"][value="orivon"]').check()
+      await again.locator('#ethereum-servers button[type="submit"]').click()
+      const cleared = await waitFor(async () => ((await again.locator('#ethereum-saved').textContent()) ?? '') === '', 15_000)
       check('the page no longer says it asks the person\'s servers', cleared)
       await openEthAddress(app, 'orivon-servers.eth')
       await delay(ABSENCE_SETTLE_MS)
