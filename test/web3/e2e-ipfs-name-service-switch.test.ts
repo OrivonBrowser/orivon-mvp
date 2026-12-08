@@ -3,12 +3,11 @@
 // site loads; with the switch off the key reaches nothing but the node, the tab offers the public gateways in place of the site, and not one request reaches the service; with it on again the next
 // load asks it again, in the same run, so the page reads the switch at each load.
 import { afterAll, expect, it } from 'vitest'
-import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { everyDeclaredNameEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { openPackagePage } from '../support/package-gui-support.js'
+import { setLookupSwitch } from './lookup-switch-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 14 + APP_CLOSE_RACE_MS + 180_000
 const SITES = {
@@ -20,18 +19,6 @@ const SITES = {
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-type Bridge = { orivonInternal: { request: (domain: string, command: unknown) => Promise<{ view?: { lookupService?: boolean } }> } }
-
-/** Presses the lookup-service switch on the package's page to `on`, and waits until the browser holds that value. */
-async function setSwitch (running: Parameters<typeof openPackagePage>[0], chrome: Page, on: boolean): Promise<void> {
-  const page = await openPackagePage(running, chrome, 'orivon.ipfs')
-  const control = page.locator('#node-lookup-switch')
-  await control.waitFor({ state: 'attached', timeout: 30_000 })
-  if ((await control.isChecked()) !== on) await control.evaluate((input) => { (input as HTMLInputElement).click() })
-  const held = async (): Promise<boolean | undefined> => (await page.evaluate(async () => await (window as unknown as Bridge).orivonInternal.request('nodeSettings', { type: 'view' }))).view?.lookupService
-  expect(await waitFor(async () => await held() === on, 20_000)).toBe(true)
-}
 
 it('[ipfs-name-service-switch] asks the name service for an IPNS record only while the lookup-service switch is on, read at each load', async () => {
   await runPhase('ipfs-name-service-switch', async (check) => {
@@ -66,7 +53,7 @@ it('[ipfs-name-service-switch] asks the name service for an IPNS record only whi
       expect(loaded.ok).toBe(true)
 
       // The switch is turned off on the package's page: the next load asks the node alone, which has no record, so the tab offers the public gateways and nothing reaches the service.
-      await setSwitch(running, chrome, false)
+      await setLookupSwitch(running, chrome, false)
       const before = service.requests.length
       await clickAddressBarRetrying(chrome, 'ipfs://second.eth/')
       let text = ''
@@ -82,7 +69,7 @@ it('[ipfs-name-service-switch] asks the name service for an IPNS record only whi
       expect(service.requests.length).toBe(before)
 
       // On again, in the same run: the next load asks the service.
-      await setSwitch(running, chrome, true)
+      await setLookupSwitch(running, chrome, true)
       await clickAddressBarRetrying(chrome, 'ipfs://third.eth/')
       const again = await waitForTab(chrome, { address: 'ipfs://third.eth/', title: 'name service third' }, 60_000)
       check(`with the switch on again the site loads (${JSON.stringify(again.info)})`, again.ok)
