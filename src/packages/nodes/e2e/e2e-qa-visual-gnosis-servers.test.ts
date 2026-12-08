@@ -1,9 +1,8 @@
 // Visual QA of the Gnosis Chain server rows in Settings > Web3, in light and in dark, audited, compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the choice on its own while Orivon's servers are
 // asked; Your own servers with an execution address and a beacon address listed, their keys hidden; and the execution list refusing an address in
-// the validator's words. Nothing reads the chain, so nothing is asked of any server. The release's checkpoint is taken to be the same age in every run, so
-// the row that names it reads the same whatever the date, and the same picture an hour later is checked; the row that changes from run to run (the ports of the
-// nodes on this computer) is left out of the comparison, and so is the checkpoint's row, which was recorded before its age was still.
+// the validator's words. Nothing reads the chain, so nothing is asked of any server. The page reads the same
+// whatever the date, and the same picture an hour later is checked; the row that changes from run to run (the ports of the nodes on this computer) is left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -27,9 +26,6 @@ const OWN_SERVERS = {
   'web3.gnosisBeacon': 'https://beacon.gnosis.example/FAKE-KEY-0123456789abcdef'
 }
 
-/** A test build takes the release's own checkpoint to be this many days old, whenever the run is: the row that names its age reads "12 hours" on every date. */
-const STILL_CHECKPOINT = { ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS: '0.5' }
-
 const AN_HOUR_MS = 3_600_000
 
 /**
@@ -48,24 +44,21 @@ async function boxOf (settings: Page, row: string): Promise<Rect> {
   return boxes[0] as Rect
 }
 
-/** The words of the checkpoint's row once the page has them, and the page as it is drawn. */
-async function checkpointRow (app: ElectronApplication, settings: Page): Promise<{ words: string, picture: Buffer, servers: Rect }> {
-  const rowWords = async (): Promise<string> => ((await settings.locator('#row-web3-checkpoint').textContent()) ?? '').trim()
-  await waitFor(async () => (await rowWords()).includes('Checkpoint '))
+/** The page as it is drawn once the row of the servers the browser asks holds its words, and where that row is. */
+async function serversRow (app: ElectronApplication, settings: Page): Promise<{ picture: Buffer, servers: Rect }> {
   await repaintWindow(app, settings)
   const box = await boxOf(settings, 'web3-servers')
-  return { words: await rowWords(), picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
+  return { picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
 }
 
-/** Moves the main process's clock on by an hour, opens the page again, and says whether the row and the whole page read as they did before. */
+/** Moves the main process's clock on by an hour, opens the page again, and says whether the whole page reads as it did before. */
 async function sameAnHourLater (check: Check, name: string, app: ElectronApplication, settings: Page): Promise<void> {
-  const before = await checkpointRow(app, settings)
+  const before = await serversRow(app, settings)
   await app.evaluate((_electron, ms) => { const real = Date.now; Date.now = () => real() + ms }, AN_HOUR_MS)
   await settings.reload()
   await settings.waitForSelector('#row-web3-gnosis-servers select')
   await showRows(settings)
-  const after = await checkpointRow(app, settings)
-  check(`the checkpoint row reads the same an hour later (${before.words} / ${after.words})`, before.words === after.words && before.words.includes('Checkpoint 12 hours old, shipped with this release.'))
+  const after = await serversRow(app, settings)
   await checkSamePicture(check, `${name}: and the page is the same picture, pixel for pixel, but for the row of the nodes' ports`, before.picture, after.picture, [before.servers])
 }
 
@@ -99,7 +92,7 @@ async function showRows (settings: Page): Promise<void> {
 
 for (const scheme of SCHEMES) {
   it(`Settings > Web3 shows the Gnosis Chain choice on its own while Orivon's servers are asked (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, env: STILL_CHECKPOINT })
+    const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual state of the Gnosis Chain choice', async (check) => {
         const settings = await openSettings(app, chrome, '/web3')
@@ -110,7 +103,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `settings-web3-gnosis-servers-orivon-${scheme}`, {
           expected: 'orivon://settings/web3 is open with the row "Gnosis Chain servers" at the top of the page: its help text, which says Orivon\'s servers are the ones asked by default, that with your own they are asked instead and Orivon\'s are not tried when yours fail, that every answer is still checked on this computer, what a server learns, that a server of this computer or a home network is reached directly, that a private window through Nym always uses Orivon\'s servers, and that a change applies at once; on the right a select reading "Orivon\'s servers". No list and no field is drawn under it. The rows "Where it started from", "What the servers learn" and "Servers it asks" follow.',
           action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Gnosis Chain servers row to the top.',
-          ignore: [await rectOf(app, settings, 'web3-checkpoint'), await rectOf(app, settings, 'web3-servers')]
+          ignore: [await rectOf(app, settings, 'web3-servers')]
         })
         await sameAnHourLater(check, `settings-web3-gnosis-servers-orivon-${scheme}`, app, settings)
       })
@@ -122,7 +115,6 @@ for (const scheme of SCHEMES) {
   it(`Settings > Web3 lists the person's own Gnosis Chain servers with their keys hidden, and the list refuses a bad address in words (${scheme})`, async () => {
     const { app, chrome } = await launchShell({
       scheme,
-      env: STILL_CHECKPOINT,
       seedProfile: async (dir: string) => {
         await mkdir(dir, { recursive: true })
         await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: OWN_SERVERS }))
@@ -140,7 +132,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `settings-web3-gnosis-servers-own-${scheme}`, {
           expected: 'orivon://settings/web3 is open with three rows at the top of the page. "Gnosis Chain servers" has a select reading "Your own servers". "Your Gnosis Chain servers" has its help (up to four addresses, asked in the order listed) and, under a field with an Add button, a list of two addresses: "https://rpc.gnosis.example/••••" and "http://192.168.1.20:8545", each with a remove button at its right. "Your Gnosis Chain beacon server" has its help (optional, the one server asked for a checkpoint) and a field that is disabled with the placeholder "Remove the address to add another", above one listed address "https://beacon.gnosis.example/••••". The word FAKE-KEY appears nowhere.',
           action: 'Opened orivon://settings/web3 on a profile saved with Your own servers, two execution addresses and a beacon address, and scrolled the Gnosis Chain servers row to the top.',
-          ignore: [await rectOf(app, settings, 'web3-checkpoint'), await rectOf(app, settings, 'web3-servers')]
+          ignore: [await rectOf(app, settings, 'web3-servers')]
         }, TALL)
 
         await settings.locator('#row-web3-gnosis-rpcs input.host-list-field').fill('ftp://gnosis.example/key')
@@ -150,7 +142,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `settings-web3-gnosis-servers-refused-${scheme}`, {
           expected: 'The same page and rows as the previous state, with the field of "Your Gnosis Chain servers" holding "ftp://gnosis.example/key" and, under it and above the list, one line in the error colour reading "An address starts with https://, or http:// for a computer of yours." The list still holds the same two addresses. No other row changed.',
           action: 'Typed ftp://gnosis.example/key into the execution list\'s field and pressed Add.',
-          ignore: [await rectOf(app, settings, 'web3-checkpoint'), await rectOf(app, settings, 'web3-servers')]
+          ignore: [await rectOf(app, settings, 'web3-servers')]
         }, TALL)
       })
     } finally {

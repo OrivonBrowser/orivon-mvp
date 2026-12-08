@@ -36,9 +36,6 @@ const PAGE_QUESTION_ORIGIN: Rect = { x: 190, y: 78, width: 240, height: 20 }
 /** The site popup's header, which names the fixture's origin and so its port. */
 const SITE_INFO_ORIGIN_LINE: Rect = { x: 224, y: 86, width: 220, height: 22 }
 
-/** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
-const CHECKPOINT_AGE: Rect = { x: 700, y: 586, width: 440, height: 24 }
-
 const MANIFEST = JSON.stringify({
   orivonApiVersion: 0,
   id: 'app.orivon.fixture.visual-consent',
@@ -738,8 +735,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         check('the key and the site\'s Web2 pill stay away from a Settings page, which shows the Web3 / Web2 switch and the tunnel button instead', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()) && await chrome.locator('#search-mode').isVisible() && await chrome.locator('#tunnel-btn').isVisible())
         await state(check, app, `settings-web3-${scheme}`, {
           expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. No row for the Ethereum light client is drawn: no switch, no state line and no server list, because the Ethereum light client\'s own page holds them. No key button sits in the address field; the Web3 / Web2 switch and the tunnel button are at its right end.',
-          action: 'Opened orivon://settings/web3.',
-          ignore: [CHECKPOINT_AGE]
+          action: 'Opened orivon://settings/web3.'
         })
 
         const profiles = await openInternal(app, chrome, 'profiles')

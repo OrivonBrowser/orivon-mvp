@@ -3,11 +3,10 @@
 **What lives here.** What the main process does for every host a protocol serves (`.eth` names,
 `ipfs://` addresses): the resolver rules that send them to the verifier's loopback port, the
 certificate check each session applies, starting and restarting the verifier host (and what a request waits for until it listens)
-([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), the light client's
-checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
+([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), Gnosis Chain's light client (its servers and the checkpoint each of its starts fetches from two beacon servers that agree, [`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
 host verified between runs (IPNS sequences and what each name is shown under), the per-site partition stamp and the person's choice of where each site loads from (and the hold on a site that holds a broad grant, below), the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts), and [`nested-space.ts`](nested-space.ts) for a call an integration makes inside a site's call), the gateway proxy check, the answers to the requests the host hands the shell for a host the shell serves from a copy it keeps ([`shell-responder.ts`](shell-responder.ts), [`shell-serves.ts`](shell-serves.ts)), what the host is told of each local node ([`node-notices.ts`](node-notices.ts)), the addresses it is given for a CCIP-Read check while the name relay runs ([`address-lookup.ts`](address-lookup.ts): the relay's lookup, or none to say the host looks the name up itself), and the
-wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
-Which Ethereum servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) decides from the three settings, which [`chain-servers.ts`](chain-servers.ts) reads for each chain and notes the addresses of for the log and report scrub; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it).
+wording of the status and a name's evidence for Settings and the site-info popover, and Gnosis Chain's light client's failures and syncs as lines of the main process's log, where a bug report finds them. The Ethereum light client is a package's integration: its state, servers and checkpoint are its row's and page's, and this folder keeps none of them.
+Which Gnosis Chain servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) decides from the three settings, which [`chain-servers.ts`](chain-servers.ts) reads; it also notes the addresses of the Ethereum servers an earlier version kept in the settings, until the Ethereum package carries them, for the log and report scrub; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it).
 Sepolia and Hoodi are read by the Ethereum package's page, not by the host: the codes `SEPOLIA_NET_0_1` and `HOODI_NET_0_1` are `browserOnly`, and the wallet and the payments ask them only while Settings > Developer > "Ethereum test networks in the wallet" (`developer.ethTestnets`, off as it starts) is on, so the setting is theirs and this folder reads none of it. What stays here is what a test network's client starts from: the servers in `TESTNET_ENDPOINTS` in `endpoints.ts`, and the checkpoint the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`, made by `scripts/data/refresh-eth-checkpoint.mjs --network <name> --write`), which the package's page reads. A read that names a test network of the host is answered `unavailable` (`verifier-host/service.ts`). `test-seam.ts` accepts `ORIVON_TEST_ETH_RPC=<mainnet>,sepolia=<origin>` and keeps only mainnet's origin for the host (a test build's router takes a test network's node from `ORIVON_TEST_NODE_RPC`, `test/support/fixture-nodes-env.mjs`), and exposes `ethRpc(network, method, params)` for a spec to ask the host.
 The sources that integrations the person installed brought, and that load a name by asking a server, are held by [`installed-sources.ts`](installed-sources.ts): it reads them from the registry when a host is built, and remembers which set that host was built with, so that only a source added, taken away or pointed elsewhere restarts it.
 The person can switch the light client off in its row or the Available networks popup (`web3.nodeLightClient`, read at each
@@ -71,9 +70,8 @@ same one), the whole attempt takes at most 20 s, and the time
 is within the clock's tolerance and the age limit); `scripts/data/refresh-eth-checkpoint.mjs`
 applies the same rule when a release's checkpoint is chosen. A script cannot import TypeScript, so
 `scripts/data/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares verdicts and server
-lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
-([`host-config.ts`](host-config.ts)'s `buildHostConfig`), and requests held for the host count their time to start from its end
-(`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
+lists. A change to either rule is a change to both. Gnosis Chain's client takes its checkpoint by the same rule at each of its starts
+([`gnosis-checkpoint.ts`](gnosis-checkpoint.ts)), and the Ethereum package's page when it starts a client.
 
 **A source that runs as a page is asked for the host, by name** ([`gather-answerer.ts`](gather-answerer.ts)). The host posts `gather-call` (the row, the party it is for, the key of the profile space, the deadline and
 one of `mount`, `read` and `report`), and `createGatherAnswerer` answers it through `StandardRouter.callInternal` as `internal:verifier`, on behalf of that party, to the provider of that row alone. The party is `load of <name>` for a load, or `fetch for <host>` for a page's fetch of a record (`verifierRecordFetch`, answered by the core provider `builtin-providers/data-fetch.ts`): the router meters the calls of each party in a bucket of its own, so one page cannot spend what another's fetch needs. It answers only
@@ -82,16 +80,6 @@ to for this load is on the list. A mount id is the source's own choice, so it is
 read or report under any other of the three is `denied` with nobody asked; a source that hands one id to a mount in two spaces is refused for the second. A router failure maps through `GATHER_FAILURES` and anything else
 reaches the host as `unavailable`, with none of its words. The router's budget for the code is sized to a load (`BURST_BY_CODE` in `standards/standard-router.ts`): a site of 150 files and a file of 80 MiB in ranges of 1 MiB both
 fit before it refills.
-
-**A checkpoint the beacon server answers 404 to is given up at once, not when it ages out.** The light client fails with
-"could not fetch bootstrap ... status: 404" when the consensus server serves no bootstrap for the root it was given, and
-retries the same root for ever. The host classifies that failure where it happens (`helios-errors.ts`'s
-`bootstrapMissing`) and sends it as the `bootstrapMissing` field of its failed status; `CheckpointRenewal`'s
-`recoverUnserved` then holds the root `chooseForStart` recorded as not to be chosen again in this run, renews with the rule
-above (within the wait after a failed attempt, that failure stands; an attempt that leaves no usable checkpoint is a failed
-one) and, if the host is running and was started with another root, puts it to sleep and starts it again, so its
-configuration is built with the new checkpoint. The stored checkpoint outranks the release's from then on, so the next
-run starts from it.
 
 **A top-level-domain name is shown by the source its records were tried on, and as the bare name until one is known.**
 The host posts `name-scheme` as soon as a row is chosen for a name's records, before any content is fetched, and again if
@@ -469,16 +457,10 @@ words it: the files that were the same, the second source and the first path tha
 or that the site has no second source. Each is also a `Cross-check` row of the evidence.
 
 **The person's servers replace Orivon's field by field, and nothing falls back.** A custom choice with an empty field keeps
-Orivon's for that field (`eth-servers.ts`'s `effectiveEthServers`). The checkpoint renewal still asks Orivon's two beacon
-servers for the finalized head and for each block root, so a block that only the person's server vouches for is never used;
-the person's beacon server is asked for the block root at the slot and for the bootstrap (`CheckpointRenewal`'s
-`consensusRpc`), and the roots recorded as unserved are forgotten when that server changes. The status page says what to
-do about a failure (`status-view.ts`'s `OWN_FAILED`, never an address) only when the host puts the failure on the
-person's servers (the `ownServersFailed` field of its failed status: every execution server they named is in trouble or
-none is mainnet, or their beacon server did not give the bootstrap). A clock that is behind, one of Orivon's servers
-failing beside a server of theirs, and a failure the host cannot place get the reason alone. A change to the servers
-puts a running host to sleep only while the light client is on, since a host started without one holds no servers
-(`verifier-subsystem.ts`'s `ethServersChanged`).
+Orivon's for that field (`eth-servers.ts`'s `effectiveGnosisServers`). Gnosis Chain's checkpoint is fetched from the beacon servers it asks, or from
+the person's beacon server alone when they named one (`gnosis-checkpoint.ts`), so a block that only the person's server vouches for is the one it starts from.
+A change to the servers puts a running host to sleep only when it changes the servers a request would go to
+(`light-client-switches.ts`'s `gnosisServersChanged`). The Ethereum servers are the Ethereum package's: a change to the earlier settings does nothing here but note their addresses for the scrub.
 
 **A line from an installed resolver or source is forwarded only while the call that asked for it is open.** The code-call and gather
 answerers give the call a place for its lines only when the host said it has a step to put them on (`progress: true`), and send each
