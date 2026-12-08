@@ -1,5 +1,5 @@
 // Gnosis Chain's light client: the Helios package Orivon builds from its own fork (a `wasm-bindgen` package for the web). The Helios package's page loads its glue
-// and WebAssembly (`src/packages/helios/integration/gnosis-build.ts`) and starts the client through `startGnosisClient`; this file holds what it shares with the host:
+// and WebAssembly from its own packet and starts the client through `startGnosisClient`; this file holds what it shares with the host:
 // `GnosisProvider`, the few lines of Helios's own that turn an EIP-1193 request into a call of the client, so no dependency of the npm package is needed.
 
 import { PinMismatch } from '../../local-node/pinned-file.js'

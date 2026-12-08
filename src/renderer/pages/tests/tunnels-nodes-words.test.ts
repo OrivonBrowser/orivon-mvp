@@ -10,7 +10,7 @@ const help = (): string => ((tunnels.rows.find((row: Row) => row.id === 'route-n
 describe('the words of the switch that runs the network nodes through the tunnel', () => {
   it('says that a website tunnelled by itself keeps its .eth names on its own tunnel, with the switch off or on', () => {
     expect(help()).toContain('A website you tunnel by itself is never served from a node that connects directly')
-    expect(help()).toContain('its .eth names are asked on its own tunnel')
+    expect(help()).toContain('its .eth names and the chains it reads are asked on its own tunnel')
     expect(help()).toContain('whatever this says')
   })
 
