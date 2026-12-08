@@ -235,6 +235,32 @@ describe('GatewayPool.refuse', () => {
     now += 30_001
     expect(local.forgedAbout('one')).toBe(false)
   })
+
+  it('says every gateway sits out for a resource only while each one left is out for that very resource', () => {
+    let now = 1_000
+    const pool = new GatewayPool([A, B], 4, () => now, { lieQuarantineMs: 30_000 })
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false)
+    pool.refuse(A, 'one')
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false) // B is still asked
+    pool.refuse(B, 'two')
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false) // B sits out for another resource, and may hold this one
+    pool.refuse(B, 'one')
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(true)
+    expect(pool.everyGatewaySitsOutFor('two')).toBe(false)
+    now += 30_001
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false)
+  })
+
+  it('does not say it of a gateway that cools for any other reason', () => {
+    const now = 1_000
+    const pool = new GatewayPool([A, B], 4, () => now)
+    pool.drop(A, 'one')
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false) // B is not out at all
+    pool.quarantine(B, 30_000)
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false) // B sits out, but not for this resource
+    pool.drop(B, 'one')
+    expect(pool.everyGatewaySitsOutFor('one')).toBe(false) // nobody is left to wait for: the read already ends unverifiable
+  })
 })
 
 describe('askGateway -- a 5xx', () => {

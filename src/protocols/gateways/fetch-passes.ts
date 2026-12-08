@@ -119,6 +119,8 @@ export async function fetchAcrossGateways<T> (
     const candidates = deps.pool.candidates()
     if (candidates.length === 0) {
       if (deps.pool.usable().length === 0) break
+      // The gateways left all forged this very resource and sit out for it: their quarantine is not waited out to be told what the first read was told, and the read ends `unverifiable` below.
+      if (deps.resource !== undefined && deps.pool.everyGatewaySitsOutFor(deps.resource)) break
       cooldownWaits++
       if (cooldownWaits > MAX_COOLDOWN_WAITS) break
       const waitMs = (deps.pool.nextReadyAt() ?? deps.pool.now()) - deps.pool.now()

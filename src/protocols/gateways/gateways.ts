@@ -143,6 +143,19 @@ export class GatewayPool {
     return false
   }
 
+  /**
+   * Whether every gateway still in use sent bytes that failed the check of `resource` and sits out for it now. A read of it has nobody left to ask but gateways just caught forging it, so
+   * waiting for one to come back is waiting to be told what the first read was told: it ends `unverifiable` at once. A gateway cooling for any other reason, or one that forged another
+   * resource, is still waited for.
+   */
+  everyGatewaySitsOutFor (resource: string): boolean {
+    const by = this.forged.get(resource)
+    if (by === undefined) return false
+    const now = this.clock()
+    const usable = this.usable()
+    return usable.length > 0 && usable.every((gateway) => (by.get(gateway) ?? 0) > now)
+  }
+
   /** `resource` passed its check: that a gateway failed it once says nothing of a later read that finds no gateway to answer. */
   verified (resource: string): void {
     this.forged.delete(resource)
