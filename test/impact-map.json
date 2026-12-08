@@ -39,7 +39,7 @@
     { "prefix": "src/packages/web3/client", "run": ["web3", "packages/web3"] },
     { "prefix": "src/packages/web3/integration", "run": ["web3", "integrations", "packages/web3"] },
     { "prefix": "src/packages/web3/main", "run": ["@core", "web3", "integrations", "packages/web3"] },
-    { "prefix": "src/packages/nodes", "run": ["@core", "web3", "integrations", "packages/nodes"] },
+    { "prefix": "src/packages/nodes", "run": ["@core", "web3", "integrations"] },
     { "prefix": "src/packages/thorchain", "run": ["@core", "web3", "integrations"] },
     { "prefix": "src/protocols", "run": ["web3"] },
     { "prefix": "src/protocols/verifier-host", "run": ["web3", "integrations"] },
