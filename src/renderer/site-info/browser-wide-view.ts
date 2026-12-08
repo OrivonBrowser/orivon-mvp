@@ -36,7 +36,7 @@ export function renderPanelTabs (selected: Panel, names: PanelNames, onSelect: (
   return list
 }
 
-/** The switch for the IPFS and Swarm nodes, drawn like a tunnel's row without the logo. */
+/** The switch for the nodes that run on this computer, drawn like a tunnel's row without the logo. */
 export function renderNodes (nodes: NodesModel, onToggle: (next: boolean) => void): HTMLElement {
   const control = createSwitch(nodes.on, nodes.disabled, onToggle)
   control.id = 'tunnel-switch-nodes'

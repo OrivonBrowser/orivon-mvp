@@ -47,7 +47,7 @@ export interface LevelFact {
 
 /** What the browser knows that the registry's rows do not say. */
 export interface DetailFacts {
-  /** The module title of a code ("Ethereum network"), or undefined for one nothing here describes. */
+  /** The module title of a code ("Alpha network"), or undefined for one nothing here describes. */
   readonly titleOf: (code: string) => string | undefined
   /** The icon a code's rows are drawn with, as the site-info popup draws a site's rows of it; the network's when this is not given. */
   readonly iconOf?: (code: string) => CodeIcon
@@ -114,17 +114,17 @@ export interface DetailGrant {
 export type DetailOption = UseOption
 
 export interface DetailUseGroup extends UseGroupRow {
-  /** The row's words as the site-info popup words a site's row of the same group: the module's title and the group, "Ethereum network (read)". */
+  /** The row's words as the site-info popup words a site's row of the same group: the module's title and the group, "Alpha network (read)". */
   readonly rowWords: string
 }
 
 export interface DetailUse {
   readonly code: string
-  /** The module's title ("Ethereum network"), or the code itself when no module describes it. */
+  /** The module's title ("Alpha network"), or the code itself when no module describes it. */
   readonly title: string
   /** The glyph of the code's rows. */
   readonly icon: CodeIcon
-  /** "Ethereum network (read)": the module's title and the groups the person granted. */
+  /** "Alpha network (read)": the module's title and the groups the person granted. */
   readonly words: string
   readonly optional: boolean
   readonly why?: string

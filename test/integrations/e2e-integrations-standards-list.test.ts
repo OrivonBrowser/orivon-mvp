@@ -6,7 +6,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-standards-list.test.ts
 import type { Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { GROUP_OF_CODE } from '../../src/renderer/pages/integrations/standards-model.js'
+import { groupOfModule } from '../../src/renderer/pages/integrations/standards-model.js'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { openIntegrations, pressSwitch } from '../support/integrations-page-support.js'
@@ -16,8 +16,8 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const OFFICIAL = OFFICIAL_MODULES.length
-/** How many codes the page groups under Money: the table the page draws its group cards from, which its own unit test holds to the build's official modules. */
-const MONEY = Object.values(GROUP_OF_CODE).filter((group) => group === 'Money').length
+/** How many codes the page groups under Money: the section each official module falls in, by the rule the page draws its group cards with. */
+const MONEY = OFFICIAL_MODULES.filter((module) => groupOfModule(module) === 'Money').length
 const rowOf = (page: Page, code: string): Locator => page.locator('.std-row').filter({ has: page.locator('.std-cd', { hasText: new RegExp(`^${code}$`) }) })
 const codes = async (page: Page): Promise<string[]> => await page.locator('.std-row .std-cd').allTextContents()
 const shownCount = async (page: Page): Promise<string> => (await page.locator('.std-n').textContent()) ?? ''

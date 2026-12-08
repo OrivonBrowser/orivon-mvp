@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserTunnel, SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
-import { BROWSER_FAILED, BROWSER_LABEL, BROWSER_PROMPT, NODES_LABEL, NODES_LINE, asksBeforeBrowser, browserListModel, firstPanelLabel, initialPanel, keptWords } from '../site-info/browser-wide-model.js'
+import { BROWSER_FAILED, BROWSER_LABEL, BROWSER_PROMPT, NODES_LINE, asksBeforeBrowser, browserListModel, firstPanelLabel, initialPanel, keptWords, nodesLabel } from '../site-info/browser-wide-model.js'
 import { HELD_LINE, NYM_OFF_LINE, PROXY_UNSET_LINE } from '../site-info/tunnels-model.js'
 import { ownRequestsWords, removedTunnelWords } from '../pages/shared/tunnel-words.js'
 
@@ -9,7 +9,8 @@ import { ownRequestsWords, removedTunnelWords } from '../pages/shared/tunnel-wor
 
 const PROXY = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
 const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: PROXY }
-const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, blocked: {}, proxy: PROXY, unreadable: false, tabs: [] }
+const NODES = ['Alpha', 'Beta']
+const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: NODES, blocked: {}, proxy: PROXY, unreadable: false, tabs: [] }
 const base: SiteInfo = {
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false, browserTunnel: browser
@@ -212,10 +213,21 @@ describe('the installed tunnel in the rows of the whole browser\'s tunnel', () =
 })
 
 describe('the switch for the nodes', () => {
-  it('is on the Browser-wide panel only, worded as the owner asked', () => {
-    expect(NODES_LABEL).toBe('Also use for IPFS and Swarm nodes')
+  it('is on the Browser-wide panel only, worded as the owner asked, naming the nodes that run on this computer', () => {
     expect(NODES_LINE).toBe('More private, but pages from these networks load more slowly.')
-    expect(browserListModel(info(), noView).nodes).toMatchObject({ label: NODES_LABEL, line: NODES_LINE })
+    expect(browserListModel(info(), noView).nodes).toMatchObject({ label: 'Also use for Alpha and Beta nodes', line: NODES_LINE })
+  })
+
+  it('names one node, two and three the way a sentence does', () => {
+    expect(nodesLabel(['Alpha'])).toBe('Also use for Alpha node')
+    expect(nodesLabel(['Alpha', 'Beta'])).toBe('Also use for Alpha and Beta nodes')
+    expect(nodesLabel(['Alpha', 'Beta', 'Gamma'])).toBe('Also use for Alpha, Beta and Gamma nodes')
+  })
+
+  it('is not there while no node runs on this computer, since it would switch nothing', () => {
+    const { nodeNames: _omitted, ...bare } = browser
+    expect(browserListModel(info({ browserTunnel: bare }), noView).nodes).toBeNull()
+    expect(browserListModel(info({ browserTunnel: { ...browser, nodeNames: [] } }), noView).nodes).toBeNull()
   })
 
   it('cannot be turned on while no tunnel is on browser-wide, and can still be turned off when it is saved on, because the nodes keep their rule about tunnelled sites then', () => {
