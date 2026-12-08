@@ -202,13 +202,13 @@ function rowLabel (row: string, installed: InstalledRows, host?: string): string
   return (row === 'https' || row === 'http') && host !== undefined ? `${name} (${host})` : name
 }
 
-function failureLine (failure: SourceFailure, installed: InstalledRows): string {
+export function failureLine (failure: SourceFailure, installed: InstalledRows): string {
   const label = rowLabel(failure.source, installed)
   return failure.sourceFault ? `${label} sent data that failed its check` : `${label} could not load it: ${failure.message}`
 }
 
 /** The record a mount loaded: the owner's own, one of the name's text records by its key, or one value of a DNS name's DNSLink. */
-function recordWords (provenance: SiteProvenance, record: RecordType | undefined): string {
+export function recordWords (provenance: SiteProvenance, record: RecordType | undefined): string {
   const named = provenance.pointers.find((step) => step.step === 'contenthash')
   if (named?.step === 'contenthash') {
     if (named.pointer.kind === 'dnslink' && named.pointer.target !== undefined) {
@@ -266,7 +266,7 @@ function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): Lo
 /** The failed lines beyond which the popover's rows stop: the rest stay on `LoadedFrom.failed`. */
 const FAILURE_ROWS = 4
 
-function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
+export function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
   const [first, ...rest] = loaded.failed
   return [
     { term: 'Loaded from', value: loaded.text },

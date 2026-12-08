@@ -18,3 +18,12 @@ export function tunnelReadRefusal (config: Pick<HostConfig, 'tunnelSitesReadInte
   if (reader.reachesNode === true && config.tunnelSitesReadNodes?.[tunnel] !== true) return new ResolutionError('unavailable', NODE_NOT_TUNNELLED)
   return undefined
 }
+
+/**
+ * Why a load on `tunnel` that would look up a name for `readers` (the rows a protocol brought for it) is refused, or undefined when some reader may be asked: every one of them refused is a load that
+ * serves nothing, so nothing is looked up for it. A load with no reader is not refused here: the walk finds no row to ask.
+ */
+export function lookupRefusal (config: Pick<HostConfig, 'tunnelSitesReadIntegrations' | 'tunnelSitesReadNodes'>, tunnel: TunnelRoute | undefined, readers: readonly ReachesNode[]): ResolutionError | undefined {
+  const refusals = readers.map((reader) => tunnelReadRefusal(config, tunnel, reader))
+  return refusals.length > 0 && refusals.every((refusal) => refusal !== undefined) ? refusals[0] : undefined
+}

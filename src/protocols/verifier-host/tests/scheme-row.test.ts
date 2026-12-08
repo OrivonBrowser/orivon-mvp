@@ -2,6 +2,7 @@
 // with the record's own authority and no second look-up of the name.
 import { describe, expect, it } from 'vitest'
 import { pointerChainVerdict } from '../../resolution/pointer-chain.js'
+import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
@@ -271,6 +272,38 @@ describe('a row that serves content by id', () => {
   it('does not load a DNS name where the host reads none, and asks the row nothing', async () => {
     await expect(mountOf(readsOf(`cid:${CID}`), [named], IPFS_SOURCE)).rejects.toBeInstanceOf(ResolutionError)
     expect(seen.canonical).toEqual([])
+  })
+
+  describe('a value a DNS name published', () => {
+    const value = `/ipfs/${CID}`
+    const short = shortDnslinkValue(value)
+    const published: NameRecord = { type: 'contenthash', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'example.org', target: value }, provenance: { via: 'address' } }
+    /** The row's site, whose root `stat` says nobody serves. */
+    const unserved = (stat: MountedSite['stat'] = async () => { throw new ResolutionError('unavailable', 'no gateway had it') }): SchemeReads => reads({ mount: async () => ({ ...site(`cid:${CID}`), stat }) }).reads
+    const mountWith = async (made: SchemeReads, record: NameRecord, fallback: boolean | undefined): Promise<MountedSite> =>
+      await createSchemeGatherer(IPFS_SOURCE, () => made).mount('example.org', [record], undefined, 'https://example.org', fallback === undefined ? undefined : { fallback })
+
+    it('is passed over, in words that name the value, when nobody serves its root and the walk has another record to go on to', async () => {
+      await expect(mountWith(unserved(), published, true)).rejects.toMatchObject({ failure: 'unavailable', message: `no source served the root of its DNSLink value ${short} (no gateway had it)` })
+    })
+
+    it('is taken, though nobody serves its root, when the walk has nothing to go on to, and fails at its first read as any record does', async () => {
+      expect((await mountWith(unserved(), published, false)).root).toEqual({ identity: `cid:${CID}` })
+      expect((await mountWith(unserved(), published, undefined)).root).toEqual({ identity: `cid:${CID}` })
+    })
+
+    it('is taken when its root is served, and asks for the root of the root path only', async () => {
+      const paths: string[] = []
+      const served = unserved(async (path) => { paths.push(path); return { kind: 'file', size: 1 } })
+      expect((await mountWith(served, published, true)).root).toEqual({ identity: `cid:${CID}` })
+      expect(paths).toEqual(['/'])
+    })
+
+    it('keeps the words of a failure that is no missing root, and of a record that names no value', async () => {
+      const lied = new ResolutionError('unverifiable', 'a block failed its hash', true)
+      await expect(mountWith(unserved(async () => { throw lied }), published, true)).rejects.toBe(lied)
+      await expect(mountWith(unserved(), byId, true)).resolves.toBeDefined()
+    })
   })
 })
 

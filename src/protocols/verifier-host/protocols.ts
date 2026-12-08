@@ -8,9 +8,10 @@ import { createEthNodes } from './eth-nodes.js'
 import type { EthNodes } from './eth-nodes.js'
 import type { CcipRequest } from '../resolution/eth-call.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
-import { resolveDnslink } from '../ipfs/dnslink.js'
+import { dnslinkRecords, resolveDnslink } from '../ipfs/dnslink.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
+import type { DnsRecordsOf } from './serve/scheme-mount.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
@@ -44,6 +45,8 @@ export interface RunningProtocols {
   readonly stores: SharedStores
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
   readonly route: RoutePace
+  /** What a typed DNS name publishes, read on the direct route. */
+  readonly dnsRecords: DnsRecordsOf
 }
 
 /** What both routes keep across the host's life: the newest IPNS record seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
@@ -88,6 +91,12 @@ export interface HostControls {
 export function dnsValueReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsValueOf {
   const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
   return async (name, signal) => await resolveDnslink(name, resolveTxt, signal ?? new AbortController().signal)
+}
+
+/** The records a DNS name publishes, read as every DNS name of a load is (`dnsValueReader`): one per usable DNSLink value and the name's DDOC record, for the walk of a typed DNS name to try in turn. */
+export function dnsRecordsReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsRecordsOf {
+  const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
+  return async (domain, signal) => await dnslinkRecords(domain, resolveTxt, signal)
 }
 
 /** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
@@ -162,6 +171,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: Nod
     lightClient: names.lightClient,
     eth: names.eth,
     stores,
-    route
+    route,
+    dnsRecords: dnsRecordsReader(config, deps.fetch, route)
   }
 }

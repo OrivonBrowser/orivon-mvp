@@ -22,8 +22,8 @@ import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
-import { dnsRecordOf } from './scheme-dns-name.js'
-import type { SchemeMounter } from './scheme-mount.js'
+import { dnsRecordOf, valuesOfDnsName } from './scheme-dns-name.js'
+import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -111,7 +111,8 @@ export class Sites {
     /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
     private readonly schemes?: SchemeMounter,
     /** The names the table proves at once. */
-    mounts = MAX_CONCURRENT_MOUNTS
+    mounts = MAX_CONCURRENT_MOUNTS,
+    private readonly dnsRecords?: DnsRecordsOf
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
     this.mounting = new Slots(mounts)
@@ -451,7 +452,7 @@ export class Sites {
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: [named] } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
       })
@@ -496,5 +497,4 @@ export class Sites {
       this.steps.finished(progress, stopConnecting)
     }
   }
-
 }

@@ -71,12 +71,14 @@ import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
 import { throughRows } from './scheme-walk.js'
+import { viaOfRow } from './scheme-row.js'
 import type { SchemeReads } from './scheme-row.js'
-import { acceptedRowSources } from './scheme-row-source.js'
+import type { DnsRecordsOf } from './serve/scheme-mount.js'
+import { acceptedRowSources, rowsOfClaim } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
-import { tunnelReadRefusal } from './tunnel-reads.js'
+import { lookupRefusal, tunnelReadRefusal } from './tunnel-reads.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
@@ -225,7 +227,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, lightClient, stores, route, eth } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
+  const { protocols, lightClient, stores, route, eth, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -266,8 +268,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
+  // What a typed DNS name publishes is looked up only for a load some row of its scheme may serve on the route the load is on: the rule that refuses a row of a tunnel's website (`tunnel-reads.ts`), asked before any query leaves.
+  const dnsRecordsOn = (tunnel: TunnelRoute | undefined, read: DnsRecordsOf): DnsRecordsOf => async (domain, signal, scheme) => {
+    const refused = lookupRefusal(config, tunnel, rowsOfClaim(acceptedRowSources(config.protocolRows), schemeRows.claimOf(scheme)).map(viaOfRow))
+    if (refused !== undefined) throw refused
+    return await read(domain, signal, scheme)
+  }
   // A top-level-domain name is shown by the source its records were tried on, which is known once a row is chosen for them, and as the bare name once they are found not to exist.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter): Sites => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter, dns?: DnsRecordsOf): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       if (served?.namespace.startsWith('.') !== true) return
@@ -289,7 +297,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
     schemes === undefined ? undefined : code ? byRows({ ...rowDeps, readerCounts: readerCountsNow }, schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows(rowDeps, schemes, travels === 'direct' ? undefined : travels),
-    code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
+    code ? MAX_CONCURRENT_CODE_MOUNTS : undefined,
+    dns)
     everySites.push({ sites: made, code, registry: of })
     return made
   }
@@ -301,7 +310,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
       if (answeredRoutes.has(tunnel)) protocolsOf.latch.answeredThrough()
       tunnelSets.set(tunnel, set)
     }
@@ -314,8 +323,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     chains.forget(host)
     for (const set of tunnelSets.values()) set.chains.forget(host)
   }
-  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser'), schemesIn(undefined)), (tunnel) => tunnelSet(tunnel).sites)
-  const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true, undefined, schemesIn(undefined)), (tunnel) => tunnelSet(tunnel).codeSites)
+  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser'), schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).sites)
+  const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true, undefined, schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })

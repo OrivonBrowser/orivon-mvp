@@ -114,7 +114,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (page !== undefined && live !== null && pin === null) {
       const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
       const mount = provenanceOfDocument(live, document)
-      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by), mountedBy: live.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount, true))
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by), mountedBy: live.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount, true), inputs.installedRows?.())
     }
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.

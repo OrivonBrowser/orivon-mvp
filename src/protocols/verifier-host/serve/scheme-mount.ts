@@ -6,6 +6,7 @@ import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
 import { SourceHeld } from '../../resolution/records.js'
+import type { NameRecord } from '../../resolution/records.js'
 import type { HeldTransport } from '../../resolution/walk.js'
 import type { ProtocolAddresses } from '../../address.js'
 import { integrationLabel } from '../../scheme-claims.js'
@@ -29,6 +30,13 @@ export interface SchemeMounter {
   /** The same for an address a website's load asked for, which names no row: read through the rows its protocol brought, in the order of the walk it is given. Absent: `mount`. */
   through?: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope: string | undefined, walk: SchemeWalk) => Promise<MountedSite>
 }
+
+/**
+ * What the host reads of a DNS name for a load of a claimed scheme `scheme`: the records the name publishes, one per usable DNSLink value in the order the values sort and the name's own DDOC
+ * record after them, which the walk tries in turn. It throws what the lookup says (`unavailable` when DNS fails, `not-found` when the name publishes no value) and reads nothing for a load the
+ * integration of `scheme` may not serve.
+ */
+export type DnsRecordsOf = (domain: string, signal: AbortSignal, scheme: string) => Promise<NameRecord[]>
 
 export interface SchemeHost {
   readonly scheme: string

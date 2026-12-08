@@ -3,9 +3,11 @@
 // of the record's type exactly as a name's record is (`scheme-row.ts`). Decided from the claim's record type and the record's own, never from a scheme or an integration.
 
 import { dnsName } from '../../resolution/dns-name.js'
+import { dnsNameOf } from '../../resolution/record-address.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 import type { ProtocolAddresses } from '../../address.js'
+import type { DnsRecordsOf } from './scheme-mount.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 
 /**
@@ -18,4 +20,13 @@ export function dnsRecordOf (addresses: Pick<ProtocolAddresses, 'servedName'>, c
   if (domain === undefined || claim.identity === undefined || addresses.servedName(domain) !== undefined) return undefined
   const record: NameRecord = { type: 'contenthash', pointer: { kind: 'dnslink', domain }, provenance: { via: 'dns', domain } }
   return recordTypeOf(record) === claim.identity ? record : undefined
+}
+
+/**
+ * A typed DNS name's record as the records its values are: one per usable DNSLink value and the name's DDOC record, so the walk tries each value in the order they sort and a value that serves
+ * nothing hands it on to the next. The record itself when the table reads no DNS name (`read` absent) or the record holds a value already.
+ */
+export async function valuesOfDnsName (named: NameRecord, scheme: string, signal: AbortSignal, read: DnsRecordsOf | undefined): Promise<readonly NameRecord[]> {
+  const domain = dnsNameOf(named)
+  return read === undefined || domain === undefined ? [named] : await read(domain, signal, scheme)
 }

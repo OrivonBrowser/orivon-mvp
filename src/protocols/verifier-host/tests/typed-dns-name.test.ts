@@ -3,6 +3,8 @@
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
+import { CID as Cid } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostConfig, TunnelRoute } from '../protocol.js'
@@ -23,6 +25,13 @@ const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const ALL_TUNNELS = { nym: true, socks5: true, integration: true }
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
 const CID = dag.root.toString()
+/** A content id no gateway holds, whose `/ipfs/` value sorts before the served one's, as the sort of DNSLink's values would put it first. */
+const UNSERVED = await (async (): Promise<string> => {
+  for (let n = 0; ; n++) {
+    const cid = Cid.createV1(0x55, await sha256.digest(new TextEncoder().encode(`unserved ${String(n)}`))).toString()
+    if (`/ipfs/${cid}` < `/ipfs/${CID}`) return cid
+  }
+})()
 /** `docs.example` as the one label of the address's host. */
 const HOST = 'docs-example.ipns.orivon'
 const running: RunningHost[] = []
@@ -51,12 +60,15 @@ interface Looked {
 }
 
 /** A fetch that answers the DNS-over-HTTPS query for the `_dnslink` name of docs.example with `answer`, and serves the gateway for anything else; `looked` says which fetch the query went by. */
-function deps (answer: 'value' | 'none', looked: Looked) {
+function deps (answer: 'value' | 'values' | 'none', looked: Looked) {
   const gw = fakeGateways(dag.blocks)
   const serve = (side: 'direct' | 'routed') => async (url: string, init?: RequestInit): Promise<Response> => {
     if (url.startsWith('https://dns.example/q')) {
-      looked[side].push(new URL(url).searchParams.get('name') ?? '')
-      const body = answer === 'value' ? { Status: 0, Answer: [{ name: '_dnslink.docs.example', type: 16, data: `"dnslink=/ipfs/${CID}"` }] } : { Status: 3 }
+      const asked = new URL(url).searchParams.get('name') ?? ''
+      looked[side].push(asked)
+      if (asked === 'docs.example') return new Response(JSON.stringify({ Status: 0 }), { status: 200, headers: { 'content-type': 'application/dns-json' } })
+      const values = answer === 'values' ? [UNSERVED, CID] : [CID]
+      const body = answer !== 'none' ? { Status: 0, Answer: values.map((cid) => ({ name: '_dnslink.docs.example', type: 16, data: `"dnslink=/ipfs/${cid}"` })) } : { Status: 3 }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/dns-json' } })
     }
     return await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
@@ -75,7 +87,7 @@ function deps (answer: 'value' | 'none', looked: Looked) {
   return base
 }
 
-async function started (answer: 'value' | 'none', overrides: Partial<HostConfig> = {}, reaches = false) {
+async function started (answer: 'value' | 'values' | 'none', overrides: Partial<HostConfig> = {}, reaches = false) {
   const looked: Looked = { direct: [], routed: [] }
   const gw = fakeGateways(dag.blocks)
   const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, ipfsOrder())
@@ -119,11 +131,19 @@ describe('a typed address that is a DNS name', () => {
   it('loads the content the name\'s DNSLink record names, through the row, asking the integration about that content and never about the DNS name', async () => {
     const { host, reader, looked, named } = await started('value')
     expect(await get(host, undefined, HOST)).toEqual({ status: 200, body: '<h1>fixture</h1>', location: undefined })
-    expect(looked.direct).toEqual(['_dnslink.docs.example'])
+    expect([...new Set(looked.direct)].sort()).toEqual(['_dnslink.docs.example', 'docs.example'])
     expect(reader.calls).toContain('node:mount')
     expect(reader.calls.some((call) => call.startsWith('typed:'))).toBe(false)
     expect(named.length).toBeGreaterThan(0)
     expect(named.every((name) => name === CID)).toBe(true)
+  })
+
+  it('tries each DNSLink value of the name in the order they sort, and loads the first that serves, asking DNS for the name\'s own records beside them', async () => {
+    const { host, looked, named } = await started('values')
+    expect(await get(host, undefined, HOST)).toEqual({ status: 200, body: '<h1>fixture</h1>', location: undefined })
+    expect([...new Set(looked.direct)].sort()).toEqual(['_dnslink.docs.example', 'docs.example'])
+    expect(named.indexOf(UNSERVED)).toBeGreaterThanOrEqual(0)
+    expect(named.indexOf(UNSERVED)).toBeLessThan(named.indexOf(CID))
   })
 
   it('says that the name publishes no DNSLink, in the words of the lookup, and asks the integration nothing', async () => {
@@ -137,7 +157,7 @@ describe('a typed address that is a DNS name', () => {
   it('is looked up through the tunnel of a website that has one, and never directly', async () => {
     const { host, looked } = await started('value', { tunnelSitesReadNodes: { nym: true } })
     expect(await get(host, 'nym', HOST)).toEqual({ status: 200, body: '<h1>fixture</h1>', location: undefined })
-    expect(looked.routed).toEqual(['_dnslink.docs.example'])
+    expect([...new Set(looked.routed)].sort()).toEqual(['_dnslink.docs.example', 'docs.example'])
     expect(looked.direct).toEqual([])
   })
 
