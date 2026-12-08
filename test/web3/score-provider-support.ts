@@ -75,6 +75,20 @@ export async function shippedSourceFiles (level: number): Promise<Map<string, st
   return new Map([...buckets].map(([bucket, entries]) => [`/score/integration/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'integration', bucket, entries })]))
 }
 
+/** The bucket of each integration Orivon ships that a page read through it rests on (`shippedSourceIds`): the only `integration` buckets a launch that installs nothing of its own is asked for. */
+export async function shippedSourceBuckets (): Promise<ReadonlySet<string>> {
+  return new Set((await shippedSourceIds()).map(({ id }) => bucketOf(id)))
+}
+
+/**
+ * Whether a request the provider received names a file of the provider and no page: its description, the bucket of a website, the bucket of a source Orivon ships (the browser asks how the providers
+ * rate the reader a file came through before it counts that reader's word), or one of the `other` files the spec serves. Never a request that carries an identifier.
+ */
+export function namesNoPage (url: string, sourceBuckets: ReadonlySet<string>, other: readonly string[] = []): boolean {
+  const source = /^\/score\/integration\/([0-9a-f]{2})\.json$/.exec(url)?.[1]
+  return /^\/score\/(provider\.json|website\/[0-9a-f]{2}\.json)$/.test(url) || other.includes(url) || (source !== undefined && sourceBuckets.has(source))
+}
+
 export function findPopup (app: ElectronApplication): Page | undefined {
   return app.windows().find((w) => w.url().includes('/site-info/'))
 }

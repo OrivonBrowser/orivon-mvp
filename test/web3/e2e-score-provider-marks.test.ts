@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { MARKS_FILE, bucketFile, bucketOf, listen, readBarMarks, readCardMarks, readInfoMarks, readScore, startSite } from './score-provider-support.js'
+import { MARKS_FILE, bucketFile, bucketOf, listen, namesNoPage, readBarMarks, readCardMarks, readInfoMarks, readScore, shippedSourceBuckets, startSite } from './score-provider-support.js'
 
 const NAMED = 'sha256:' + '4d'.repeat(32)
 const HALF_NAMED = 'sha256:' + '5e'.repeat(32)
@@ -112,8 +112,9 @@ it('[app:provider-restyle-names-its-grade-freely] a provider\'s marks dress the 
       check(`and the site info draws none of the provider's marks (${unjudgedInfo.length})`, unjudgedInfo.length === 0)
 
       const marksAsks = asked.filter((url) => url === '/score/marks.json')
+      const sourceBuckets = await shippedSourceBuckets()
       check(`the provider was asked once for its marks, and for nothing that names a page (${asked.join(', ')})`,
-        marksAsks.length === 1 && asked.every((url) => /^\/score\/(provider\.json|marks\.json|website\/[0-9a-f]{2}\.json)$/.test(url)))
+        marksAsks.length === 1 && asked.every((url) => namesNoPage(url, sourceBuckets, ['/score/marks.json'])))
       expect([judged.level, halfJudged.level, halfPlain.level, unjudged.level]).toEqual(['4', '3', '3', '2'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
