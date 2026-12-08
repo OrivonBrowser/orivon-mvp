@@ -64,6 +64,20 @@ describe('the conditions a service registers for the rows it runs', () => {
     expect(heard.size).toBe(0)
   })
 
+  it('keeps hearing a registration that stays when another one leaves, though both are given the same source of changes', () => {
+    const conditions = createOwnConditions()
+    const heard = new Set<() => void>()
+    const source = (listener: () => void): (() => void) => { heard.add(listener); return () => { heard.delete(listener) } }
+    conditions.register(service(ALPHA, () => WORKING, { onChange: source }))
+    const remove = conditions.register(service(BETA, () => WORKING, { onChange: source }))
+    let told = 0
+    conditions.onChange(() => { told += 1 })
+    remove()
+    told = 0
+    for (const listener of [...heard]) listener()
+    expect(told).toBe(1)
+  })
+
   it('leaves out of the listed view a registration marked not to be told to sites', () => {
     const conditions = createOwnConditions()
     conditions.register(service(ALPHA, () => failing('a payment is stuck', 1, 1), { listed: false }))

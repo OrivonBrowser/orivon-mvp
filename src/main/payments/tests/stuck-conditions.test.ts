@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createBuiltinHealth } from '../../integrations/builtin-health.js'
 import { createOwnConditions } from '../../integrations/own-conditions.js'
-import { builtIn, seeded } from '../../integrations/tests/support.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { seeded } from '../../integrations/tests/support.js'
 import type { StuckPayment } from '../../wallet/payments-feed.js'
 import { registerStuckPayments } from '../stuck-conditions.js'
 
@@ -11,9 +12,9 @@ function rig () {
   const listeners = new Set<() => void>()
   const conditions = createOwnConditions()
   registerStuckPayments(conditions, { stuckOf: (id) => stuck.get(id), onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
-  const entries = seeded(builtIn('facilitator', 'payment', 'browser'), builtIn('node', 'network-node', 'BTC_NET_0_1'))
+  const entries = seeded(...describeBuiltins({ modules: [] }))
   const health = createBuiltinHealth({ ownConditions: conditions, waitWordsOf: () => undefined, entries: () => entries, revocationOf: () => undefined, hasProvider: () => true, onChange: () => () => {}, now: () => 1000 })
-  return { stuck, listeners, conditions, health, payment: entries[0] as IntegrationEntry, node: entries[1] as IntegrationEntry }
+  return { stuck, listeners, conditions, health, payment: entries.find((entry) => entry.type === 'payment') as IntegrationEntry, node: entries.find((entry) => entry.type === 'tunnel') as IntegrationEntry }
 }
 
 describe('the condition of a facilitator whose leg a payment is stuck at', () => {

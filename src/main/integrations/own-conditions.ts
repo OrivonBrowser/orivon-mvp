@@ -66,7 +66,8 @@ export function createOwnConditions (): OwnConditions {
   return {
     register (condition) {
       conditions.push(condition)
-      const leave = condition.onChange?.(announce)
+      // Its own function for each registration: a source that keeps its listeners in a set would otherwise lose the one of a registration that stays when another leaves.
+      const leave = condition.onChange?.(() => { announce() })
       announce()
       let registered = true
       return () => {
