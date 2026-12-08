@@ -1,8 +1,10 @@
-// What the Swarm node's wallet can do, from the node's side and from a page's: every transaction the node's key would send is refused by the browser's gate
-// and counted by its reason in the report, with no address and no amount in it, and a page has no way to the port the node holds.
+// What the browser's broadcast gate decides, and what a page can reach of the node: every transaction put through main's chain answerer and its gate, signed by
+// a key the suite names as the node's wallet, is refused and counted by its reason in the report, with no address and no amount in it, and a page has no way
+// to the port the node holds.
 //
-// The first test is on a test build that names the node's wallet, so the suite can put the transactions the node would send through the real chain
-// answerer and the real gate, signed by a key the suite holds. The second is on an ordinary build.
+// The first test is on a test build that names the node's wallet and feeds main's gate, the only gate the report counts. The Swarm node that runs in its
+// package's page is refused by the page's own gate (`integration/tests/chain-use.test.ts` holds that), whose counts the report does not read, so this test
+// does not show a real node's transactions in the report. The second test is on an ordinary build.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-node-sends-nothing.test.ts
 import { createServer } from 'node:http'
@@ -42,7 +44,7 @@ async function swarmNodeInReport (app: ElectronApplication, chrome: Page, descri
   return { block: report.diagnostics.swarmNode, text }
 }
 
-it('[app:swarm-node-sends-nothing] refuses every transaction the node tries to send, counts each by its reason, and reports them without an amount or an address', async () => {
+it('[app:swarm-node-sends-nothing] refuses every transaction put through main\'s gate as the node\'s, counts each by its reason, and reports them without an amount or an address', async () => {
   const { app, chrome } = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: 'http://127.0.0.1:9', address: NODE_ADDRESS }) } })
   try {
     await runPhase('the node\'s broadcasts', async (check) => {

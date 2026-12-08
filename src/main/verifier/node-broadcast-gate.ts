@@ -23,7 +23,7 @@ export type Refusal = typeof REFUSALS[number]
 export type Verdict = { readonly allowed: true } | { readonly allowed: false, readonly reason: Refusal }
 
 export interface BroadcastCounts {
-  /** How many passed. The node's gate lets none through, so this is always none. */
+  /** How many passed: none while the gate refuses every transaction, and counted from the verdicts all the same, so a change that lets one through shows. */
   readonly allowed: number
   readonly refused: Readonly<Record<Refusal, number>>
 }
@@ -55,6 +55,7 @@ function isPurchaseStep (tx: SignedTransaction): boolean {
 
 export function createNodeBroadcastGate (deps: NodeBroadcastGateDeps): BroadcastGate {
   const refusals = Object.fromEntries(REFUSALS.map((reason) => [reason, 0])) as Record<Refusal, number>
+  let allowed = 0
 
   function decide (raw: unknown): Verdict {
     if (!ArrayBuffer.isView(raw)) return refused('malformed')
@@ -74,9 +75,10 @@ export function createNodeBroadcastGate (deps: NodeBroadcastGateDeps): Broadcast
   return {
     check (raw) {
       const verdict = decide(raw)
-      if (!verdict.allowed) refusals[verdict.reason] += 1
+      if (verdict.allowed) allowed += 1
+      else refusals[verdict.reason] += 1
       return verdict
     },
-    counts: () => ({ allowed: 0, refused: { ...refusals } })
+    counts: () => ({ allowed, refused: { ...refusals } })
   }
 }

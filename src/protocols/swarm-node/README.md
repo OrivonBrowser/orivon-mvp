@@ -4,7 +4,7 @@
 [`../../packages/swarm/`](../../packages/swarm/) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
 [`node-key.ts`](node-key.ts) makes the keystore of the data directory core keeps, [`key-files.ts`](key-files.ts) names the key's files (it stays because
 `node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](chain-mapper.ts) maps the node's chain reads to calls,
-[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads when buying storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads of storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
 declaration lists ([`page-node.ts`](../../main/verifier/page-node.ts)).
@@ -28,12 +28,11 @@ so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught
 serves reads, and the routes that write (`/bzz`,
 `/soc`, `/feeds`) are called only by [`../../main/swarm-publish/`](../../main/swarm-publish/), each stamped with a batch of the person's (no upload endpoint works without a postage batch, and the browser buys none). A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
-The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
-else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
-reaches a provider as a call of the browser, never of a page. `eth_sendRawTransaction` is one of the nine, so a
-compromised node could broadcast a transaction signed with its own key, which is the only key it holds; the
-browser signs nothing for it, and a gate (below) lets through only the transactions of a purchase the person
-confirmed. That key is sealed (below), and the options that would let the node sign or send without being asked
+The node asks the chain for nine functions and can ask as often as it likes: the Swarm package's page answers the nine and nothing
+else, at most eight at a time, each once and bounded in time ([`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts)),
+as its own calls of `GNOSIS_NET_0_1` on the grant the person gave it. `eth_sendRawTransaction` is one of the nine, so a
+compromised node could try to broadcast a transaction signed with its own key, which is the only key it holds; the
+browser signs nothing for it, and a gate (below) refuses every transaction the node tries to send. That key is sealed (below), and the options that would let the node sign or send without being asked
 are off (below).
 
 **What lets the node sign or send by itself, and what `config.ts` sets.** Each option is Ant's own, read from the
@@ -50,7 +49,7 @@ behind an empty wallet.
 | `--no-disk-cache` | field 216, used at 631 | A chunk database is opened and a pin has somewhere to be kept | passed |
 | `--no-control-socket` | field 91, used at 530 | A second way to command the node besides its loopback API | passed |
 | `blockchain-rpc-endpoint` (YAML) | read at 1537 into `gnosis_rpc_url`; `can_stamp` is `rpc_url.is_some()` at 1711 | Absent, the node has no upload runtime and no chain context at all | a name that never resolves, only the sign that a chain is configured: the component has no HTTP client, so the chain import answers every call |
-| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../local-node/service.ts`](../local-node/service.ts)) |
+| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../../packages/swarm/integration/node-page.ts`](../../packages/swarm/integration/node-page.ts)) |
 | `--chequebook-deposit-plur` | field 366 | The amount an automatic chequebook is funded with | not reached with `--no-auto-chequebook` |
 | `--rescan-chain-history` | field 348 | Reads the wallet history again at start | not passed; with the scan off it does nothing |
 
@@ -202,9 +201,8 @@ after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
 where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate passed and
-those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
-`not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate in the browser's own process passed and
+those it refused, counted by reason (a test build feeds that gate: the page that runs the node has a gate of its own, whose counts the report does not read), and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network

@@ -39,7 +39,7 @@ const single = (row: string, name: string, title: string, extra: Partial<Builtin
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   // IPFS and Swarm bring their rows and the schemes they serve as the integrations of their packets, so the table keeps no row and no protocol under them: a line stands for a name only to give its card the shelf's place, the summary, the mark and the page of the package that holds it.
   { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: [], protocols: [], gui: true },
-  { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: [], protocols: [], gui: true },
+  { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, onto storage its node already holds or through a Swarm node of your own.', mark: 'swarm', rows: [], protocols: [], gui: true },
   {
     name: 'orivon.wallet',
     title: 'Orivon Wallet',

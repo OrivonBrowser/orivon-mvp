@@ -42,7 +42,8 @@ export function publishPortOptions (port: number | undefined): Readonly<Record<s
 
 /**
  * The option that carries the port a publishing node may dial from, to meet a peer that dials it back (hole punching): main chooses it for a publishing
- * session and sets it while the port above is set. A node that is started to punch is given it as `--punch-port`, and the node dials from it.
+ * session and sets it while the port above is set. A node that is started to punch is given it as `--punch-port`; a page's net names no source port, so a dial
+ * leaves from a port the system picks whatever the node is told.
  */
 export const PUNCH_PORT_OPTION = 'punchPort'
 

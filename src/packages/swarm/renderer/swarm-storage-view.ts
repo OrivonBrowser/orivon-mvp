@@ -37,8 +37,8 @@ export function renderBatches (state: SettingsState): HTMLElement {
   const node = h('p', { className: 'muted storage-node', textContent: view.nodeWhy === undefined ? NODE_WORDS[view.node] : `${NODE_WORDS[view.node]} ${view.nodeWhy}` })
   const left = part.earlierWalletLeft ? [h('p', { className: 'muted storage-earlier', textContent: EARLIER_WALLET_WORDS })] : []
   const problem = view.problem === undefined ? null : h('p', { className: 'problem', role: 'status', id: 'storage-problem', textContent: view.problem })
+  // The node is the package's page: it runs when a Swarm address or a publish needs it, and nothing here can start it, so the one button reads the node again.
   const actions = h('div', { className: 'storage-actions' },
-    view.node === 'ready' ? null : h('button', { className: 'btn small', type: 'button', textContent: 'Start the node', disabled: view.node === 'starting', onclick: () => { void part.start() } }),
     h('button', { className: 'btn small', type: 'button', textContent: 'Check again', onclick: () => { void part.refresh() } }))
   const list = view.batches.length === 0
     ? h('p', { className: 'muted', id: 'storage-batches', textContent: view.node === 'ready' ? 'The node holds no storage.' : 'The list needs the Swarm node to be running.' })

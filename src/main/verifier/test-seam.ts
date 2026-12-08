@@ -54,7 +54,7 @@ export interface EthTestSeam {
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
-  /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
+  /** A fixture standing in for the Swarm node's storage: the node's API, on this computer, and the wallet's address. */
   readonly swarmStorage?: { readonly node: string, readonly address: string }
 }
 
