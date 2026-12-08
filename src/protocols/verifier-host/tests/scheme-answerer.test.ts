@@ -5,6 +5,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
 import type { CallCarrier } from '../scheme-answerer.js'
+import { FRONT_TURNS } from '../../resolution/slots.js'
 import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
@@ -349,6 +350,31 @@ describe('many pages asking one row', () => {
     expect(refused[0]).toMatchObject({ failure: 'unavailable', sourceFault: false })
     expect((refused[0] as Error).message).toContain('Fixture Protocol')
     expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(SPACE_CALLS_AT_ONCE)
+  })
+
+  it('asks as many reads for one page at once as the browser keeps connections to its host, which is what a page has asked for at once', async () => {
+    const { answerer, asked } = harness(hangingReads)
+    const site = await answerer.mount('fixproto', 'page', 'https://page.example', undefined, undefined)
+    // Chromium keeps six connections to one host, so a page that is waiting on six slow files has asked for all six.
+    for (let index = 0; index < 6; index++) site.open('/slow', undefined, undefined, undefined, `i=${String(index)}`).catch(() => {})
+    await tick(50)
+    expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(6)
+  })
+
+  it('asks a read only being kept for later after the reads a page waits on, and still once in FRONT_TURNS + 1 turns while both wait', async () => {
+    const finish: Array<() => void> = []
+    const answer = { status: 200, headers: [], size: 1, bytes: new Uint8Array([1]), end: true }
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new Promise((resolve) => { finish.push(() => { resolve(answer) }) })))
+    const site = await answerer.mount('fixproto', 'page', 'https://page.example', undefined, undefined)
+    const open = (query: string, behind = false): void => { site.open('/f', undefined, undefined, undefined, query, behind).catch(() => {}) }
+    for (let index = 0; index < SPACE_CALLS_AT_ONCE; index++) open(`held${String(index)}`)
+    open('later', true)
+    for (let index = 0; index <= FRONT_TURNS; index++) open(`now${String(index)}`)
+    await tick(20)
+    const queries = (): string[] => asked.filter((ask) => ask.call.fn === 'read').map((ask) => (ask.call as { query: string }).query)
+    expect(queries()).toHaveLength(SPACE_CALLS_AT_ONCE)
+    for (let index = 0; index <= FRONT_TURNS + 1; index++) { finish.shift()?.(); await tick(5) }
+    expect(queries().slice(SPACE_CALLS_AT_ONCE)).toEqual([...Array.from({ length: FRONT_TURNS }, (_, index) => `now${String(index)}`), 'later', `now${String(FRONT_TURNS)}`])
   })
 
   it('counts the time a call waits for its turn in its deadline: a call that waits it out is never asked, and one that is asked is told what is left', async () => {

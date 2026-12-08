@@ -1,5 +1,6 @@
 // The calls of a row are shared out by profile space, bounded in each, and forgotten once they are over.
 import { describe, expect, it } from 'vitest'
+import { FRONT_TURNS } from '../../resolution/slots.js'
 import { CALLS_AT_ONCE, CallTurns, RowBusy, SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 
 const tick = async (): Promise<void> => await new Promise((resolve) => { setTimeout(resolve, 5) })
@@ -47,6 +48,21 @@ describe('the calls of a row', () => {
     await other
     for (let round = 0; round < SPACE_CALLS_QUEUED; round++) { for (const call of hog) call.finish(); await tick() }
     await Promise.all(hogs)
+  })
+
+  it('let a call only being kept for later in after the ones something waits on, and still once in FRONT_TURNS + 1 turns while both wait', async () => {
+    const turns = new CallTurns()
+    const running = counter()
+    const hogs = Array.from({ length: SPACE_CALLS_AT_ONCE }, () => held(running))
+    const busy = hogs.map(async (call) => await turns.run('row', 'space', call.task))
+    const started: string[] = []
+    const wait = async (name: string, behind = false): Promise<void> => await turns.run('row', 'space', async () => { started.push(name) }, undefined, behind ? { behind: true } : undefined)
+    const waiting = [wait('later', true), ...Array.from({ length: FRONT_TURNS + 1 }, (_, index) => wait(`now${String(index)}`))]
+    await tick()
+    expect(started).toEqual([])
+    for (const call of hogs) call.finish()
+    await Promise.all([...busy, ...waiting])
+    expect(started).toEqual([...Array.from({ length: FRONT_TURNS }, (_, index) => `now${String(index)}`), 'later', `now${String(FRONT_TURNS)}`])
   })
 
   it('refuse a space\'s call past the queue it may have, and take it again once the queue has room', async () => {

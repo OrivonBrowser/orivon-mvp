@@ -33,6 +33,8 @@ async function drain (file: GatheredFile): Promise<Uint8Array> {
 
 function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRead) => unknown, reserve?: boolean } = {}) {
   const calls: ProtocolRead[] = []
+  /** Whether each read in `calls` was asked as one only being kept for later. */
+  const behinds: boolean[] = []
   const reserved: number[] = []
   const released: number[] = []
   /** What the chunks kept for the next request were charged, by `reserve`. */
@@ -46,8 +48,9 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
       release: (_partition, bytes) => { released.push(bytes) }
     },
     partition: 'https://page.example',
-    read: async (call) => {
+    read: async (call, _signal, _report, behind) => {
       calls.push(call)
+      behinds.push(behind)
       if (over.read !== undefined) return over.read(call)
       const entry = files[call.path]
       if (entry === undefined) return { status: 404, headers: [], size: 0, bytes: new Uint8Array(0), end: true }
@@ -57,7 +60,7 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
   })
   /** What the budget holds now: every reservation, whichever way it was made, less what was given back. */
   const held = (): number => [...kept, ...reserved].reduce((a, b) => a + b, 0) - released.reduce((a, b) => a + b, 0)
-  return { site, calls, reserved, released, held }
+  return { site, calls, behinds, reserved, released, held }
 }
 
 describe('a row\'s mount served as a site', () => {
@@ -86,6 +89,20 @@ describe('a row\'s mount served as a site', () => {
     expect(Object.keys(file.headers ?? {})).toEqual(['content-language'])
     expect(Buffer.from(await drain(file)).equals(Buffer.from(body))).toBe(true)
     expect(calls.map((call) => [call.offset, call.length])).toEqual([[0, MIB], [MIB, MIB], [2 * MIB, 5]])
+  })
+
+  it('asks every read of a file opened as one only being kept for later as such, the chunk read ahead and an answer held whole included, and every other read as one something waits on', async () => {
+    const sized = harness({ '/big': { body: bytesOf(3 * MIB) } })
+    await drain(await sized.site.open('/big', undefined, undefined, undefined, '', true))
+    expect(sized.calls).toHaveLength(3)
+    expect(sized.behinds).toEqual([true, true, true])
+    const whole = harness({ '/whole': { body: bytesOf(MIB + 100), sized: false } })
+    await drain(await whole.site.open('/whole', undefined, undefined, undefined, '', true))
+    expect(whole.behinds.length).toBeGreaterThan(1)
+    expect(whole.behinds.every((behind) => behind)).toBe(true)
+    const front = harness({ '/big': { body: bytesOf(3 * MIB) } })
+    await drain(await front.site.open('/big'))
+    expect(front.behinds).toEqual([false, false, false])
   })
 
   it('reads only the chunks of a range, from its offset', async () => {

@@ -38,8 +38,8 @@ export interface ProtocolRead {
 }
 
 export interface ProtocolSiteDeps {
-  /** The row's answer to one read, as main handed it back and unchecked. Throws a `ResolutionError` for a call that failed. */
-  readonly read: (call: ProtocolRead, signal: AbortSignal | undefined, report: StepReport | undefined) => Promise<unknown>
+  /** The row's answer to one read, as main handed it back and unchecked. Throws a `ResolutionError` for a call that failed. `behind`: the read is only being kept for later, so a read a page waits on is asked of the row before it. */
+  readonly read: (call: ProtocolRead, signal: AbortSignal | undefined, report: StepReport | undefined, behind: boolean) => Promise<unknown>
   /** An address of a scheme the browser serves as the URL it is served at, or undefined when it is none. */
   readonly served: (address: string) => string | undefined
   /** What an answer held whole and the chunks kept for the next request are held against, by the partition that mounted the site. */
@@ -112,12 +112,12 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     forget.unref()
   }
 
-  const chunkAt = async (call: ProtocolRead, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<Chunk> => {
+  const chunkAt = async (call: ProtocolRead, signal: AbortSignal | undefined, report: StepReport | undefined, behind: boolean): Promise<Chunk> => {
     const answered = `${call.path}?${call.query}`
     const id = `${answered}\n${String(call.offset)}\n${String(call.length)}`
     const held = kept.get(id)
     if (held !== undefined) return held.chunk
-    const answer = readOf(await deps.read(call, signal, report), call)
+    const answer = readOf(await deps.read(call, signal, report, behind), call)
     const head = headOf(answer, deps.served)
     const first = heads.get(answered)
     if (first === undefined) heads.set(answered, head)
@@ -135,7 +135,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   }
 
   /** The whole of an answer that gave no size: read to its end, held in the budget, and from then on a sized file. */
-  const heldWhole = async (path: string, query: string, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<{ head: AnswerHead, bytes: Uint8Array, release: () => void }> => {
+  const heldWhole = async (path: string, query: string, signal: AbortSignal | undefined, report: StepReport | undefined, behind: boolean): Promise<{ head: AnswerHead, bytes: Uint8Array, release: () => void }> => {
     const parts: Uint8Array[] = []
     let total = 0
     let reserved = 0
@@ -148,7 +148,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     try {
       let head: AnswerHead | undefined
       for (;;) {
-        const { answer, head: said } = await chunkAt({ path, query, offset: total, length: MAX_READ_BYTES }, signal, report)
+        const { answer, head: said } = await chunkAt({ path, query, offset: total, length: MAX_READ_BYTES }, signal, report, behind)
         head ??= said
         if (total + answer.bytes.length > MAX_UNSIZED_BYTES) throw fault(`it gave an answer with no size that is longer than the ${String(MAX_UNSIZED_BYTES)} bytes held whole`)
         if (answer.bytes.length > 0) {
@@ -175,13 +175,13 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   }
 
   /** The bytes from `start` to `end` inclusive, each chunk read as the one before it is taken, so the row is never waited on for the chunk the page is about to need. */
-  const streamed = (first: Chunk, path: string, query: string, start: number, end: number, openSignal: AbortSignal | undefined, report: StepReport | undefined): AsyncIterable<Uint8Array> => (async function * () {
+  const streamed = (first: Chunk, path: string, query: string, start: number, end: number, openSignal: AbortSignal | undefined, report: StepReport | undefined, behind: boolean): AsyncIterable<Uint8Array> => (async function * () {
     if (end < start || first.answer.bytes.length === 0) return
     const stop = new AbortController()
     const signal = openSignal === undefined ? stop.signal : AbortSignal.any([openSignal, stop.signal])
     const after = (offset: number): Promise<Chunk> | undefined => {
       if (offset > end) return undefined
-      const ahead = chunkAt({ path, query, offset, length: Math.min(MAX_READ_BYTES, end - offset + 1) }, signal, report)
+      const ahead = chunkAt({ path, query, offset, length: Math.min(MAX_READ_BYTES, end - offset + 1) }, signal, report, behind)
       ahead.catch(() => undefined)
       return ahead
     }
@@ -211,7 +211,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   const entryAt = async (path: string, form: ProtocolForm, signal: AbortSignal | undefined): Promise<EntryAnswer> => {
     if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
     const call = { path, query: '', offset: 0, length: 0, form }
-    const answer = readOf(await deps.read(call, signal ?? deps.signal, undefined), call)
+    const answer = readOf(await deps.read(call, signal ?? deps.signal, undefined, false), call)
     if (answer.status === 404 || answer.status === 410) throw new ResolutionError('not-found', clipMessage(`${path} is not in this content`))
     if (answer.status !== 200) throw unavailable(`it answered ${String(answer.status)} to what ${path} is`)
     if (answer.entry === undefined) throw new ResolutionError('unsupported', clipMessage('this source cannot say what a path is, or list a folder'))
@@ -219,13 +219,13 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   }
 
   /** One open of a file, as `open` answers it. */
-  const opened = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, report: StepReport | undefined, query: string): Promise<GatheredFile> => {
+  const opened = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined, report: StepReport | undefined, query: string, behind: boolean): Promise<GatheredFile> => {
     const signal = openSignal ?? deps.signal
     if (!PROTOCOL_PATH.test(path)) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
     if (query.length > MAX_PROTOCOL_QUERY || !PROTOCOL_QUERY.test(query)) throw new ResolutionError('not-found', clipMessage('the query is longer than this site is asked about'))
     const start = range?.start ?? 0
     const wanted = range === undefined ? MAX_READ_BYTES : Math.max(1, Math.min(MAX_READ_BYTES, range.end - range.start + 1))
-    const first = await chunkAt({ path, query, offset: start, length: wanted }, signal, report)
+    const first = await chunkAt({ path, query, offset: start, length: wanted }, signal, report, behind)
     const { head } = first
     // A 404 with no byte and no type says only that the content holds nothing at the path: the browser's own not-found page answers it, as for a path any content lacks.
     // A row's own 404 page, which has bytes or a type, is served whole below.
@@ -234,22 +234,22 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     }
     if (head.size === null) {
       // The row did not say how long the answer is: it is read to its end from the start, and the range, if any, is cut from what was read.
-      const { head: whole, bytes, release } = await heldWhole(path, query, signal, report)
+      const { head: whole, bytes, release } = await heldWhole(path, query, signal, report, behind)
       const from = Math.min(range?.start ?? 0, bytes.length)
       const part = range === undefined ? bytes : bytes.subarray(from, Math.min(range.end + 1, bytes.length))
       return sizedFile(path, whole, bytes.length, heldBody(part, release), first.answer.listing)
     }
     if (first.answer.bytes.length === 0 && start < head.size) throw fault(`${path} was read from ${String(start)} and no byte came`)
     const end = Math.min(range?.end ?? head.size - 1, head.size - 1)
-    return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report), first.answer.listing)
+    return sizedFile(path, head, head.size, streamed(first, path, query, start, end, signal, report, behind), first.answer.listing)
   }
 
   return {
     gatherer: deps.row,
     root: mount.identity === undefined ? undefined : { identity: mount.identity },
     pointers: [],
-    async open (path: string, range?: GatherRange, openSignal?: AbortSignal, report?: StepReport, query = ''): Promise<GatheredFile> {
-      return await seen(path, async () => await opened(path, range, openSignal, report, query))
+    async open (path: string, range?: GatherRange, openSignal?: AbortSignal, report?: StepReport, query = '', behind = false): Promise<GatheredFile> {
+      return await seen(path, async () => await opened(path, range, openSignal, report, query, behind))
     },
     async folder (path: string, signal?: AbortSignal): Promise<FolderEntries> {
       return await seen(path, async () => {
