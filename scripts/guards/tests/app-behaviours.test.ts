@@ -117,6 +117,32 @@ describe('findTests', () => {
     expect(findTests(source).map((t) => [t.title.slice(0, 9), t.dynamic])).toEqual([['[app:d] r', false], ['[app:e] $', true]])
   })
 
+  it('finds a test after a regular expression that holds a quote or a backtick', () => {
+    const source = [
+      'const A = /#([A-Za-z0-9_-]{16})"$/',
+      "const B = /it's|`/g",
+      'const C = x.replace(/[/\'"`]/g, "")',
+      'const D = a / b / c',
+      "it('[app:after-regex] real', () => {})"
+    ].join('\n')
+    expect(findTests(source).map((t) => t.title)).toEqual(['[app:after-regex] real'])
+  })
+
+  it('finds a test after a template literal whose expression holds a quote, a backtick or a nested template', () => {
+    const source = [
+      "const A = `x://${'a'.repeat(70)}/`",
+      "const B = `${'`'} and ${`inner ${'}'}`} done`",
+      "const C = `it('[app:in-template] no', () => {})`",
+      "it('[app:after-template] real', () => {})"
+    ].join('\n')
+    expect(findTests(source).map((t) => t.title)).toEqual(['[app:after-template] real'])
+  })
+
+  it('does not let an unterminated quote in one line hide the tests after it', () => {
+    const source = ["const A = 'oops", "it('[app:next-line] real', () => {})"].join('\n')
+    expect(findTests(source).map((t) => t.title)).toEqual(['[app:next-line] real'])
+  })
+
   it('finds a suite-level switch', () => {
     expect(findSuiteSwitches("describe.skip('x', () => {})\ndescribe('y', () => {})")).toEqual(['describe.skip'])
   })
