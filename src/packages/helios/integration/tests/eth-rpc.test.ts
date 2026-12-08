@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
-import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
+import { MAX_CALL_LOOKUPS, answerEthRpc, fixtureEthSource, offEthSource } from '../eth-rpc.js'
 import { ASK_FEE_HISTORY_METHOD } from '../light-client/server-ask.js'
 import type { EthRpcReply, EthRpcRequest, EthSource } from '../eth-rpc.js'
 import type { LightClientState } from '../light-client/protocol.js'
-import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../../test/support/eth-rpc-fixture.ts'
+import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler, startEthRpcFixture } from '../../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = EthRpcRequest
 const read = (method: string, params: readonly unknown[] = [], extra: Partial<Read> = {}): Read => ({ kind: 'eth-rpc', method, params, ...extra })
@@ -205,5 +205,31 @@ describe('answerEthRpc', () => {
       expect(failure(await answerEthRpc(call(REVERTING_CALL), source()))).toEqual({ ok: false, failure: 'reverted', reason: 'the call reverted', data: REVERT_DATA })
       expect(failure(await answerEthRpc(call(REVERTING_CALL, { ccipRead: false }), source()))).toMatchObject({ failure: 'reverted', data: REVERT_DATA })
     })
+  })
+})
+
+describe('fixtureEthSource -- an offchain lookup', () => {
+  const lookup = (): EthRpcRequest => read('eth_call', [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'])
+
+  it('follows an offchain lookup to the loopback gateway of its own endpoint', async () => {
+    const fixture = await startEthRpcFixture()
+    try {
+      expect(await answerEthRpc(lookup(), fixtureEthSource(fixture.url, globalThis.fetch))).toMatchObject({ ok: true, result: GATEWAY_ANSWER, answeredBy: { provider: 'fixture' } })
+      expect(fixture.gatewayRequests).toHaveLength(1)
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  it('refuses an offchain lookup that names an address that is not loopback, and dials nothing there', async () => {
+    const elsewhere = vi.fn(async () => new Response('{}'))
+    const endpoint = 'http://127.0.0.1:9'
+    const light = fixtureEthSource(endpoint, async (url, init) => {
+      if (url !== endpoint) return await elsewhere()
+      const body = JSON.parse(String(init?.body)) as { id: number, method: string, params: unknown[] }
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...ethRpcHandler(body, 'https://gateway.example') }))
+    })
+    expect(failure(await answerEthRpc(lookup(), light))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('loopback gateway') })
+    expect(elsewhere).not.toHaveBeenCalled()
   })
 })
