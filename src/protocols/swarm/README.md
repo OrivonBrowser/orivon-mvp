@@ -31,7 +31,7 @@ chunks) or recovered its signer (single-owner chunks); an endpoint that sends by
 quarantined for 30 seconds, not dropped, because the usual endpoint is the one node on this machine
 and a restart can make it send one truncated answer. The refusal is still recorded.
 While the endpoint sits out, the address it forged is remembered with it, so a later read of that chunk that the endpoints left answer with
-404 is still `unverifiable` (the pool's rule, [`../gateways/README.md`](../gateways/README.md)'s Design notes).
+404 is still `unverifiable`, and so is one that finds every endpoint sitting out for it, at once and without waiting out the quarantine (the pool's rule, [`../gateways/README.md`](../gateways/README.md)'s Design notes).
 A feed's end is only a 404 from every endpoint; an endpoint that does not answer makes the lookup
 `unavailable`, never an older update.
 
