@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { SWARM_WAKE_REFERENCE } from '../declaration.js'
-import { MAX_READ_BYTES, createGet, pathRefusal } from '../read.js'
+import { MAX_READ_BYTES, createFeedGet, createGet, pathRefusal } from '../read.js'
 
 const context = { signal: new AbortController().signal, partition: 'space-1', progress: () => {} } as unknown as IntegrationCallContext
 const refusal = (reason: string): Error => Object.assign(new Error(reason), { kind: 'refusal' })
@@ -84,5 +84,23 @@ describe('get of the node page', () => {
     const mount = vi.fn(async () => ({ open: async () => ({ servedPath: '/lying', size: 10, body }) }))
     const { get } = getWith(mount)
     await expect(get(context, 'ab'.repeat(32), 'lying')).rejects.toMatchObject({ kind: 'limit' })
+  })
+})
+
+describe('feedGet of the node page', () => {
+  const feed = (steps: string[]) => vi.fn(async () => ({ pointers: steps.map((step) => ({ step })), open: async () => ({ size: 3, body: (async function * () { yield new Uint8Array([1, 2, 3]) })() }) }))
+  const feedGetWith = (mount: ReturnType<typeof vi.fn>) => createFeedGet({ ensure: async () => undefined, touch: () => {}, reader: { gatherer: { id: 'swarm', supports: () => true, mount } as never }, refusal, limit, unavailable })
+
+  it('reads the file of the newest update of a feed through a mount that has no space, so nothing is kept for the read', async () => {
+    const mount = feed(['name', 'swarm-feed'])
+    expect(await feedGetWith(mount)(context, 'ab'.repeat(32), 'note.txt')).toEqual(new Uint8Array([1, 2, 3]))
+    expect(mount.mock.calls[0]?.[3]).toBeUndefined()
+  })
+
+  it('refuses a reference that is not the manifest of a feed, and a path that leaves the content', async () => {
+    await expect(feedGetWith(feed(['name']))(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'refusal' })
+    const mount = feed(['swarm-feed'])
+    await expect(feedGetWith(mount)(context, 'ab'.repeat(32), '../x')).rejects.toMatchObject({ kind: 'refusal' })
+    expect(mount).not.toHaveBeenCalled()
   })
 })

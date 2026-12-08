@@ -9,6 +9,7 @@ import { MAX_CODE_READ_BYTES } from '../../../../protocols/verifier-host/protoco
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { IMPORT_CHUNK_BYTES, ImportBook } from '../imports.js'
 import type { Keeps } from '../keep.js'
+import type { NamedReads } from '../named-reads.js'
 import { createProvided } from '../provided.js'
 import type { Reads } from '../read.js'
 
@@ -34,7 +35,7 @@ function pageOf (parts: { reads?: Partial<Reads>, keeps?: Partial<Keeps> } = {})
   const imports = new ImportBook({ log: (line) => { lines.push(line) }, error: (code, reason) => coded(code === 'invalid' ? 'invalid' : 'limit')(reason) })
   const reads = parts.reads as Reads | undefined
   const keeps = parts.keeps as Keeps | undefined
-  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
+  return { page: createProvided({ reads: reads ?? {} as Reads, keeps: keeps ?? {} as Keeps, imports, named: {} as NamedReads, refusal: coded('invalid'), limit: coded('limit'), unavailable: coded('unavailable') }), imports, lines }
 }
 
 /** The code and the words of the error a call ended with, or `answered`. */

@@ -20,6 +20,7 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import { lifetimeAsked } from './name-lifetime.js'
 import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
@@ -129,7 +130,8 @@ export interface Announcer {
    */
   addresses: (call: AnnounceCall) => Promise<readonly string[]>
   keyCreate: (call: AnnounceCall, label: string) => Promise<{ readonly label: string, readonly name: string }>
-  namePublish: (call: AnnounceCall, label: string, cid: string) => Promise<Named>
+  /** `lifetime` is the seconds the record stays valid, when the page named one: the node's default when it did not. */
+  namePublish: (call: AnnounceCall, label: string, cid: string, lifetime?: number) => Promise<Named>
   /** The yes answers kept, for a test and for a Delete of a site. */
   readonly yes: YesBook
 }
@@ -450,10 +452,12 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       }
     },
 
-    async namePublish (call, label, raw) {
+    async namePublish (call, label, raw, lifetime) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
         const cid = canonicalCid(raw) ?? refused()
+        const lifetimeSeconds = lifetimeAsked(lifetime)
+        if (lifetimeSeconds === 'invalid') return refused()
         needWay()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
@@ -467,7 +471,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
           }
         }
         if (call.signal.aborted) return stopped()
-        const answer = await ofNode(call, { op: 'name-publish', label, cid })
+        const answer = await ofNode(call, { op: 'name-publish', label, cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) })
         if (answer.op !== 'name-publish') return failedWith('unavailable')
         stats.named('ok')
         changed()
