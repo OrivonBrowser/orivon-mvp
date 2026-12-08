@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
-import { HELD_CONDITION, HELD_WORDS, SETTINGS_VALUE, WAITING_CONDITION, WAITING_WORDS, askOffer, carryGate, importOffered } from '../carry.js'
+import { GNOSIS_VALUE, HELD_CONDITION, HELD_WORDS, SETTINGS_VALUE, WAITING_CONDITION, WAITING_WORDS, askOffer, carryGate, importOffered } from '../carry.js'
 import type { ImportDeps, OfferFetch } from '../carry.js'
-import { CARRY_KEY, SETTINGS_KEY, readCarryNote, readSettings } from '../servers.js'
+import { CARRY_KEY, GNOSIS_SETTINGS_KEY, SETTINGS_KEY, readCarryNote, readSettings } from '../servers.js'
 
 const OFFERED = { choice: 'custom', rpcs: 'https://rpc.example.com/key', beacon: '', pending: ['beacon'], skipped: ['https://192.168.1.20:8545/••••'] }
 const offerBody = (value: unknown = OFFERED): unknown => ({ files: [], values: { [SETTINGS_VALUE]: typeof value === 'string' ? value : JSON.stringify(value) } })
@@ -205,5 +205,32 @@ describe('the gate a client waits at', () => {
     expect(settled).toBe(false)
     end('imported')
     expect(await gate.settled()).toBe('ready')
+  })
+})
+
+describe('the carry of Gnosis Chain\'s servers', () => {
+  const ORIVONS = { choice: 'orivon', rpcs: '', beacon: '', pending: [], skipped: ['https://192.168.1.20:8545/••••'] }
+  const GNOSIS = { choice: 'custom', rpcs: 'https://rpc.gnosischain.com/key', beacon: 'https://beacon.example.com', pending: [] }
+  const both = (): unknown => ({ files: [], values: { [SETTINGS_VALUE]: JSON.stringify(ORIVONS), [GNOSIS_VALUE]: JSON.stringify(GNOSIS) } })
+
+  it('keeps the choice made for Gnosis Chain under its own key, and writes nothing for Ethereum when the person made no choice for it', async () => {
+    const deps = depsOf(door([{ status: 200, body: both() }]))
+    expect(await importOffered(deps)).toBe('imported')
+    expect([...deps.storage.values.keys()].sort()).toEqual([CARRY_KEY, GNOSIS_SETTINGS_KEY].sort())
+    expect(readSettings(deps.storage, 'gnosis')).toEqual(GNOSIS)
+    expect(readSettings(deps.storage)).toEqual(readSettings(memory()))
+    expect(readCarryNote(deps.storage)?.skipped).toEqual(ORIVONS.skipped)
+  })
+
+  it('leaves a choice the page holds for Gnosis Chain as it is and says it holds the settings', async () => {
+    const own = JSON.stringify({ choice: 'orivon', rpcs: '', beacon: '', pending: [] })
+    const deps = depsOf(door([{ status: 200, body: both() }]), memory({ [GNOSIS_SETTINGS_KEY]: own }))
+    expect(await importOffered(deps)).toBe('kept')
+    expect(deps.storage.values.get(GNOSIS_SETTINGS_KEY)).toBe(own)
+  })
+
+  it('reads an offer whose text for Gnosis Chain is not settings as unreadable, never as none', async () => {
+    const deps = depsOf(door([{ status: 200, body: { files: [], values: { [SETTINGS_VALUE]: JSON.stringify(ORIVONS), [GNOSIS_VALUE]: '{"choice":"x"}' } } }]))
+    expect(await importOffered(deps)).toBe('held')
   })
 })

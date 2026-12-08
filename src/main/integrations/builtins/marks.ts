@@ -13,7 +13,6 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:boltz-swap': 'boltz',
   'builtin:uniswap': 'uniswap',
   'builtin:nym': 'nym',
-  'builtin:gnosis-light-client': 'gnosis',
   'builtin:load-owner': ORIVON,
   'builtin:load-https': ORIVON,
   'builtin:load-http': ORIVON,

@@ -53,7 +53,7 @@ describe('the files of the nodes packet, made from the package folder', () => {
       name: 'Default nodes',
       entry: BITCOIN_ENTRY,
       capabilities: {},
-      package: { summary: 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.' }
+      package: { summary: 'The nodes the browser reads Bitcoin and Chainlink prices from.' }
     })
     expect(manifest['assets']).toEqual(expect.arrayContaining(['bitcoin.js', 'prices.html', 'prices.js', BITCOIN_ICON, PRICES_ICON]))
     expect(manifest['assets']).not.toContain(BITCOIN_ENTRY)

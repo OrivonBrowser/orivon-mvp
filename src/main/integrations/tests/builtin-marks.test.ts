@@ -32,9 +32,6 @@ describe('the marks of the built-in rows', () => {
     expect(mark('builtin:system-mailto')).toBe('orivon')
   })
 
-  it('show the Gnosis light client with its own service\'s mark', () => {
-    expect(rows.find((row) => row.id === 'builtin:gnosis-light-client')?.icon).toBe('gnosis')
-  })
 
   it('leave no row without a mark but the engine rows, which draw a tile of their own letter, a stand-in of the load order wearing the one of its record type', () => {
     expect(rows.filter((row) => row.icon === undefined && row.engine !== true).map((row) => row.id)).toEqual([])

@@ -40,7 +40,7 @@ describe('the files of the Helios packet, made from the package folder', () => {
   })
 
   it('holds the hidden page, its script, the package\'s own page with its script, its mark and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, MANIFEST_PATH].sort())
+    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${HELIOS_ENTRY}`))).toContain(`<script src="${HELIOS_SCRIPT_PATH}"></script>`)
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain('Servers it asks')
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain(`<script src="${HELIOS_GUI_SCRIPT_PATH}"></script>`)
@@ -50,7 +50,7 @@ describe('the files of the Helios packet, made from the package folder', () => {
     const manifest = JSON.parse(textOf(built.files.get(MANIFEST_PATH))) as Record<string, unknown>
     expect(manifest).toMatchObject({ orivonApiVersion: 0, id: 'orivon.helios', name: 'Helios', entry: HELIOS_ENTRY, capabilities: {}, package: { gui: HELIOS_GUI } })
     expect(manifest['integrations']).toEqual([JSON.parse(JSON.stringify(HELIOS_DECLARATION))])
-    expect(HELIOS_DECLARATION.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1'])
+    expect(HELIOS_DECLARATION.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1', 'GNOSIS_NET_0_1'])
     expect(HELIOS_DECLARATION.capabilities).toEqual({ net: { https: { connect: ['*:443', 'localhost:*'] }, tcp: { connect: ['localhost:*'] } } })
   })
 })

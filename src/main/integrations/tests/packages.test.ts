@@ -81,9 +81,7 @@ describe('the built-in packages', () => {
   })
 
   it('make one package of the nodes the table still holds under Default nodes (Gnosis; the Bitcoin and prices nodes belong to a packet), leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
-    const nodes = named(list, 'orivon.nodes')
-    expect(nodes?.title).toBe('Default nodes')
-    expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:gnosis-light-client'])
+    expect(named(list, 'orivon.nodes')).toBeUndefined()
     expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
     expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
   })
@@ -157,13 +155,6 @@ describe('a package the build carries as a packet', () => {
     expect(held[0]?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
   })
 
-  it('keeps the table\'s summary and mark where the packet gives none', () => {
-    const service = open()
-    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
-    const held = cards(service, [{ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }]).find((each) => each.name === 'orivon.nodes')
-    expect(held?.summary).toBe('The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.')
-    expect(held?.mark).toBe('orivon')
-  })
 
   it('is a card of its own, after the built-ins, with a name no line of the table holds, and shows as verified', () => {
     const service = open()
@@ -215,13 +206,6 @@ describe('a package the build carries as a packet', () => {
       expect(list.slice(-2).map((each) => each.origin)).toEqual([PRICES, FRESH])
     })
 
-    it('is the same card of a name the table holds, joined with its rows, when the packet holds nothing', () => {
-      const service = open()
-      const held = packagesOf({ entries: service.entries(), names: names(), protocols: BUILTIN_PROTOCOLS, listed }).filter((each) => each.name === 'orivon.nodes')
-      expect(held).toHaveLength(1)
-      expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, carried: true })
-      expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(['builtin:gnosis-light-client'])
-    })
 
     it('is no second card for a package whose origin holds a row, or whose name another card has, and is none while the list is not given', () => {
       const service = open()

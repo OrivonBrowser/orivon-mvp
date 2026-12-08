@@ -11,7 +11,6 @@ export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'ens.svg': 'd6eaf4d1c3b4d86ba58f5673ccbf255b29cc5672c7dbeb4c793c18bb4932256b',
   'ethereum.svg': '04931412ffc140e03af1dc3ee8e1efe97b14f20f7795e0cc73d47afe21636a44',
   'gemini.png': '24de0036852046f00d95b36f49bb5a66885bbb24ac2e1bcb1b2a5444467b9410',
-  'gnosis.png':'5d52c4ce12ac2cf8eca8ddfc560a837e9dde4581769a1209ed3ee9aec2cd8061',
   'ipfs.svg': '6399e35156bf0b9316fcfb5c6ea5ca5aa6750459ef0ab888d273ab4303c3c230',
   'ledger.png': 'a4c7192fe7f26e2b5f6bcc70c6c7b11be596e3193d036b48a9adfa267f5b3bda',
   'nostr.png': 'b18ed8899e5d28ee2335fa8160c34897ad2e1c42e0e24f38abd1dda7e2384602',

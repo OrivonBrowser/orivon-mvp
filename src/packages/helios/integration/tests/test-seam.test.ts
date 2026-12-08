@@ -7,6 +7,11 @@ describe('what a test run lends the Helios page', () => {
     expect(heliosTestOf(JSON.stringify({ shippedCheckpointAgeDays: 0 }))).toEqual({ shippedAgeDays: 0 })
   })
 
+  it('reads the instant the client of Gnosis Chain takes as the time, only as a positive whole number of ms', () => {
+    expect(heliosTestOf(JSON.stringify({ gnosisClockMs: 1_783_000_000_000 }))).toEqual({ gnosisClockMs: 1_783_000_000_000 })
+    for (const bad of ['soon', -5, 0, 1.5]) expect(heliosTestOf(JSON.stringify({ gnosisClockMs: bad })), String(bad)).toBeUndefined()
+  })
+
   it('leaves out a server that is not on this computer, and an age that is not a number of days, and lends nothing when none is left', () => {
     expect(heliosTestOf(JSON.stringify({ beaconApis: ['https://beacon.example.com', 'http://127.0.0.1:4001/path', 7], shippedCheckpointAgeDays: -1 }))).toBeUndefined()
     expect(heliosTestOf(JSON.stringify({ beaconApis: ['https://beacon.example.com', 'http://127.0.0.1:4001'], shippedCheckpointAgeDays: 'old' }))).toEqual({ beaconApis: ['http://127.0.0.1:4001'] })

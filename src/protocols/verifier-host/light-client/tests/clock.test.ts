@@ -115,6 +115,14 @@ describe('the clock lent to Helios', () => {
     expect(onWindows() - Date.now()).toBeGreaterThan(119_000)
   })
 
+  it('is read as Gnosis Chain\'s when the glue is served from the page\'s own folder named for the build', () => {
+    const served = runInThisContext('(function __wbg_now () { return Date.now() })', { filename: 'https://helios.orivon.eth/orivon-helios-gnosis/index.js' }) as () => number
+    installHeliosClock()
+    setHeliosClockLead(-7_200_000, 'gnosis')
+    expect(served() - Date.now()).toBeLessThan(-7_100_000)
+    setHeliosClockLead(0, 'gnosis')
+  })
+
   it('changes nothing while no lead is set', () => {
     installHeliosClock()
     expect(Math.abs(fromHelios() - Date.now())).toBeLessThan(1_000)
