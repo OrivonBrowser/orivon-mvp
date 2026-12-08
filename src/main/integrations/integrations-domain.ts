@@ -29,6 +29,8 @@ import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { firstProblemRow, integrationNotes } from './integration-problems.js'
+import { switchExtension } from './extension-switch.js'
+import { inStepRefusal, withInStepRows } from './in-step-rows.js'
 import { keptCommands } from './kept-commands.js'
 import { packageCommands } from './package-commands.js'
 import type { PackageCommandDeps } from './package-commands.js'
@@ -56,7 +58,7 @@ import type { UsesBrowser, UsesSource } from './uses-facts.js'
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined' | 'half-set-aside'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'in-step' | 'failed' | 'declined' | 'half-set-aside'
 
 export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string, readonly folderRemains?: true }
@@ -220,7 +222,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
-          const keysKept = withKeptKeys(held, entries)
+          const keysKept = withInStepRows(withKeptKeys(held, entries), entries, service.inStep.wordsOf)
           const marked = withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
@@ -293,6 +295,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
+          // A row a package keeps in step with another row is switched by that row, never here.
+          const follows = row === undefined ? undefined : service.inStep.wordsOf(row)
+          if (follows !== undefined) return { ok: false, reason: 'in-step', detail: inStepRefusal(follows) }
           if (state === 'on' && row !== undefined && isDashboardChoice(row) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           if (state === 'on' && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
@@ -300,19 +305,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const extensionId = extensionIdOf(row)
-          if (extensionId !== undefined) {
-            // The extension's own switch is the truth; the row follows it through the extension's entries.
-            if (state === 'ask') return reply('wrong-state')
-            if (service.privateSession) return reply('private-session')
-            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
-            try {
-              await deps.extensions.setEnabled(extensionId, state === 'on')
-            } catch (error) {
-              console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
-              return reply('not-saved')
-            }
-            return { ok: true }
-          }
+          if (extensionId !== undefined) return await switchExtension(service, deps.extensions, extensionId, state)
           const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
           if (effective !== undefined && effective !== state) return reply('wrong-state')
           return change((entries) => setState(entries, ref, state))

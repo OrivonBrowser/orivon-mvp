@@ -15,6 +15,7 @@ import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocati
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
 import { noteBlocked } from './blocked-lists.js'
+import { createInStepRows, type InStepRows } from './in-step-rows.js'
 import type { BlockedFile, BlockedItem } from './blocked-lists.js'
 import type { BuiltInChoice, UnreadHold } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
@@ -88,6 +89,8 @@ export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryE
 export type ChangeOutlook = { readonly ok: true, readonly changes: boolean } | { readonly ok: false, readonly reason: ChangeRefusal }
 
 export interface IntegrationsService {
+  /** The rows a package keeps in step with another row, which the person does not switch (`in-step-rows.ts`). */
+  readonly inStep: InStepRows
   /** Fixed for the life of the process. */
   readonly privateSession: boolean
   /**
@@ -265,6 +268,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const leftOutBuiltIns = new Map<string, IntegrationEntry>()
   rows = turnOffRevoked(rows, revoked)
   const listeners = new Set<() => void>()
+  const inStep = createInStepRows()
   let seen: { readonly rows: readonly IntegrationEntry[], readonly stops: ReadonlySet<Principal>, readonly view: readonly IntegrationEntry[] } | undefined
   const visible = (): readonly IntegrationEntry[] => {
     const stops = grants.stopped()
@@ -360,6 +364,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   }
 
   return {
+    inStep,
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
     roomForRows: () => store.roomForRows(),

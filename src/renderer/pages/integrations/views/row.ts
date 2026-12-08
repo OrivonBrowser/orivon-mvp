@@ -8,7 +8,7 @@ import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, TRY_AGAIN_WORDS, foundLabel, foundWords, forgetFoundWords, healthWords, offersControls, offersMakeDefault, pendingEngineWords, pendingResolverWords, placeKey, rowKey, showsRemove, tryAgainWords, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, TRY_AGAIN_WORDS, foundLabel, foundWords, followsWords, forgetFoundWords, healthWords, offersControls, offersMakeDefault, pendingEngineWords, pendingResolverWords, placeKey, rowKey, showsRemove, tryAgainWords, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { REMOVE_KEYS_WORDS, VERIFIED_WORDS } from '../wallet-words.js'
@@ -51,6 +51,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     h('span', { className: row.engine === true ? 'row-origin built-in engine-tag' : row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     row.found === undefined ? null : h('span', { className: 'row-found', textContent: foundWords(row.found.carrier, row.state) }),
+    row.followsRow === undefined ? null : h('span', { className: 'row-found row-follows', textContent: followsWords(row.followsRow) }),
     row.pending === undefined ? null : h('span', { className: 'row-found row-pending', textContent: row.pending.kind === 'resolver' ? pendingResolverWords(row.pending, row.key) : pendingEngineWords(row.pending, row.key) }),
     ...usesCells(row),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
@@ -209,6 +210,8 @@ function controls (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
   if (row.pending !== undefined) return h('div', { className: 'row-control' }, row.pending.kind === 'resolver' && row.pending.canTryAgain ? tryAgainCell(row, ctx, place) : null)
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
   if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx, place) : null)
+  // A row a package keeps in step with another row has no switch: the words under its name say which row decides.
+  if (row.followsRow !== undefined) return h('div', { className: 'row-control' })
   if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx, place))
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx, place))
   return h('div', { className: 'row-control' },

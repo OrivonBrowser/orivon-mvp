@@ -104,6 +104,8 @@ export interface IntegrationRow {
   readonly verified?: true
   /** An installed Account that keeps keys on this computer: its Remove says that its recovery phrases are deleted with it. */
   readonly keepsKeys?: true
+  /** The words that name the row a package keeps this row in step with; the row has no switch and says `followsWords`. */
+  readonly followsRow?: string
   /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
   readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */

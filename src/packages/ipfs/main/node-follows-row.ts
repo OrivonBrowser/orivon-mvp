@@ -20,7 +20,7 @@ import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { IPFS_TUNNEL_DECLARATION_ID } from '../tunnel/declaration.js'
 
 /** What the follower reads of the registry and changes in it. */
-export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf' | 'blockedFiles' | 'holdsUnreadableId'>
+export type NodeRowRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange' | 'revocationOf' | 'blockedFiles' | 'holdsUnreadableId' | 'inStep'>
 
 /** The state a switched-off row goes back to: the one it was in, an On row or an Ask row (both let the integration's page start). */
 export type HeldState = 'on' | 'ask'
@@ -97,6 +97,11 @@ export interface FollowSpec {
   readonly yieldsToAnother: boolean
   /** How the rows and the row are named in the line logged when the registry refuses a change. */
   readonly words: { readonly rows: string, readonly row: string }
+  /**
+   * Set on rows whose only switch is the person's row: the registry then draws them in Integrations with no switch, says they follow the row this names as part of a sentence, and refuses a
+   * request to switch them (`IntegrationsService.inStep`). Left unset, the person may switch the rows too, and the follower yields to a choice that the person's row allows.
+   */
+  readonly inStepWith?: string
 }
 
 const isRowOf = (origin: string, declaration: string) => (entry: IntegrationEntry): boolean => entry.type === 'network-node' && !entry.builtIn && entry.origin === origin && entry.declaration?.id === declaration
@@ -120,7 +125,8 @@ export const tunnelFollowSpec = (origin: string): FollowSpec => ({
   follows: isRowOf(origin, IPFS_TUNNEL_DECLARATION_ID),
   allows: (state) => state === 'on',
   yieldsToAnother: false,
-  words: { rows: 'the rows that read for a site on a tunnel', row: 'the gateways row' }
+  words: { rows: 'the rows that read for a site on a tunnel', row: 'the gateways row' },
+  inStepWith: 'the gateways row of Load sites from'
 })
 
 /** Keeps the node's rows, of the integration this package added from `origin`, as the person's node row says (`nodeFollowSpec`). */
@@ -149,6 +155,7 @@ export function followIpfsRows (registry: NodeRowRegistry, origin: string, folde
  */
 export function followRows (registry: NodeRowRegistry, origin: string, spec: FollowSpec, owned: OwnedOffs = memoryOwnedOffs(), log: (message: string) => void = (message) => { console.warn(message) }): () => void {
   const { personsRow } = spec
+  const release = spec.inStepWith === undefined ? undefined : registry.inStep.keep({ origin, keeps: spec.follows, follows: spec.inStepWith })
   let settling = false
   let lastRefusal: string | undefined
   /** The record as last read or written: the file is read once, at the start. */
@@ -212,5 +219,6 @@ export function followRows (registry: NodeRowRegistry, origin: string, spec: Fol
   }
 
   settle()
-  return registry.onChange(settle)
+  const stop = registry.onChange(settle)
+  return () => { stop(); release?.() }
 }

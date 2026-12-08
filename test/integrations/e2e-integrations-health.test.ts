@@ -1,6 +1,6 @@
 // The Health view of orivon://settings/integrations in the running shell: a card for each integration that is not working, with
 // its name, its type, how it is doing and the buttons that fit it; the amber dot of the sidebar; the IPFS node turned Off
-// in the Loading view, which makes a card with Details; an installed integration that cannot answer, with 'Use the
+// in the Loading view, which makes a card with Details and lights no dot; an installed integration that cannot answer, with 'Use the
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
 // the words when nothing is wrong; and, on the card of an installed integration that failed, a Report this problem
 // button that opens the report page at that failure; and a site that a record this version of Orivon cannot read is kept for, listed with
@@ -41,6 +41,8 @@ const DESCRIBED_CODE = 'BTC_NET_0_1_READONLY'
 const NEEDS_DESCRIBED: Integration = { ...NEEDY, uses: [{ code: DESCRIBED_CODE, why: 'Reads balances' }] }
 /** The IPFS node, which the package brings: its card is named by the node's own row, and it stands Off while the node row of the load order is. */
 const IPFS_NODE = NODE_ID
+/** The site every row of the IPFS package is added from: a row id starts with it. */
+const IPFS_PACKAGE_SITE = `${NODE_ID.slice(0, NODE_ID.indexOf('#'))}#`
 
 type Launch = Parameters<typeof launchShell>[0]
 
@@ -82,7 +84,7 @@ async function installedBelowBuiltIns (page: Page): Promise<void> {
   expect((await rowsOf()).map((row) => row.builtIn)).toEqual([...group.map((row) => row.builtIn)].sort((a, b) => Number(b) - Number(a)))
 }
 
-it('makes a card for the IPFS node when its row is Off in Loading, with Details, and takes it away when the row is On again', async () => {
+it('makes a card for the IPFS node when its row is Off in Loading, with Details and no amber dot, and takes it away when the row is On again', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome, '/loading')
@@ -91,7 +93,19 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    expect(await sidebarDots(page)).toBe(1)
+    // The run's own default leaves other rows needing setup (no Ethereum node answers), and they light the dot. Switching those off leaves the cards of the IPFS package alone: a node and a row it follows
+    // that stand Off for the person's own row of Load sites from. That row is the person's choice, so each card says where to turn it on and nothing there needs them: no amber dot is lit.
+    expect(await sidebarDots(page), 'the other rows that need setup light the dot').toBe(1)
+    expect(await waitFor(async () => {
+      const others = (await cardIds(page)).filter((id) => !id.startsWith(IPFS_PACKAGE_SITE))
+      for (const id of others) {
+        const list = await request(page, { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
+        for (const row of list.rows.filter((each) => each.id === id)) await request(page, { type: 'setState', id, key: row.key, state: 'off' })
+      }
+      return others.length === 0
+    }, 30_000)).toBe(true)
+    expect(await cardIds(page)).toContain(IPFS_NODE)
+    expect(await waitFor(async () => await sidebarDots(page) === 0)).toBe(true)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · ipfs.orivon.eth')

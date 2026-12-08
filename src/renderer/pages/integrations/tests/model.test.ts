@@ -261,7 +261,15 @@ describe('the cards of the Health view', () => {
     const held = row('node', 'IPFS_0_1', 0, { state: 'off', health: { status: 'needs-setup', reason: 'Turned off in Integrations, under Loading', heldOff: true } })
     expect(problemRows(snapshot([held, row('mine', 'k', 0, { state: 'off', health: { status: 'off' } })])).map((each) => each.id)).toEqual(['node'])
     expect(problemRows(snapshot([row('failed', 'k', 0, { state: 'off', health: { status: 'failing', reason: 'x', since: 1 } })]))).toEqual([])
-    expect(needsAttention(snapshot([held]))).toBe(true)
+  })
+
+  it('lights no amber dot for a row held Off for another row\'s sake, which keeps its card and its words, and still lights one for a row that needs the person beside it', () => {
+    const held = row('node', 'IPFS_0_1', 0, { state: 'off', health: { status: 'needs-setup', reason: 'Turned off in Integrations, under Loading', heldOff: true } })
+    expect(problemRows(snapshot([held])).map((each) => each.id), 'the card stays').toEqual(['node'])
+    expect(needsAttention(snapshot([held])), 'but nothing needs the person: their own row decides it').toBe(false)
+    expect(needsAttention(snapshot([held, row('needy', 'k', 0, { health: { status: 'needs-setup', reason: 'x' } })]))).toBe(true)
+    expect(needsAttention(snapshot([held, row('revoked', 'k', 1, { turnedOff: 'It sent addresses away.' })]))).toBe(true)
+    expect(needsAttention(snapshot([held, row('failing', 'k', 2, { health: { status: 'failing', reason: 'y', since: 1 } })]))).toBe(true)
   })
 
   it('lists what Orivon turned off first, then what fails, then what needs setup', () => {
