@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -37,11 +37,11 @@ const SETUP_TIMEOUT_MS = 240_000
 const LEAKING_SCRIPT = 'function FindProxyForURL(url, host) { alert("asked " + host); dnsResolve(host + ".leak.test"); return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }'
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let gateway: Awaited<ReturnType<typeof startNamedGateway>>
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-script-never-asked-'))
-  gateway = await startFixtureGateway({ site: SITE })
+  gateway = await startNamedGateway({ site: SITE })
 })
 
 afterAll(async () => {
