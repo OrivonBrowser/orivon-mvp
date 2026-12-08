@@ -1,5 +1,6 @@
 // The rows of the list and the headings between them. Each row is a listbox option; one is in the tab order at a
 // time, and its buttons with it, so the list is a single stop and Tab from a row reaches that row's own buttons.
+import type { HistoryBadges } from '../../../main/history/history-domain.js'
 import type { HistoryEntry } from '../../../main/history/history-store.js'
 import { h } from '../shared/dom.js'
 import { chevronDownIcon, moreIcon, trashIcon } from '../shared/icons.js'
@@ -24,6 +25,8 @@ export interface RowView {
   /** The list has no day headings (it is sorted), so a time alone would not say which day. */
   readonly showDate?: boolean
   readonly now?: number
+  /** The schemes and domains whose addresses carry a badge for the mark (`site-mark.ts`); none when left out. */
+  readonly badges?: HistoryBadges
 }
 
 const titleOf = (entry: HistoryEntry): string => entry.title === '' ? entry.url : entry.title
@@ -77,7 +80,7 @@ export function renderRow (entry: HistoryEntry, view: RowView, actions: RowActio
 
   const row = h('div', { className: chosen ? 'entry selected' : 'entry', role: 'option', tabIndex: -1 },
     h('label', { className: 'check row-check' }, check),
-    siteMark(entry.url, entry.favicon),
+    siteMark(entry.url, entry.favicon, view.badges),
     target,
     timeCell(entry, view),
     more,
