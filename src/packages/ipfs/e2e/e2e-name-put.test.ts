@@ -52,7 +52,7 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
   ORIVON_TEST_IPFS_NODE: nodeUrl,
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-  ORIVON_TEST_IPFS_MAPPING: 'none',
+  ORIVON_TEST_ROUTER_MAPPING: 'none',
   ORIVON_TEST_IPFS_SETTLE_MS: '0'
 })
 

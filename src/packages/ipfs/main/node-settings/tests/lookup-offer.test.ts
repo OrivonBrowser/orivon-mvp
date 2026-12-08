@@ -11,6 +11,7 @@ import { createRoutingChoice } from '../../../node/routing-choice.js'
 import { routingModeOf } from '../../../node/config.js'
 import { lookupSwitch } from '../../../integration/lookup-switch.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../../../lookup-service-offer.js'
+import { ROUTER_PORT_OFF, ROUTER_PORT_ON, ROUTER_PORT_VALUE } from '../../../router-port-offer.js'
 import { createNodeSettings } from '../node-settings.js'
 import { lendLookupService, lookupServiceOffer, lookupServiceValues } from '../lookup-offer.js'
 
@@ -86,11 +87,11 @@ describe('the lookup-service switch lent to the node', () => {
     const settings = createNodeSettings(undefined)
     const handler = withValues(NOTHING, ORIGIN, lookupServiceValues(settings))
     const valuesOf = async (): Promise<unknown> => await (await handler(new Request(`${ORIGIN}/.orivon-offer/values`))).json()
-    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_ON } })
+    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_ON, [ROUTER_PORT_VALUE]: ROUTER_PORT_ON } })
     settings.set('lookupService', false)
-    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_OFF } })
+    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_OFF, [ROUTER_PORT_VALUE]: ROUTER_PORT_ON } })
     settings.set('lookupService', true)
-    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_ON } })
+    expect(await valuesOf()).toEqual({ values: { [LOOKUP_SERVICE_VALUE]: LOOKUP_ON, [ROUTER_PORT_VALUE]: ROUTER_PORT_ON } })
   })
 
   it('reaches the node\'s page as the routing its component starts with, and as the restart when the person turns the switch, in the same run', async () => {
@@ -104,9 +105,18 @@ describe('the lookup-service switch lent to the node', () => {
     expect(routingModeOf(await choice.take())).toBe('auto')
   })
 
-  it('is no more than the switch: the text of one setting and nothing of what is kept announced', () => {
+  it('is no more than the switch and the earlier choice of opening a port: the text of two settings and nothing of what is kept announced', () => {
     const settings = createNodeSettings(undefined)
     expect(settings.set('announce', false)).toBe(true)
-    expect(lookupServiceValues(settings)()).toEqual({ [LOOKUP_SERVICE_VALUE]: LOOKUP_ON })
+    expect(lookupServiceValues(settings)()).toEqual({ [LOOKUP_SERVICE_VALUE]: LOOKUP_ON, [ROUTER_PORT_VALUE]: ROUTER_PORT_ON })
+  })
+
+  it('lends the person\'s earlier choice of opening a port as it stands at each ask: off when the browser\'s setting was turned off', () => {
+    const settings = createNodeSettings(undefined)
+    let earlier = false
+    const values = lookupServiceValues(settings, () => earlier)
+    expect(values()).toEqual({ [LOOKUP_SERVICE_VALUE]: LOOKUP_ON, [ROUTER_PORT_VALUE]: ROUTER_PORT_OFF })
+    earlier = true
+    expect(values()).toMatchObject({ [ROUTER_PORT_VALUE]: ROUTER_PORT_ON })
   })
 })

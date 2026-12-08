@@ -80,7 +80,7 @@ export interface InstallStandardsInputs {
   readonly publishRelaySet?: () => boolean
   /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
   readonly publishPort?: PortWay
-  /** The browser's earlier setting of opening a port on the router: lent once to the IPFS package's node page. */
+  /** The browser's earlier setting of opening a port on the router: lent once to the node page of the package that holds a router grant. */
   readonly earlierOpenPort?: () => boolean
   /** Whether the person keeps published sites announced; without it they are. */
   readonly announcing?: () => boolean

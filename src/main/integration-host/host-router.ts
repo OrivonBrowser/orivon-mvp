@@ -13,7 +13,7 @@ import { nodesRunThroughTunnel } from '../verifier/node-route.js'
 import { ethTestSeam } from '../verifier/test-seam.js'
 
 /** One mapper, for one port: the person's router, or the suite's stand-in in a test build. */
-export const routerMapper = (): PortMapper => ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.routerMapping ?? ethTestSeam()?.ipfsNode?.mapping) : createPortMapper({ tunnel: nodesRunThroughTunnel })
+export const routerMapper = (): PortMapper => ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.routerMapping) : createPortMapper({ tunnel: nodesRunThroughTunnel })
 
 export interface HostRouterOptions {
   readonly principal: Principal

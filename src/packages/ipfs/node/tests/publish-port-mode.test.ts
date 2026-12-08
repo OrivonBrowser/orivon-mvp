@@ -26,15 +26,23 @@ describe('listening on the router\'s port, or punching a hole', () => {
     expect(port.via()).toBe('punch')
   })
 
-  it('does not take the router\'s silence, or a router that is not asked, for an answer that it maps none', () => {
+  it('does not take the router\'s silence for an answer that it maps none', () => {
     const w = world()
     w.settings.held = true
     const port = createPublishPort(w.deps)
     port.options()
-    for (const state of [{ state: 'off' }, { state: 'searching' }] as const) {
-      w.router.answer(state)
-      expect(port.options(), state.state).toEqual(LISTENING)
-    }
+    w.router.answer({ state: 'searching' })
+    expect(port.options()).toEqual(LISTENING)
+  })
+
+  it('gives the node no port at all once the router, asked for it, says it is not asked (no grant, or a tunnel): the node has nothing to listen on or dial from', () => {
+    const w = world()
+    w.settings.held = true
+    const port = createPublishPort(w.deps)
+    port.options()
+    w.router.answer({ state: 'off' })
+    expect(port.options()).toEqual({})
+    expect(port.via()).toBe('none')
   })
 
   it('keeps the decision when the router is asked again, so the two reads of the options a start makes agree', () => {

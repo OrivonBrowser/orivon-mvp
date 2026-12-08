@@ -1,6 +1,7 @@
 // A mapper for a test build: it asks no router, and says what the suite says, for the port it was asked for. Durable: the word comes in.
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
 import type { PortMapper } from './port-mapper.js'
+
+type MappingState = ReturnType<PortMapper['state']>
 
 export function standInMapper (said: () => 'mapped' | 'none' | 'not-public' | undefined): PortMapper {
   let current: MappingState = { state: 'off' }
