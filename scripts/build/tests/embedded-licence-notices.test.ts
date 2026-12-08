@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { licenceNotices, noteEmbeddedPackage } from '../bundles/licence-notices-plugin.js'
 import { pageScript } from '../bundles/page-script.js'
 
-// test:changed reads scripts/licence-notices-plugin.ts scripts/page-script.ts
+// test:changed reads scripts/build/bundles/licence-notices-plugin.ts scripts/build/bundles/page-script.ts
 
 /** A project folder holding one installed package with a licence file and an entry file that imports `imports`. */
 function project (name: string, imports: string | undefined): { root: string, packageDir: string } {
