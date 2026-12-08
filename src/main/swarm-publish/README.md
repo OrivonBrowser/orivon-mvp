@@ -2,7 +2,7 @@
 
 **What lives here.** `upload`, `feedCreate`, `feedUpdate` and `batches` of `SWARM_0_2`'s `publish` group (a group only the browser answers:
 `../standards/builtin-providers/swarm-publish.ts` is a core provider, so no installed integration is asked for it). A folder a site kept on this
-computer is uploaded from this computer to the Swarm node under the storage the person bought, and a feed whose key only this browser holds gives it
+computer is uploaded from this computer to the Swarm node under the storage bought on it before, and a feed whose key only this browser holds gives it
 a lasting address. An upload cannot be taken back and spends storage, so the order of the checks is the design, and a step that says no ends the call
 with nothing sent.
 

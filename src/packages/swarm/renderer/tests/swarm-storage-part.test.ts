@@ -87,7 +87,7 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(p.earlierWalletLeft).toBe(true)
   })
 
-  it('knows a private window shows nothing of this computer's node', async () => {
+  it("knows a private window shows nothing of this computer's node", async () => {
     const { part: p } = part([{ unavailable: 'private' }])
     await p.load()
     expect(p.isPrivate).toBe(true)

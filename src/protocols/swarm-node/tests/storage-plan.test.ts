@@ -55,6 +55,7 @@ describe('words for sizes and times', () => {
     expect(daysLeftWords(0)).toBe('none left')
     expect(daysLeftWords(-1)).toBe('no end in sight')
   })
+})
 
 describe('a batch in the node\'s list', () => {
   const entry = { batchID: BATCH, utilization: 3, usable: true, propagating: false, label: '', depth: 20, amount: '100', bucketDepth: 16, blockNumber: 5, immutableFlag: true, exists: true, batchTTL: 2_592_000 }
