@@ -42,7 +42,7 @@ function pinned (names: readonly string[]): { directory: string, pins: PinnedFil
 describe('the IPFS package as a packet', () => {
   it('is listed for the build to pre-install, before web3://, from the name its site is added from', () => {
     expect(PREINSTALLED_PACKETS).toContain(IPFS_PACKET)
-    expect(IPFS_PACKET).toMatchObject({ name: 'ipfs', address: IPFS_ADDRESS, ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID, IPFS_TUNNEL_DECLARATION_ID], publisher: { kind: 'owner' } })
+    expect(IPFS_PACKET).toMatchObject({ name: 'ipfs', address: IPFS_ADDRESS, ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID, IPFS_TUNNEL_DECLARATION_ID, IPFS_PINNING_DECLARATION_ID], publisher: { kind: 'owner' } })
     expect(originOf(IPFS_PACKET)).toBe('https://ipfs.orivon.eth')
     const names = PREINSTALLED_PACKETS.map((each) => each.name)
     expect(names.indexOf('ipfs')).toBeGreaterThan(-1)
