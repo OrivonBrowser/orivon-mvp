@@ -149,7 +149,7 @@ export function ipfsPublishRelaySet (): boolean {
   return Object.keys(relayOptions(publishRelay())).length > 0
 }
 
-/** Holds the node running while something is published from it, or releases it (see `LocalNodeController.hold`). The page runs the node on its own account, so it holds nothing. */
+/** Holds the node running while something is published from it, or releases it (see `LocalNodeSubsystem.hold`). The page runs the node on its own account, so it holds nothing. */
 export function holdIpfsNode (on: boolean): void {
   ipfsNode.hold(on)
 }

@@ -106,7 +106,7 @@ record of who made them and writes the debt down (`keyed-principals.json`), and 
 
 A site announced from this computer is reachable only while the node runs, and a name lapses unless the node renews it (every 4 hours; a root is
 announced again every 12). So the node is held while something is published ([`publishing-hold.ts`](publishing-hold.ts), and
-[`../verifier/local-node-controller.ts`](../verifier/local-node-controller.ts) `hold`): the ten minutes with no ask and the verifier host's sleep do
+[`../verifier/local-node-subsystem.ts`](../verifier/local-node-subsystem.ts) `hold`): the ten minutes with no ask and the verifier host's sleep do
 not put it to sleep, and releasing it gives it the ten minutes again. Holding starts nothing.
 
 - **Only the node's answer decides.** `refresh()` asks the node what it keeps (`verifierIpfsPublishing`: counts only) and holds it while the
