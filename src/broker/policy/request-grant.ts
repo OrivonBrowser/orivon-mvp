@@ -13,7 +13,7 @@ import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-p
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
-  'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network',
+  'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network',
   'udp.send', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
   'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.

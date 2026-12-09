@@ -2,9 +2,7 @@
 // `evaluate()`): the counts a report states live in the publisher, which is not reachable from a page, and an upload that stalls is a matter of
 // minutes. Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/guards/dev-grant-absent.mjs looks for `__orivonDevSwarmPublisher`.
-import type { FeedKeys } from '../swarm-publish/feed-keys.js'
-import type { SwarmPublishStats } from '../swarm-publish/stats.js'
-import type { UploadJobs } from '../swarm-publish/uploads.js'
+import type { FeedKeys, SwarmPublishStats, UploadJobs } from '../../packages/swarm/main/index.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

@@ -20,7 +20,7 @@ import { declaresSocketKind } from '../integrations/declared-sockets.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentSource, LibrarySource } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
-import { hostOfferOf, hostValuesOf } from './host-offer-hook.js'
+import { hostOfferOf, hostReportOf, hostValuesOf } from './host-offer-hook.js'
 import type { HostSpec } from './host-pool.js'
 
 /** The names of the functions a code's module defines and the integration is to implement; empty when the browser has no such code. */
@@ -180,7 +180,8 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
   if (path === null) return none('its entry page is not an address of its origin')
   const offer = hostOfferOf(principal)
   const values = hostValuesOf(principal)
-  return { spec: { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }), ...(values === undefined ? {} : { values }) } } }
+  const report = hostReportOf(principal)
+  return { spec: { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }), ...(values === undefined ? {} : { values }), ...(report === undefined ? {} : { report }) } } }
 }
 
 /** The spec of the host `principal` runs in, or null when it has none (`readInstalledHostSpec` says why). */

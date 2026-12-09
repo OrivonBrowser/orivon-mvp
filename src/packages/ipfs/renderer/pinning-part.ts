@@ -1,7 +1,7 @@
 // What the IPFS package page knows of the pinning service: the view main last gave (a host name and whether the connection outlives this run, never the token), the
 // words main refused the last attempt with, and whether one is under way. Main alone checks the address and the token; this part only asks and shows.
-import type { PinningView } from '../main/pinning/pinning-connection.js'
-import type { SetupField } from '../main/pinning/pinning-setup.js'
+import type { PinningView } from '../pinning/pinning-connection.js'
+import type { SetupField } from '../pinning/pinning-setup.js'
 import type { OrivonInternal } from '../../../renderer/pages/shared/bridge.js'
 import type { SettingsPart } from '../../../renderer/pages/settings/settings-parts.js'
 

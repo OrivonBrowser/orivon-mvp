@@ -6,7 +6,7 @@ import type { ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 
 /** What changed about the IPFS node: `source` is the load order's row for the node flipping to or from Off, the rest are settings. */
-export type IpfsSetting = 'source' | 'lookupService' | 'relay' | 'announce' | 'port'
+export type IpfsSetting = 'source' | 'lookupService' | 'relay' | 'announce'
 
 export interface IpfsSettingChangesDeps {
   readonly ipfsNode: Pick<LocalNodeSubsystem, 'reconsider' | 'recycle'>

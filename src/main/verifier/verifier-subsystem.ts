@@ -67,11 +67,11 @@ import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
+import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import { forgetStats } from './forgotten-stats.js'
-export { configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort as ipfsPublishPort } from './ipfs-node.js'
+export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, ipfsRouterWay } from './ipfs-node.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
@@ -151,7 +151,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -167,7 +167,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
+  configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
   lightClientSwitches.enableBy(options.lightClientEnabled)
   options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
@@ -307,7 +307,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
 export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsOpenPort()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsRouterWay.opens()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
@@ -336,8 +336,6 @@ export async function forgetNameSchemes (): Promise<void> {
 
 export const verifierSubsystem: Subsystem = {
   name: 'verifier',
-  // The port the router forwards to this computer for a published site is taken back when Orivon quits.
-  beforeQuit: async () => { await publishPort.stop() },
   beforeReady: () => {
     setLaunchRules(app)
     app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
@@ -355,7 +353,6 @@ export const verifierSubsystem: Subsystem = {
     hostAsks.standardsFrom(() => ctx.standards)
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
     installSwarmNodeKey(ctx.privateSession)
-    configureIpfsPublishPort({ folder: ctx.privateSession ? undefined : app.getPath('userData') })
     hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))

@@ -11,6 +11,7 @@ import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { installConfirmEachCall } from './confirm-each-call/install-confirm-each-call.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
@@ -19,6 +20,7 @@ import { packageAnswered } from '../integrations/package-use.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
+import { lendCarries } from '../integration-host/install-carries.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
@@ -34,7 +36,7 @@ import { installIpfsPackage, keepsRootThrough } from '../../packages/ipfs/main/i
 import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { seatPublishedAddresses } from '../wallet/published-seat.js'
-import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
+import { installSwarmPublisher } from '../../packages/swarm/main/index.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
@@ -80,6 +82,8 @@ export interface InstallStandardsInputs {
   readonly publishRelaySet?: () => boolean
   /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
   readonly publishPort?: PortWay
+  /** The browser's earlier setting of opening a port on the router: lent once to the node page of the package that holds a router grant. */
+  readonly earlierOpenPort?: () => boolean
   /** Whether the person keeps published sites announced; without it they are. */
   readonly announcing?: () => boolean
   /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
@@ -107,7 +111,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -142,7 +146,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
   keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
+  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession, ...(earlierOpenPort !== undefined && { earlierOpenPort }), callInternal: () => async (...call) => await standards.router.callInternal(...call) })
+  // What a packet's listing says a page takes over from the profile is lent to that page once, when its host starts: this runs before any host does.
+  lendCarries({ folder: profileFolder, isPrivate: ctx.privateSession, broker: () => ctx.broker })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
@@ -192,6 +198,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
+  // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes, or the person's Auto mode says it for an AI agent.
+  installConfirmEachCall(ctx, standards, { yes: announcer.yes, answeredByMode, retirementsOf })
   // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
   if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 

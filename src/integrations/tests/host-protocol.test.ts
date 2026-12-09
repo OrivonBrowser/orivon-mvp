@@ -366,6 +366,17 @@ describe('what an integration says of how it stands, and of a call it declined',
       { type: 'step', id: 1, ok: false, code: 'invalid', refused: true, limited: true }
     ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
   })
+
+  it('carries the words a declined call and a limit were given beside the detail, as a failure\'s words are taken: text only, within the bound a failure\'s words may have', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'log', words: 'the explorer said no' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'log', words: 'the explorer said no' } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words: 'the space is full' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words: 'the space is full' } })
+    for (const words of [7, null, {}, 'x'.repeat(MAX_FAILURE_DETAIL + 1)]) {
+      expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, words }), String(words)).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true } })
+      expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'limit', limited: true, words }), String(words)).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'limit', limited: true } })
+    }
+    // A step carries no words: only a call's answer can tell the asker why.
+    expect(parseFromIntegration({ type: 'step', id: 1, ok: false, code: 'invalid', refused: true, words: 'no' })).toMatchObject({ ok: false })
+  })
 })
 
 describe('a forget the browser sends, as the host document reads it', () => {

@@ -5,10 +5,13 @@ import { failedWith } from './channel-streams.js'
 
 const said = new WeakMap<object, string>()
 
-/** The error that ends a call because the integration reported a failure (`failedWith`), carrying the words it gave when the failure is `unavailable`, the only one a page reads words for. */
+/**
+ * The error that ends a call because the integration reported a failure (`failedWith`), carrying the words it gave when the failure is one a page reads words for: `unavailable`, a call the
+ * integration declined (`refusal`) and a limit it keeps (`limit`). A failure of any other code carries none, whatever the document said.
+ */
 export function reportedFailure (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true, readonly words?: string }): Error {
   const error = failedWith(message)
-  if (message.words !== undefined && message.code === 'unavailable' && message.refused !== true) said.set(error, message.words)
+  if (message.words !== undefined && (message.code === 'unavailable' || message.refused === true || message.limited === true)) said.set(error, message.words)
   return error
 }
 

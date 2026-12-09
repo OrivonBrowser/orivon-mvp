@@ -2,21 +2,11 @@
 // sites stay announced. Pure: the file they are kept in is given, so the rules run under plain vitest. Opening a port on the router is not here: that stays the person's
 // choice in the browser, and nothing in this file can cause a router mapping.
 import type { EarlierSettings, NodeSetting, NodeSettingsPort } from '../../../../main/announce/node-settings-hook.js'
-import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../../../protocols/ipfs-node/relay.js'
+import { FILE_VERSION, KEY_OF, NODE_DEFAULTS, NODE_VALUE_KEYS, acceptable, valuesOfFile } from '../../node-values.js'
+import type { NodeValueKey, NodeValues } from '../../node-values.js'
 
-export interface NodeValues {
-  readonly lookupService: boolean
-  readonly publishRelay: string
-  readonly keepAnnounced: boolean
-}
-
-export type NodeValueKey = keyof NodeValues
-
-export const NODE_DEFAULTS: NodeValues = { lookupService: true, publishRelay: '', keepAnnounced: true }
-
-/** The value each change names, as core words it. */
-const KEY_OF: Readonly<Record<NodeSetting, NodeValueKey>> = { lookupService: 'lookupService', relay: 'publishRelay', announce: 'keepAnnounced' }
-const SETTING_OF: Readonly<Record<NodeValueKey, NodeSetting>> = { lookupService: 'lookupService', publishRelay: 'relay', keepAnnounced: 'announce' }
+export { NODE_DEFAULTS, acceptable, valuesOfFile }
+export type { NodeValueKey, NodeValues }
 
 /** The settings of the browser an earlier version kept each of these in. The browser forgets its copy once this package holds the value. */
 export const EARLIER_KEYS: Readonly<Record<NodeValueKey, string>> = {
@@ -25,38 +15,13 @@ export const EARLIER_KEYS: Readonly<Record<NodeValueKey, string>> = {
   keepAnnounced: 'web3.ipfsKeepAnnounced'
 }
 
-const KEYS: readonly NodeValueKey[] = ['lookupService', 'publishRelay', 'keepAnnounced']
-const FILE_VERSION = 1
-
-/** Whether `value` is one `key` takes: a switch is a boolean, the relay is empty or a relay address. */
-export function acceptable (key: NodeValueKey, value: unknown): boolean {
-  if (key === 'publishRelay') return typeof value === 'string' && value.length <= MAX_RELAY_ADDRESS && isEmptyOrRelayAddress(value)
-  return typeof value === 'boolean'
-}
+const KEYS = NODE_VALUE_KEYS
+const SETTING_OF: Readonly<Record<NodeValueKey, NodeSetting>> = { lookupService: 'lookupService', publishRelay: 'relay', keepAnnounced: 'announce' }
 
 /** Where the values are kept: `read` answers the file's text or nothing, `write` says whether the text was kept. */
 export interface NodeSettingsFile {
   readonly read: () => string | undefined
   readonly write: (text: string) => boolean
-}
-
-/** The values a file's text holds, each one it can take; a file that is not this one's reads as none. */
-export function valuesOfFile (text: string | undefined): Partial<Record<NodeValueKey, boolean | string>> {
-  if (text === undefined) return {}
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return {}
-  }
-  const { version, values } = (parsed ?? {}) as { version?: unknown, values?: unknown }
-  if (version !== FILE_VERSION || typeof values !== 'object' || values === null) return {}
-  const held: Partial<Record<NodeValueKey, boolean | string>> = {}
-  for (const key of KEYS) {
-    const value = (values as Record<string, unknown>)[key]
-    if (acceptable(key, value)) held[key] = value as boolean | string
-  }
-  return held
 }
 
 export interface InstalledNodeSettings extends NodeSettingsPort {

@@ -97,6 +97,14 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         message: `${WARNING_MARK}Accept incoming connections on ${portsPhrase(patterns)}`,
         explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this site, not only computers it reached out to first.'
       }
+    // Beside the two network kinds, not inside them: a router port is its own door. It asks the router in the person's home to forward the port to this computer for as
+    // long as the holder asks, so anyone on the internet can dial it, and the holder may dial from the same ports, which is how two computers behind routers meet.
+    case 'tcp.router':
+      return {
+        warning: true,
+        message: `${WARNING_MARK}Open ${portsPhrase(patterns)} on your router to the internet`,
+        explanation: 'This asks your router to forward each port to this computer, so any computer on the internet can connect to what listens on it, and lets it connect to other computers from the same ports. It opens nothing until it asks.'
+      }
     case 'udp.bind.network':
       return {
         warning: true,

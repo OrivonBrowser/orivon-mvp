@@ -1,7 +1,7 @@
 // The IPFS node's hidden page: it holds the node's API port, and runs the node's component at the first connection (`lifecycle.ts`), on the browser's sockets under
 // the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`, and in `IPFS_0_3` the names that change, a block, the providers of a content id and
 // the signed record of a name) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps of an import) of `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
-// the person's lookup-service switch as the host's values say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
+// the person's lookup-service switch as its own settings say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
 import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
@@ -19,6 +19,10 @@ import { createProvided } from './provided.js'
 import { createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
+import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
+import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
+import { answerSettings } from './settings-answer.js'
+import { createNodeSettingsStore } from './settings.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { LOCAL_NODE_BLOCK_RETRY } from '../../../protocols/ipfs/gatherer.js'
 import { ipfsTestFrom } from '../integration/test-seam.js'
@@ -31,6 +35,14 @@ import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
 import { startPageNode } from './start.js'
+import { createOpenPortChoice } from './open-port-choice.js'
+import { createPunchPort } from './punch-port.js'
+import { createPublishPort } from './publish-port.js'
+import { createReporter } from './report.js'
+import { createToldOfPublishing } from './told.js'
+import { OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
+import { portStoreIn } from './publish-port-store.js'
+import { routerMapper } from './router-port.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
 
@@ -53,8 +65,17 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (message.type === 'failed') host.condition('node', message.message)
   }
 
-  // The routing the component starts with is the person's switch as the host's values say it then; a switch turned while it runs starts it again.
-  const routing = createRoutingChoice({ ask: async (path) => await fetch(path), log: (line) => { console.log(line) } })
+  // The person's earlier choice of opening a port is asked of the host once, at the first start, and kept in this page's storage.
+  const openChoice = createOpenPortChoice({ ask: async (path) => await fetch(path), storage: window.localStorage, log: (line) => { console.log(line) } })
+  // The node's settings are this page's own: kept in its storage, answered to the package's page over the channel of the origin, and read here for the routing the component starts with.
+  // A switch turned while it runs starts the component again.
+  const settings = createNodeSettingsStore(window.localStorage)
+  // A value the person changes is told to the browser's side at once, and the router's port follows the switch for announcing.
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick() })
+  const routing = createRoutingChoice({
+    ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
+    log: (line) => { console.log(line) }
+  })
 
   const lifecycle = createNodeLifecycle({
     net: socketNetOf(net),
@@ -64,11 +85,48 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     condition: (id, words) => { host.condition(id, words) },
     start: async (nodeNet) => {
       const secret = await startSecretOf(options, host.secrets, cipher)
-      return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
+      // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
+      await openChoice.take()
+      await reporter.hear()
+      await publishing.settle()
+      return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
+  })
+  // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (here), and the wait before the node is asked again (below).
+  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  const settleMs = test?.settleMs
+  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to publishing or the node holds something it announces (both are
+  // the browser's to say, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
+  // the component at the next connection.
+  const told = createToldOfPublishing()
+  const publishing = createPublishPort({
+    openPort: openChoice.on,
+    announcing: () => settings.view().keepAnnounced,
+    held: told.held,
+    mapper: routerMapper({ router: host.router, log: (line) => { console.log(line) } }),
+    node: { restart: async () => { await lifecycle.whileStopped(async () => {}) }, ensure: async () => {}, recycle: () => { void lifecycle.whileStopped(async () => {}) }, state: () => ({ state: lifecycle.running() ? 'ready' : 'off' }) },
+    store: portStoreIn(window.localStorage),
+    punch: createPunchPort({ binds: () => true }),
+    canPunch: () => NODE_PINS.features.includes('punch'),
+    ...(settleMs === undefined ? {} : { settleMs: () => settleMs }),
+    log: (line) => { console.log(line) }
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
 
+  // The page tells the browser's side what it keeps (the settings its announcer reads) and where the node stands in being reached, and is told if the announcer asks it to listen on its port.
+  const reporter = createReporter({
+    settings,
+    publishing,
+    told,
+    portChoice: openChoice,
+    post: async (body) => (await fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).ok,
+    values: async () => {
+      const answer = await fetch(OFFER_VALUES)
+      return answer.status === 200 ? ((await answer.json()) as { readonly values?: Readonly<Record<string, string>> }).values : undefined
+    },
+    log: (line) => { console.log(line) }
+  })
+  let stopReporting = (): void => {}
   // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
   // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
   // the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
@@ -78,16 +136,23 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     fs,
     keep: (name, value) => { window.localStorage.setItem(name, value) },
     forget: (name) => { window.localStorage.removeItem(name) },
+    settings: settings.take,
     sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
     condition: (id, words) => { host.condition(id, words) }
-  }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
-  window.addEventListener('pagehide', () => { stopWatching(); void lifecycle.close() })
+  }).then(async (end) => {
+    if (!nodeMayStart(end)) return
+    await lifecycle.hold()
+    // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's. So is the earlier choice of opening a port, read now and not at the node's first start: a yes
+    // asks the router for the port whether or not the node has been connected to yet.
+    await openChoice.take()
+    stopReporting = reporter.watch()
+  })
+  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); void publishing.stop(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
   const sequences = storedSequences(window.localStorage)
-  // A test build lends the wait before the node is asked again for what it could not give, so a suite that stands a node in for the real one does not wait out the node's own memory of a miss.
-  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  // The wait before the node is asked again for what it could not give does not wait out the node's own memory of a miss.
   const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
   const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.

@@ -16,6 +16,7 @@ import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
+import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
 import { createListen } from './net-listen.js'
 import { createUdpBind } from './net-udp.js'
@@ -89,8 +90,49 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
+  /** The local ports each origin's connections are dialled from now (`ConnectOptions.localPort`), so one port is never dialled from twice. */
+  const dialledFrom = new Map<string, Set<number>>()
+
+  /**
+   * The port a connection is to be dialled from, or none when the caller named none. A port is named only under a held `tcp.router` pattern that covers it
+   * (the same grammar as `listen`'s ranges); without one the answer is the bare `denied` of every other refusal here. A port the origin already listens on or
+   * dials from is `unavailable`, the answer of a port something else holds: it tells the caller about its own sockets alone.
+   */
+  function sourcePortFor (key: string, localPort: number | undefined): number | undefined {
+    if (localPort === undefined) return undefined
+    if (!Number.isInteger(localPort) || localPort < 1024 || localPort > 65_535) throw fail('invalid', 'localPort must be a whole number from 1024 to 65535')
+    const grant = ledger.currentGrant(key, 'tcp.router')
+    if (grant === undefined || !checkBind(grant.patterns, localPort).allowed) throw fail('denied', 'the connection was not authorised')
+    if (dialledFrom.get(key)?.has(localPort) === true || listeners.holds(key, localPort)) throw fail('unavailable', 'that local port is in use by this holder')
+    return localPort
+  }
+
   async function connect (origin: string, opts: ConnectOptions): Promise<FailableTcpSocket> {
     const key = canonical(origin)
+    // Judged before anything is resolved or dialled, and held from here: two calls that name the same port in one turn cannot both pass the check above.
+    const sourcePort = sourcePortFor(key, opts.localPort)
+    if (sourcePort !== undefined) {
+      const held = dialledFrom.get(key) ?? new Set<number>()
+      held.add(sourcePort)
+      dialledFrom.set(key, held)
+    }
+    const letGo = (): void => {
+      if (sourcePort === undefined) return
+      const held = dialledFrom.get(key)
+      held?.delete(sourcePort)
+      if (held?.size === 0) dialledFrom.delete(key)
+    }
+    try {
+      const socket = await dial(key, opts, sourcePort)
+      if (sourcePort !== undefined) socket.closed.then(letGo, letGo)
+      return socket
+    } catch (error) {
+      letGo()
+      throw error
+    }
+  }
+
+  async function dial (key: string, opts: ConnectOptions, sourcePort: number | undefined): Promise<FailableTcpSocket> {
 
     // THE NARROWING. `current.patterns` is what the user granted; nothing
     // below ever reads `manifest.capabilities.net.tcp.connect`, which is what
@@ -106,6 +148,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // is not the app's, and nothing leaves the computer.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
+    // A connection through a route leaves from the route's own port: there is no local port of this computer to dial from.
+    if (viaRoute && sourcePort !== undefined) throw fail('unavailable', 'a connection through a route has no local port to dial from')
     if (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) throw fail('denied', 'the connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
@@ -152,7 +196,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = standIn === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(['127.0.0.1'], standIn, signal)
+          dialed = standIn !== undefined ? await deps.dial(['127.0.0.1'], standIn, signal) : sourcePort === undefined ? await deps.dial(decision.addresses, opts.port, signal) : await deps.dial(decision.addresses, opts.port, signal, sourcePort)
           const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port)
         }

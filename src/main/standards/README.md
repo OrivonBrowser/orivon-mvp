@@ -39,6 +39,7 @@ the subsystem that starts them:
 | `failure-words.ts` | the words an `unavailable` says to the asker: an error made by `failedSaying` carries its words beside it, and the router tells them as they are in place of its one wording of the code. A provider the browser ships says its own sentences; an installed integration's words are cleaned as a report's words are and put under its name by `integration-provider.ts`, so the router judges no text |
 | `who-pays.ts` | how a provider is paid (`subscription`, `per-request`, `none`) and the one rule the router keeps about it: a call that missed a provider the person pays for with a plan is not moved on to one they pay for request by request, unless the person turned that on |
 | `model-providers/` | the connections a person makes to language models: one provider of `LLM_0_1` for each, with its secret in the system keyring, its call record, its health and the library that speaks to the service ([README](model-providers/README.md)) |
+| `confirm-each-call/`, `confirmed-call.ts` | the question a group a standard marks `confirmEachCall` puts to the person before any integration answers a call of its listed functions: the check of the content the call names, the sheet worded from the standard, and the yes kept per site, standard and address ([README](confirm-each-call/README.md)) |
 | `site-limit/` | the question a site's spent daily limit puts to the person, and what each answer does ([README](site-limit/README.md)) |
 | `site-models/` | the person's models as a site is given them: one list in the browser's own ids whichever connections offer a model, an id of the site's own for a model the catalogue does not know, a call routed by the person's order, and no word that names a provider ([README](site-models/README.md)) |
 | `claude-code/` | the person's own Claude Code as a provider of `LLM_0_1`: the program found by its header bytes, its login read, started with fixed flags and an allowed environment, and its tool calls bridged to the caller ([README](claude-code/README.md)) |
@@ -128,7 +129,7 @@ pauses an app's update checks, and `install-standards.ts` says which origins are
 call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
 
-**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two different tunnels, and sends one that serves a website on a tunnel to its instance, or to the own host if that leaves by it and reaches no local program; a row that opens no connection (`opensConnection`) is not looked at, unless it is a name resolver that calls a code, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
+**A hosted node or resolver is asked by the host whose route the call can use** (`serve-check.ts`): [DESIGN.md](DESIGN.md).
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client

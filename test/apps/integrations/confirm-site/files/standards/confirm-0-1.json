@@ -1,0 +1,45 @@
+{
+  "format": "orivon-standard/1",
+  "code": "CONFIRM_0_1@confirms.eth",
+  "kind": "network-node",
+  "title": "Confirmed publishing",
+  "waitWords": "your publishing node",
+  "description": "Answers `true` to a publish and to a ping, and lists nothing, so the question the browser asks before each call can be watched. A fixture of Orivon's own tests: it publishes nothing.",
+  "groups": {
+    "publish": {
+      "words": "Publish a folder to the fixture network",
+      "risk": 6,
+      "section": "write",
+      "learns": "the folders the site announces",
+      "privacy": "that this computer announced a folder",
+      "confirmEachCall": { "functions": ["announce", "ping"], "address": "address" }
+    }
+  },
+  "functions": {
+    "announce": {
+      "group": "publish",
+      "args": [{ "name": "address", "type": { "kind": "string", "maxLength": 200 } }],
+      "result": { "kind": "boolean" },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "ping": {
+      "group": "publish",
+      "args": [],
+      "result": { "kind": "boolean" },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "listed": {
+      "group": "publish",
+      "args": [],
+      "result": { "kind": "array", "maxItems": 16, "items": { "kind": "string", "maxLength": 200 } },
+      "deadlineMs": 15000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "announce and ping answer true; listed answers an empty list.",
+    "vectors": []
+  }
+}

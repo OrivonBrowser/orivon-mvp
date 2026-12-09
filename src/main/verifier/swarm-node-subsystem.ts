@@ -13,8 +13,7 @@ import type { PortHolder } from './page-node.js'
 import { createNodeBroadcastGate } from './node-broadcast-gate.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import { createSwarmStorage } from './swarm-storage.js'
-import type { LoopbackFetch } from './swarm-storage.js'
-import { installedPublisher } from '../swarm-publish/installed.js'
+import type { LoopbackFetch, UploadView } from './swarm-storage.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
@@ -100,9 +99,12 @@ const STAND_IN: SwarmNodeState = { state: 'ready', peers: 8 }
 
 /** What a person sees of storage on Swarm (swarm-storage.ts): a test build serves the node from the fixture it names. */
 let storageChanged: () => void = () => {}
+/** The uploads the browser is making or has just made: whatever publishes hands them in, and none is shown until it does. */
+let uploadsNow: () => readonly UploadView[] = () => []
 
-export function configureSwarmStorage (options: { changed: () => void }): void {
+export function configureSwarmStorage (options: { changed: () => void, uploads?: () => readonly UploadView[] }): void {
   storageChanged = options.changed
+  if (options.uploads !== undefined) uploadsNow = options.uploads
 }
 
 /** Tells a page showing storage that something it shows moved, such as an upload that began or ended. */
@@ -138,7 +140,7 @@ export const swarmStorage = createSwarmStorage({
   node,
   fetch: loopback,
   changed: () => { storageChanged() },
-  uploads: () => installedPublisher()?.jobs.view() ?? []
+  uploads: () => uploadsNow()
 })
 
 exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {

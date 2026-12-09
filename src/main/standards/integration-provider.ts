@@ -1,7 +1,8 @@
 // The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
 // collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
-// only from the browser's own checks, and 'invalid' from a function that declined the call on purpose (`orivonIntegration.refusal`), which ends the router's walk for a read as for a write;
-// a provider can never pass a 'denied' off as the asker's revoked grant. That holds for a function that streams as for one that does not: every read of the
+// only from the browser's own checks, and 'invalid' from a function that declined the call on purpose (`orivonIntegration.refusal`) and 'limit' from one that reached a limit it keeps
+// (`orivonIntegration.limit`), which end the router's walk for a read as for a write; a provider can never pass a 'denied' off as the asker's revoked grant. The words an integration gave
+// for any of these (`conditionWordsOf`) reach the asker under its name, for a function that writes as for one that reads. That holds for a function that streams as for one that does not: every read of the
 // integration's stream that fails, before its first item or after, is told to the router as the call path's failure is, and so is an item or a final value that breaks the shape or the
 // bytes the standard sets, which also costs the integration a strike. Plain TypeScript.
 import { fail } from '../../broker/errors.js'
@@ -14,6 +15,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
+import { isPageWords } from './page-words.js'
 import { chainNamesOf } from './chain-names.js'
 import { failedSaying } from './failure-words.js'
 import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
@@ -80,6 +82,16 @@ async function recorded (record: () => void | Promise<void>): Promise<void> {
   }
 }
 
+/**
+ * What the asker is told of the words an integration gave for a failure: one line of plain text of at most 80 characters (`conditionWordsOf`) under the integration's name, so they are read as
+ * its own and never as the browser's, or undefined when there are none. The few words the browser itself puts to a page (`page-words.ts`) are told as they are, since a page acts on them.
+ */
+function sayingOf (name: string, given: string | undefined): string | undefined {
+  if (isPageWords(given)) return given
+  const words = conditionWordsOf(given)
+  return words === undefined ? undefined : `${name}: ${words}`
+}
+
 /** The stamp of the space `parties` serve, or `unavailable` when the browser cannot name one: nothing has left yet, so the walk goes on even for a write, and the host is not started for it. */
 function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, call: { readonly code: string, readonly writes: boolean }): string | undefined {
   try {
@@ -115,16 +127,20 @@ const isStream = (value: unknown): value is ProviderStream =>
 
 /**
  * What a call the integration declined on purpose (`orivonIntegration.refusal`) is to the router: `invalid`, whose walk ends there for a read as for a write. It is no strike: the service said no, and nothing
- * was done, so no later provider is handed the call's bytes by mistake and none is asked.
+ * was done, so no later provider is handed the call's bytes by mistake and none is asked. The asker reads `saying` when the integration gave words, else the browser's own.
  */
-const declinedCall = (): Error => fail('invalid', 'the integration declined the call')
+const declinedCall = (saying?: string): Error => saying === undefined ? fail('invalid', 'the integration declined the call') : failedSaying(saying, 'invalid')
 
-/** What a call the integration said reached a limit it keeps for its asker (`orivonIntegration.limit`) is to the router: `limit`, whose walk ends there for a read as for a write. The asker reads the browser's own words, never the integration's. */
-const limitedCall = (): Error => fail('limit', 'the integration reached a limit')
+/** What a call the integration said reached a limit it keeps for its asker (`orivonIntegration.limit`) is to the router: `limit`, whose walk ends there for a read as for a write. The asker reads `saying` when the integration gave words, else the browser's own. */
+const limitedCall = (saying?: string): Error => saying === undefined ? fail('limit', 'the integration reached a limit') : failedSaying(saying, 'limit')
 
-/** What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. */
-function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string): Error {
-  return writes(registry, code, fn) ? fail('timeout', 'the call took too long') : unavailable('the integration could not answer')
+/**
+ * What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. `saying` is what the
+ * integration said of the failure, already put under its name: the asker reads it with either code.
+ */
+function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string, saying?: string): Error {
+  if (writes(registry, code, fn)) return saying === undefined ? fail('timeout', 'the call took too long') : failedSaying(saying, 'timeout')
+  return saying === undefined ? unavailable('the integration could not answer') : failedSaying(saying)
 }
 
 /**
@@ -270,14 +286,13 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       } catch (error) {
         // Nothing has left yet when the stamp cannot be named again, so it is refused as it is before the host is started.
         if (refused !== undefined && error === refused) throw error
-        if (isDeclined(error)) throw declinedCall()
-        if (isLimited(error)) throw limitedCall()
+        // The words the integration gave reach the asker under its name, bounded as a report's words are, for a call it declined, a limit it keeps and any other failure, a function that writes included.
+        const saying = sayingOf(options.name, reportedWords(error))
+        if (isDeclined(error)) throw declinedCall(saying)
+        if (isLimited(error)) throw limitedCall(saying)
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
-        // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.
-        const words = conditionWordsOf(reportedWords(error))
-        if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)
-        throw collapsed(options.registry, code, fn)
+        throw collapsed(options.registry, code, fn, saying)
       } finally {
         if (!handedOver) ends?.()
       }

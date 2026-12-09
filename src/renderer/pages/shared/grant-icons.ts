@@ -200,6 +200,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'udp.bind.local': monitorIcon,
   // Inbound, the network (and the internet if forwarded).
   'tcp.listen.network': radioTowerIcon,
+  'tcp.router': radioTowerIcon,
   'udp.bind.network': radioTowerIcon,
   fs: hardDriveIcon,
   id: fingerprintIcon,

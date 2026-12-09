@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { AnnouncingReading } from '../../../main/announce/stats.js'
-import { NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
+import { NOT_ON_NETWORK_WORDS, NO_WAY_WORDS, PAUSED_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
@@ -19,8 +19,17 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { seam } from '../../../../test/integrations/channel-support.js'
+import { capabilityGrantId } from '../../../main/integrations/capability-grant-id.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
+import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 
 const CODE = 'IPFS_0_2'
+/** The principal of the IPFS package's node page, which holds the grant to ask the router for a port. */
+const NODE = integrationPrincipal(originOf({ address: IPFS_ADDRESS }), IPFS_NODE_DECLARATION_ID) ?? ''
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>' }
@@ -48,7 +57,7 @@ beforeAll(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_IPFS_MAPPING: 'none',
+      ORIVON_TEST_ROUTER_MAPPING: 'none',
       ORIVON_TEST_IPFS_SETTLE_MS: '0'
     }
   })
@@ -66,16 +75,20 @@ afterAll(async () => {
 })
 
 /** The settings of the node's package, which the spec names as the browser once did: the relay and whether published sites stay announced. */
-const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
+const NODE_SETTING: Readonly<Record<string, NodeSetting>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
 
 const setSetting = async (key: string, value: unknown): Promise<void> => {
   const setting = NODE_SETTING[key]
-  if (setting === undefined) {
-    // Whether the router opens a port for published sites is still the browser's own setting.
-    await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
-    return
-  }
-  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+  if (setting === undefined) throw new Error(`${key} is not a setting of the node's package`)
+  expect(await setNodeSetting(app, setting, value), `the node's page takes ${key}`).toBe(true)
+}
+
+/** The node's `tcp.router` grant, the person's word that the node's page may ask their router for a port: it is taken back and given back on the package's page, as the rows of Integrations do it. */
+let routerGranted = true
+const routerGrant = async (on: boolean): Promise<void> => {
+  if (on === routerGranted) return
+  await seam(app, 'setGrant', NODE, capabilityGrantId('tcp.router'), on)
+  routerGranted = on
 }
 
 async function reading (): Promise<AnnouncingReading> {
@@ -180,17 +193,17 @@ it('[app:ipfs-code-unavailable-says-why-the-node-cannot] tells the page in words
     await setSetting('web3.ipfsKeepAnnounced', true)
   }
 
-  await setSetting('web3.ipfsOpenPort', false)
+  await routerGrant(false)
   await setSetting('web3.ipfsPublishRelay', '')
   try {
     expect(await toldBy(site, view, 'provide', [cid])).toEqual({ code: 'unavailable', message: NO_WAY_WORDS })
   } finally {
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
   }
 
-  // A node that cannot fetch what a page asked it to keep fails a write, and a write that fails is told `timeout` with the browser's words, never the node's: what was sent may have left and no other provider is handed it (docs/architecture/integration-hosting.md).
+  // A node that cannot fetch what a page asked it to keep fails a write, and a write that fails is told `timeout`, since what was sent may have left and no other provider is handed it; the words are the integration's own, put under its name and cut at 80 characters (docs/architecture/integration-hosting.md).
   const absent = (await buildDag({ 'index.html': '<!doctype html><title>nobody has this</title>' })).root.toString()
-  expect(await toldBy(site, view, 'pin', [absent])).toEqual({ code: 'timeout', message: 'the call took too long' })
+  expect(await toldBy(site, view, 'pin', [absent])).toEqual({ code: 'timeout', message: `Orivon's IPFS node: ${NOT_ON_NETWORK_WORDS.slice(0, 79)}…` })
   expect(await questionGone(app)).toBe(true)
   expect(await peerHas(cid)).toBe(false)
   expect(await noNativeDialogs(app)).toEqual([])

@@ -9,7 +9,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ethNodePageSiteFiles, HISTORY_HASH, NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
+import { ethNodePageSiteFiles, HISTORY_HASH, NODE_ADDRESSES, NODE_LIMIT_WORDS, NODE_REFUSAL_WORDS, NODE_TRANSACTIONS, NODE_WRITE_WORDS } from '../apps/integrations/node-pages/eth-site.mjs'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { ETH, seam } from './channel-support.js'
 
@@ -21,7 +21,7 @@ export const OTHER_WORDS = 'the key of this node is under the mat'
 export const NODE_NAME = 'Chain node'
 /** The block the proving node answers at. */
 export const PROVEN_BLOCK = 19_000_000
-export { ETH, HISTORY_HASH, NODE_ADDRESSES }
+export { ETH, HISTORY_HASH, NODE_ADDRESSES, NODE_LIMIT_WORDS, NODE_REFUSAL_WORDS, NODE_TRANSACTIONS, NODE_WRITE_WORDS }
 
 const USES = [{ code: ETH, why: 'To read a balance of its own with proof asked.' }]
 
@@ -47,6 +47,8 @@ export interface ProofRun {
   order: (first: Which) => Promise<void>
   /** Calls `getBalance` of the node `onNode` for `address` through the router, pinned to that node, and returns what that node asked of the browser inside the call. */
   askedBy: (onNode: Which, address: string) => Promise<{ readonly routed: Routed, readonly asked: readonly Asked[] }>
+  /** Calls `fn` of the node `onNode` through the router, pinned to that node, and returns what the asker is told. */
+  routedBy: (onNode: Which, fn: string, args: readonly unknown[]) => Promise<Routed>
   /** Tells the node's page whether it says its balances are proven. */
   proves: (node: Which, on: boolean) => Promise<void>
   /** The addresses the node answered a read of, in the order it did. */
@@ -56,11 +58,17 @@ export interface ProofRun {
   close: () => Promise<void>
 }
 
-/** Launches the shell with both nodes installed (the question answered Add to browser), placed in the order given, and their hosts started. */
-export async function launchProofNodes (): Promise<ProofRun> {
+/**
+ * Launches the shell with both nodes installed (the question answered Add to browser), placed in the order given, and their hosts started. With `broadcasts` each node provides the whole
+ * code and fails a transaction it is handed as `NODE_TRANSACTIONS` says.
+ */
+export async function launchProofNodes ({ broadcasts = false }: { readonly broadcasts?: boolean } = {}): Promise<ProofRun> {
+  // A node that provides the whole code and asks for it again would need itself, which the install refuses: the nodes that broadcast ask for nothing.
+  const whole = broadcasts ? { declaresWhole: true, broadcasts: true } : {}
+  const uses = broadcasts ? [] : USES
   const rig = await startRig({
-    plain: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.plain.example', uses: USES, sentence: SENTENCE })),
-    proving: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.proving.example', uses: USES, sentence: SENTENCE, proves: true }))
+    plain: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.plain.example', uses, sentence: SENTENCE, ...whole })),
+    proving: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'proof.proving.example', uses, sentence: SENTENCE, proves: true, ...whole }))
   }, {})
   const origin = (which: Which): string => `https://${rig.gateway.roots[which]!}.ipfs.orivon`
   const principal = { plain: integrationPrincipal(origin('plain'), 'node') ?? '', proving: integrationPrincipal(origin('proving'), 'node') ?? '' }
@@ -99,6 +107,7 @@ export async function launchProofNodes (): Promise<ProofRun> {
       const routed = await seam<Routed>(running, 'routed', { code: ETH, fn: 'getBalance', args: [address], provider: principal[onNode], timeoutMs: 30_000 })
       return { routed, asked: (await state(onNode)).asked }
     },
+    routedBy: async (onNode, fn, args) => await seam<Routed>(running, 'routed', { code: ETH, fn, args, provider: principal[onNode], timeoutMs: 30_000 }),
     proves: async (node, on) => { await seam(running, 'call', principal[node], 'setProves', on) },
     read: async (node) => (await state(node)).read,
     told: async (node) => (await state(node)).told,

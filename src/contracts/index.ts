@@ -182,6 +182,8 @@ export type {
   AgentPlanStep,
   OrivonAgentHost,
   OrivonIntegrationHost,
+  OrivonRouterPort,
+  RouterMapping,
   IntegrationCallContext,
   IntegrationFunction,
   IntegrationImplementation,

@@ -49,14 +49,6 @@ export const web3: Section = {
       control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { state.showSection('integrations', '/loading') } }
     },
     {
-      id: 'web3-ipfs-open-port',
-      label: 'Open a port for published sites',
-      help: 'Visitors fetch a site published from this computer by dialling it, so Orivon asks your router (UPnP or NAT-PMP) to forward one TCP port to this computer while a site is published. You already said yes to that when you published; this switch only lets you refuse. The port is removed from the router when publishing stops and when Orivon quits. Visitors and the network then see this computer\'s public internet address; a relay you name hides it from visitors. Off, only a relay you name can reach your sites. Nothing is asked while all of Orivon\'s traffic goes through the tunnel. A change applies at once.',
-      keywords: ['ipfs', 'port', 'upnp', 'nat-pmp', 'router', 'publish', 'announce', 'site', 'forward', 'firewall', 'address', 'reach', 'visitors'],
-      control: { type: 'toggle', key: 'web3.ipfsOpenPort' },
-      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
-    },
-    {
       id: 'web3-servers',
       label: 'Servers it asks',
       help: 'Asked while the node or light client behind each runs, and they learn which addresses and content you look up. Their answers are checked before use, except a DNSLink record, which is used as given and marked unverified.',

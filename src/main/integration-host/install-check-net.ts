@@ -18,6 +18,18 @@ export const refusedNet: HostNetDeps['net'] = {
   listenSecure: refuse
 }
 
+/** What a host under test is given in place of the router: it asks no router for a port, and holds none to let go of. */
+export const refusedRouter: NonNullable<HostNetDeps['router']> = {
+  open: refuse,
+  close: async () => {},
+  closeAll: async () => {}
+}
+
+/** The router a host of this kind is answered by: a host an install is testing never reaches the router service; every other host is answered by `live`. */
+export function routerForHost<R extends NonNullable<HostNetDeps['router']>> (kind: HostSpec['kind'], live: () => R): NonNullable<HostNetDeps['router']> {
+  return kind === 'install-check' ? refusedRouter : live()
+}
+
 /** The net a host of this kind is answered by: a host an install is testing never reaches the broker's; every other host is answered by `live`. */
 export function netForHost (kind: HostSpec['kind'], live: HostNetDeps['net']): HostNetDeps['net'] {
   return kind === 'install-check' ? refusedNet : live

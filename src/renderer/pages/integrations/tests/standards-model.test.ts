@@ -30,7 +30,7 @@ const SECTION: Readonly<Record<string, string>> = {
   BTC_PRICE_0_1: 'Money', ETH_PRICE_0_1: 'Money', FACILITATOR_0_1: 'Money', LINK_PAYMENT_0_1: 'Money',
   ACCOUNT_0_1: 'Accounts', ADDRESS_LIST_0_1: 'Accounts', BTC_0_1: 'Accounts', ETH_0_1: 'Accounts', CRYPTO_RULES_0_1: 'Accounts', CRYPTO_RULES_0_2: 'Accounts', NOSTR_0_1: 'Accounts', PASSWORD_0_1: 'Accounts',
   ETHFS_0_1: 'Storage', IPFS_0_1: 'Storage', IPFS_0_2: 'Storage', IPFS_0_3: 'Storage', SWARM_0_1: 'Storage', SWARM_0_2: 'Storage', SWARM_0_3: 'Storage',
-  CRYPTO_ACCESS_0_1: 'Data and agents', DATA_GATHERING_0_1: 'Data and agents', INTEGRATION_LIST_0_1: 'Data and agents', LLM_0_1: 'Data and agents', PAY_0_1: 'Data and agents', WEB3_SCORE_0_1: 'Data and agents', WEB_FETCH_0_1: 'Data and agents', WIDGETS_0_1: 'Data and agents'
+  CRYPTO_ACCESS_0_1: 'Data and agents', DATA_GATHERING_0_1: 'Data and agents', PINNING_0_1: 'Data and agents', INTEGRATION_LIST_0_1: 'Data and agents', LLM_0_1: 'Data and agents', PAY_0_1: 'Data and agents', WEB3_SCORE_0_1: 'Data and agents', WEB_FETCH_0_1: 'Data and agents', WIDGETS_0_1: 'Data and agents'
 }
 
 describe('the section of each code', () => {

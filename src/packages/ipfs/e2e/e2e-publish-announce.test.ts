@@ -27,9 +27,18 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support
 import { activeTabInfo, delay, findViewShowing, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { bytesOf, grantCode, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { seam } from '../../../../test/integrations/channel-support.js'
+import { capabilityGrantId } from '../../../main/integrations/capability-grant-id.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
+import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 
 const CODE = 'IPFS_0_2'
+/** The principal of the IPFS package's node page, which holds the grant to ask the router for a port. */
+const NODE = integrationPrincipal(originOf({ address: IPFS_ADDRESS }), IPFS_NODE_DECLARATION_ID) ?? ''
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
@@ -56,7 +65,7 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_IPFS_NODE: nodeUrl,
   ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
   // A router that opens no port, and a node whose answer about being reached counts at once.
-  ORIVON_TEST_IPFS_MAPPING: 'none',
+  ORIVON_TEST_ROUTER_MAPPING: 'none',
   ORIVON_TEST_IPFS_SETTLE_MS: '0'
 })
 
@@ -80,16 +89,20 @@ afterAll(async () => {
 })
 
 /** The settings of the node's package, which the spec names as the browser once did: the relay and whether published sites stay announced. */
-const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
+const NODE_SETTING: Readonly<Record<string, NodeSetting>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
 
 const setSetting = async (key: string, value: unknown): Promise<void> => {
   const setting = NODE_SETTING[key]
-  if (setting === undefined) {
-    // Whether the router opens a port for published sites is still the browser's own setting.
-    await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
-    return
-  }
-  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+  if (setting === undefined) throw new Error(`${key} is not a setting of the node's package`)
+  expect(await setNodeSetting(app, setting, value), `the node's page takes ${key}`).toBe(true)
+}
+
+/** The node's `tcp.router` grant, the person's word that the node's page may ask their router for a port: it is taken back and given back on the package's page, as the rows of Integrations do it. */
+let routerGranted = true
+const routerGrant = async (on: boolean): Promise<void> => {
+  if (on === routerGranted) return
+  await seam(app, 'setGrant', NODE, capabilityGrantId('tcp.router'), on)
+  routerGranted = on
 }
 
 async function reading (): Promise<AnnouncingReading> {
@@ -341,7 +354,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   const { site, view } = await newSite('announce-no-way')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no way</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
-  await setSetting('web3.ipfsOpenPort', false)
+  await routerGrant(false)
   try {
     expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
     expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toMatchObject({ ok: true, value: { label: 'no-way', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
@@ -358,7 +371,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
     expect(JSON.stringify(counts)).not.toMatch(/93\.184|12D3Koo/)
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
   }
   expect((await reading()).relaySet).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
@@ -371,7 +384,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
   // The node as it runs until the person says yes: its keys and its puts answer, and nothing announces.
   node.setFeatures(PLAIN_START_FEATURES)
   await setSetting('web3.ipfsPublishRelay', '')
-  await setSetting('web3.ipfsOpenPort', false)
+  await routerGrant(false)
   try {
     const made = await callOnce(site, view, 'keyCreate', ['early'])
     expect(made).toMatchObject({ ok: true, value: { label: 'early', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
@@ -383,7 +396,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
     expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(404)
 
     // With the router's port as a way, the same call asks the check and the yes of an announce, and names the folder.
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
     const named = await callAnswering(site, view, 'namePublish', ['early', cid], 'Publish')
     expect(named.said.title).toBe('Publish this site?')
     expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1 } })
@@ -405,7 +418,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
   } finally {
     node.setFeatures(FEATURES)
     await setSetting('web3.ipfsPublishRelay', RELAY)
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
   }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -455,9 +468,14 @@ it('[app:ipfs-code-publish-reach] says relay when only the relay the person name
 it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visitors cannot open the site and what they can do, in order, when the router opened no port and the node has run long enough', async () => {
   const { site, view } = await newSite('announce-unreachable')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>unreachable</title>' })
-  node.setReachable(false)
+  const first = await keeps(site, view, { 'index.html': '<!doctype html><title>reached first</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
   try {
+    // The node's page says the port it listens on only once it holds something and has been told the yes, which takes it a moment: the notice names the port when the page has said it, so a folder is announced
+    // while the node can be reached, and the next one is announced after the page has said the router's answer.
+    expect(await callAnswering(site, view, 'provide', [first], 'Publish')).toMatchObject({ outcome: { ok: true, value: { verdict: 'ok' } } })
+    expect(await waitFor(async () => (await reading()).reach.mapping === 'none', 20_000), 'the node\'s page says the router opened no port').toBe(true)
+    node.setReachable(false)
     const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
     // The call itself is answered ok: the node holds the announce until it can be reached.
     expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
@@ -476,6 +494,7 @@ it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visito
     expect(await questionGone(app)).toBe(true)
     expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'unreachable', reason: 'no-port-mapping' })
     await callOnce(site, view, 'unprovide', [cid])
+    await callOnce(site, view, 'unprovide', [first])
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
     node.setReachable(true)
@@ -497,6 +516,7 @@ it('[app:publish-punches-when-no-port-is-mapped] says punch once the node has op
     const published = await callOnce(site, view, 'published')
     expect(published).toMatchObject({ ok: true, value: { relay: 'none', reachable: true, reach: 'punch', sites: [{ cid, held: 'this-computer' }] } })
     expect(JSON.stringify(published)).not.toContain('"reason"')
+    expect(await waitFor(async () => (await reading()).reach.mapping === 'none', 20_000), 'the node\'s page says the router opened no port').toBe(true)
     expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'punch', reason: 'none' })
     const report = await keepingWhere((keeping) => keeping.punch.state === 'ready')
     expect(report.keeping.punch).toEqual({ state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 3 })

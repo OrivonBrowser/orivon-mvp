@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withIpfsNodeStandIn, withIpfsRetryWait, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withIpfsNodeStandIn, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
@@ -289,8 +289,8 @@ export async function launchElectron ({
   // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
   // instead. A spec of the first start sets the variable to an empty string.
   if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
-  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none. The IPFS package's reader is handed the wait before the node is asked again the same way.
-  env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsRetryWait(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
+  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none. The IPFS package's reader and node page are handed the wait before the node is asked again and the time its answer about being reached takes to count the same way.
+  env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsTestValue(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'], env['ORIVON_TEST_IPFS_SETTLE_MS'])
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory

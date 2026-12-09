@@ -178,23 +178,13 @@ describe('the IPFS rows', () => {
     expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
   })
 
-  it('is a switch for opening a port for published sites, on by default and shown while the node is in use', () => {
-    const candidate = row('web3-ipfs-open-port')
-    expect(candidate.label).toBe('Open a port for published sites')
-    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsOpenPort')
-    expect(candidate.visible?.(withSource('node'))).toBe(true)
-    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
-    const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-load-order') + 1)
+  it('holds no switch for opening a port: the package asks the router under its own grant', () => {
+    expect(web3.rows.map((each) => each.id)).not.toContain('web3-ipfs-open-port')
   })
 
-  it('says in the port switch\'s help that publishing was already the person\'s yes, what is asked of the router, and whose address is seen', () => {
-    const help = row('web3-ipfs-open-port').help ?? ''
-    expect(help).toMatch(/You already said yes to that when you published/)
-    expect(help).toMatch(/UPnP or NAT-PMP/)
-    expect(help).toMatch(/removed from the router when publishing stops and when Orivon quits/)
-    expect(help).toMatch(/public internet address/)
-    expect(help).toMatch(/Nothing is asked while all of Orivon's traffic goes through the tunnel/)
+  it('holds no switch for the Swarm node', () => {
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids, 'the Swarm node is switched in the load order and the toolbar, so Settings holds no switch for it').not.toContain('web3-swarm-enabled')
   })
 })
 

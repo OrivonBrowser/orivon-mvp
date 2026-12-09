@@ -58,10 +58,30 @@ export interface TcpCapability {
    */
   readonly connect?: readonly Pattern[]
   /**
+   * `true`: an INTEGRATION that declares this may be asked, at the moment its page opens a connection with `orivonIntegration.net.connect`, for one
+   * address `connect` does not cover (a computer on the home network, a port the declaration leaves out). The browser asks the person as it asks any
+   * grant, names the address and what kind of place it is, and on a yes adds that one `host:port` pattern to what the integration holds for
+   * `tcp.connect`, for that integration alone; switching the capability off in the integration's rows ends it with the rest. The pattern is the exact
+   * host and port the page named, never a wildcard, and it is judged as every pattern is: against the resolved address (T12).
+   *
+   * Declaring it grants nothing and asks nothing at install. It reaches `net.connect` only (not `connectSecure`, UDP or a listener), and only an
+   * integration's page: the same field in a site's manifest changes nothing, and `orivon.app.requestGrant` never offers a pattern outside `connect`.
+   */
+  readonly askConnect?: true
+  /**
    * Port ranges to accept inbound connections on, split by who may reach
    * them (ADR-0034). See `BindScopes`.
    */
   readonly listen?: BindScopes
+  /**
+   * Port ranges on the person's home router the holder may have opened to the internet (`OrivonRouterPort`, ./integration-host.js), and the same
+   * ports it may dial from (`ConnectOptions.localPort`, ./net-options.js), so a peer behind another router can meet it. The grammar is `listen`'s:
+   * `"*"` is REJECTED, a declared range is required, and privileged ports below 1024 are denied at every tier. The prompt is the high-risk one
+   * ("Open port N on your router to the internet"): the router forwards the port to this computer for as long as the holder asks, to whoever dials it.
+   * It opens nothing by itself: a holder that listens on the port with `scope: 'network'` still needs `listen.network`, and one that
+   * asks for no port opens none.
+   */
+  readonly router?: readonly Pattern[]
 }
 
 export interface UdpCapability {

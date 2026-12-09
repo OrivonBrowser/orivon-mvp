@@ -7,7 +7,7 @@
 // here knows what is offered, who made it or where the files lie; a text is whatever the package sealed for the principal, so only that principal can open it. No
 // Electron, so the rules run under plain vitest.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, OFFER_VALUES, failureCode, importedOf } from '../../integrations/host-offer-wire.js'
+import { MAX_REPORT_KEYS, MAX_REPORT_TEXT, OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, OFFER_REPORT, OFFER_VALUES, failureCode, importedOf } from '../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../integrations/host-offer-wire.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 
@@ -46,6 +46,15 @@ export type OfferMaker = () => Promise<HostOffer | OfferFailed | typeof OFFER_NO
  * the offer: the one-time move ends with the page's word and these do not. A reader that throws is answered 500 and nothing of it reaches the page. Nothing here knows what the texts are.
  */
 export type OfferValues = () => Readonly<Record<string, string>>
+
+/**
+ * What a page tells its package about itself: each value a switch, a finite number or a short text. The package that lent the host takes it as it stands; it is data the page chose to say, never a command, so the
+ * package decides what any of it changes. Nothing here knows what the values are.
+ */
+export type PageReport = Readonly<Record<string, string | number | boolean>>
+
+/** What a package does with a report the page made: it never throws into the page, whatever it does. */
+export type OfferReport = (report: PageReport) => void
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
@@ -134,5 +143,52 @@ export function withValues (next: AppRequestHandler, origin: string, read: Offer
     } catch {
       return refused(500)
     }
+  }
+}
+
+const MAX_REPORT_BYTES = 4 * 1024
+
+/** The report a body holds, or undefined when it is not an object of at most `MAX_REPORT_KEYS` scalar values, no text over `MAX_REPORT_TEXT` and no number that is not finite. */
+export function reportOf (text: string): PageReport | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  const held = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)['report'] : undefined
+  if (typeof held !== 'object' || held === null || Array.isArray(held)) return undefined
+  const entries = Object.entries(held as Record<string, unknown>)
+  if (entries.length > MAX_REPORT_KEYS) return undefined
+  const taken: Record<string, string | number | boolean> = {}
+  for (const [key, value] of entries) {
+    if (key.length === 0 || key.length > MAX_REPORT_TEXT) return undefined
+    const scalar = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.length <= MAX_REPORT_TEXT)
+    if (!scalar) return undefined
+    taken[key] = value as string | number | boolean
+  }
+  return taken
+}
+
+/**
+ * `next` with the page's report taken ahead of it, for requests to `origin` only: a POST of `OFFER_REPORT` is handed to `take` and answered 204, and only when it is the page's own fetch. It stands outside
+ * `withOffer`, so the end of the offer never ends it; every other request goes on to `next`.
+ */
+export function withReport (next: AppRequestHandler, origin: string, take: OfferReport): AppRequestHandler {
+  return async (request) => {
+    const url = new URL(request.url)
+    if (url.pathname !== OFFER_REPORT || originFromUrl(request.url) !== origin) return await next(request)
+    if (!isOwnFetch(request, origin)) return refused(403)
+    if (request.method !== 'POST') return refused(404)
+    const text = await request.text().catch(() => '')
+    if (text.length > MAX_REPORT_BYTES) return refused(413)
+    const report = reportOf(text)
+    if (report === undefined) return refused(400)
+    try {
+      take(report)
+    } catch {
+      return refused(500)
+    }
+    return refused(204)
   }
 }

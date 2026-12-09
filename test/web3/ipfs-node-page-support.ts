@@ -7,6 +7,8 @@ import { expect } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
+import { SETTINGS_CHANNEL } from '../../src/packages/ipfs/node-settings-channel.js'
+import type { NodeSetting } from '../../src/main/announce/node-settings-hook.js'
 import { seam, seamRaw } from '../integrations/channel-support.js'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { launchElectron } from '../support/launch-electron.mjs'
@@ -48,6 +50,23 @@ export async function askNodePage<T> (app: ElectronApplication, expression: stri
     if (contents === undefined) throw new Error('the IPFS node\'s page has no web contents')
     return await contents.executeJavaScript(code)
   }, [host.url, expression] as const) as T
+}
+
+/**
+ * Changes a setting of the node's package where the person does: on the node's page, which keeps it in its own storage and tells the browser's announcer at each change and at each start. The browser's
+ * announcer is then told the value at once as well, so a spec that reads it straight away finds it; a browser started again on the profile reads what the page kept. False when the page did not take the value.
+ */
+export async function setNodeSetting (app: ElectronApplication, setting: NodeSetting, value: unknown): Promise<boolean> {
+  const answer = await askNodePage<{ readonly ok: boolean }>(app, `new Promise((resolve) => {
+    const id = 'spec-' + Math.random().toString(36).slice(2)
+    const asker = new BroadcastChannel(${JSON.stringify(SETTINGS_CHANNEL)})
+    const done = (ok) => { asker.close(); resolve({ ok }) }
+    asker.onmessage = (event) => { if (event.data && event.data.id === id) done(event.data.ok === true) }
+    asker.postMessage({ id, type: 'set', setting: ${JSON.stringify(setting)}, value: ${JSON.stringify(value)} })
+    setTimeout(() => { done(false) }, 15000)
+  })`)
+  if (!answer.ok) return false
+  return await app.evaluate((_electron, [name, v]) => (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v), [setting, value] as const)
 }
 
 /** One request of the node's principal for a socket or a lookup through `orivonIntegration.net`, answered as `{ ok }` or `{ ok: false, code }`; a socket that opened is closed again. */

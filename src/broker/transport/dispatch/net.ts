@@ -141,7 +141,7 @@ export async function dispatchNet (
     case 'net.connect': {
       if (!isNetConnectParams(payload)) throw fail('invalid', 'net.connect requires { host: string, port: number }')
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port }, dialAbandoned))
+      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port, ...(payload.localPort === undefined ? {} : { localPort: payload.localPort }) }, dialAbandoned))
       await refuseIfAbandoned(socket, dialAbandoned)
       return await deliverTcpSocket(origin, socket, event, transport)
     }

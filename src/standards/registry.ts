@@ -8,6 +8,7 @@ import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
 import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
+import type { TypeSpec } from './type-spec.js'
 import { validateModule, type ModuleValidation } from './validate-module.js'
 
 /** What the grant prompt and the integration pages show for one group. */
@@ -34,6 +35,33 @@ export interface CodeView {
   readonly groups: readonly GroupView[]
 }
 
+/** What the person is asked before a call of a function of a group marked `confirmEachCall`, in the words of the module that defines it. */
+export interface ConfirmedCall {
+  /** The code of the module that defines the function. */
+  readonly moduleCode: string
+  /** The module's title, as the sheet names the standard. */
+  readonly title: string
+  readonly group: string
+  readonly words: string
+  readonly learns: string
+  readonly privacy: string
+  /** The group's risk raised to its section's floor. */
+  readonly risk: number
+  /** The text of the argument the mark names, when the call gave one; undefined when the function takes none by that name, or the call left it out. */
+  readonly address: string | undefined
+  /** The address is content the calling site keeps, which the browser checks before it asks. */
+  readonly scan: boolean
+  /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
+  readonly refusal?: RefusalForm
+}
+
+/** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
+export interface RefusalForm {
+  readonly verdicts: readonly string[]
+  readonly fields: readonly string[]
+  readonly reasons: readonly string[]
+}
+
 export interface RoutingKey {
   readonly kind: KeyKind
   readonly value: string
@@ -52,6 +80,11 @@ export interface StandardRegistryView {
   isBrowserOnly (code: string, group?: string): boolean
   isCoreAnswered (code: string, group?: string): boolean
   keyOf (code: string, fn: string, args: readonly unknown[]): RoutingKey | null
+  /**
+   * What the person is asked before a call of `fn` with `args`, when the function is one a group's `confirmEachCall` lists; null for any other function, and for a code nothing defines.
+   * The call has been checked against the function's shape: `address` is the argument the mark names, as the call gave it.
+   */
+  confirmFor (code: string, fn: string, args: readonly unknown[]): ConfirmedCall | null
   /** The meter of a group the module meters; null for any other group, and for a code or group nothing defines. */
   meterOf (code: string, group: string): MeterSpec | null
   /** The meter a call of `fn` is counted by: its group's, unless the function is marked unmetered. */
@@ -172,6 +205,28 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
       const value = index === -1 ? undefined : args[index]
       return typeof value === 'string' ? { kind: keyedBy.kind, value } : null
     },
+    confirmFor (code, name, args) {
+      const found = functionIn(code, name)
+      if (found === null) return null
+      const group = found.module.groups[found.fn.group] as GroupSpec
+      const mark = group.confirmEachCall
+      if (mark === undefined || !mark.functions.includes(name)) return null
+      const index = mark.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
+      const given = index === -1 ? undefined : args[index]
+      const address = typeof given === 'string' ? given : undefined
+      return {
+        moduleCode: found.module.code,
+        title: found.module.title,
+        group: found.fn.group,
+        words: group.words,
+        learns: group.learns,
+        privacy: group.privacy,
+        risk: effectiveRisk(group.risk, group.section),
+        address,
+        scan: mark.scan === true && address !== undefined,
+        ...refusalIn(found.fn.result)
+      }
+    },
     meterOf (code, group) {
       const found = resolve(code)
       if (found === null || !found.groups.includes(group) || !Object.hasOwn(found.module.groups, group)) return null
@@ -209,6 +264,15 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
     if (!result.ok) throw new Error(`module ${String(module.code)} is not valid: ${result.errors.join('; ')}`)
   }
   return registry
+}
+
+/** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */
+function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
+  if (result.kind !== 'object') return {}
+  const verdict = result.fields['verdict'] as TypeSpec | undefined
+  if (verdict?.kind !== 'enum') return {}
+  const reason = result.fields['reason'] as TypeSpec | undefined
+  return { refusal: { verdicts: verdict.values, fields: Object.keys(result.fields), reasons: reason?.kind === 'enum' ? reason.values : [] } }
 }
 
 /** Freezes `value` and everything inside it, so what the registry hands out cannot be edited. */

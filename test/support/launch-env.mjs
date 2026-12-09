@@ -82,22 +82,29 @@ export function withWalletTestValue (current, phrase) {
 }
 
 /**
- * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the wait before the IPFS node is asked again is in it (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, the name a spec has always used): the IPFS package's reader
- * and its node's page are the ones that ask the node, so they are handed the wait under the package name as `{"retryWaitMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept, and a wait
- * that is not a positive whole number adds none.
+ * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the IPFS package's test values are in it: the wait before the IPFS node is asked again (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`) and how long after the node starts its answer about
+ * being reached counts (`ORIVON_TEST_IPFS_SETTLE_MS`), the names a spec has always used. The IPFS package's reader and its node's page are the ones that ask the node, so they are handed them under the package name as
+ * `{"retryWaitMs": <n>, "settleMs": <n>}` (src/packages/ipfs/integration/test-seam.ts). A spec's own entry for the package is kept; a wait that is not a positive whole number and a settle that is not a whole number
+ * of milliseconds, 0 or more, add none.
  * @param {string | undefined} current
  * @param {string | undefined} waitMs
+ * @param {string | undefined} [settleMs]
  * @returns {string | undefined}
  */
-export function withIpfsRetryWait (current, waitMs) {
+export function withIpfsTestValue (current, waitMs, settleMs) {
   const wait = Number(waitMs)
-  if (waitMs === undefined || !Number.isSafeInteger(wait) || wait <= 0) return current
+  const settle = Number(settleMs)
+  const given = {
+    ...(waitMs !== undefined && Number.isSafeInteger(wait) && wait > 0 && { retryWaitMs: wait }),
+    ...(settleMs !== undefined && settleMs.trim() !== '' && Number.isSafeInteger(settle) && settle >= 0 && { settleMs: settle })
+  }
+  if (Object.keys(given).length === 0) return current
   let values = {}
   try {
     const parsed = current === undefined || current === '' ? {} : JSON.parse(current)
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) values = parsed
   } catch { /* a value that is not JSON holds nothing */ }
-  return JSON.stringify(Object.hasOwn(values, 'orivon.ipfs') ? values : { ...values, 'orivon.ipfs': JSON.stringify({ retryWaitMs: wait }) })
+  return JSON.stringify(Object.hasOwn(values, 'orivon.ipfs') ? values : { ...values, 'orivon.ipfs': JSON.stringify(given) })
 }
 
 /**

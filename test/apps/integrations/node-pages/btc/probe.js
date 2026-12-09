@@ -5,17 +5,29 @@ const codeOf = (error) => (typeof error?.code === 'string' ? error.code : `threw
 /** What `orivonIntegration` carries, and whether the page's own `fetch` was replaced by the routed one. */
 window.probeSurface = () => ({
   keys: Object.keys(window.orivonIntegration ?? {}).sort(),
+  routerKeys: Object.keys(window.orivonIntegration?.router ?? {}).sort(),
   netKeys: Object.keys(window.orivonIntegration?.net ?? {}).sort(),
   nativeFetch: /\[native code\]/.test(Function.prototype.toString.call(window.fetch))
 })
 
+/** One call of `orivonIntegration.router`: `op` is open or close, and the answer is the router's word or the code of a refusal. */
+window.probeRouter = async ({ op, port }) => {
+  const router = window.orivonIntegration?.router
+  if (router === undefined) return { ok: false, code: 'no router' }
+  try {
+    return { ok: true, value: await router[op](port) }
+  } catch (error) {
+    return { ok: false, code: codeOf(error) }
+  }
+}
+
 /** One request for a socket or a lookup, made through `orivonIntegration.net`. A socket that opened is closed again. */
-window.probeNet = async ({ kind, host, port, hostname }) => {
+window.probeNet = async ({ kind, host, port, hostname, localPort }) => {
   const net = window.orivonIntegration?.net
   if (net === undefined) return { ok: false, code: 'no net' }
   try {
     if (kind === 'lookup') return { ok: true, addresses: (await net.lookup({ hostname })).map((entry) => entry.address) }
-    const socket = kind === 'connectSecure' ? await net.connectSecure({ host, port }) : await net.connect({ host, port })
+    const socket = kind === 'connectSecure' ? await net.connectSecure({ host, port }) : await net.connect({ host, port, ...(localPort === undefined ? {} : { localPort }) })
     await socket.close()
     return { ok: true }
   } catch (error) {

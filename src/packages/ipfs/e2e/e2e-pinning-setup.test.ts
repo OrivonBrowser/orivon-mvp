@@ -1,10 +1,11 @@
 // Connecting a pinning service on the IPFS package page, in the real shell, against a fixture service that implements the part of the Pinning Service API the browser
 // uses: the address and the token are checked for their shape before anything is asked, the service is asked once whether it takes the token, and
-// only a service that does is kept. The token is sealed in the profile's credential file, goes to the service in a header and nowhere else, and the page
-// is never given it back. Forgetting the service removes it from the file as well.
+// only a service that does is kept. The token is sealed by the pinning integration with its own secret and kept in its own page's storage, goes to the service in a header
+// and nowhere else, and the package's page is never given it back. Forgetting the service takes it away from the page and from every later visit. The fixture service is on this computer, which the pinning integration
+// may reach only at the person's own word for that one address: the first time it is asked, a question names the address, and the answer is held for the next.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-pinning-setup.test.ts
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
@@ -12,6 +13,7 @@ import { startFixturePinningService } from '../../../../test/apps/pinning-servic
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../../../../test/support/question-support.js'
 import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 
 let app: ElectronApplication
@@ -35,7 +37,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** The file an earlier version kept the connection in: the integration seals it in its own page now, so nothing writes this file. */
 const credentialsFile = (): string => join(profile, 'pinning-credentials.json')
+
+/** Every regular file under the profile (a socket or a link is not one). */
+const filesUnder = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name)
+  try { const stat = statSync(path); return stat.isDirectory() ? filesUnder(path) : stat.isFile() ? [path] : [] } catch { return [] }
+})
 
 async function openSection (): Promise<Page> {
   const page = await openPackagePage(app, chrome, 'orivon.ipfs')
@@ -53,6 +62,8 @@ async function connect (page: Page, fields: { url: string, gateway?: string, tok
 
 it('[app:ipfs-pinning-service-connect] keeps a service only after it accepts the token, seals the token in the profile and shows the page a host name alone', async () => {
   const page = await openSection()
+  // The form is drawn once the pinning integration has answered what is kept; it starts when the page first asks.
+  expect(await waitFor(async () => await page.locator('#pinning-connect').isVisible())).toBe(true)
   const words = await page.locator('#row-pinning-service').innerText()
   expect(words).toMatch(/copy of everything in that folder/)
   expect(words).toMatch(/you pay it|for as long as you pay/)
@@ -64,13 +75,20 @@ it('[app:ipfs-pinning-service-connect] keeps a service only after it accepts the
   await connect(page, { url: service.url, token: 'two words in a token' })
   expect(await waitFor(async () => (await page.locator('#pinning-token-problem').count()) === 1)).toBe(true)
   expect(service.requests).toEqual([])
+  expect(await questionGone(app)).toBe(true)
 
-  // A service that does not take the token is asked once, and nothing is kept.
+  // A service that does not take the token is asked once, and nothing is kept. The address is this computer's, so the person is asked first, once, for that address alone.
   await connect(page, { url: service.url, token: 'a-token-this-service-never-made' })
+  const asked = await readQuestion(await waitQuestion(app))
+  expect(asked.message).toContain('127.0.0.1')
+  expect(asked.detail).toContain('Pinning service')
+  expect(service.requests).toEqual([])
+  await answerQuestion(app, 'Allow')
   expect(await waitFor(async () => (await page.locator('#pinning-token-problem').textContent()) === 'the service did not accept the token')).toBe(true)
   expect(service.requests.map((request) => `${request.method} ${request.path} ${String(request.authorized)}`)).toEqual(['GET /pins false'])
   expect(existsSync(credentialsFile()) && readFileSync(credentialsFile(), 'utf8').includes('never-made')).toBe(false)
   expect(await page.locator('#pinning-host').count()).toBe(0)
+  expect(await questionGone(app)).toBe(true)
 
   // The token it does take: the page is told the host and where the token is kept, not the token.
   service.requests.length = 0
@@ -80,23 +98,25 @@ it('[app:ipfs-pinning-service-connect] keeps a service only after it accepts the
   expect(await page.locator('#pinning-host').textContent()).toBe(`Connected to 127.0.0.1:${port}`)
   expect(await page.locator('#pinning-persistence').textContent()).toMatch(/system keyring/)
   expect(service.requests.map((request) => `${request.method} ${request.path} ${String(request.authorized)}`)).toEqual(['GET /pins true'])
+  expect(await questionGone(app)).toBe(true)
   for (const request of service.requests) expect(`${request.path}${request.query}${request.body}`).not.toContain(service.token)
 
-  // Sealed in the profile: the file holds neither the token nor the address, and the page's text and markup hold no token.
-  expect(existsSync(credentialsFile())).toBe(true)
-  const file = readFileSync(credentialsFile(), 'utf8')
-  for (const secret of [service.token, '127.0.0.1', port]) expect(file).not.toContain(secret)
+  // Sealed: no file of the profile holds the token as it was typed, the browser's own vault file is not written, and the page's text and markup hold no token.
+  expect(existsSync(credentialsFile())).toBe(false)
+  expect(filesUnder(profile).filter((path) => readFileSync(path).includes(service.token))).toEqual([])
   expect(await page.content()).not.toContain(service.token)
   // Every box that holds typed text is empty; the node settings' two switches beside the form are checkboxes, which carry the value a checkbox has without one.
   expect(await page.evaluate(() => [...document.querySelectorAll('input')].filter((input) => input.type !== 'checkbox').map((input) => input.value).join(''))).toBe('')
 
-  // A new visit finds it kept, and Forget takes it away from the page and the file.
+  // A new visit finds it kept, and Forget takes it away from the page and from the visit after it.
   const again = await openSection()
   expect(await again.locator('#pinning-host').textContent()).toBe(`Connected to 127.0.0.1:${port}`)
   await again.click('#pinning-forget')
   expect(await waitFor(async () => (await again.locator('#pinning-url').count()) === 1)).toBe(true)
   expect(await again.locator('#pinning-host').count()).toBe(0)
-  expect(await waitFor(async () => !readFileSync(credentialsFile(), 'utf8').includes('"ipfs-pinning"'))).toBe(true)
+  const afterForget = await openSection()
+  expect(await waitFor(async () => await afterForget.locator('#pinning-url').isVisible())).toBe(true)
+  expect(await afterForget.locator('#pinning-host').count()).toBe(0)
   const requestsAtForget = service.requests.length
   expect(requestsAtForget).toBe(1)
 }, QA_TEST_TIMEOUT_MS)

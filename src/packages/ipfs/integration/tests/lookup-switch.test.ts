@@ -1,6 +1,6 @@
 // The reader's page reads the lookup-service switch from the offer its host is lent, and reads anything but a plain "on" as off.
 import { describe, expect, it } from 'vitest'
-import { OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_VALUES } from '../../../../integrations/host-offer-wire.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../../lookup-service-offer.js'
 import { lookupSwitch, lookupServiceOn } from '../lookup-switch.js'
 import type { OfferFetch } from '../lookup-switch.js'
@@ -12,7 +12,7 @@ describe('the lookup-service switch as the reader\'s page reads it', () => {
     const asked: string[] = []
     const ask: OfferFetch = async (path) => { asked.push(path); return await offered({ [LOOKUP_SERVICE_VALUE]: LOOKUP_ON })(path) }
     expect(await lookupServiceOn(ask)).toBe(true)
-    expect(asked).toEqual([OFFER_INDEX])
+    expect(asked).toEqual([OFFER_VALUES])
     expect(await lookupServiceOn(offered({ [LOOKUP_SERVICE_VALUE]: LOOKUP_OFF }))).toBe(false)
   })
 

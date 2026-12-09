@@ -29,6 +29,41 @@ export interface CarriedSetting {
   readonly yieldsToOrder?: boolean
 }
 
+/**
+ * A file or folder of the profile that the browser lends once to one declaration's page, which keeps it in its own storage. `file` is a path under the profile's folder (a plain
+ * relative path with no `..`); a folder is lent whole. The page reads each file under the path the offer lists (`file`, then the path inside a folder), and says it holds every one at its
+ * size; only then does the browser delete the file or folder, and a move the page does not finish is offered again at the next start. Core names no file: this is where a packet does.
+ */
+export interface FileCarry {
+  readonly file: string
+  /** The declaration of this packet whose page takes it. */
+  readonly to: string
+  /** The name of the file, under the profile's folder, that records how far the move went. Carries to the same declaration that name the same file are one move, offered together and finished together; left out, a name made from `to`. */
+  readonly state?: string
+}
+
+/**
+ * The value of a credential vault of the profile that the browser hands once to one declaration's `secrets`, then forgets. `secret` is `<vault file>#<id>`: the vault's file under the
+ * profile's folder (a plain name ending `.json`) and the id the value is kept under in it. The browser opens it with the system's secret store, seals it for the declaration's principal
+ * (`secrets.encrypt`), and offers the sealed text under the name `secret` itself, so only that page can open it. A value the browser cannot open or seal leaves the vault as it is and
+ * keeps the page's other carries from finishing. The vault's entry is removed once the page says it holds what was offered.
+ */
+export interface SecretCarry {
+  readonly secret: string
+  /** The declaration of this packet whose page takes it. */
+  readonly to: string
+  /** The move this secret belongs to: the same as `FileCarry.state`. */
+  readonly state?: string
+  /** `hex`: the value is hex text, which the page keeps as the bytes it spells, as a secret it sealed itself from random bytes; left out, the value's own text is what is sealed. */
+  readonly encoding?: 'hex'
+}
+
+export type PacketCarry = RowCarry | FileCarry | SecretCarry
+
+export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
+export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry
+export const isSecretCarry = (carry: PacketCarry): carry is SecretCarry => 'secret' in carry
+
 /** How the row of a declaration starts once the build has added it, when it is not how any added row starts: the person's own switches decide afterwards, and a profile that already holds the row keeps them. */
 export interface PacketRowStart {
   /** Added switched off: the person turns it on. */
@@ -57,8 +92,11 @@ export interface PacketListing {
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
-  /** The rows of an earlier build's load order that this packet's rows took over, each with the row that did. */
-  readonly carries?: readonly RowCarry[]
+  /**
+   * What this packet takes over from an earlier build or from the profile: the rows of an earlier build's load order that its rows took over, each with the row that did (`RowCarry`),
+   * and the files and secrets of the profile that move once into a declaration's page (`FileCarry`, `SecretCarry`, each read by one door that names none of them).
+   */
+  readonly carries?: readonly PacketCarry[]
   /**
    * The names of the files the package keeps in the profile's `package-preferences/` folder that a private session starts with a copy of (`../launch/package-preferences.ts`): plain file
    * names, each holding only a choice the person made for the package. A file in that folder that no listing names is never carried.

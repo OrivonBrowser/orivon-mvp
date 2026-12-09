@@ -10,7 +10,8 @@ Announcing cannot be taken back, so the order of the checks is the design.
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
 | `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. |
-| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
+| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` |
+| `node-reach-hook.ts` | What the node's page said of its reach, the way to ask it to listen, and the yes and hold told back to it: the package fills it |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `stops.ts` | How a call ends without an answer and is counted: `stop`, `failedWith` (a closed word of the node's reason is kept) |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
@@ -26,7 +27,7 @@ Announcing cannot be taken back, so the order of the checks is the design.
 `provide(cid)` does these, in this order, and the call ends at the first that says no:
 
 1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (its announce switch). A way is the
-   router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (its relay, no default). With neither the call is
+   router's port (the IPFS package's `tcp.router` grant) or a relay the person named (its relay, no default). With neither the call is
    `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
    instead, and announcing is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
@@ -39,8 +40,7 @@ Announcing cannot be taken back, so the order of the checks is the design.
    be reachable, whose address visitors and the network will see (this computer's, when the router's port is a way, and the relay's, to the visitors who come through
    it; when the build can punch, the sheet adds that a hole is punched in a router that opens no port), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. The yes is also what opens the router's port: after it, and before the node announces, the router is asked for the port and the node is
-   started with it (`onYes`; `../verifier/publish-port.ts`). A Not now, a folder the check holds back and a folder the site does not keep open nothing; a name of a folder
+   twice; `unprovide` forgets it, so announcing again is a new question. The node's page asks the router for its port itself, at each start of the node (`../../packages/ipfs/node/publish-port.ts`). A Not now, a held-back folder and an unkept one open nothing; a name of a folder
    not yet announced is asked the same way, so it opens the port too. Publish anyway on the check's own sheet is not that yes: the check's sheet
    serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
    follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
@@ -67,7 +67,7 @@ is announced or named, whether a relay is set, whether the node can be reached b
 restart; [`reach-watch.ts`](reach-watch.ts) keeps looking while the node says `checking`), and for each folder it announced what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
-one content id at a time, what it holds; with announcing off or no way to be reached no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
+one content id at a time, what it holds; with announcing off or no way to be reached every one reads `none`. `namePublish` does not ask the service. `unprovide` asks the service to let go of a folder only when the node
 confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `publishedAddresses()` is for the browser's own
 use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
 points can say whether the new value was published here (`../names/`); it is not counted in the report.

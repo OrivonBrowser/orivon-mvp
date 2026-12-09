@@ -7,12 +7,12 @@ import type { Integration } from '../../contracts/index.js'
 import type { ClaimedRow } from '../../integrations/claimed-schemes.js'
 import type { IntegrationsService } from './integrations-service.js'
 
-/** A connect, a listen, a datagram bind or a send, as a site's manifest declares them in `capabilities.net`. */
+/** A connect, a listen, a datagram bind, a send or a router port, as a site's manifest declares them in `capabilities.net`. */
 export function declaresSocketKind (declaration: Pick<Integration, 'capabilities'>): boolean {
   const net = declaration.capabilities?.net
   if (net === undefined) return false
   const listens = (scopes: { readonly local?: readonly unknown[], readonly network?: readonly unknown[] } | undefined): boolean => (scopes?.local?.length ?? 0) + (scopes?.network?.length ?? 0) > 0
-  return (net.tcp?.connect?.length ?? 0) > 0 || listens(net.tcp?.listen) || listens(net.udp?.bind) || (net.udp?.send?.length ?? 0) > 0 || (net.https?.connect?.length ?? 0) > 0
+  return (net.tcp?.connect?.length ?? 0) > 0 || listens(net.tcp?.listen) || (net.tcp?.router?.length ?? 0) > 0 || listens(net.udp?.bind) || (net.udp?.send?.length ?? 0) > 0 || (net.https?.connect?.length ?? 0) > 0
 }
 
 /**

@@ -29,18 +29,22 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
   /** The errors `refusal` made. The set stays in this closure, so a function that throws one declined the call on purpose and nothing else can make an error that says so. */
   const refusals = new WeakSet<object>()
-  /** `orivonIntegration.refusal(reason)`: the error for a function to throw when it declines a call on purpose. Never throws: a reason that is not text is read as empty. */
-  const refusal = (reason?: unknown): Error => {
+  /** The words each error `refusal`, `limit` and `unavailable` made was given for the asker, kept here and nowhere the page can read: only an error this table holds can carry words to the asker. */
+  const sayings = new WeakMap<object, string>()
+  /** `orivonIntegration.refusal(reason, words?)`: the error for a function to throw when it declines a call on purpose; `reason` is for the log, `words` for the asker. Never throws: a reason that is not text is read as empty, and words that are not text are none. */
+  const refusal = (reason?: unknown, words?: unknown): Error => {
     const made = revive({ code: 'invalid', message: typeof reason === 'string' ? reason.slice(0, 2048) : '' })
     refusals.add(made)
+    if (typeof words === 'string') sayings.set(made, words)
     return made
   }
   /** The errors `limit` made, kept as `refusals` are: an error that only carries the code `limit` is no answer of this function's own. */
   const limits = new WeakSet<object>()
-  /** `orivonIntegration.limit(reason)`: the error for a function to throw when the call reaches a bound the integration keeps for its asker. Never throws: a reason that is not text is read as empty. */
-  const limit = (reason?: unknown): Error => {
+  /** `orivonIntegration.limit(reason, words?)`: the error for a function to throw when the call reaches a bound the integration keeps for its asker; `reason` is for the log, `words` for the asker. Never throws: a reason that is not text is read as empty, and words that are not text are none. */
+  const limit = (reason?: unknown, words?: unknown): Error => {
     const made = revive({ code: 'limit', message: typeof reason === 'string' ? reason.slice(0, 2048) : '' })
     limits.add(made)
+    if (typeof words === 'string') sayings.set(made, words)
     return made
   }
   const wasLimit = (error: unknown): boolean => {
@@ -85,13 +89,12 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     } catch { /* a line never fails the call */ }
   }
   /**
-   * The words of each error `unavailable` made, kept here and nowhere the page can read: a thrown value is the browser's `unavailable` only if this table made it,
-   * so no object a function builds itself can carry words to the asker. The browser bounds them as it does a report's words and tells the asker under the integration's name.
+   * A thrown value is the browser's `unavailable` only if this made it, so no object a function builds itself can carry words to the asker (`sayings`). The browser bounds them as it does
+   * a report's words and tells the asker under the integration's name.
    */
-  const unavailableWords = new WeakMap<object, string>()
   const unavailable = (words: unknown): Error => {
     const made = revive({ code: 'unavailable', message: typeof words === 'string' ? words.slice(0, 2048) : 'the integration could not answer' })
-    if (typeof words === 'string') unavailableWords.set(made, words)
+    if (typeof words === 'string') sayings.set(made, words)
     return made
   }
   /**
@@ -296,8 +299,8 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         const message = messageOf(error)
         const declined = wasRefusal(error)
         const limited = !declined && wasLimit(error)
-        const words = !declined && typeof error === 'object' && error !== null ? unavailableWords.get(error) : undefined
-        return { ok: false, code: declined ? 'invalid' : limited ? 'limit' : codeOf(error), ...(declined ? { refused: true } : {}), ...(limited ? { limited: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
+        const words = typeof error === 'object' && error !== null ? sayings.get(error) : undefined
+        return { ok: false, code: declined ? 'invalid' : limited ? 'limit' : codeOf(error), ...(declined ? { refused: true } : {}), ...(limited ? { limited: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || !(declined || limited || codeOf(error) === 'unavailable') ? {} : { words }) }
       } finally {
         mark.over = true
         if (!streaming) running.delete(id)
@@ -371,6 +374,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const netKey = Symbol.for('orivon.integration-net')
   const net = Reflect.getOwnPropertyDescriptor(target, netKey)?.value as object | undefined
   Reflect.deleteProperty(target, netKey)
+  // `router` is left the same way, by the host of a type that reaches the network (integration-host-net-world.ts).
+  const routerKey = Symbol.for('orivon.integration-router')
+  const router = Reflect.getOwnPropertyDescriptor(target, routerKey)?.value as object | undefined
+  Reflect.deleteProperty(target, routerKey)
   // `provideTunnel` is left the same way, by the host of a tunnel integration only.
   const tunnelKey = Symbol.for('orivon.integration-tunnel')
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
@@ -386,5 +393,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const testValue = Reflect.getOwnPropertyDescriptor(target, testValueKey)?.value as ((name?: unknown) => string | undefined) | undefined
   Reflect.deleteProperty(target, testValueKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

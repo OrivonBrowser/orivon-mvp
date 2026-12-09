@@ -7,7 +7,7 @@ import type { LineSink } from '../../integrations/progress-line.js'
 import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
-import type { StandardRegistryView } from '../../standards/registry.js'
+import type { ConfirmedCall, StandardRegistryView } from '../../standards/registry.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
 import type { Billing } from './who-pays.js'
@@ -230,6 +230,29 @@ export interface SpentSiteAsk {
 /** Resolves true when the person raised the figure, so the call goes on as if never refused; false for every other end, and the call is refused as it was. Never rejects. */
 export type AskSpentSite = (ask: SpentSiteAsk) => Promise<boolean>
 
+/**
+ * A call of a function a group marks `confirmEachCall`, put to the person before any provider is asked. Main's alone: the router never hands it to a provider.
+ * `caller` is who made the call and `root` the principal that started the chain it is inside, when it is not the caller: the site the person is asked about is the
+ * root, else the caller. `sender` is the web contents of the tab the chain began in, where the question is drawn; `signal` fires when the call no longer waits.
+ */
+export interface ConfirmEachCallAsk {
+  readonly confirmed: ConfirmedCall
+  readonly fn: string
+  readonly caller: Principal
+  readonly root?: Principal
+  readonly onBehalfOf?: string
+  readonly sender?: number
+  readonly signal: AbortSignal
+}
+
+/**
+ * What the person's answer, and the check before it, leave of the call: it goes on to the providers, it is refused `denied` (a No, a closed question, a check that held it back), or it is refused `unavailable` (the content could not be read to be checked).
+ * A function whose result says a refusal as a verdict (`ConfirmedCall.refusal`) gets the refusal as its answer instead: `answer` is the value the call ends with, no provider is asked. Never rejects.
+ */
+export type ConfirmVerdict = 'go' | 'declined' | 'unscanned' | { readonly answer: Readonly<Record<string, unknown>> }
+
+export type AskConfirmEachCall = (ask: ConfirmEachCallAsk) => Promise<ConfirmVerdict>
+
 export interface StandardRouterOptions {
   readonly registry: StandardRegistryView
   readonly providers: ProviderTable
@@ -241,6 +264,8 @@ export interface StandardRouterOptions {
   readonly budgets?: (() => UseBudgets | undefined) | undefined
   /** Where a site's refused metered call is put to the person, read at each call because what draws the question starts after the router; absent, such a call is refused at once. */
   readonly askSpent?: (() => AskSpentSite | undefined) | undefined
+  /** Where a call of a function a group marks `confirmEachCall` is put to the person, read at each call because what draws the question starts after the router; absent, such a call is refused `unavailable`, as nothing may publish unasked. */
+  readonly confirmEach?: (() => AskConfirmEachCall | undefined) | undefined
   /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
   readonly fallbackToPerRequest?: (() => boolean) | undefined
   /**

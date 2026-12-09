@@ -86,6 +86,7 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
       return connectRisk(patterns)
     case 'tcp.listen.local':
     case 'tcp.listen.network':
+    case 'tcp.router':
     case 'udp.bind.local':
     case 'udp.bind.network':
     case 'web.context':

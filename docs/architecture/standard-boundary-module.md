@@ -64,6 +64,18 @@ characters) and is never one of the reserved names below, because pages name gro
 `UseOptions.groups`. A module has at most 16 groups and 16 profiles; a profile name is upper case
 letters and digits, at most 32 characters.
 
+**Confirm each call.** A group whose calls cannot be taken back, or spend something of the person's, may declare
+`"confirmEachCall": { "functions": ["provide"], "address": "cid", "scan": true }`. The browser then asks the person, in the tab the call came from,
+before a call of a listed function reaches the integration that answers it, whoever the caller is (a site's `orivon.use`, an integration's `use`), with the
+group's own `words`, `learns` and `privacy`, the module's title and the address the call names (the argument `address` names, a string). No sends the
+integration nothing and the caller is refused `denied`; the person's Yes is kept for the run of the browser for that site, that module's group and that address,
+so the same site naming the same address again is not asked twice, and a call that names no address is asked every time. A function of the group that is not listed
+(a list, a withdrawal) is answered with no question. `scan` says the address names content the calling site keeps on this computer and the call publishes: the browser
+checks it before publishing (the check of `src/main/publish-scan/`) and asks only when the check lets the call go on; a check that cannot read it refuses the call
+`unavailable`. At most eight functions are listed, none streams its result, and a group of a section that confirms every call on a sheet of its own (`account`,
+`payments`) or a browser-only group cannot carry the mark. A group the core answers itself (`coreAnswered`) may carry it: the core's own answer asks, once, and the
+browser's question is not drawn over it.
+
 **Meter.** A group that spends something of the person's, such as a billed model, may declare a `meter`:
 `{ "unit": "tokens", "used": ["usage.inputTokens", "usage.outputTokens"], "bound": "request.maxOutputTokens", "boundDefault": 4000, "input": { "arg": "request", "perBlob": 5000 } }`.
 `unit` is a word from a short list (`tokens`). `used` lists one to four paths into a function's final value (the value of a
@@ -260,7 +272,8 @@ of white space or a space at either end (the host writes none of them); a requir
 optional one; a group id that is a reserved name; a `meter` that is malformed, names a
 unit not on the list, or names a path that is not an integer field of at least zero in the final value of every function it counts
 (or an argument path for its `bound`) or an argument the function does not take (for its `input`); a metered group in which no function counts; an `unmetered` function in a group that is not
-metered.
+metered; a `confirmEachCall` that lists a function the group does not hold, a function that streams its result, an `address` no listed function takes or that is not a string, a `scan` with no
+`address`, or a mark on a browser-only group or a group of a section that confirms every call itself.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
 correctly; installation checks the first and conformance the second.
@@ -338,6 +351,10 @@ rated" otherwise).
   no declared keys serves every key.
 - **Core-answered.** A code or group the module marks `coreAnswered` is asked of the providers the browser
   registered as its own, and of no one else, however the person ordered the others.
+- **Confirm each call.** A call of a function a group's `confirmEachCall` lists is put to the person once the router has admitted it and some provider could answer it, and before any
+  provider is asked, for every caller but the browser's own code. The router waits for the answer as long as the call has and as long as its asker waits; a No or a closed question refuses
+  the call `'denied'`, content the check could not read refuses it `'unavailable'`, and with nothing installed to ask the call is refused `'unavailable'`. A group the core answers itself is not
+  put to the person by the router. `src/main/standards/confirm-each-call/` is the question.
 - **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
   `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
   code calls through a separate door, `callInternal`, which takes a principal on the internal list, the
@@ -478,6 +495,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |
+| `PINNING_0_1` | network-node | `read` (read, risk 2): `name`, `states`; `keep` (write, risk 4): `keep`, `release`; `setup` (write, risk 6): `view`, `connect`, `forget` | `browserOnly`: only the browser asks it, to keep a published folder at the pinning service the person chose, let it go, say what it holds and set the connection up. The token is in no answer; a failure is told by a kind and never by the service's words |
 | `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |

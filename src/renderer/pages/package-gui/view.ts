@@ -1,5 +1,5 @@
-// The package page's surface: a thin header that always names the package and where it comes from, and a body for the one state the package is in: its module (a built-in), its own page (an installed package
-// with a GUI), a line that it has none, or the catalogue's cards when it is not installed. The package's own page is not drawn here: main lays it over the body's place, which this reports.
+// The package page's surface: a thin header that always names the package and where it comes from, and a body for the one state the package is in: its module (a package the build carries; the one with a page of
+// its own has that page above its module), its own page (an installed package with a GUI), a line that it has none, or the catalogue's cards when it is not installed. The package's own page is not drawn here: main lays it over the body's place, which this reports.
 import type { OrivonInternal } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { badgeCheckIcon } from '../shared/integration-icons.js'
@@ -7,7 +7,7 @@ import { serviceIcon } from '../shared/service-icon.js'
 import { letterTile } from '../shared/letter-tile.js'
 import { isUnpackedCard, originWords } from '../integrations/package-model.js'
 import type { PackageCandidate, PackageCard } from '../integrations/types.js'
-import { moduleFor, mountModule } from './builtin.js'
+import { drawsPageBeside, moduleFor, mountModule } from './builtin.js'
 import type { PackageGuiState } from './state.js'
 
 const VERIFIED_WORDS = 'Verified: the name is this site\'s own, written from its address backwards.'
@@ -41,6 +41,8 @@ export class PackageGuiView {
     if (wantsModule === undefined) this.unmountModule()
     if (wantsModule !== undefined) {
       if (this.drawnModule !== wantsModule) this.showModule(wantsModule)
+      // Why the package's own page is not drawn, under the module that has one.
+      if (drawsPageBeside(wantsModule)) this.slot.textContent = this.state.notDrawn ?? ''
       return
     }
     this.body.className = 'gui-body'
@@ -108,9 +110,15 @@ export class PackageGuiView {
 
   private showModule (name: string): void {
     this.unmountModule()
-    this.body.className = 'gui-body gui-module'
+    const beside = drawsPageBeside(name)
+    this.body.className = beside ? 'gui-body gui-module gui-split' : 'gui-body gui-module'
     const host = h('div', { className: 'gui-module-host' })
-    replaceChildren(this.body, host)
+    // A module whose package has a page of its own as well: the page's place above, the module's sections scrolling under it.
+    if (beside) {
+      this.slot.textContent = this.state.notDrawn ?? ''
+      replaceChildren(this.body, this.slot, host)
+      this.watchSlot()
+    } else replaceChildren(this.body, host)
     this.drawnModule = name
     this.stopModule = mountModule(host, this.bridge, name)
   }
@@ -126,6 +134,11 @@ export class PackageGuiView {
     this.body.className = 'gui-body gui-drawn'
     this.slot.textContent = this.state.notDrawn ?? ''
     if (this.body.firstChild !== this.slot) replaceChildren(this.body, this.slot)
+    this.watchSlot()
+  }
+
+  /** Reports the slot's place now and whenever it moves; the slot is kept across redraws, so it is watched once. */
+  private watchSlot (): void {
     if (this.watching === undefined) {
       this.watching = new ResizeObserver(() => { this.report() })
       this.watching.observe(this.slot)

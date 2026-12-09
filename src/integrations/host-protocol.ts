@@ -125,10 +125,10 @@ export type FromIntegration =
   /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
   /** `words` is the text a function gave to `OrivonIntegrationHost.unavailable`: the browser cleans it as `conditionWordsOf` does and tells the asker under the integration's name, only for `unavailable`. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string, readonly words?: string }
-  /** The function threw the error `orivonIntegration.refusal` made: it declined the call on purpose. `code` is `invalid`; the asker reads `invalid` and the router's walk ends. */
-  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string }
-  /** The function threw the error `orivonIntegration.limit` made: the call reached a bound the integration keeps for its asker. `code` is `limit`; the asker reads `limit` and the router's walk ends. */
-  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'limit', readonly limited: true, readonly detail?: string }
+  /** The function threw the error `orivonIntegration.refusal` made: it declined the call on purpose. `code` is `invalid`; the asker reads `invalid` and the router's walk ends. `words` is what the function gave the error to tell the asker, told as `unavailable`'s are. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string, readonly words?: string }
+  /** The function threw the error `orivonIntegration.limit` made: the call reached a bound the integration keeps for its asker. `code` is `limit`; the asker reads `limit` and the router's walk ends. `words` is told as a refusal's are. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'limit', readonly limited: true, readonly detail?: string, readonly words?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
   | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true }
@@ -250,9 +250,9 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'proven') || Object.hasOwn(data, 'block')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       // The words are for the log and a document that sends none, or sends what is no text, still has its call answered: they are left out, not refused.
       const detail = failureDetailOf(data.detail)
-      if (data.refused === true) return { ok: true, message: { type, id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) } }
-      if (data.limited === true) return { ok: true, message: { type, id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }) } }
       const words = typeof data.words === 'string' && data.words.length <= MAX_FAILURE_DETAIL ? data.words : undefined
+      if (data.refused === true) return { ok: true, message: { type, id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
+      if (data.limited === true) return { ok: true, message: { type, id, ok: false, code: 'limit', limited: true, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
     }
     case 'step': {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { swarmOwnNodeDomain } from '../own-node-domain.js'
-import type { OwnNode } from '../../../../main/swarm-publish/own-node/service.js'
+import type { OwnNode } from '../publishing/own-node/service.js'
 
 const VIEW = { chosen: 'builtin', named: false }
 const caller = { page: 'package-gui', contents: {} } as never

@@ -1,7 +1,7 @@
 // Lets an end-to-end spec read pages from fixture websites on this computer, and read back what the page reader recorded, from Node code already in the
 // process (Playwright's `evaluate()`). The websites a spec names, and what the address check is told of them, are kept by
 // `../route/public-read/public-read-test-seam.ts`, which every read of a public page asks; this file is the one hook that sets them. A Swarm node the person names by one of
-// these names is judged the same way (`../swarm-publish/install-publisher.ts`), and so is a hosted model or pinning service (`../route/hosted-road.ts`). Never wired to a
+// these names is judged the same way (`../../packages/swarm/main/publishing/install-publisher.ts`), and so is a hosted model or pinning service (`../route/hosted-road.ts`). Never wired to a
 // page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
 // scripts/guards/dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
 import { hostedRoadsReading } from '../diagnostics/hosted-road-hook.js'

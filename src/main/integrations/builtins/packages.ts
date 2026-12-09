@@ -40,7 +40,7 @@ const single = (row: Pick<NewBuiltIn, 'id' | 'icon'>, name: string, title: strin
 /** In the order the shelf shows them. */
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   // IPFS and Swarm bring their rows and the schemes they serve as the integrations of their packets, so the table keeps no row and no protocol under them: a line stands for a name only to give its card the shelf's place, the summary, the mark and the page of the package that holds it.
-  { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: [], protocols: [], gui: true },
+  { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: [], protocols: [] },
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, onto storage its node already holds or through a node of your own.', mark: 'swarm', rows: [], protocols: [], gui: true },
   {
     name: 'orivon.wallet',

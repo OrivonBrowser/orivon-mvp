@@ -35,8 +35,7 @@ loopback port a local node holds, whichever spelling of loopback it uses ([`../.
 The verifier host reads a node from a process of its own, which is no session.
 
 **Durable.** No file here uses Electron: each takes what it needs as arguments (a channel to a parent, a directory or a source of checked bytes)
-and runs under plain vitest, so a node's page and a process share them. The shell's side is [`../../main/verifier/`](../../main/verifier/)
-(`local-node-subsystem.ts` is the shape the shell reaches a node by).
+and runs under plain vitest, so a node's page and a process share them.
 
 **What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address classifier the datagram rule reads), [`../../broker/route/`](../../broker/route/) (the provider type a route is read through) and [`../gateways/`](../gateways/) (the DNS-over-HTTPS query and the allowlisted fetch, which the verifier host uses too). Which addresses a node reaches is the broker's decision, by the grants below.
@@ -65,7 +64,7 @@ package's declaration names, and the page adds the limits and the datagram rule 
 | `udpBind` | The Swarm node: an ephemeral port in 49152 to 65535, loopback or every interface (a reply from a public resolver cannot reach a socket bound to loopback). The IPFS node asks for none: its resolver speaks TCP | `denied`: a fixed port, any port outside the declared range, any bind for a node that declares none | the broker's `udpBind` and the Swarm declaration test |
 | datagram send, datagram received | A public unicast address on port 53, sent as the canonical address that was checked (the Swarm node asks a public resolver for its bootnodes' `/dnsaddr` records); a reply whose source is a public unicast address on port 53 | Dropped and counted in `droppedOutbound` or `droppedInbound`, and a refused send is named on `refusals`, as for an app | `resolversOnly` of [`node-net-policy.ts`](node-net-policy.ts); the broker's `udp.send` grant, which no wildcard makes reach port 53 ([`reserved-ports.ts`](../../broker/policy/reserved-ports.ts)), so a declaration names the resolvers it sends to |
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup | `limit`; a connection accepted past its limit is closed at once; a place comes back when its handle closes or ends | `limitNet` of [`node-net-policy.ts`](node-net-policy.ts); the grant's `concurrentSockets` is the broker's own count of the same 300 |
-| source port | None: `socketNetOf` carries no `bindSource` and `orivon.net.connect` reads no source port, so every dial leaves from a port the system picks | A source port a caller names is ignored by the broker's dial | [`net-connect-source-port.test.ts`](../../broker/tests/net-connect-source-port.test.ts) |
+| source port | One port, named as `localPort` under a held `tcp.router` pattern that covers it; the IPFS node's page dials from one while publishing ([`punch-port.ts`](../../packages/ipfs/node/punch-port.ts)) | `denied`: no such pattern; `unavailable`: a port in use, or a dial through a route | [`net.ts`](../../broker/capabilities/net.ts) `sourcePortFor`, [`net-connect-source-port.test.ts`](../../broker/tests/net-connect-source-port.test.ts) |
 
 Nothing in a node's own code decides which address it reaches: a hostile peer's address in a record, or a name that a hijacked resolver answers with an address inside the person's network, is refused where the grant is checked.
 

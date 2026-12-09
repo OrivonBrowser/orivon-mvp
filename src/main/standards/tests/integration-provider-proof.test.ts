@@ -5,6 +5,7 @@ import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { callsOf, NET, NODE, rig, SITE } from '../../integration-host/tests/channel-fakes.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
+import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_WORDS, SEND_REFUSAL_WORDS } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { ProviderContext, StandardRouter } from '../standard-router.js'
 
@@ -108,15 +109,110 @@ describe('the words an installed integration gives for an unavailable call', () 
     await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
   })
 
-  it('are not read for a failure that is not unavailable, or for a function that writes', async () => {
-    const limited = setup()
-    const first = ask(limited)
-    await reply(limited, { ok: false, code: 'timeout', words: 'too many' })
-    await expect(first).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
-    const writing = setup()
-    const second = ask(writing, undefined, 'broadcastTransaction', [new Uint8Array(4)])
-    await reply(writing, { ok: false, code: 'unavailable', words: 'the explorer is down' })
-    await expect(second).rejects.toMatchObject({ code: 'timeout' })
+  it('are not read for a failure of another code than the ones that carry words', async () => {
+    for (const code of ['timeout', 'denied', 'closed', 'notFound'] as const) {
+      const s = setup()
+      const asked = ask(s)
+      await reply(s, { ok: false, code, words: 'too many' })
+      await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
+    }
+  })
+})
+
+describe('the words an installed integration gives for a call that writes', () => {
+  const write = (s: Setup): Promise<unknown> => ask(s, undefined, 'broadcastTransaction', [new Uint8Array(4)])
+
+  it('reach the asker with the timeout the write ends with, under the integration\'s name', async () => {
+    const s = setup()
+    const asked = write(s)
+    await reply(s, { ok: false, code: 'unavailable', words: 'no usable batch, open the Swarm package' })
+    await expect(asked).rejects.toMatchObject({ code: 'timeout', message: 'Fixture node: no usable batch, open the Swarm package' })
+  })
+
+  it('are bounded as a read\'s are: one line, cleaned, at most 80 characters', async () => {
+    const s = setup()
+    const asked = write(s)
+    await reply(s, { ok: false, code: 'unavailable', words: `the \u202ebatch\n is  ${'full '.repeat(40)}` })
+    const error = await asked.catch((caught: unknown) => caught) as { code: string, message: string }
+    expect(error).toMatchObject({ code: 'timeout' })
+    const words = error.message.slice('Fixture node: '.length)
+    expect(words.length).toBeLessThanOrEqual(80)
+    expect(words.startsWith('the batch is full')).toBe(true)
+    expect(words.endsWith('\u2026')).toBe(true)
+    expect(words).not.toMatch(/[\n\u202e]/)
+  })
+
+  it('are a bare timeout when there are none or they are empty once cleaned, and no provider after this one is asked', async () => {
+    for (const words of [undefined, ' \n ']) {
+      const s = setup()
+      const asked = write(s)
+      await reply(s, { ok: false, code: 'unavailable', ...(words === undefined ? {} : { words }) })
+      await expect(asked).rejects.toMatchObject({ code: 'timeout', message: 'the call took too long' })
+    }
+  })
+
+  it('are not read for a failure of another code than `unavailable`, a refusal or a limit', async () => {
+    const s = setup()
+    const asked = write(s)
+    await reply(s, { ok: false, code: 'denied', words: 'you may not' })
+    await expect(asked).rejects.toMatchObject({ code: 'timeout', message: 'the call took too long' })
+  })
+})
+
+describe('the words an installed integration gives for a call it declined or a limit it keeps', () => {
+  const READ = 'getBlockHeight'
+  const WRITE = 'broadcastTransaction'
+  const asking = (s: Setup, fn: string): Promise<unknown> => ask(s, undefined, fn, fn === WRITE ? [new Uint8Array(4)] : [])
+
+  it.each([READ, WRITE])('reach the asker as invalid under the integration\'s name, and the walk ends, for %s', async (fn) => {
+    const s = setup()
+    const asked = asking(s, fn)
+    await reply(s, { ok: false, code: 'invalid', refused: true, words: 'the explorer rejected the transaction' })
+    await expect(asked).rejects.toMatchObject({ code: 'invalid', message: 'Fixture node: the explorer rejected the transaction' })
+  })
+
+  it.each([READ, WRITE])('reach the asker as limit under the integration\'s name, and the walk ends, for %s', async (fn) => {
+    const s = setup()
+    const asked = asking(s, fn)
+    await reply(s, { ok: false, code: 'limit', limited: true, words: 'this site keeps as much as it may' })
+    await expect(asked).rejects.toMatchObject({ code: 'limit', message: 'Fixture node: this site keeps as much as it may' })
+  })
+
+  it.each([['invalid', 'refused'], ['limit', 'limited']] as const)('are bounded as a report\'s words are, and the browser\'s own wording of %s stands when they are empty once cleaned', async (code, mark) => {
+    const long = setup()
+    const first = asking(long, READ)
+    await reply(long, { ok: false, code, [mark]: true, words: `no \u202ethanks\n ${'and so on '.repeat(30)}` })
+    const error = await first.catch((caught: unknown) => caught) as { code: string, message: string }
+    expect(error.code).toBe(code)
+    const words = error.message.slice('Fixture node: '.length)
+    expect(words.length).toBeLessThanOrEqual(80)
+    expect(words.startsWith('no thanks and so on')).toBe(true)
+    expect(words.endsWith('\u2026')).toBe(true)
+    expect(words).not.toMatch(/[\n\u202e]/)
+    const empty = setup()
+    const second = asking(empty, READ)
+    await reply(empty, { ok: false, code, [mark]: true, words: ' \n ' })
+    await expect(second).rejects.toMatchObject({ code, message: expect.not.stringContaining('Fixture node') })
+  })
+
+  it('reach the asker as the integration gave them, with no name, when they are the words the browser itself puts to a page', async () => {
+    for (const [code, mark, words] of [['limit', 'limited', LOG_RANGE_WORDS], ['limit', 'limited', LOG_RANGE_LARGE_WORDS], ['invalid', 'refused', SEND_REFUSAL_WORDS.underpriced]] as const) {
+      const s = setup()
+      const asked = asking(s, READ)
+      await reply(s, { ok: false, code, [mark]: true, words })
+      await expect(asked).rejects.toMatchObject({ code, message: words })
+    }
+  })
+
+  it('are not the browser\'s own words when they only contain them, and a failure that is neither declined nor limited carries none', async () => {
+    const contained = setup()
+    const first = asking(contained, READ)
+    await reply(contained, { ok: false, code: 'limit', limited: true, words: `try again: ${LOG_RANGE_WORDS}` })
+    await expect(first).rejects.toMatchObject({ code: 'limit', message: expect.stringMatching(/^Fixture node: try again: a log query/) })
+    const nested = setup()
+    const second = asking(nested, READ)
+    await reply(nested, { ok: false, code: 'limit', words: 'a nested call said so' })
+    await expect(second).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
   })
 })
 

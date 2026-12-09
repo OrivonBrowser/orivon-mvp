@@ -77,7 +77,9 @@ export interface WebCloseParams { readonly id: string }
 /** `web.setEmbedScript` (ADR-0039). The byte cap is the broker's check (capabilities/embed.ts); the length bound here is shape hygiene against a payload no honest caller sends. */
 export interface WebSetEmbedScriptParams { readonly source: string }
 /** net.connect's payload. net.connectSecure's adds TLS options and has its own validator, ./secure-connect-params.ts. */
-export interface NetConnectParams { readonly host: string, readonly port: number }
+export interface NetConnectParams { readonly host: string, readonly port: number, readonly localPort?: number }
+/** `router.open` and `router.close` (an integration host's own control channel, never a page's): the one port the router is asked about. */
+export interface RouterPortParams { readonly port: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
  * `scope` (ADR-0034), and
@@ -325,10 +327,18 @@ export function isWebSetEmbedScriptParams (payload: unknown): payload is WebSetE
   return typeof source === 'string' && source.length <= LIMITS.embedScriptBytes
 }
 
+/** A port a holder may name as its own: a whole number from 1024 to 65535, what `tcp.router`'s patterns can ever cover. */
+const isOwnPort = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1024 && value <= 65_535
+
 export function isNetConnectParams (payload: unknown): payload is NetConnectParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { host?: unknown }).host === 'string' &&
-    typeof (payload as { port?: unknown }).port === 'number'
+  if (typeof payload !== 'object' || payload === null) return false
+  const { host, port, localPort } = payload as { host?: unknown, port?: unknown, localPort?: unknown }
+  // `localPort` is a whole port or absent (an explicit `undefined` is absent, as a structured clone leaves it); anything else is a shape error, never a default.
+  return typeof host === 'string' && typeof port === 'number' && (localPort === undefined || isOwnPort(localPort))
+}
+
+export function isRouterPortParams (payload: unknown): payload is RouterPortParams {
+  return typeof payload === 'object' && payload !== null && isOwnPort((payload as { port?: unknown }).port)
 }
 
 export function isNetSetNoDelayParams (payload: unknown): payload is NetSetNoDelayParams {

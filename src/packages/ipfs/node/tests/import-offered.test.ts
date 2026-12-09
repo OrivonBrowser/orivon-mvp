@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
+import { NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { createPageFs } from '../storage/page-fs.js'
@@ -203,6 +204,58 @@ describe('importing what the browser offers', () => {
     const words: Imported[] = []
     expect(await importOffered(deps({ offered: 'garbage', files: {}, words }))).toBe('failed')
     expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: false }])
+  })
+})
+
+describe('importing the earlier node\'s settings file', () => {
+  const settingsText = JSON.stringify({ version: 1, values: { lookupService: false } })
+  const lent = { files: { ...files, [NODE_SETTINGS_CARRY]: text(settingsText) } }
+  const only: Offered = { files: [{ path: NODE_SETTINGS_CARRY, size: settingsText.length }], values: {} }
+
+  it('gives the file to the page\'s settings, not to the node\'s storage, and says what it holds', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const taken: string[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), settings: (value) => { taken.push(value); return true } })).toBe('imported')
+    expect(taken).toEqual([settingsText])
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: true, files: [{ path: NODE_SETTINGS_CARRY, size: settingsText.length }] }])
+  })
+
+  it('takes the settings of an offer that also lends the earlier node, and copies the node\'s files as before', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const taken: string[] = []
+    const both: Offered = { files: [...offered.files, ...only.files], values: offered.values }
+    expect(await importOffered({ ...deps({ ...lent, offered: both, words }), settings: (value) => { taken.push(value); return true } })).toBe('imported')
+    expect(taken).toEqual([settingsText])
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words).toHaveLength(1)
+    expect(words[0]).toMatchObject({ ok: true })
+  })
+
+  it('does not touch a node\'s storage that already holds files when only settings are offered', async () => {
+    const { backend, fs, deps } = page()
+    await (await fs.open('own.db', 'w')).close()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), settings: () => true })).toBe('imported')
+    expect([...backend.files.keys()]).toEqual(['own.db'])
+  })
+
+  it('fails, and says it did not import, when the page cannot keep the settings: the browser keeps the file', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered({ ...deps({ ...lent, offered: only, words }), settings: () => false })).toBe('failed')
+    expect(words).toEqual([{ ok: false }])
+    expect(backend.files.size).toBe(0)
+  })
+
+  it('fails when the page is given no way to keep settings, rather than letting the browser delete a file nobody took', async () => {
+    const { deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ ...lent, offered: only, words }))).toBe('failed')
     expect(words).toEqual([{ ok: false }])
   })
 })

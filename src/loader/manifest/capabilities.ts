@@ -52,7 +52,7 @@ const MIN_UNPRIVILEGED_PORT = 1024
 
 const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'integrations', 'install', 'devices', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
-const TCP_KEYS = ['connect', 'listen']
+const TCP_KEYS = ['connect', 'listen', 'router', 'askConnect']
 const UDP_KEYS = ['bind', 'send']
 const BIND_SCOPES_KEYS = ['local', 'network']
 const HTTPS_KEYS = ['connect']
@@ -250,9 +250,20 @@ function readTcp (raw: unknown, path: string): TcpCapability {
   const listenRaw = ownProperty(raw, 'listen', isAny)
   const listen = listenRaw === undefined ? undefined : readBindScopes(listenRaw, `${path}.listen`)
 
-  const result: { connect?: readonly Pattern[], listen?: BindScopes } = {}
+  // `router` is a list of port ranges, in `listen`'s grammar: no `*`, a declared range, no privileged port.
+  const router = optionalStringArray(raw, path, 'router', MAX_PATTERNS, (pattern, i) => {
+    validatePortRangePattern(pattern, `${path}.router[${i}]`)
+  })
+
+  const askConnect = ownProperty(raw, 'askConnect', isAny)
+  if (askConnect !== undefined && askConnect !== true) reject(`${path}.askConnect must be true or omitted, got ${describeValue(askConnect)}`)
+  if (askConnect === true && (connect === undefined || connect.length === 0)) reject(`${path}.askConnect needs ${path}.connect: an address asked for at use is added to what connect names`)
+
+  const result: { connect?: readonly Pattern[], listen?: BindScopes, router?: readonly Pattern[], askConnect?: true } = {}
   if (connect !== undefined) result.connect = connect
   if (listen !== undefined) result.listen = listen
+  if (router !== undefined) result.router = router
+  if (askConnect === true) result.askConnect = true
   return result
 }
 

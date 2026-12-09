@@ -41,7 +41,9 @@ export interface EthTestSeam {
   readonly fixtures: EthFixtures
   readonly dnsOverHttps: readonly string[] | undefined
   /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one. The wait before a block it could not give is asked for again is the IPFS reader's own, lent to its page by the test launch (`ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS`, `src/packages/ipfs/integration/test-seam.ts`). */
-  readonly ipfsNode?: { readonly endpoint: string, readonly mapping?: 'mapped' | 'none' | 'not-public', readonly settleMs?: number, readonly starts?: true }
+  readonly ipfsNode?: { readonly endpoint: string, readonly settleMs?: number, readonly starts?: true }
+  /** What the person's router says to every port an integration host asks it for (`orivonIntegration.router`), so a suite needs no router. Absent, `none`. */
+  readonly routerMapping?: 'mapped' | 'none' | 'not-public'
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
   readonly recordUrlsOnLoopback?: true
   /** The nodes the router asks first among the rows, for the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
@@ -106,13 +108,13 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
     throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth" or "name.og": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
   }
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
-  const mappingWord = env['ORIVON_TEST_IPFS_MAPPING']
-  const mapping: 'mapped' | 'none' | 'not-public' | undefined = mappingWord === 'mapped' || mappingWord === 'none' || mappingWord === 'not-public' ? mappingWord : undefined
+  const routerWord = env['ORIVON_TEST_ROUTER_MAPPING']
+  const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
   const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
-  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(mapping !== undefined && { mapping: mapping }), ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
+  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }) }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }) }
 }
 
 /**

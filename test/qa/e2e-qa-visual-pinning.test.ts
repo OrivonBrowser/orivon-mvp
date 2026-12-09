@@ -92,7 +92,7 @@ for (const scheme of SCHEMES) {
         await prepareWindow(app, TALL)
         await rest(settings)
         await state(check, app, `pinning-setting-empty-${scheme}`, {
-          expected: 'orivon://integrations/GUI/orivon.ipfs is open in the package page: no Settings sidebar, a thin header band with the IPFS mark in a round-cornered tile at its left, the bold title "IPFS", under it the name "orivon.ipfs" in code type and the words "From ipfs.orivon.eth" with its verified mark, and the buttons "Info" and "Integrations" at its right. Under the header the section "Your IPFS node" as Settings draws a section (its heading, a grey sentence that the settings are kept by this package, and three rows: the lookup service switch, the relay text box and the keep-announced switch) and, under it, the section "Pinning service" has an intro sentence that says a pinning service keeps a copy of a site you published so it stays reachable while this computer is off, that you choose it and pay it, and that Orivon asks it nothing until you connect one. The row "Pinning service" has a long help paragraph, and under it a form with three labelled fields: "Service address", "Gateway address, if the service has one" and "Access token" (its characters would show as dots), each empty with a grey placeholder, and a primary button "Connect". The row "Which service" follows with its help, which names two example services. Nothing is cut off or overlapping.',
+          expected: 'orivon://integrations/GUI/orivon.ipfs is open in the package page: no Settings sidebar, a thin header band with the IPFS mark in a round-cornered tile at its left, the bold title "IPFS", under it the name "orivon.ipfs" in code type and the words "From ipfs.orivon.eth" with its verified mark, and the buttons "Info" and "Integrations" at its right. Under the header the top of the body is the own page of the package, laid over it, with the heading "Your IPFS node" (its heading, a grey sentence that the settings are kept by this package, and three rows in a card: the lookup service switch, the relay text box and the keep-announced switch) and, under that page the section "Pinning service" scrolling by itself has an intro sentence that says a pinning service keeps a copy of a site you published so it stays reachable while this computer is off, that you choose it and pay it, and that Orivon asks it nothing until you connect one. The row "Pinning service" has a long help paragraph, and under it a form with three labelled fields: "Service address", "Gateway address, if the service has one" and "Access token" (its characters would show as dots), each empty with a grey placeholder, and a primary button "Connect". The row "Which service" follows with its help, which names two example services. Nothing is cut off or overlapping.',
           action: 'Opened orivon://integrations/GUI/orivon.ipfs in a test build with no pinning service connected.'
         })
 
@@ -100,6 +100,8 @@ for (const scheme of SCHEMES) {
         await settings.fill('#pinning-gateway-url', service.url)
         await settings.fill('#pinning-token', 'a-token-this-service-never-made')
         await settings.click('#pinning-connect')
+        // The service is on this computer, so the person is asked about its address once, before anything is sent to it.
+        await answerQuestion(app, 'Allow')
         check('the refusal is drawn under the token', await waitFor(async () => (await settings.locator('#pinning-token-problem').textContent()) === 'the service did not accept the token'))
         check('the address and the gateway the person typed are kept', (await settings.inputValue('#pinning-url')) === service.url && (await settings.inputValue('#pinning-gateway-url')) === service.url)
         check('the token field is empty again', (await settings.inputValue('#pinning-token')) === '')
@@ -194,6 +196,7 @@ for (const scheme of SCHEMES) {
         await form.fill('#pinning-gateway-url', service.url)
         await form.fill('#pinning-token', service.token)
         await form.click('#pinning-connect')
+        await answerQuestion(app, 'Allow')
         expect(await waitFor(async () => (await form.locator('#pinning-host').count()) === 1)).toBe(true)
         await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://integrations/GUI/')
 

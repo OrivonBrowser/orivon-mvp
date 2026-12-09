@@ -11,6 +11,7 @@ import {
   FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, NODE_KINDS, type StandardModule
 } from './module-format.js'
 import { checkTypeSpec, isUsableName, RESERVED_NAMES } from './type-spec.js'
+import { checkConfirmFunctions, checkConfirmShape } from './validate-confirm.js'
 import { checkBehaviour, checkDecoder, type ArgCount } from './validate-decoder.js'
 import { checkMeterShape, checkMetering } from './validate-meter.js'
 import {
@@ -78,7 +79,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   for (const id of ids) {
     const path = `groups.${id}`
     if (!isGroupId(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
-    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered', 'meter'], errors)
+    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered', 'meter', 'confirmEachCall'], errors)
     if (group === null) continue
     checkText(group.words, `${path}.words`, 120, errors)
     checkText(group.learns, `${path}.learns`, 200, errors)
@@ -88,6 +89,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
     checkFlag(group.browserOnly, `${path}.browserOnly`, errors)
     checkFlag(group.coreAnswered, `${path}.coreAnswered`, errors)
     checkMeterShape(group.meter, `${path}.meter`, errors)
+    checkConfirmShape(group.confirmEachCall, group, `${path}.confirmEachCall`, errors)
     groups.set(id, group)
   }
   return groups
@@ -135,6 +137,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
     if (!used.has(id)) errors.push(`groups.${id}: no function uses this group`)
   }
   checkMetering(groups, value as Json, errors)
+  checkConfirmFunctions(groups, value as Json, errors)
 }
 
 /**

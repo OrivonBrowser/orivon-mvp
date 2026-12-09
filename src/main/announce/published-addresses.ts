@@ -1,7 +1,7 @@
 // The addresses this computer published for a site: the IPNS name of each key it made, the folder each announced, and the manifest of each Swarm feed. A name's
 // contenthash is compared with them, so a change that points a name at something this computer never published for the site can be told from one that does not.
 import { encodeContenthash } from '../../protocols/ens/contenthash-encode.js'
-import type { FeedKeys } from '../swarm-publish/feed-keys.js'
+import type { FeedKeys } from '../../packages/swarm/main/index.js'
 import type { Announcer, AnnounceCall } from './announcer.js'
 
 /** What lists them: the announcer's own list, and the feeds of the Swarm publisher when the build has one. */
