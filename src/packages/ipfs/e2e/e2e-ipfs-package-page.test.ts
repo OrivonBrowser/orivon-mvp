@@ -6,6 +6,7 @@ import { afterAll, expect, it } from 'vitest'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
 import { waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
@@ -20,7 +21,9 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 it('[app:package-page-draws-the-package-the-address-names] draws the package page of the IPFS package: its header, the Pinning service under it and the node\'s settings as the package\'s own page', async () => {
   await runPhase('package-gui-ipfs', async (check) => {
-    const { app: running, chrome } = await launchShell()
+    // The node's declaration draws the package's page, and a test build leaves it off unless a stand-in node is named.
+    const standIn = await startNamedGateway({})
+    const { app: running, chrome } = await launchShell({ env: { ORIVON_TEST_IPFS_NODE: standIn.url } })
     try {
       // A package the build carries: its module is drawn in a page of its own, its header naming the site it updates from as an added package's does.
       const page = await openPackagePage(running, chrome, 'orivon.ipfs')
@@ -38,6 +41,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
 
     } finally {
       await closeElectron(running)
+      await standIn.close()
     }
   })
 }, TEST_TIMEOUT_MS)

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../../../../test/support/question-support.js'
@@ -23,12 +24,15 @@ let app: ElectronApplication
 let chrome: Page
 let profile = ''
 let service: Awaited<ReturnType<typeof startFixturePinningService>>
+/** The node the declaration that draws the package's page runs against: a test build leaves that declaration off unless a stand-in node is named. */
+let node: Awaited<ReturnType<typeof startNamedGateway>>
 
 beforeAll(async () => {
   service = await startFixturePinningService()
+  node = await startNamedGateway({})
   const launched = await launchShell({
     seedProfile: async (dir) => { profile = dir },
-    env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }
+    env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_IPFS_NODE: node.url }
   })
   app = launched.app
   chrome = launched.chrome
@@ -37,6 +41,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close().catch(() => {})
   await service.close()
+  await node.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
