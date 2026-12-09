@@ -14,7 +14,8 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-environment.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -29,18 +30,18 @@ const OTHER = 'http://other.test:8080/'
 /** A desktop Chromium reads no proxy settings of its own for, so it reads the environment. */
 const XFCE = { XDG_CURRENT_DESKTOP: 'XFCE' }
 
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
-  gateway = await startNamedGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(gateway, { ...XFCE, ...env })
+const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(rig, { ...XFCE, ...env })
 
 /** A script that sends `other.test` to the second proxy and every other host, the names the verifier serves among them, to the first. */
 const splitScript = (first: number, second: number): string =>

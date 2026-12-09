@@ -9,7 +9,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -26,15 +27,15 @@ const DOMAIN = 'discovery.test'
 const script = (port: number): string => `function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:${String(port)}" }`
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-discovered-script-'))
-  gateway = await startNamedGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } })
+  rig = await startRig({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -57,7 +58,7 @@ describe.skipIf(!LINUX)('a computer that finds its own proxy script', () => {
     scripts.serve(script(proxy.port))
     const served = new URL(scripts.url).port
     const rules = `--host-resolver-rules=MAP wpad 127.0.0.1:${served}, MAP wpad.${DOMAIN} 127.0.0.1:${served}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`
-    running = await launchShellOn(gateway, { ...gnomeDetectProxy(mkdtempSync(join(scratch, 'desktop-'))).env, LOCALDOMAIN: DOMAIN }, undefined, rules)
+    running = await launchShellOn(rig, { ...gnomeDetectProxy(mkdtempSync(join(scratch, 'desktop-'))).env, LOCALDOMAIN: DOMAIN }, undefined, rules)
     const { app, chrome } = running
     const copied = await waitFor(() => mainOutput(app).includes('system proxy: copied (gnome, detect, copied)'), 90_000)
     if (!copied) throw new Error('the mirror never copied the script the computer found')

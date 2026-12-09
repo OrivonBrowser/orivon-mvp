@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
+import { ipfsGatewayEnv, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
+import type { Rig } from './app-update-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -403,8 +404,9 @@ export const tunnelsOpened = (log: readonly string[]): string[] =>
 
 export interface Running { app: ElectronApplication, chrome: Page }
 
-/** A shell whose verifier host is up, answering `fixture.eth` and `direct.eth` from `gateway`, launched with no desktop in its environment and `env` on top of it, under `resolver` (every name hidden unless a spec says otherwise), which may be several command-line switches. */
-export async function launchShellOn (gateway: Awaited<ReturnType<typeof startFixtureGateway>>, env: Record<string, string>, seedProfile?: (dir: string) => void, resolver: string | readonly string[] = HERMETIC_RESOLVER): Promise<Running> {
+/** A shell whose verifier host is up, answering `fixture.eth` and `direct.eth` with the rig's site named `site` (or from a fixture gateway of its own), launched with no desktop in its environment and `env` on top of it, under `resolver` (every name hidden unless a spec says otherwise), which may be several command-line switches. */
+export async function launchShellOn (store: Rig | Awaited<ReturnType<typeof startFixtureGateway>>, env: Record<string, string>, seedProfile?: (dir: string) => void, resolver: string | readonly string[] = HERMETIC_RESOLVER): Promise<Running> {
+  const gateway = 'gateway' in store ? store.gateway : store
   const app = await launchWithoutDesktop(async () => await launchElectron({
     appPath: '.',
     args: typeof resolver === 'string' ? [resolver] : [...resolver],
@@ -419,6 +421,15 @@ export async function launchShellOn (gateway: Awaited<ReturnType<typeof startFix
   if (!listening) throw new Error('the verifier host never reported listening')
   await recordLoadFailures(app)
   return { app, chrome: findChrome(app) }
+}
+
+/** What a SOCKS5 fixture's `names` maps so the reads of the rig's content that a tunnel carries reach the rig: the server each read is addressed to, and where the fixture sends it. */
+export const tunnelNamesOfRig = (rig: Rig): ReturnType<typeof tunnelGatewayNames> => tunnelGatewayNames(rig.gateway)
+
+/** Whether `socks` was asked for a read of the rig's content: a request addressed to a server `tunnelNamesOfRig` maps. */
+export const askedForRigContent = (socks: { readonly requests: ReadonlyArray<{ readonly destination: string, readonly port: number }> }, rig: Rig): boolean => {
+  const mapped = tunnelNamesOfRig(rig)
+  return socks.requests.some((request) => `${request.destination}:${String(request.port)}` in mapped)
 }
 
 /** What each session kind reports as the proxy for `url`: the answer of `session.resolveProxy`, by partition. */
