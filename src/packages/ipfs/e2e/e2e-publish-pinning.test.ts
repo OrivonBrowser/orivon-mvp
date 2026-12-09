@@ -3,7 +3,8 @@
 // folder. `published()` says queued, pinning or pinned for it, and says pinned only once the service's own answer and its gateway both name the folder.
 // A service that answers about another content id never reads pinned. Stopping the announce and deleting the site ask the service to let the folder go,
 // unless another site still keeps or announces the same folder, which is one copy at the service: that copy stays while it is relied on, and goes with the last.
-// Nothing is asked of the service before the announce, on Not now, or with no service connected.
+// Nothing is asked of the service before the announce, on Not now, or with no service connected. The fixture service is on this computer, so connecting it
+// first asks the person for that one address, and the answer is held for the later calls.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-publish-pinning.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -17,7 +18,7 @@ import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs
 import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../../../../test/support/web3site-data-support.js'
@@ -80,15 +81,25 @@ async function leaveSettings (): Promise<void> {
   await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://settings')
 }
 
-/** Connects the service on the IPFS package's page, as the person would, with its own address as the gateway. */
+/**
+ * Connects the service on the IPFS package's page, as the person would, with its own address as the gateway. The service is on this computer, which the pinning
+ * integration may reach only at the person's own word for that one address: the first connect asks, naming the address, and the service is asked nothing until the yes.
+ */
 async function connectService (): Promise<void> {
   const page = await openPackagePage(app, chrome, 'orivon.ipfs')
-  await page.waitForSelector('#pinning-connect')
+  // The form is drawn once the pinning integration has answered what is kept; it starts when the page first asks.
+  await page.waitForSelector('#pinning-connect', { state: 'visible' })
   await page.fill('#pinning-url', service.url)
   await page.fill('#pinning-gateway-url', service.url)
   await page.fill('#pinning-token', service.token)
   await page.click('#pinning-connect')
+  const asked = await readQuestion(await waitQuestion(app))
+  expect(asked.message).toContain('127.0.0.1')
+  expect(asked.detail).toContain('Pinning service')
+  expect(service.requests).toEqual([])
+  await answerQuestion(app, 'Allow')
   expect(await waitFor(async () => (await page.locator('#pinning-host').count()) === 1)).toBe(true)
+  expect(await questionGone(app)).toBe(true)
   await leavePackagePage()
 }
 
