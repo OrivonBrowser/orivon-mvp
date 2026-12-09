@@ -10,7 +10,8 @@ import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { CheckNetworks } from '../integrations/node-hosting.js'
-import { createChannel } from './channel.js'
+import { REQUEST_BUCKET, createChannel } from './channel.js'
+import { createTokenBucket } from './channel-bucket.js'
 import type { ForgetSender } from './forget-sender.js'
 import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
@@ -66,8 +67,9 @@ export interface ChannelHub {
   channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /**
    * The calling half of the channel of the host of `principal`, for a package's own page that the host's session draws (`PackageInfo.guiHost`): it holds what the declaration `uses`, under the grants
-   * and the person's answers the declaration holds, and the calls it makes are the declaration's, through the same doors, router, deadlines and rules as a call from the declaration's own page. It
-   * provides nothing and has no Account door, agent or report to make: `send` takes what the browser answers, `strike` hears a page that broke the rules. Undefined when the declaration is not installed.
+   * and the person's answers the declaration holds, and the calls it makes are the declaration's, through the same doors, router, deadlines, rate and rules as a call from the declaration's own page, an AI
+   * agent's floors among them (`channelDepsFor`). It provides nothing and has no Account door or report to make: `send` takes what the browser answers, `strike` hears a page that broke the rules, which
+   * also counts against the declaration. Undefined when the declaration is not installed.
    */
   openGui: (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike: (reason: string) => void }) => IntegrationChannel | undefined
   /**
@@ -97,21 +99,28 @@ export function declaredDeadlineMs (registry: Pick<StandardRegistryView, 'lookup
 export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const channels = new WeakMap<HostProcessAdapter, IntegrationChannel>()
   const expected = new Map<Principal, Expected>()
+  /** The requests a declaration may make, one bucket for all of its channels: the host's own and the channel of a page of its package draw on the same, so a page does not double the rate. */
+  const buckets = new Map<Principal, () => boolean>()
+  const bucketOf = (principal: Principal): (() => boolean) => {
+    let bucket = buckets.get(principal)
+    if (bucket === undefined) {
+      bucket = createTokenBucket(Date.now, REQUEST_BUCKET, Date.now())
+      buckets.set(principal, bucket)
+    }
+    return bucket
+  }
 
-  function attach (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind): HostProcessAdapter {
+  /**
+   * What every channel of `principal` is given, whichever document speaks on it: the broker's doors and the router, the floors of an AI agent the registry says it is, the guard of a host that answers a call
+   * in a tunnel, the route of a node, the declaration's one bucket of requests and its strikes (a strike counts against the declaration and also goes to `io.strike`, whoever owns the channel). A channel is
+   * made from this and what only its document has (the host's report, its Account door, its route), so a door added here reaches a page's channel as the host's. `mustBeOn` refuses a call while the
+   * integration is off. Undefined while the broker or the router is not published.
+   */
+  function channelDepsFor (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike?: (reason: string) => void }, shape: { readonly declared: ChannelDeps['declared'], readonly functionsOf: (code: string) => readonly string[], readonly mustBeOn: () => void, readonly networks?: CheckNetworks }): ChannelDeps | undefined {
     const broker = deps.broker()
     const router = deps.router()
-    const awaited = expected.get(principal)
-    const declared = awaited?.declared ?? deps.declared(principal)
-    const functionsOf = awaited?.functionsOf ?? ((code: string) => deps.registry.functionsFor(code))
-    if (broker === undefined || router === undefined || declared === undefined) {
-      deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
-      return adapter
-    }
-    // An install testing the node has no row yet; it is expected, and may use the browser until it withdraws.
-    const mustBeOn = (): void => {
-      if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
-    }
+    if (broker === undefined || router === undefined) return undefined
+    const { declared, functionsOf, mustBeOn } = shape
     // An agent that was turned off is not asked about: its plan and its mode are refused as its calls are.
     const door = deps.agent?.(principal)
     const agent: ChannelAgentDoor | undefined = door === undefined
@@ -126,14 +135,12 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     }
     const deadlineMsOf = (code: string, fn: string): number | undefined => declaredDeadlineMs(deps.registry, code, fn)
     // A host an install tests is answered by the networks the test brought for the codes it uses; any other host, and any other code, by the router and the broker's doors.
-    const seats = awaited?.networks === undefined ? { router, doors: brokerDoors } : withCheckNetworks(awaited.networks, { principal, router, doors: brokerDoors, functionsOf, deadlineMsOf, now: Date.now })
-    const channel = createChannel({
+    const seats = shape.networks === undefined ? { router, doors: brokerDoors } : withCheckNetworks(shape.networks, { principal, router, doors: brokerDoors, functionsOf, deadlineMsOf, now: Date.now })
+    return {
       principal,
-      // The pool says which route the host it forked is on: the channel of an instance puts that route on every call the instance makes for itself.
-      ...(route === undefined ? {} : { route }),
       ...(deps.answersOnCallRoute?.(principal) === true ? { answersOnCallRoute: true as const } : {}),
       ...(deps.nodeRoute === undefined ? {} : { nodeRoute: () => deps.nodeRoute?.(principal) }),
-      send: (message) => { adapter.postMessage(message) },
+      send: io.send,
       router: seats.router,
       doors: seats.doors,
       declared,
@@ -141,16 +148,40 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
       deadlineMsOf,
       moduleOf: moduleCodeOf,
-      strike: (reason) => { deps.strike(principal, reason) },
+      strike: (reason) => {
+        deps.strike(principal, reason)
+        io.strike?.(reason)
+      },
+      takeToken: bucketOf(principal),
       ...(deps.log === undefined ? {} : { log: deps.log }),
+      ...(agent === undefined ? {} : { agent }),
+      ...(deps.agent === undefined ? {} : { agentOf: deps.agent })
+    }
+  }
+
+  function attach (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind): HostProcessAdapter {
+    const awaited = expected.get(principal)
+    const declared = awaited?.declared ?? deps.declared(principal)
+    const functionsOf = awaited?.functionsOf ?? ((code: string) => deps.registry.functionsFor(code))
+    // An install testing the node has no row yet; it is expected, and may use the browser until it withdraws.
+    const mustBeOn = (): void => {
+      if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
+    }
+    const base = declared === undefined ? undefined : channelDepsFor(principal, { send: (message) => { adapter.postMessage(message) } }, { declared, functionsOf, mustBeOn, ...(awaited?.networks === undefined ? {} : { networks: awaited.networks }) })
+    if (base === undefined) {
+      deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
+      return adapter
+    }
+    const channel = createChannel({
+      ...base,
+      // The pool says which route the host it forked is on: the channel of an instance puts that route on every call the instance makes for itself.
+      ...(route === undefined ? {} : { route }),
       // Only an install's test of a node or a data source is expected before any row of it exists.
       ...(awaited === undefined ? {} : { installCheck: true as const }),
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       condition: (id, words, standing) => { deps.condition?.(principal, id, words, standing) },
       connected: adapter.opened,
-      ...(agent === undefined ? {} : { agent }),
-      ...(deps.agent === undefined ? {} : { agentOf: deps.agent }),
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,
         call: async (call) => {
@@ -169,36 +200,15 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   }
 
   function openGui (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike: (reason: string) => void }): IntegrationChannel | undefined {
-    const broker = deps.broker()
-    const router = deps.router()
     const declared = deps.declared(principal)
-    if (broker === undefined || router === undefined || declared === undefined) return undefined
-    const mustBeOn = (): void => {
-      if (!deps.mayRun(principal)) throw fail('denied', 'this integration is off')
-    }
-    const functionsOf = (code: string): readonly string[] => deps.registry.functionsFor(code)
-    return createChannel({
-      principal,
+    if (declared === undefined) return undefined
+    const base = channelDepsFor(principal, io, {
       // The page provides nothing: what the declaration provides is the host's, and no call is ever routed to this channel.
       declared: { provides: [], uses: declared.uses },
-      send: io.send,
-      router,
-      doors: {
-        handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
-        authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
-        checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
-        standardOff: (code) => broker.standardOff(code),
-        requireStandardOn: (code) => { broker.requireStandardOn(code) }
-      },
-      functionsOf,
-      functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
-      deadlineMsOf: (code, fn) => declaredDeadlineMs(deps.registry, code, fn),
-      moduleOf: moduleCodeOf,
-      strike: io.strike,
-      ...(deps.log === undefined ? {} : { log: deps.log }),
-      // A page's own request is made on the declaration's behalf and leaves as the declaration's own page's does: by the route of the node it is, when it is one.
-      ...(deps.nodeRoute === undefined ? {} : { nodeRoute: () => deps.nodeRoute?.(principal) })
+      functionsOf: (code) => deps.registry.functionsFor(code),
+      mustBeOn: () => { if (!deps.mayRun(principal)) throw fail('denied', 'this integration is off') }
     })
+    return base === undefined ? undefined : createChannel(base)
   }
 
   return {

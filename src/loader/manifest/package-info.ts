@@ -17,20 +17,35 @@ export interface PackageRead {
 }
 
 /**
- * `package.guiHost` names a declaration that draws the page: one the manifest holds, that runs a page of its own (a dashboard's page is a tab of its own, and no host draws it), and the member is no
- * more than a name for a page the block has.
+ * Why `package.guiHost` cannot draw the page: it must name a declaration of this manifest that runs a page of its own, that is neither a dashboard (its page is a tab of its own) nor an AI agent (the floors that
+ * ask the person about each call of an agent are the agent's own host's, and a page of the package has none), and `gui` must be a page of its own too. Undefined when it can.
  */
-function checkGuiHost (info: PackageInfo, integrations: readonly Integration[]): void {
+function guiHostProblem (info: PackageInfo, integrations: readonly Integration[]): string | undefined {
   const { guiHost, gui } = info
-  if (guiHost === undefined) return
-  if (gui === undefined) reject('package.guiHost names the declaration that draws package.gui, which is absent')
+  if (guiHost === undefined) return undefined
+  if (gui === undefined) return 'package.guiHost names the declaration that draws package.gui, which is absent'
+  if (integrations.some((declaration) => declaration.type === 'dashboard' && declaration.entry === gui)) return 'package.guiHost cannot be given beside a package.gui that is a dashboard of the manifest: that page is a tab of its own and no declaration draws it'
   const found = integrations.find((declaration) => declaration.id === guiHost)
-  if (found === undefined) reject(`package.guiHost names no integration of this manifest: ${describeValue(guiHost)}`)
-  if (found.type === 'dashboard' || effectiveHosting(found) !== 'page' || !('entry' in found) || found.entry === undefined) reject(`package.guiHost must name an integration that runs a page of its own and is not a dashboard: ${describeValue(guiHost)}`)
+  if (found === undefined) return `package.guiHost names no integration of this manifest: ${describeValue(guiHost)}`
+  if (found.type === 'ai-agent') return `package.guiHost must not name an AI agent: the browser asks the person about each call an agent makes and a page of the package has no such question: ${describeValue(guiHost)}`
+  if (found.type === 'dashboard' || effectiveHosting(found) !== 'page' || !('entry' in found) || found.entry === undefined) return `package.guiHost must name an integration that runs a page of its own and is not a dashboard: ${describeValue(guiHost)}`
+  return undefined
 }
 
-/** `integrations` are the manifest's own, already read; a record read back from the profile (no manifest at hand) is read without them and keeps the member as its manifest had it. */
-export function readPackage (manifest: Record<string, unknown>, integrations?: readonly Integration[]): PackageRead {
+/** The ids of the entries of the manifest's `integrations` that this build did not read, as an unknown type or the field's cap leaves them out: a later Orivon may know them. */
+function skippedIds (manifest: Record<string, unknown>, read: readonly Integration[]): ReadonlySet<string> {
+  const raw = present(manifest, 'integrations')
+  const held = new Set(read.map((declaration) => declaration.id))
+  const ids = Array.isArray(raw) ? raw.flatMap((entry: unknown) => isRecord(entry) && typeof entry.id === 'string' && !held.has(entry.id) ? [entry.id] : []) : []
+  return new Set(ids)
+}
+
+/**
+ * `integrations` are the manifest's own, already read; a record read back from the profile (no manifest at hand) is read without them and keeps the member as its manifest had it. A `guiHost` that cannot draw the page
+ * refuses a fresh manifest that names an id it does not declare or a declaration of the wrong kind; a name this build skipped, and any name in a manifest an earlier build pinned (`pinned`), is dropped alone with a note, so the
+ * rest of the block stays.
+ */
+export function readPackage (manifest: Record<string, unknown>, integrations?: readonly Integration[], pinned = false): PackageRead {
   const raw = present(manifest, 'package')
   if (raw === undefined) return { info: undefined, ignored: [] }
   if (!isRecord(raw)) reject(`package must be an object, got ${describeValue(raw)}`)
@@ -43,11 +58,20 @@ export function readPackage (manifest: Record<string, unknown>, integrations?: r
     guiHost: optionalText(raw, 'package', 'guiHost', INTEGRATION_LIMITS.idLength),
     homepage: httpsUrl(raw, 'package', 'homepage')
   })
+  const ignored: string[] = []
   if (info.guiHost !== undefined) checkId(info.guiHost as string, 'package.guiHost')
-  if (integrations !== undefined) checkGuiHost(info as PackageInfo, integrations)
+  if (integrations !== undefined && info.guiHost !== undefined) {
+    const skipped = !integrations.some((declaration) => declaration.id === info.guiHost) && skippedIds(manifest, integrations).has(info.guiHost as string)
+    const problem = skipped ? `package.guiHost names an integration this build skipped: ${describeValue(info.guiHost)}` : guiHostProblem(info as PackageInfo, integrations)
+    if (problem !== undefined) {
+      if (!pinned && !skipped) reject(problem)
+      delete info.guiHost
+      ignored.push(`${problem}: ignored`)
+    }
+  }
   const unknown = Object.keys(raw).filter((key) => !PACKAGE_INFO_KEYS.includes(key))
   return {
     info: Object.keys(info).length === 0 ? undefined : info as PackageInfo,
-    ignored: unknown.map((key) => `package has a member this build does not know, ${describeValue(key)}: ignored`)
+    ignored: [...ignored, ...unknown.map((key) => `package has a member this build does not know, ${describeValue(key)}: ignored`)]
   }
 }

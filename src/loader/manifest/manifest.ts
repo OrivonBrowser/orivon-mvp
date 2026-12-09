@@ -428,7 +428,7 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
   const otherDomains = readOtherDomains(value, domain)
   const support = readSupport(value)
   const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
-  const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value, integrations ?? []), { info: undefined })
+  const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value, integrations ?? [], pinned), { info: undefined })
   const { standards, ignored: ignoredStandards } = readOrIgnore(pinned, 'standards', () => readStandards(value), { standards: undefined })
   const { widgets, ignored: ignoredWidgets } = readOrIgnore(pinned, 'widgets', () => readWidgets(value), { widgets: undefined })
 
