@@ -38,7 +38,7 @@ const MODEL: CodeFacts = {
 const PLAN = (origin: string): CodeGrantPlan => ({ origin, unasked: true, codes: [{ code: 'LLM_0_1', known: true, declined: false, groups: [{ id: 'respond', words: 'Use your AI model', risk: 5, section: 'read', alreadyGranted: false }] }] })
 const NO_SOFTENING = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
 const NOT_RATED: SofteningAnswer = { level: undefined, badge: undefined }
-const WARNED: SofteningAnswer = { level: undefined, badge: { level: 1, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'malware' }] }
+const WARNED: SofteningAnswer = { level: undefined, badge: { level: 1, by: 'Fixture provider' }, warnings: [{ by: 'Kann', kind: 'malware' }] }
 
 /** The question the prompt composes for the model, for a website or for a registered Web3site. */
 function modelQuestion (host: string, website: boolean, softening: SofteningAnswer = NOT_RATED): ReturnType<typeof codeGrantQuestion> {
@@ -93,7 +93,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(warned)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `website-model-question-warned-${scheme}`, {
-          expected: 'The same panel with a score badge "L1 · Attila" at the right of the origin line and, between the red headline and the switch card, a pink line "Warning from Kann: malware". The card, the two grey paragraphs, the bold line about pressing twice and the three buttons follow as in the plain question, and nothing is cut.',
+          expected: 'The same panel with a score badge "L1 · Fixture provider" at the right of the origin line and, between the red headline and the switch card, a pink line "Warning from Kann: malware". The card, the two grey paragraphs, the bold line about pressing twice and the three buttons follow as in the plain question, and nothing is cut.',
           action: 'Asked the same website question with a provider warning about the asker.',
           pointer: 'keep'
         }))
