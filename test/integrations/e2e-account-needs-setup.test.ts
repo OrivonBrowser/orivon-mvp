@@ -14,6 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../suppo
 import { answerQuestion, noNativeDialogs, pressLabelled, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { QuestionText } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NEEDS_SETUP_WORDS } from '../../src/main/wallet/wallet-notice.js'
 import { runCode } from './code-support.js'
@@ -24,12 +25,11 @@ import type { Rig } from '../web3/app-update-support.js'
 
 const GROUPS = ['public-key', 'sign']
 const ROW = `${KEYS_ORIGIN}#keys`
-/** The row of the ENS package the build carries. */
-const ENS_ROW = 'https://ens.orivon.eth#ens'
-/** The row of the wallet package's Nostr Crypto, which builds the request an Account signs: off in a private window until it is turned on. */
-const NOSTR_CRYPTO_ROW = 'https://wallet.orivon.eth#crypto-nostr'
-/** The row of the wallet package's Nostr list, which gives a site the address the Account answers for: off in a private window until it is turned on. */
-const NOSTR_LIST_ROW = 'https://wallet.orivon.eth#nostr-nip06'
+/**
+ * The types of the rows a private window needs beside the Account, which the build adds and which are off there until each is turned on: the name resolvers that open the Account's
+ * site at its name, the Cryptos that build the request the Account signs and the Address lists that give a site the address the Account answers for.
+ */
+const NEEDED_IN_PRIVATE = ['name-resolution', 'crypto', 'address-list']
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed with an Account that needs setup' }
 const OTHER_VERSION = '{"version":99}\n'
 
@@ -70,13 +70,12 @@ const keyOf = (done: CodeRun): string => ((done.steps[0] as { value: { hex: stri
 /** Turns the Account's 'Allow in private windows' switch on in a profile that is not running, as the person does it in a normal window. */
 function allowInPrivate (profile: string): void {
   const file = join(profile, 'integrations', 'installed.json')
-  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, type: string, privateWindows?: boolean }> }
   const row = record.entries.find((entry) => entry.id === ROW)
   expect(row, 'the Account is installed in the profile').toBeDefined()
   if (row !== undefined) row.privateWindows = true
-  // The Account's site is opened at a `.eth` name, which the ENS package the build carries answers in a private window only when its own switch is on.
-  // The wallet's Nostr Crypto, which builds what the Account signs, and its Nostr list, which gives the site the address it signs from, are as much carried packages: on in a private window only when the person turns each on.
-  for (const entry of record.entries) if (entry.id === ENS_ROW || entry.id === NOSTR_CRYPTO_ROW || entry.id === NOSTR_LIST_ROW) entry.privateWindows = true
+  // The rows the build adds that the Account's call needs run in a private window only when the person turns each on: the Account's own switch is the one this spec leaves to the file of keys.
+  for (const entry of record.entries) if (isPacketRow(entry) && NEEDED_IN_PRIVATE.includes(entry.type)) entry.privateWindows = true
   writeFileSync(file, JSON.stringify(record))
 }
 
