@@ -6,15 +6,12 @@ import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { answerQuestion, waitQuestion } from './question-support.js'
-import { launchShell } from './qa-helpers.js'
 import { waitFor } from './smoke-helpers.mjs'
 import { closeSiteTab, visitInNewTab } from './web3site-data-support.js'
-import { closeElectron } from './launch-electron.mjs'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from '../integrations/code-support.js'
-import { launchFixtureWallet } from '../integrations/fixture-wallet-support.js'
+import { launchWalletShell } from '../integrations/fixture-wallet-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../integrations/use-support.js'
 
@@ -58,20 +55,7 @@ export async function startListsRig (options: { readonly fixtures?: boolean } = 
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
   }
-  let endShell: () => Promise<void>
-  let app: ElectronApplication
-  let chrome: Page
-  if (options.fixtures === true) {
-    const run = await launchFixtureWallet({ seed: seedProfile })
-    app = run.app
-    chrome = run.chrome
-    endShell = async () => { await run.close().catch(() => {}) }
-  } else {
-    const launched = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, seedProfile })
-    app = launched.app
-    chrome = launched.chrome
-    endShell = async () => { await closeElectron(launched.app).catch(() => {}) }
-  }
+  const { app, chrome, end: endShell } = await launchWalletShell({ ...(options.fixtures === true ? { fixtures: true } : {}), seed: seedProfile })
   const servers: AppServer[] = []
 
   async function siteAt (id: string, hash: string): Promise<Where> {

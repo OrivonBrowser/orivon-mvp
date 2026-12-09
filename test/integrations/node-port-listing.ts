@@ -1,7 +1,7 @@
 // The door a spec uses to put a node of its own behind a loopback port: one listed packet whose page holds the port its declaration lists in `tcp.listen.local`, and relays each connection to a
 // stand-in server the spec runs on another port. What the install grants it, what the gate does to a page that asks for its port, and what the broker does to a page that asks for it through
-// `orivon.net` are all read from that one node, so a spec that holds the browser's rule for any node's port reads nothing of what the node stands for. The node answers a code no row of the browser's
-// own packages asks for and carries no reader or package beside it; the packet and its probes are `test/apps/integrations/node-pages/README.md`. A spec of one package's own node, which needs
+// `orivon.net` are all read from that one node, so a spec that holds the browser's rule for any node's port reads nothing of what the node stands for. The listing carries no
+// other packet, so nothing else reads through the node, and no reader or package stands beside it; the packet and its probes are `test/apps/integrations/node-pages/README.md`. A spec of one package's own node, which needs
 // the node under that package's code, hands the code and the script that answers it in (`node`), and the integration the package brings beside the node in (`companion`).
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'

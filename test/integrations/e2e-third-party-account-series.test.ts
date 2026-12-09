@@ -13,14 +13,14 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { seriesRoutes } from '../apps/integrations/series-site/site.mjs'
 import { cancelOffered, confirmGone, pressCancel, pressConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { startSeriesChain } from '../support/series-chain-fixture.js'
 import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { DEVICE_ADDRESS, answerMany, askedMany, askedOne, deviceSigns, giveDeviceKey, waitAskedMany } from './third-party-account-series-support.js'
@@ -38,7 +38,7 @@ let chrome: Page
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, noBuildAccount: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
@@ -83,17 +83,6 @@ async function answerAfter (view: Page, before: number): Promise<Answer> {
   return JSON.parse((await view.locator('#answers li').nth(before).textContent()) ?? '{}') as Answer
 }
 
-/** Answers the question the site's first call draws with the installed Account and Allow on this site. */
-async function chooseTheAccount (): Promise<void> {
-  const panel = await waitQuestion(app)
-  await panel.waitForSelector('.q:not(.arming)')
-  const names = await panel.locator('.q .q-option .q-option-message').allTextContents()
-  const at = names.indexOf('Fixture Keys')
-  expect(at, `the Account that holds the Ethereum key is among those that could answer: ${JSON.stringify(names)}`).toBeGreaterThanOrEqual(0)
-  await panel.locator('.q .q-option').nth(at).click()
-  await answerQuestion(app, 'Allow on this site')
-}
-
 const sentCount = async (count: number): Promise<void> => {
   expect(await waitFor(() => chain.sent.length === count, 30_000), `the node holds ${String(count)} transactions; it holds ${String(chain.sent.length)}`).toBe(true)
 }
@@ -103,7 +92,7 @@ it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Acc
   const first = chain.nonceOf(DEVICE_ADDRESS)
   const before = chain.sent.length
   const asked = await pressSend(view, seriesOf(1))
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
 
@@ -138,7 +127,7 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const built = (await ethCryptoState(app)).calls.prepare
   const asked = await pressSend(view, seriesOf(2))
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
 
@@ -168,7 +157,7 @@ it('[app:eth-0-1-series-signs-through-the-installed-accounts-panel] lays the pan
   const before = chain.sent.length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const asked = await pressSend(view, seriesOf(3))
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const sheet = await waitConfirm(app)
 
   expect(await waitFor(async () => (await windowViews(app, MANY_PANEL)).panel?.visible === true, 30_000), 'the Account\'s panel was never laid over the sheet').toBe(true)
@@ -230,7 +219,7 @@ it('ends the series with nothing sent when the person cancels while the Account 
   const before = chain.sent.length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const asked = await pressSend(view, seriesOf(4))
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   expect(await waitFor(async () => (await windowViews(app, MANY_PANEL)).panel?.visible === true, 30_000), 'the Account\'s panel was never laid over the sheet').toBe(true)
   await pressConfirm(sheet)

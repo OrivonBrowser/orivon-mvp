@@ -1,6 +1,6 @@
 // The files of a packet that offers a page-hosted network node that holds a loopback port: its page takes the port its declaration lists, as a node page does, and relays each connection to a
 // stand-in server a spec runs on another port (the one `tcp.connect` pattern it lists), so the browser's gate, the broker's refusal of the port and the verifier host's read are tried against
-// a node that is ready only because its page holds the port. The node answers a code no row of the browser's own packages asks for and holds nothing (`local-node/node.js`), so the identity
+// a node that is ready only because its page holds the port. The node answers the one code its listing carries and holds nothing (`local-node/node.js`); the listing holds no other packet, so no other row reads through it and the identity
 // of the node is neutral. The page carries the probes of `btc/probe.js`, so a spec can ask the host what its install granted. The node the build carries listens on the port its own declaration names, which
 // is why a spec lists this packet to put its own stand-in behind another. A spec that needs a second integration beside the node, as a package holds a node and its reader, hands that integration's files and
 // declaration in (`companion`): they become files and an integration of the same packet, so the two are of one origin. A spec for one package's own node may hand in the code and the script the page
@@ -15,7 +15,7 @@ const HOLDS_NOTHING = fileURLToPath(new URL('./local-node/node.js', import.meta.
 
 /** The loopback port the fixture declares unless a spec names another, apart from the one a shipped node holds. */
 export const FIXTURE_NODE_PORT = 24_590
-/** The code the node answers unless a spec hands in another, which no row of the browser's own packages asks for. */
+/** The code the node answers unless a spec hands in another. A package of the browser may ask the same code, so the node is neutral only because the listing it stands in carries no other packet. */
 export const PORT_NODE_CODE = 'BTC_NET_0_1_READONLY'
 /** The name of the node's row. It holds none of the words the browser reserves for its own sources ("fixture" is one). */
 export const PORT_NODE_NAME = 'Pebble port node'

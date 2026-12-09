@@ -111,6 +111,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     // No installed Account holds a Bitcoin key and the built-in one holds none: the form says no account can send Bitcoin, and Continue stays off.
     expect(from['BTC_0_1']).toBeUndefined()
     expect(await textOf(wallet, '.send-from')).toBe('No account can send Bitcoin yet. Create or import one under Accounts.')
+    expect(await continueOff(wallet)).toBe(true)
     await wallet.selectOption('#send-asset', 'ETH')
     await wallet.waitForSelector('.send-card, .send-refusal')
     expect((await cardOf(wallet)).account).toBe(CHECKSUMMED)

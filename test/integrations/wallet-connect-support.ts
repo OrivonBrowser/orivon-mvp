@@ -5,16 +5,14 @@ import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { appManifest, grantApp } from '../app-behaviours/app-behaviour-support.js'
-import { closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, visit } from '../support/qa-helpers.js'
+import { visit } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from './code-support.js'
-import { launchFixtureWallet } from './fixture-wallet-support.js'
+import { launchWalletShell } from './fixture-wallet-support.js'
 import type { AppServer } from './code-support.js'
 import { closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from './use-support.js'
 
@@ -104,20 +102,7 @@ export async function launchConnectRig (options: { readonly fixtures?: boolean }
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
   }
-  let endShell: () => Promise<void>
-  let app: ElectronApplication
-  let chrome: Page
-  if (options.fixtures === true) {
-    const run = await launchFixtureWallet({ seed: seedProfile })
-    app = run.app
-    chrome = run.chrome
-    endShell = async () => { await run.close().catch(() => {}) }
-  } else {
-    const launched = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, seedProfile })
-    app = launched.app
-    chrome = launched.chrome
-    endShell = async () => { await closeElectron(launched.app).catch(() => {}) }
-  }
+  const { app, chrome, end: endShell } = await launchWalletShell({ ...(options.fixtures === true ? { fixtures: true } : {}), seed: seedProfile })
   await stubNativeDialogs(app)
 
   /** A registered Web3site whose served DDOC tree gives it `hash`, opened in the tab in front, or in a tab of its own when it keeps a folder (so Settings lists it to delete). */

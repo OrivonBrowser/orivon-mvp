@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { seriesRoutes } from '../apps/integrations/series-site/site.mjs'
 import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { startSeriesChain } from '../support/series-chain-fixture.js'
 import type { RunningSeriesChain, SentTransaction } from '../support/series-chain-fixture.js'
@@ -23,7 +23,7 @@ import { grantCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { readSeries } from './series-sheet-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
-import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { FIXTURE_ACCOUNT_NAME, MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, askedMany, askedOne, giveDeviceKey, playDevice } from './third-party-account-series-support.js'
 import type { PlayedDevice } from './third-party-account-series-support.js'
@@ -47,7 +47,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, noBuildAccount: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
@@ -81,7 +81,7 @@ type Answer = { ok: true, value: any } | { ok: false, code: string } // eslint-d
 const dataOf = (scene: number, step: number): string => `0x${scene.toString(16).padStart(2, '0')}${step.toString(16).padStart(2, '0')}beef`
 
 /**
- * A site on its own origin, registered as a Web3site that holds nothing: its first call draws the question that names the Account which answers (`chooseTheAccount`). With `granted`, the
+ * A site on its own origin, registered as a Web3site that holds nothing: its first call draws the question that names the Account which answers (`allowWithAccount`). With `granted`, the
  * site holds the `series` group already and no Account is chosen for it, which only a site that signs nothing may do.
  */
 async function newSite (id: string, granted = false): Promise<AppServer> {
@@ -90,17 +90,6 @@ async function newSite (id: string, granted = false): Promise<AppServer> {
   await registerBareSite(app, server.origin, id)
   if (granted) expect(await grantCode(app, server.origin, CODE, ['series'])).toEqual(['series'])
   return server
-}
-
-/** Answers the question a site's first call draws with the installed Account, whose device signs the series, and `answer` for the site. */
-async function chooseTheAccount (answer: 'Allow on this site' | 'Only this time' = 'Allow on this site'): Promise<void> {
-  const panel = await waitQuestion(app)
-  await panel.waitForSelector('.q:not(.arming)')
-  const names = await panel.locator('.q .q-option .q-option-message').allTextContents()
-  const at = names.indexOf('Fixture Keys')
-  expect(at, `the Account that holds the Ethereum key is among those that could answer: ${JSON.stringify(names)}`).toBeGreaterThanOrEqual(0)
-  await panel.locator('.q .q-option').nth(at).click()
-  await answerQuestion(app, answer)
 }
 
 const lines = async (view: Page): Promise<number> => await view.locator('#answers li').count()
@@ -204,7 +193,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   const preparedBefore = (await ethCryptoState(app)).prepared.length
   chain.hold = true
   const asked = await pressSend(view, series)
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   const read = await readSeries(sheet)
   // One sheet reads the whole series: the shell's totals, then each step with the site's words apart from the shell's and its condition in the shell's.
@@ -289,7 +278,7 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
     { to: TARGET, data: dataOf(2, 2), gas: 60_000, label: 'Use the funds', checks: [condition] },
     { to: TARGET, data: dataOf(2, 3), gas: 60_000, label: 'Tell everyone' }
   ] })
-  await chooseTheAccount()
+  await allowWithAccount(app)
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -329,8 +318,9 @@ it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person re
   const before = chain.sent.length
 
   const asked = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(3, 1), gas: 60_000 }, { to: TARGET, data: dataOf(3, 2), gas: 60_000 }] })
-  await chooseTheAccount()
+  await allowWithAccount(app)
   const signedBefore = device.signed()
+  const askedBefore = [(await askedMany(app, MANY_PRINCIPAL)).length, (await askedOne(app, MANY_PRINCIPAL)).length]
   await pressReject(await waitConfirm(app))
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'denied' })
@@ -339,6 +329,8 @@ it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person re
   expect(chain.nonceOf(WALLET)).toBe(first)
   // The Account was never asked to sign what the person declined.
   expect(device.signed()).toBe(signedBefore)
+  // Nor was it asked, whatever it would have answered.
+  expect([(await askedMany(app, MANY_PRINCIPAL)).length, (await askedOne(app, MANY_PRINCIPAL)).length]).toEqual(askedBefore)
 
   // Nothing was held for the declined series: the address is free and its first place is the next one's.
   const next = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(3, 3), gas: 60_000 }] })
@@ -361,7 +353,7 @@ it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the ste
     { to: TARGET, data: dataOf(4, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(4, 3), gas: 60_000 }
   ] })
-  await chooseTheAccount()
+  await allowWithAccount(app)
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -391,7 +383,7 @@ it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that
     { to: TARGET, data: dataOf(5, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(5, 3), gas: 60_000 }
   ] })
-  await chooseTheAccount()
+  await allowWithAccount(app)
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -427,7 +419,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
     { to: TARGET, data: dataOf(6, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(6, 3), gas: 60_000 }
   ] })
-  await chooseTheAccount()
+  await allowWithAccount(app)
   await confirmSheet()
   const answer = await answerAfter(opened.view, asked)
   expect(answer.ok).toBe(true)
@@ -467,7 +459,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
     { to: TARGET, data: dataOf(7, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(7, 3), gas: 60_000 }
   ] })
-  await chooseTheAccount('Only this time')
+  await allowWithAccount(app, FIXTURE_ACCOUNT_NAME, 'Only this time')
   chain.hold = true
   await confirmSheet()
   const answer = await answerAfter(opened.view, asked)
@@ -503,7 +495,7 @@ it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next 
     { to: TARGET, data: dataOf(8, 2), gas: 60_000 },
     { to: TARGET, data: dataOf(8, 3), gas: 60_000 }
   ] })
-  await chooseTheAccount('Only this time')
+  await allowWithAccount(app, FIXTURE_ACCOUNT_NAME, 'Only this time')
   chain.hold = true
   await confirmSheet()
   const answer = await answerAfter(view, asked)

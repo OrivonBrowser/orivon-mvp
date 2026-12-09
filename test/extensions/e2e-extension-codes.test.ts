@@ -89,7 +89,9 @@ async function launched (options: { args?: string[], reuseProfile?: string } = {
 function allowNodeInPrivate (profile: string): void {
   const file = join(profile, 'integrations', 'installed.json')
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
-  for (const entry of record.entries) if (entry.id === nodeRow()) entry.privateWindows = true
+  const ours = record.entries.filter((entry) => entry.id === nodeRow())
+  expect(ours.map((entry) => entry.id), 'the node is among the installed rows, once').toEqual([nodeRow()])
+  for (const entry of ours) entry.privateWindows = true
   writeFileSync(file, JSON.stringify(record))
 }
 

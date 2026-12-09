@@ -111,6 +111,9 @@ export async function playDevice (app: ElectronApplication, principal: string): 
     while (running) {
       try {
         const now = await reported(app, principal)
+        // A host that restarted lists nothing asked again: its asks are counted from its start.
+        if (now.askedMany.length < doneMany) doneMany = 0
+        if (now.asked.length < doneOne) doneOne = 0
         const many = now.askedMany[doneMany]
         const one = now.asked[doneOne]
         if (many !== undefined) {

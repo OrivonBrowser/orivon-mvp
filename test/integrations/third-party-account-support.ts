@@ -162,10 +162,10 @@ export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 
 export const FIXTURE_ACCOUNT_NAME = 'Fixture Keys'
 
 /**
- * Answers the question of a wallet code with the installed Account named `name` and Allow on this site: picked among those that could answer when the question draws a picker (two
- * Accounts could), else the question's one line must name that Account as the one that answers.
+ * Answers the question of a wallet code with the installed Account named `name` and `answer` (Allow on this site unless said): picked among those that could answer when the question draws a
+ * picker (two Accounts could), else the question's one line must name that Account as the one that answers.
  */
-export async function allowWithAccount (app: ElectronApplication, name = FIXTURE_ACCOUNT_NAME): Promise<void> {
+export async function allowWithAccount (app: ElectronApplication, name = FIXTURE_ACCOUNT_NAME, answer: 'Allow on this site' | 'Only this time' = 'Allow on this site'): Promise<void> {
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
   const options = question.locator('.q .q-option')
@@ -175,7 +175,7 @@ export async function allowWithAccount (app: ElectronApplication, name = FIXTURE
     const facts = await question.locator('.q .q-fact').allTextContents()
     expect(facts.some((fact) => fact.includes(`(${name} from `)), `the one Account that answers is ${name}: ${JSON.stringify(facts)}`).toBe(true)
   }
-  await answerQuestion(app, 'Allow on this site')
+  await answerQuestion(app, answer)
 }
 
 export interface InstallResult { readonly outcome: string, readonly message?: string, readonly reason?: string }

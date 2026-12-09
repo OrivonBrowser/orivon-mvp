@@ -30,8 +30,6 @@ import { GNOSIS_NODE_ACCOUNTS, gnosisNodePageSiteFiles } from '../apps/integrati
 
 const ETH = 'ETH_NET_0_1'
 const GNOSIS = 'GNOSIS_NET_0_1'
-/** Both nodes hold the same wrong forms at the same addresses; each holds its own right account. */
-const { decimal, leadingZero, empty } = GNOSIS_NODE_ACCOUNTS
 const HELD_ETH = ETH_NODE_ACCOUNTS.held
 const HELD_GNOSIS = GNOSIS_NODE_ACCOUNTS.held
 /** The place the Ethereum node answers a call that carries no data from: one entry, the empty call. */
@@ -126,11 +124,11 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
         const eth = await runCode(reader.site, reader.view, ETH, [
           balanceOf(HELD_ETH.address),
           { fn: 'gasPrice' },
-          balanceOf(decimal.address),
-          balanceOf(leadingZero.address),
+          balanceOf(ETH_NODE_ACCOUNTS.decimal.address),
+          balanceOf(ETH_NODE_ACCOUNTS.leadingZero.address),
           balanceOf(HELD_ETH.address),
-          balanceOf(empty.address),
-          sendingValue(CONTRACT, decimal.balance),
+          balanceOf(ETH_NODE_ACCOUNTS.empty.address),
+          sendingValue(CONTRACT, ETH_NODE_ACCOUNTS.decimal.balance),
           sendingValue(CONTRACT, '0x01'),
           sendingValue(CONTRACT, '0x'),
           sendingValue(CONTRACT, HELD_ETH.balance),
@@ -140,7 +138,7 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
         const wrongEth = [ethSteps[2]!, ethSteps[3]!, ethSteps[5]!]
         check(`the right balance and the gas price are answered (${JSON.stringify(ethSteps.slice(0, 2))})`, ethSteps[0]?.ok === true && ethSteps[0].value === HELD_ETH.balance && ethSteps[1]?.ok === true && ethSteps[1].value === '0x3b9aca00')
         check(`a decimal, a leading zero and an empty 0x as the balance are never read: nothing else answers, so the page is told unavailable (${JSON.stringify(tagsOf(wrongEth))})`, JSON.stringify(tagsOf(wrongEth)) === JSON.stringify([UNAVAILABLE, UNAVAILABLE, UNAVAILABLE]))
-        check(`the page is told none of the values (${JSON.stringify(wrongEth)})`, wrongEth.every((step) => !step.ok && !JSON.stringify(step).includes(decimal.balance) && !JSON.stringify(step).includes(leadingZero.balance)))
+        check(`the page is told none of the values (${JSON.stringify(wrongEth)})`, wrongEth.every((step) => !step.ok && !JSON.stringify(step).includes(ETH_NODE_ACCOUNTS.decimal.balance) && !JSON.stringify(step).includes(ETH_NODE_ACCOUNTS.leadingZero.balance)))
         check(`the node answers again as soon as an account is right (${JSON.stringify([ethSteps[4], ethSteps[10]])})`, [4, 10].every((index) => { const step = ethSteps[index]; return step?.ok === true && step.value === HELD_ETH.balance }))
         check(`an amount passed as a decimal, with a leading zero or as an empty 0x is refused invalid (${JSON.stringify(tagsOf(ethSteps.slice(6, 9)))})`, JSON.stringify(tagsOf(ethSteps.slice(6, 9))) === JSON.stringify([UNREADABLE, UNREADABLE, UNREADABLE]))
         check(`and the same amount as a quantity is answered (${JSON.stringify(ethSteps[9])})`, ethSteps[9]?.ok === true)
@@ -150,11 +148,11 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
         // The Gnosis node first in the order: the answer in the wrong form is struck and walked past, and a right one clears the strikes.
         const gnosis = await runCode(reader.site, reader.view, GNOSIS, [
           balanceOf(HELD_GNOSIS.address),
-          balanceOf(decimal.address),
-          balanceOf(leadingZero.address),
+          balanceOf(GNOSIS_NODE_ACCOUNTS.decimal.address),
+          balanceOf(GNOSIS_NODE_ACCOUNTS.leadingZero.address),
           balanceOf(HELD_GNOSIS.address),
-          balanceOf(empty.address),
-          sendingValue(HELD_GNOSIS.address, decimal.balance),
+          balanceOf(GNOSIS_NODE_ACCOUNTS.empty.address),
+          sendingValue(HELD_GNOSIS.address, GNOSIS_NODE_ACCOUNTS.decimal.balance),
           balanceOf(HELD_GNOSIS.address)
         ], READ)
         const gnosisSteps = gnosis.steps
@@ -175,7 +173,7 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
         ['standards', `A provider answered getBalance of ${ETH} in a form the standard does not allow.`, 3],
         ['standards', `A provider answered getBalance of ${GNOSIS} in a form the standard does not allow.`, 3]
       ]))
-      check('and holds none of the values', [decimal.balance, leadingZero.balance].every((value) => !report.text.includes(value)))
+      check('and holds none of the values', [ETH_NODE_ACCOUNTS, GNOSIS_NODE_ACCOUNTS].every((accounts) => [accounts.decimal.balance, accounts.leadingZero.balance].every((value) => !report.text.includes(value))))
       check('nobody was asked about it and no native message box was opened', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
     } finally {
       await closeElectron(app)

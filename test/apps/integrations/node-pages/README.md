@@ -68,7 +68,7 @@ none was asked while the browser was still asking the person.
 `background: true`, so the Available networks popup draws it a card of its own. The site also offers the fixture protocol (`../fixture-protocol/`) as a reader whose `uses` name the node's code,
 with two rows under "Load sites from" of the record type `arw`: `LOCAL_ROW_THROUGH`, which reads through the node, and `LOCAL_ROW_NETWORK`, which reads the network alone, so a spec sees the node's
 switch move the first and never the second. The node's name, its one line (`package.summary`) and its icon are what the card shows (`LOCAL_NODE_NAME`, `LOCAL_NODE_SUMMARY`; the icon is a
-generated PNG, drawn only while the name holds no word the browser reserves for its own sources, such as "fixture"); the code is one no row of the browser's own packages asks for, so no other row reads through the node. `local-node-site.mjs` returns the files as a map, and the ids of the node's
+generated PNG, drawn only while the name holds no word the browser reserves for its own sources, such as "fixture"); the spec lists the node alone, so no other row reads through it. `local-node-site.mjs` returns the files as a map, and the ids of the node's
 row (the card's id) and of the reader's two rows under the origin the site is installed from; `test/support/local-node-support.ts` installs it into a shell.
 
 ## `boltz/`: a Boltz node that is a page
@@ -92,7 +92,7 @@ network node.
 the declaration also lists that one loopback port in `tcp.connect` and the page relays each connection it accepts there: a spec starts a stand-in server on another port, so the gate that keeps
 pages from a node's port and the verifier host's read of it are tried against a node that is installed and ready, and anything that got through its port reaches
 the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The node's identity is neutral: it is named `PORT_NODE_NAME`, and
-`provides.js` makes its page answer `PORT_NODE_CODE`, a code no row of the browser's own packages asks for, as a node that holds nothing (the file of `local-node/node.js`), so the install's tests of the code pass.
+`provides.js` makes its page answer `PORT_NODE_CODE` as a node that holds nothing (the file of `local-node/node.js`), so the install's tests of the code pass.
 `window.probeHeld()` says whether the page holds the port and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/node-port-listing.ts` lists it as the build's only packet
 (`listFixtureNode`: the node alone, no reader) and reads nothing of what the node stands for: a spec that holds the browser's rule for any node's port (the gate on a page's request, the broker's refusal of a
 declared port) goes through it. A spec of one package's own node hands in what that package's node answers (`node`: the code, the script that provides it, the name) and, as the package holds both in one

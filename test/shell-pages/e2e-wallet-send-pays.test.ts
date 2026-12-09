@@ -145,6 +145,8 @@ it('sends to a name that answers the same after the last Confirm: both sheets na
     expect(said.asker).toContain('Your wallet')
     // The headline is the installed Crypto's own words, drawn as the request's; the wallet package holds the words of its Crypto.
     expect(said.headline).toBe('Send a transaction')
+    // What the person confirms is what the key signs: the rows the installed Crypto read out of the transaction name the account the name answered and the form's amount.
+    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${SHOP}`, `Value (wei): ${CENT.toString()}`]))
     expect(said.shellRows).toEqual(expect.arrayContaining(['Paid to: shop.fixturens', `Account: ${SHOP}`, ANSWERED_BY_RESOLVER, NOT_PROVEN_WORDS]))
     expect(said.chips).toContain(NOT_PROVEN_CHIP)
     expect(mainnet.sends).toHaveLength(start)
@@ -187,7 +189,11 @@ it('sends nothing to a name whose answer changed after Pay and before Confirm: t
     await wallet.goto('orivon://wallet/send')
     await wallet.waitForSelector('#send-to')
     const again = await toSignature(app, wallet, 'swap.fixturens')
-    expect((await readConfirm(again.signing)).shellRows).toContain(`Account: ${ADDRESS_TWO}`)
+    const reread = await readConfirm(again.signing)
+    expect(reread.shellRows).toContain(`Account: ${ADDRESS_TWO}`)
+    // The transaction the Crypto read is to the new answer, never to the account the person saw first.
+    expect(reread.payloadRows).toEqual(expect.arrayContaining([`To: ${ADDRESS_TWO}`, `Value (wei): ${CENT.toString()}`]))
+    expect(reread.payloadRows).not.toContain(`To: ${ADDRESS_ONE}`)
     await confirmAndSign(again.signing)
     expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
     expect(paidBy(mainnet.sends[start] as string)).toMatchObject({ to: ADDRESS_TWO.toLowerCase(), value: CENT })

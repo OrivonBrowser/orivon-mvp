@@ -6,10 +6,11 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
-import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite, installEthCrypto } from '../integrations/eth-crypto-support.js'
+import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite } from '../integrations/eth-crypto-support.js'
+import { installFixtureWallet } from '../integrations/fixture-wallet-support.js'
 import { paymentsEnv } from '../integrations/payments-support.js'
 import { giveDeviceKey } from '../integrations/third-party-account-series-support.js'
-import { WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, installFrom } from '../integrations/third-party-account-support.js'
+import { WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE } from '../integrations/third-party-account-support.js'
 import { SITE_PUBLISHER, launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -73,10 +74,7 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000)).toBe(true)
       if (fixtures) {
         for (const [origin, id] of [[WAIT_ORIGIN, 'keys'], [ETH_CRYPTO_ORIGIN, 'ethcrypto']] as const) await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
-        const account = await installFrom(app, WAIT_ORIGIN, ['keys'])
-        expect(account.outcome, JSON.stringify(account)).toBe('installed')
-        await giveDeviceKey(app, WAIT_PRINCIPAL)
-        await installEthCrypto(app, findChrome(app))
+        await installFixtureWallet(app, findChrome(app))
       }
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       return profile
