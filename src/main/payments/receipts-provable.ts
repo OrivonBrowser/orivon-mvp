@@ -1,4 +1,4 @@
-// Whether a payment's receipt may be read from a node that proves its answers: the person's first row that answers the Ethereum module code is on and not failing or waiting on
+// Whether a payment's receipt may be read from a node that proves its answers: the person's first row that answers the chain module code is on and not failing or waiting on
 // something done. The wallet popover reads the same row's condition (`../integrations/node-word.ts`). A row still starting counts as on: it answers once it is up.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BuiltinHealth } from '../integrations/builtin-health.js'
