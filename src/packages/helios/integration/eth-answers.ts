@@ -1,5 +1,5 @@
-// ETH_NET_0_1's functions as the requests a light client answers and the shapes its replies take, and what a failed reply means to an asker: shared by the provider the
-// browser runs (`eth-net.ts`) and by the page of the package that answers the same codes. Pure: nothing here imports Electron or a Node module, so a page bundles it.
+// ETH_NET_0_1's functions as the requests a light client answers and the shapes its replies take, and what a failed reply means to an asker: shared by the package's page
+// (`chain-implementation.ts`) and its stand-in node (`../main/fixture-node.ts`), which answer the same codes. Pure: nothing here imports Electron or a Node module, so a page bundles it.
 // A reply that does not have the module's shape throws what `eth-values.ts` throws (an `invalid` the browser made).
 
 import { notYetInABlock } from './light-client/helios-errors.js'

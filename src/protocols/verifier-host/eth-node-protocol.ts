@@ -14,7 +14,7 @@ export const MAX_ON_BEHALF_OF = 300
 /** The longest method name and the most parameters an Ethereum read may carry. */
 export const MAX_ETH_METHOD = 64
 export const MAX_ETH_PARAMS = 8
-/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
+/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: the Ethereum package's client refuses an answer beyond either rather than send it. */
 export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
 /** The most Ethereum nodes the host is told of, the longest handle that names one, and the most arguments and the longest time one call to a node may carry. */
@@ -86,8 +86,7 @@ export interface CodeCallMessage {
 export interface CodeCancelMessage { readonly type: 'code-cancel', readonly id: number }
 
 /**
- * The Ethereum networks a read may name. Mainnet is the default; this host runs no light client of a test network, which the Ethereum package's page runs
- * for the wallet's reads, so a read of one is answered `unavailable`.
+ * The Ethereum networks a read may name, as the Ethereum package's client takes them. Mainnet is the default; the light client of each is the package's page's, and this host runs none.
  */
 export const ETH_NETWORKS = ['mainnet', 'sepolia', 'hoodi'] as const
 export type EthNetwork = typeof ETH_NETWORKS[number]

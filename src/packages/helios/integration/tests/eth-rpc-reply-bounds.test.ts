@@ -1,5 +1,5 @@
-// A reply the Ethereum client makes is refused whole when a reason is longer than a source message may be, so every
-// reason a page can lengthen has to be clipped where the client makes it.
+// A reason in a reply the Ethereum client makes is kept within what a source message may be, so every
+// reason a page can lengthen is clipped where the client makes it.
 
 import { describe, expect, it } from 'vitest'
 import { guardedCcipRequest } from '../../../../protocols/verifier-host/egress.js'

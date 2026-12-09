@@ -1,5 +1,5 @@
-// The Ethereum reads the host answers for a page, the one write it sends for it, and the shape each one's parameters
-// must have. The host refuses anything else before it asks a light client: another method that writes, one that names
+// The Ethereum reads the package's client answers for a page, the one write it sends for it, and the shape each one's parameters
+// must have. `answerEthRpc` refuses anything else before it asks the light client: another method that writes, one that names
 // a block the client cannot prove, or a parameter large enough to be a request in its own right.
 
 import { HEX_BLOCK_NUMBER } from '../../../protocols/verifier-host/lookup-following.js'

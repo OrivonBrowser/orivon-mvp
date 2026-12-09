@@ -1,6 +1,6 @@
 // A signed transaction goes to one execution server, and to a second only when the first refused it for a reason that is its own policy (a fee its pool will not take, a quota) or that nothing names. `failoverRpc` would
 // send a request that fails to the next server, which for a broadcast is a second send of money the person did not ask for twice; here an answer of any kind but such a refusal ends the attempt.
-// README.md's Design notes say what each outcome means to the caller.
+// DESIGN.md says what each outcome means to the caller.
 
 import { keccak256 } from 'viem'
 import type { Hex } from 'viem'

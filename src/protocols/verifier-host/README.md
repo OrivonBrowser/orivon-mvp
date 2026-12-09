@@ -30,8 +30,8 @@ writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: three leaf files here
-(`chain-params.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main: the first two hold a rule main and the host must apply alike, and the third names the chunk files an earlier build kept, which only main deletes.
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: two leaf files here
+(`local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main: the first holds a rule main and the host must apply alike, and the second names the chunk files an earlier build kept, which only main deletes.
 
 **Gnosis Chain is not read here.** Its light client is the Helios package's page's (`src/packages/helios/`): the page loads Orivon's own build of Helios from the packet's files and starts it when a read of the chain comes. The host keeps no part of the client: its failover, clock, factories and checkpoint rules are the package's own.
 
