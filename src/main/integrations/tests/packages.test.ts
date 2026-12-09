@@ -15,7 +15,8 @@ import type { PackageDetail } from '../packages.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { ENS_NAME, ENS_PACKAGE, ENS_SUMMARY, ENS_TITLE } from '../../../packages/ens/integration/declaration.js'
 import { ENS_ORIGIN, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
-import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, ipfsPackageNames } from './ipfs-packet.test-helpers.js'
+import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_MANIFEST, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, ipfsPackageNames } from './ipfs-packet.test-helpers.js'
+import { SWARM_MANIFEST, SWARM_PACKET_ORIGIN, swarmPackageNames } from './swarm-packet.test-helpers.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
 
 const open = (): IntegrationsService => {
@@ -141,20 +142,46 @@ describe('a package the build carries as a packet', () => {
     expect(named(over(open()), ENS_PACKAGE)).toBeUndefined()
   })
 
-  it('gives IPFS its node, its loaders and its protocol: the packet that holds the name brings them all, under the table\'s title and mark and its own manifest\'s page, at the first place of the shelf', () => {
+  it('gives IPFS its node, its loaders and its protocol: the packet that holds the name brings them all, with the title, summary and page its own manifest gives, drawn as an added package\'s after the built-ins', () => {
     const service = open()
     installIpfsPacket(service)
     install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', IPFS_PACKET_ORIGIN)
     const list = packagesOf({ entries: service.entries(), names: ipfsPackageNames(), protocols: BUILTIN_PROTOCOLS })
-    expect(list[0]?.name).toBe('orivon.ipfs')
     const held = list.filter((each) => each.name === 'orivon.ipfs')
     expect(held).toHaveLength(1)
-    expect(held[0]).toMatchObject({ title: 'IPFS', mark: 'ipfs', hasGui: true, builtIn: false, origin: IPFS_PACKET_ORIGIN })
+    expect(list.findIndex((each) => each.name === 'orivon.ipfs')).toBeGreaterThan(list.findLastIndex((each) => each.builtIn))
+    expect(held[0]).toMatchObject({ title: IPFS_MANIFEST.name, summary: IPFS_MANIFEST.package.summary, hasGui: true, builtIn: false, origin: IPFS_PACKET_ORIGIN, site: 'ipfs.orivon.eth', verified: true })
+    expect(held[0]?.mark).toBeUndefined()
+    expect(IPFS_MANIFEST.package.summary).toBeDefined()
     expect(held[0]?.members.filter((member) => member.type === 'network-node').map((member) => member.entry)).toEqual([`${IPFS_PACKET_ORIGIN}#node`])
     expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(expect.arrayContaining([IPFS_NODE_ROW, IPFS_GATEWAYS_ROW, `${IPFS_PACKET_ORIGIN}#ipfs`]))
     expect(held[0]?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
   })
 
+  it('gives Swarm its card from its manifest alone: the title, the summary and a page to open, and no mark of the table\'s', () => {
+    const service = open()
+    install(service, nodeDeclaration('node', ['SWARM_0_1']), 'SWARM_0_1', SWARM_PACKET_ORIGIN)
+    const held = packagesOf({ entries: service.entries(), names: swarmPackageNames(), protocols: BUILTIN_PROTOCOLS }).filter((each) => each.name === 'orivon.swarm')
+    expect(held).toHaveLength(1)
+    expect(SWARM_MANIFEST.package.gui).toBeDefined()
+    expect(held[0]).toMatchObject({ title: SWARM_MANIFEST.name, summary: SWARM_MANIFEST.package.summary, hasGui: true, builtIn: false, origin: SWARM_PACKET_ORIGIN, verified: true })
+    expect(held[0]?.mark).toBeUndefined()
+  })
+
+  it('puts the build\'s packets in the order of its list, before a package a person added, whatever the order their rows were added in', () => {
+    const service = open()
+    installIpfsPacket(service)
+    install(service, nodeDeclaration('node', ['SWARM_0_1']), 'SWARM_0_1', SWARM_PACKET_ORIGIN)
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    const at = (id: string): number => id.startsWith(PRICES) ? 5 : id.startsWith(SWARM_PACKET_ORIGIN) ? 10 : 20
+    const entries = service.entries().map((row) => row.builtIn ? row : { ...row, installedAt: at(row.id) })
+    const names = createPackageNames({ userData: undefined, paired: (name, origin) => (name === 'orivon.ipfs' && origin === IPFS_PACKET_ORIGIN) || (name === 'orivon.swarm' && origin === SWARM_PACKET_ORIGIN) })
+    for (const record of [{ origin: IPFS_PACKET_ORIGIN, name: 'orivon.ipfs', title: 'IPFS' }, { origin: SWARM_PACKET_ORIGIN, name: 'orivon.swarm', title: 'Swarm' }, { origin: PRICES, name: 'com.example.prices', title: 'Prices' }]) expect(names.keep(record, () => true)).toBeDefined()
+    const order = (listed?: readonly { name: string, origin: string }[]): string[] =>
+      packagesOf({ entries, names, protocols: BUILTIN_PROTOCOLS, ...(listed === undefined ? {} : { listed }) }).filter((each) => !each.builtIn).map((each) => each.name)
+    expect(order()).toEqual(['com.example.prices', 'orivon.swarm', 'orivon.ipfs'])
+    expect(order([{ name: 'orivon.ipfs', origin: IPFS_PACKET_ORIGIN }, { name: 'orivon.swarm', origin: SWARM_PACKET_ORIGIN }])).toEqual(['orivon.ipfs', 'orivon.swarm', 'com.example.prices'])
+  })
 
   it('is a card of its own, after the built-ins, with a name no line of the table holds, and shows as verified', () => {
     const service = open()

@@ -6,6 +6,8 @@ import type { NetworkNodeIntegration } from '../../../contracts/index.js'
 export const IPFS_PACKAGE = 'ipfs'
 export const IPFS_APP_ID = `orivon.${IPFS_PACKAGE}`
 export const IPFS_PACKAGE_NAME = 'IPFS'
+/** The one line the package's card and Info page say of it: the manifest's `package.summary`. */
+export const IPFS_SUMMARY = 'Fetches, checks and serves content by its content id, and publishes your folders.'
 /** The site the package is added from at a profile's first start: the name its files are published under, and the origin they are served as. */
 export const IPFS_ADDRESS = 'ipfs.orivon.eth'
 export const IPFS_VERSION = '1.0.0'
