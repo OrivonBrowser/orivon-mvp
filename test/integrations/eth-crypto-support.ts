@@ -15,7 +15,7 @@ export const ETH_CRYPTO_ORIGIN = `https://${ETH_CRYPTO_SITE}`
 export const ETH_CRYPTO_ROW = `${ETH_CRYPTO_ORIGIN}#eth`
 export const ETH_CRYPTO_PRINCIPAL = `integration:${ETH_CRYPTO_ORIGIN}#eth`
 export const ETH_CRYPTO_NAME = 'Test Ethereum'
-/** What the sheet says of the Crypto that read a request, as an installed one: "Read by <name> (as it names itself)". */
+/** What the sheet says of the Crypto that read a request, as an installed one: "Read by <name>, <level>"; "(as it names itself)" follows the name only when the name claims the browser's or another provider's name. */
 export const ETH_CRYPTO_READ_BY = `Read by ${ETH_CRYPTO_NAME}`
 
 /** What the host of the fixture Crypto says it was asked, and how it behaves. */

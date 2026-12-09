@@ -1,5 +1,6 @@
-// The fixture Ethereum Crypto (`test/apps/integrations/eth-crypto-fixture/`) held to what an installed Crypto of ETH_0_1 is held to at install: every behaviour vector of the standard,
-// through the wallet's own checks of an installed Crypto, and its pieces (Keccak-256, the spelling of an address, the signed bytes of a transaction) against the libraries the browser uses.
+// test:changed reads test/apps/integrations/eth-crypto-fixture/
+// The fixture Ethereum Crypto (`test/apps/integrations/eth-crypto-fixture/`) held to what an installed Crypto of ETH_0_1 is held to at install: the vectors of the interface it answers and every
+// behaviour vector of the standard, through the wallet's own checks of an installed Crypto, and its pieces (Keccak-256, the spelling of an address, the signed bytes of a transaction) against the libraries the browser uses.
 import { readFileSync } from 'node:fs'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
@@ -7,6 +8,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { parseTransaction } from 'viem'
 import { runConformance } from '../../../standards/conformance.js'
+import rulesModule from '../../../standards/official/crypto-rules-0-2.json'
 import ethModule from '../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../standards/module-format.js'
 import type { CryptoOperation, PlainValue } from '../../../wallet/crypto.js'
@@ -17,6 +19,7 @@ import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 
 const module = ethModule as unknown as StandardModule
+const rules = rulesModule as unknown as StandardModule
 const FOLDER = new URL('../../../../test/apps/integrations/eth-crypto-fixture/files/', import.meta.url)
 
 type Provided = Record<string, (context: unknown, ...args: unknown[]) => unknown>
@@ -41,8 +44,8 @@ const contextOver = (reads: Record<string, unknown> = {}): unknown => ({
   use: async () => new Proxy({}, { get: (_target, fn: string) => fn === 'then' ? undefined : async (...args: unknown[]) => Object.hasOwn(reads, fn) ? reads[fn] : await conformanceNet(fn, args) })
 })
 
-/** The wallet's own checks of an installed Crypto, over what the fixture's host provides. */
-function installed (loaded: Loaded, reads: Record<string, unknown> = {}): ReturnType<typeof createIntegrationCrypto> {
+/** The wallet's own checks of an installed Crypto, over what the fixture's host provides; `strikes` collects the reason of each answer the wallet counted against it. */
+function installed (loaded: Loaded, reads: Record<string, unknown> = {}, strikes: string[] = []): ReturnType<typeof createIntegrationCrypto> {
   const context = contextOver(reads)
   return createIntegrationCrypto({
     code: 'ETH_0_1',
@@ -50,7 +53,7 @@ function installed (loaded: Loaded, reads: Record<string, unknown> = {}): Return
     requires: ETH_REQUIRES,
     builtin: ETH_SPELLING,
     call: async (fn, args) => await (loaded.provided[fn] as (...given: unknown[]) => unknown)(context, ...args),
-    strike: () => undefined
+    strike: (reason) => { strikes.push(reason) }
   })
 }
 
@@ -59,8 +62,13 @@ const PUBLIC = secp256k1.getPublicKey(KEY, true)
 const FROM = { accountId: 'a', path: CONFORMANCE_PATH, scheme: ETH_SCHEME, address: ethAddressFromKey(PUBLIC) ?? '' }
 
 describe('the fixture Ethereum Crypto held to the vectors of ETH_0_1', () => {
-  it('passes every behaviour vector the browser holds an installed Crypto to', async () => {
+  it('passes the vectors of the interface it answers and every behaviour vector the browser holds an installed Crypto to', async () => {
     const loaded = load()
+    // The install runs the interface's vectors first, through the same four functions of the host.
+    const interfaceReport = await runConformance(rules, async (fn, args) => await (loaded.provided[fn] as (...given: unknown[]) => unknown)(contextOver(), ...args))
+    expect(interfaceReport.failed).toEqual([])
+    expect(interfaceReport.ran).toBeGreaterThan(0)
+    expect(interfaceReport.passed).toBe(interfaceReport.ran)
     const report = await runConformance(module, ethConformanceInvoke(() => installed(loaded)))
     expect(report.failed).toEqual([])
     const browsers = module.behaviour.vectors.filter((vector) => ['series', 'plan'].includes(module.functions[vector.fn]?.group ?? ''))
@@ -85,6 +93,19 @@ describe('the fixture Ethereum Crypto answers', () => {
     expect(loaded.state().calls).toEqual({ addressFromKey: 1, prepare: 1, read: 0, finish: 0 })
     expect(loaded.state().prepared).toEqual(['sendSeries'])
     expect(await loaded.provided['addressFromKey']?.(contextOver(), 'BTC_0_1', PUBLIC)).toBeNull()
+  })
+
+  it('is struck, and refused as failed, when it answers a request for another key or a field the request does not have', async () => {
+    const call: CryptoOperation = { name: 'signMessage', args: [new TextEncoder().encode('hello')] }
+    for (const [behaviour, reason] of [['otherPath', 'answered a request that is not the one the standard allows for the key it was sent'], ['extraField', 'answered a field the request does not have']] as const) {
+      const strikes: string[] = []
+      const crypto = installed(load({ [behaviour]: true }), {}, strikes)
+      expect(await crypto.prepare(call, FROM), behaviour).toEqual({ ok: false, reason: 'failed' })
+      expect(strikes, behaviour).toEqual([reason])
+    }
+    const strikes: string[] = []
+    expect((await installed(load(), {}, strikes).prepare(call, FROM)).ok).toBe(true)
+    expect(strikes).toEqual([])
   })
 
   it('reads a personal message in words of its own and a danger on each chip when it is made to', async () => {
@@ -133,7 +154,6 @@ describe('the fixture Ethereum Crypto fills a transaction', () => {
     const read = parseTransaction(signed.raw as `0x${string}`)
     expect(read).toMatchObject({ type: 'eip1559', chainId: 1, nonce: 7, gas: 21_000n, value: 16n, maxPriorityFeePerGas: 5n, maxFeePerGas: 205n })
     expect(read.to?.toLowerCase()).toBe(to)
-    expect(await sign({ ...reads, getBlock: {} , gasPrice: '0x9' }, { to })).toMatchObject({ ok: true })
     const legacy = await sign({ ...reads, getBlock: {}, gasPrice: '0x9' }, { to })
     if (!legacy.ok) throw new Error(legacy.reason)
     expect(parseTransaction(legacy.raw as `0x${string}`)).toMatchObject({ type: 'legacy', chainId: 1, gasPrice: 9n })

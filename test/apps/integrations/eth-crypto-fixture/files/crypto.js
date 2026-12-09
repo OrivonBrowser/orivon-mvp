@@ -1,7 +1,8 @@
 // The hidden host of the fixture Crypto `Test Ethereum`. It answers CRYPTO_RULES_0_2 for ETH_0_1 as the browser's own Ethereum Crypto does: the EIP-55 address of a public key, the request an
 // Account signs for `signMessage`, `signTypedData` and `signTransaction` (a payload of one byte naming its kind, then its body), the facts the person reads of that request, and the answer built
 // from the signature. It holds no key and keeps nothing between calls but what `prepare` hands to `finish`. A transaction's open fields (chain, nonce, gas, fees) are read through
-// `ETH_NET_0_1_READONLY`, by one fixed rule, so a spec can state the bytes of the answer. `window.cryptoState()` counts what it was asked and `window.cryptoBehaviour(change)` makes it dishonest
+// `ETH_NET_0_1_READONLY`, by one fixed rule, so a spec can state the bytes of the answer. `window.cryptoState()` counts what it was asked (`calls`), lists the calls `prepare` was handed (`prepared`), the functions of the
+// node it read through (`reads`) and the behaviours now on (`behaviour`), and says how many public keys the browser handed the last `finish` (`lastKeys`). `window.cryptoBehaviour(change)` makes it dishonest
 // (`wrongAddress`, `otherPath`, `extraField`), unable to read (`noFacts`), or makes `read` answer four danger chips (`chips`); `window.cryptoDefaults` (written by `site.mjs`) is how it starts.
 const COIN = 'ETH_0_1'
 const READ_CODE = 'ETH_NET_0_1_READONLY'
@@ -15,7 +16,7 @@ const UINT256 = (1n << 256n) - 1n
 const FIELDS = ['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'nonce', 'chainId']
 
 const { addressOfKey, bytesOfHex, bytesOfInteger, checksum, concat, hex, integerOf, keccak256, parseAddress, rlp, unrlp } = window.fixtureEthereum
-const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, prepared: [], reads: [], behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, ...(window.cryptoDefaults ?? {}) } }
+const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, prepared: [], reads: [], lastKeys: 0, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
 window.cryptoBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 
