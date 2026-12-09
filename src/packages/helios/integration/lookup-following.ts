@@ -1,6 +1,5 @@
-// A call that reverts with an EIP-3668 OffchainLookup, followed to the gateway its contract names. It is what a page's `eth_call` and a name's
-// resolution through the light client both do, and it is done at the node: the ENS resolver asks for the call to be followed and
-// never fetches a gateway itself.
+// A call that reverts with an EIP-3668 OffchainLookup, followed to the gateway its contract names. A page's `eth_call` told to follow it (`eth-rpc.ts`) is followed here, at the node,
+// so the page never fetches a gateway itself.
 
 import { createPublicClient, custom } from 'viem'
 import type { CallParameters, Hex } from 'viem'
@@ -77,7 +76,7 @@ export async function callFollowingLookups (provider: Eip1193Provider, ccipReque
 }
 
 /**
- * `provider` as a node that follows offchain lookups itself: an `eth_call` that tells it to (`ccipRead` true) is followed to the gateway its
+ * `provider` as a node that follows offchain lookups itself (no product code asks for one: the tests and the live check of a name read do): an `eth_call` that tells it to (`ccipRead` true) is followed to the gateway its
  * contract names through `ccipRequest`, and answers what the last call answered; any other request, an `eth_call` told not to follow
  * included, goes to `provider` as it is, and a call that needs a lookup reverts with its data, as a node told not to follow answers.
  */
