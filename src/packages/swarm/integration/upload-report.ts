@@ -36,3 +36,20 @@ export function viewsOf (report: Readonly<Record<string, string | number | boole
 export async function sendUploadReport (views: readonly JobView[], post: typeof fetch = fetch): Promise<void> {
   await post(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: reportOf(views) }) }).catch(() => {})
 }
+
+/** How often an upload under way is looked at again: its phase moves with the clock, which no event of the job tells. */
+export const REPORT_EVERY_MS = 3_000
+
+/** Tells the browser's side again, while an upload is under way, when what the report holds has changed (an upload that went on past its time is shown as waiting). Returns what stops it. */
+export function keepReporting (jobs: { readonly view: () => readonly JobView[] }, send: (views: readonly JobView[]) => Promise<void> = async (views) => { await sendUploadReport(views) }, everyMs = REPORT_EVERY_MS): () => void {
+  let last = ''
+  const timer = setInterval(() => {
+    const views = jobs.view()
+    if (!views.some((view) => view.phase === 'sending' || view.phase === 'paused')) { last = ''; return }
+    const now = JSON.stringify(reportOf(views))
+    if (now === last) return
+    last = now
+    void send(views)
+  }, everyMs)
+  return () => { clearInterval(timer) }
+}

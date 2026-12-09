@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { OFFER_REPORT } from '../../../../integrations/host-offer-wire.js'
-import { REPORTED_UPLOADS, reportOf, sendUploadReport, viewsOf } from '../upload-report.js'
+import { REPORTED_UPLOADS, REPORT_EVERY_MS, keepReporting, reportOf, sendUploadReport, viewsOf } from '../upload-report.js'
 import type { JobView } from '../../publisher/uploads.js'
 
 const view = (over: Partial<JobView> = {}): JobView => ({ phase: 'sending', words: 'Uploading 2 files.', site: undefined, bytes: 5000, files: 2, ...over })
@@ -25,5 +25,32 @@ describe('the page\'s report of its uploads', () => {
     await sendUploadReport([view()], post as unknown as typeof fetch)
     expect(post).toHaveBeenCalledWith(OFFER_REPORT, expect.objectContaining({ method: 'POST' }))
     await expect(sendUploadReport([view()], (async () => { throw new Error('gone') }) as unknown as typeof fetch)).resolves.toBeUndefined()
+  })
+})
+
+describe('the page keeps telling of an upload that is under way', () => {
+  it('tells again when the phase of a running upload moved with the clock, once for each change, and nothing while none runs', async () => {
+    vi.useFakeTimers()
+    try {
+      let views: JobView[] = []
+      const send = vi.fn(async () => {})
+      const stop = keepReporting({ view: () => views }, send, REPORT_EVERY_MS)
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS * 2)
+      expect(send).not.toHaveBeenCalled()
+      views = [view()]
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS)
+      expect(send).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS * 2)
+      expect(send).toHaveBeenCalledTimes(1)
+      views = [view({ phase: 'paused', words: 'Waiting for the network to give credit back.' })]
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS)
+      expect(send).toHaveBeenCalledTimes(2)
+      views = [view({ phase: 'done', words: 'Published to Swarm.' })]
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS * 2)
+      expect(send).toHaveBeenCalledTimes(2)
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

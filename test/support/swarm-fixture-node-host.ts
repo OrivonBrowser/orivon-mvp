@@ -6,7 +6,7 @@ import { createPin } from '../../src/packages/swarm/integration/pin.js'
 import { createPublishing } from '../../src/packages/swarm/integration/publishing.js'
 import { createFeedGet, createGet } from '../../src/packages/swarm/integration/read.js'
 import { createTcpFetch } from '../../src/packages/swarm/integration/tcp-fetch.js'
-import { sendUploadReport } from '../../src/packages/swarm/integration/upload-report.js'
+import { keepReporting, sendUploadReport } from '../../src/packages/swarm/integration/upload-report.js'
 import { checkStaged } from '../../src/packages/swarm/publisher/check-staged.js'
 import { createNodeApi } from '../../src/packages/swarm/publisher/node-api.js'
 import { Staging } from '../../src/packages/swarm/publisher/staged.js'
@@ -34,6 +34,7 @@ const net = surface.net
 if (net === undefined) throw new Error('the fixture Swarm node needs the sockets its grants give it')
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: createTcpFetch(async (options) => await net.connect(options)) })
 const jobs = new UploadJobs({ now: skewed, changed: () => { void sendUploadReport(jobs.view()) } })
+keepReporting(jobs)
 const flow = createStagedUpload({ staging, node, nodeReady: async () => undefined, check: checkStaged, jobs, now: skewed })
 const publishing = createPublishing({ staging, flow, node, ensure: async () => {}, touch: () => {}, now: skewed })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })

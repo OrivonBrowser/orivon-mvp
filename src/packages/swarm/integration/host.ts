@@ -21,7 +21,7 @@ import { createIdbStore } from './page-store.js'
 import { createPin } from './pin.js'
 import { createPublishing } from './publishing.js'
 import { createTcpFetch } from './tcp-fetch.js'
-import { sendUploadReport } from './upload-report.js'
+import { keepReporting, sendUploadReport } from './upload-report.js'
 import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { NODE_DOWN } from '../publisher/page-words.js'
@@ -115,6 +115,7 @@ const staging = new Staging({ now: Date.now })
 // The node's API is the page's own listener, which the browser keeps every page's `fetch` away from: the page asks its node over a connection `orivonIntegration.net` gives it.
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: createTcpFetch(async (options) => await net.connect(options)) })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
+keepReporting(jobs)
 const flow = createStagedUpload({
   staging,
   node,
