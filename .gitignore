@@ -27,7 +27,6 @@ resources/*-node/*
 resources/*-tunnel/*
 !resources/*-tunnel/*-tunnel.json
 resources/*-client/*
-!resources/*-client/*-client.json
 *.AppImage
 *.deb
 

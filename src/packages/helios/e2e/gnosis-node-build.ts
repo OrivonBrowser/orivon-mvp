@@ -8,7 +8,7 @@ import { glueOf, startGnosisClient } from '../integration/light-client/gnosis-bu
 import type { Glue } from '../integration/light-client/gnosis-build.js'
 
 export function gnosisNodeFactory (): ClientFactory {
-  const directory = process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] ?? resolve(import.meta.dirname, '../../resources/gnosis-light-client')
+  const directory = process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] ?? resolve(import.meta.dirname, '../../../../resources/gnosis-light-client')
   let loaded: Promise<Glue> | undefined
   const load = async (): Promise<Glue> => {
     const glue = await readFile(join(directory, 'index.js'))

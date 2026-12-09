@@ -121,7 +121,7 @@ named directory is never deleted. To test on your real profile, use `npm start`.
 ## The local nodes' files
 
 The IPFS node, the Swarm node, the Nym tunnel and Gnosis Chain's light client are WebAssembly builds pinned by
-CID in `resources/<name>/<name>.json`. `npm install`, `npm start` and the dev launch fetch each build's files from
+CID in a manifest, `resources/<name>/<name>.json` (`src/packages/helios/gnosis-light-client.json` for the light client the Helios package carries). `npm install`, `npm start` and the dev launch fetch each build's files from
 the IPFS gateways listed in `src/main/verifier/endpoints.ts` into that folder (git ignores them), the builds side
 by side, and keep a file only when its size and sha256 match the pin. A request that receives no byte for 20
 seconds is dropped, so a gateway that is down costs seconds and one that keeps sending is never cut off.
