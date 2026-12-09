@@ -292,6 +292,7 @@
     { "prefix": "test/integrations", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },
     { "prefix": "test/integrations/node-port-listing.ts", "run": ["integrations", "web3", "capabilities", "packages/ipfs"] },
     { "prefix": "test/integrations/eth-node-support.ts", "run": ["integrations", "extensions", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },
+    { "prefix": "test/integrations/eth-chain-support.ts", "run": ["integrations"] },
     { "prefix": "test/integrations/fixture-wallet-support.ts", "run": ["integrations", "shell-pages", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },
     { "prefix": "test/integrations/third-party-account-support.ts", "run": ["integrations", "shell-pages", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },
     { "prefix": "test/integrations/third-party-account-series-support.ts", "run": ["integrations", "shell-pages", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs", "packages/swarm", "packages/wallet"] },

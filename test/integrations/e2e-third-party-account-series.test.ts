@@ -15,12 +15,12 @@ import { cancelOffered, confirmGone, pressCancel, pressConfirm, waitConfirm } fr
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { startSeriesChain } from '../support/series-chain-fixture.js'
-import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { installEthChain } from './eth-chain-support.js'
+import type { EthChain } from './eth-chain-support.js'
+import { ethNodeOrigin } from './eth-node-support.js'
+import { ETH_NODE_SITE, MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { DEVICE_ADDRESS, answerMany, askedMany, askedOne, deviceSigns, giveDeviceKey, waitAskedMany } from './third-party-account-series-support.js'
@@ -31,19 +31,19 @@ const TARGET = '0x00000000000000000000000000000000000000c1'
 const MANY_PANEL = `${MANY_ORIGIN}/panel.html`
 const WORDS = 'does not match its key'
 const servers: AppServer[] = []
-let chain: RunningSeriesChain
+let chain: EthChain
 let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 
 beforeAll(async () => {
-  chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, ethCrypto: true, noBuildAccount: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, ethNode: 'chain', noBuildAccount: true })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
+  // The chain is a node a site offers as a page, which mines what the wallet sends it and which the spec reads through its host.
+  chain = await installEthChain(app, ethNodeOrigin(run.rig, ETH_NODE_SITE))
   await installEthCrypto(app, chrome)
-  expect(await verifierListening(app)).toBe(true)
   const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await giveDeviceKey(app, MANY_PRINCIPAL)
@@ -52,7 +52,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await run?.close().catch(() => {})
-  await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -84,13 +83,14 @@ async function answerAfter (view: Page, before: number): Promise<Answer> {
 }
 
 const sentCount = async (count: number): Promise<void> => {
-  expect(await waitFor(() => chain.sent.length === count, 30_000), `the node holds ${String(count)} transactions; it holds ${String(chain.sent.length)}`).toBe(true)
+  let held = -1
+  expect(await waitFor(async () => { held = (await chain.sent()).length; return held === count }, 30_000), `the node holds ${String(count)} transactions; it holds ${String(held)}`).toBe(true)
 }
 
 it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Account that lists sign-many once for the whole series, sends each transaction signed by its key, and asks it for no signature one at a time', async () => {
   const { view } = await newSite('series-many')
-  const first = chain.nonceOf(DEVICE_ADDRESS)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(DEVICE_ADDRESS)
+  const before = (await chain.sent()).length
   const asked = await pressSend(view, seriesOf(1))
   await allowWithAccount(app)
   const sheet = await waitConfirm(app)
@@ -105,7 +105,7 @@ it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Acc
   const answer = await answerAfter(view, asked)
   expect(answer).toMatchObject({ ok: true, value: { state: 'sending', chainId: 1 } })
   await sentCount(before + 3)
-  const sent = chain.sent.slice(before)
+  const sent = (await chain.sent()).slice(before)
   expect(sent.map((transaction) => transaction.nonce)).toEqual([first, first + 1, first + 2])
   expect(sent.map((transaction) => transaction.data)).toEqual([dataOf(1, 1), dataOf(1, 2), dataOf(1, 3)])
   expect(new Set(sent.map((transaction) => transaction.from))).toEqual(new Set([DEVICE_ADDRESS]))
@@ -122,8 +122,8 @@ it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Acc
 
 it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step] sends nothing when the signature the Account answers for the second step is another step\'s, says so on the sheet and gives the page nothing', async () => {
   const { view } = await newSite('series-many-lie')
-  const first = chain.nonceOf(DEVICE_ADDRESS)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(DEVICE_ADDRESS)
+  const before = (await chain.sent()).length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const built = (await ethCryptoState(app)).calls.prepare
   const asked = await pressSend(view, seriesOf(2))
@@ -143,9 +143,9 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
 
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'unavailable' })
   expect((await ethCryptoState(app)).calls.prepare, 'the installed Crypto built the three requests the Account answered wrong').toBe(built + 3)
-  expect(chain.sent.length).toBe(before)
+  expect((await chain.sent()).length).toBe(before)
   // The places of the series were given back, so the address signs its next transaction at the first of them.
-  expect(chain.nonceOf(DEVICE_ADDRESS)).toBe(first)
+  expect(await chain.nonceOf(DEVICE_ADDRESS)).toBe(first)
   // The Account was not asked again, one request at a time, for what it had answered wrong.
   expect((await askedMany(app, MANY_PRINCIPAL)).length).toBe(calls + 1)
   expect(await askedOne(app, MANY_PRINCIPAL)).toEqual([])
@@ -153,8 +153,8 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
 
 it('[app:eth-0-1-series-signs-through-the-installed-accounts-panel] lays the panel of the Account that signs under the steps of the one sheet, scrolls the steps in the band over it, tells it the series, and takes it away when the Account has answered', async () => {
   const { view } = await newSite('series-panel')
-  const first = chain.nonceOf(DEVICE_ADDRESS)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(DEVICE_ADDRESS)
+  const before = (await chain.sent()).length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const asked = await pressSend(view, seriesOf(3))
   await allowWithAccount(app)
@@ -205,7 +205,7 @@ it('[app:eth-0-1-series-signs-through-the-installed-accounts-panel] lays the pan
 
   expect(await answerAfter(view, asked)).toMatchObject({ ok: true, value: { state: 'sending', chainId: 1 } })
   await sentCount(before + 3)
-  const sent = chain.sent.slice(before)
+  const sent = (await chain.sent()).slice(before)
   expect(sent.map((transaction) => transaction.nonce)).toEqual([first, first + 1, first + 2])
   expect(sent.map((transaction) => transaction.data)).toEqual([dataOf(3, 1), dataOf(3, 2), dataOf(3, 3)])
   expect(new Set(sent.map((transaction) => transaction.from))).toEqual(new Set([DEVICE_ADDRESS]))
@@ -215,8 +215,8 @@ it('[app:eth-0-1-series-signs-through-the-installed-accounts-panel] lays the pan
 
 it('ends the series with nothing sent when the person cancels while the Account works, and takes the panel away with the sheet', async () => {
   const { view } = await newSite('series-panel-cancel')
-  const first = chain.nonceOf(DEVICE_ADDRESS)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(DEVICE_ADDRESS)
+  const before = (await chain.sent()).length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
   const asked = await pressSend(view, seriesOf(4))
   await allowWithAccount(app)
@@ -230,8 +230,8 @@ it('ends the series with nothing sent when the person cancels while the Account 
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'denied' })
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect(await waitFor(async () => (await windowViews(app, MANY_PANEL)).panel === null, 20_000), 'the panel went with the sheet').toBe(true)
-  expect(chain.sent.length).toBe(before)
+  expect((await chain.sent()).length).toBe(before)
   // The places of the series were given back, so the address signs its next transaction at the first of them.
-  expect(chain.nonceOf(DEVICE_ADDRESS)).toBe(first)
+  expect(await chain.nonceOf(DEVICE_ADDRESS)).toBe(first)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)

@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Eight sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Nine sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -30,6 +30,21 @@ reads, and `setProves(false)` turns that off on a running page; `nodeState().rea
 addresses make it ask the browser for the balance of `known` inside the call (`askWith`, `askOnly`, `askPlain`: with proof asked as
 `with`, as `only`, or not asked) and record the mark, value or failure in `nodeState().asked`; two make it fail the reading with
 `unavailable` in words (`saySentence`: the text the site's `sentence` option names, `sayOther`: a text of the page's own).
+
+## `eth-chain/`: an Ethereum node that is a page and mines what it is sent
+
+`eth-chain/` is the bundle of a site whose page, `node.js`, provides `ETH_NET_0_1`, both groups, over a small chain it holds in memory (`chain.js`) and starts at block 256 with
+every address at nonce 5, which `options.js` changes (`chainId`, `firstNonce`, `startBlock`, `gasPrice`; `eth-chain-site.mjs` writes it). It holds no key: a signed transaction (legacy, EIP-2930 or
+EIP-1559) is read from its bytes and its sender is the address its signature recovers to (`secp256k1.js`, on BigInt; the Keccak-256 and the RLP are the fixture Ethereum Crypto's own
+`ethereum.js`, served to the page as a copy). `sendRawTransaction` mines at once into a block of its own that rises with each transaction (status 1, or 0 for data a spec marked, gas used 21000 and 16
+a byte of data, never above the limit, at the price of the chain, never above the cap), keeps a transaction that skips a nonce until the nonce before it is mined, and refuses in a node's words a
+transaction for another chain, a nonce already used, one it already knows and a replacement that is not a tenth higher. Reads answer the nonce of each sender (`pending` counts the ones not in a
+block), a fixed gas estimate (21000), a price, the block each transaction is in with its receipt, and a call from a table a spec fills; a call asked of a block before a change answers as it did.
+
+A spec runs and reads the chain through functions the page puts on its window, which the host seam's `call` reaches with one argument: `chainSnapshot`, `chainNonce`, `chainHold` (keep the
+transactions taken from now on out of every block: `true`, or the ones that match `{ data, nonce, from }`), `chainRelease`, `chainSetCall`, `chainOnMined` (calls to set once a transaction with
+given data is mined and did not revert), `chainReverts` and `chainTakeNonce` (a transaction the wallet did not send takes the sender's next nonce). `test/integrations/eth-chain-support.ts` installs the
+site on a rig started with `ethNode: 'chain'` and gives a spec that hand, with the transactions as values (`SentTransaction`, `MinedTransaction`); the units of the page are in `src/main/wallet/tests/eth-chain-page.test.ts`.
 
 ## `btc/`: a Bitcoin node that is a page, and a resolver beside it
 
@@ -98,7 +113,7 @@ the stand-in. `hold: false` declares the port and never takes it, for a spec tha
 declared port) goes through it. A spec of one package's own node hands in what that package's node answers (`node`: the code, the script that provides it, the name) and, as the package holds both in one
 packet, the integration it brings beside the node (`companion`: its files and declaration, so the two are of one origin); the IPFS package's specs do (`src/packages/ipfs/e2e/ipfs-node-reader-support.ts`).
 
-**What it depends on.** Nothing at runtime beyond the pages' own files; `local-node/` is served with `../fixture-protocol/` and `../icon-site/` (its icon); `btc/` is pointed at `test/support/esplora-fixture.ts`, the
+**What it depends on.** Nothing at runtime beyond the pages' own files (`eth-chain/` is also served the script of `../eth-crypto-fixture/files/ethereum.js`); `local-node/` is served with `../fixture-protocol/` and `../icon-site/` (its icon); `btc/` is pointed at `test/support/esplora-fixture.ts`, the
 explorer it reads, and `node-port/` reads `btc/probe.js` and `local-node/node.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.

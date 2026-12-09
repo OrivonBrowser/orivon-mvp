@@ -15,6 +15,7 @@ import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-supp
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { testAccountSiteFiles, testNode } from '../apps/integrations/test-account/site.mjs'
+import { ethChainSiteFiles } from '../apps/integrations/node-pages/eth-chain-site.mjs'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { seam } from './channel-support.js'
 import { BTC_CRYPTO_ORIGIN, BTC_CRYPTO_SITE, btcCryptoSite } from './btc-crypto-support.js'
@@ -72,7 +73,7 @@ export interface AccountRun {
 /** The launch options that choose which sites the rig serves. */
 export type AccountSiteOptions = Pick<AccountLaunch, 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'btcCrypto' | 'nostrCrypto' | 'ethNode'>
 
-/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key (and, for a rig started with `bitcoin`, its Bitcoin keys too) and, for a rig started with `bitcoin`, the Account that holds Bitcoin keys alone; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto, for one started with `btcCrypto`, the site of the fixture Bitcoin Crypto, for one started with `nostrCrypto`, the site of the fixture Nostr Crypto, and for one started with `ethNode`, the site of the Ethereum node that is a page (served by its own address, never by a name: `ETH_NODE_SITE`). */
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key (and, for a rig started with `bitcoin`, its Bitcoin keys too) and, for a rig started with `bitcoin`, the Account that holds Bitcoin keys alone; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto, for one started with `btcCrypto`, the site of the fixture Bitcoin Crypto, for one started with `nostrCrypto`, the site of the fixture Nostr Crypto, and for one started with `ethNode`, the site of the Ethereum node that is a page (served by its own address, never by a name: `ETH_NODE_SITE`), the one that answers reads when it is `true` and the one that also mines what it is sent when it is `'chain'`. */
 async function accountSites ({ bitcoin = false, signMany = false, late = false, device = false, ethCrypto = false, btcCrypto = false, nostrCrypto = false, ethNode = false }: AccountSiteOptions): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
@@ -82,7 +83,7 @@ async function accountSites ({ bitcoin = false, signMany = false, late = false, 
     ...(ethCrypto ? { ethcrypto: await ethCryptoSite() } : {}),
     ...(btcCrypto ? { btccrypto: await btcCryptoSite() } : {}),
     ...(nostrCrypto ? { nostrcrypto: await nostrCryptoSite() } : {}),
-    ...(ethNode ? { [ETH_NODE_SITE]: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) } : {}),
+    ...(ethNode === false ? {} : { [ETH_NODE_SITE]: await withDeclaredTree(ethNode === 'chain' ? ethChainSiteFiles() : ethNodePageSiteFiles({ uses: [] })) }),
     ...(device ? { device: await withDeclaredTree(testAccountSiteFiles({ appId: 'device.fixture.example', keyHeld: 'device' })) } : {}),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
     ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {}),
@@ -110,8 +111,8 @@ export interface AccountLaunch {
   readonly btcCrypto?: boolean
   /** The rig serves the site of the fixture Nostr Crypto (`installNostrCrypto` installs it). */
   readonly nostrCrypto?: boolean
-  /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`). */
-  readonly ethNode?: boolean
+  /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`); `'chain'`: the node that holds a chain and mines what it is sent (`eth-chain-support.ts`). */
+  readonly ethNode?: boolean | 'chain'
   /** The built-in Account holds no account, so an installed Account is the only one that answers a wallet code and no question draws a picker. */
   readonly noBuildAccount?: boolean
   /** More of the environment the shell starts with. */

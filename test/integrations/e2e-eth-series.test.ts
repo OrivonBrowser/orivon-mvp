@@ -1,5 +1,5 @@
-// A site's series of Ethereum transactions, driven from a real page in the real shell against a small chain on loopback that the spec holds, releases and
-// changes by what it mines (test/support/series-chain-fixture.ts): one sheet for every step, each step sent after the receipt of the one before, a condition that
+// A site's series of Ethereum transactions, driven from a real page in the real shell against a small chain that a network node a site offers as a page holds in memory, which the spec holds, releases and
+// changes by what it mines (test/apps/integrations/node-pages/eth-chain/): one sheet for every step, each step sent after the receipt of the one before, a condition that
 // stops the series where it no longer holds and gives the unsent nonces back, a Reject that sends nothing, a step that reverts, a stop the site asks for, a series that
 // goes on when its tab closes, and what the person's own grant does to it: "Only this time" ends with the site's last page without stopping a series, and a permission
 // the person removes with the page open stops it at the next step. The transactions are built, read and finished by the fixture Ethereum Crypto of a site
@@ -15,15 +15,16 @@ import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../support/
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { startSeriesChain } from '../support/series-chain-fixture.js'
-import type { RunningSeriesChain, SentTransaction } from '../support/series-chain-fixture.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
-import { grantCode, verifierListening } from './code-support.js'
+import { grantCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { readSeries } from './series-sheet-support.js'
+import { installEthChain } from './eth-chain-support.js'
+import type { EthChain, MinedTransaction, SentTransaction } from './eth-chain-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
-import { FIXTURE_ACCOUNT_NAME, MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { ethNodeOrigin } from './eth-node-support.js'
+import { ETH_NODE_SITE, FIXTURE_ACCOUNT_NAME, MANY_ORIGIN, MANY_PRINCIPAL, allowWithAccount, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, askedMany, askedOne, giveDeviceKey, playDevice } from './third-party-account-series-support.js'
 import type { PlayedDevice } from './third-party-account-series-support.js'
@@ -41,17 +42,16 @@ const FINNEY = 1_000_000_000_000_000n
 let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
-let chain: RunningSeriesChain
+let chain: EthChain
 let device: PlayedDevice
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, ethCrypto: true, noBuildAccount: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, ethNode: 'chain', noBuildAccount: true })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
-  expect(await verifierListening(app)).toBe(true)
+  chain = await installEthChain(app, ethNodeOrigin(run.rig, ETH_NODE_SITE))
   const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
@@ -60,16 +60,15 @@ beforeAll(async () => {
   device = await playDevice(app, MANY_PRINCIPAL)
 }, 180_000)
 
-afterEach(() => {
-  chain.hold = false
-  chain.release()
+afterEach(async () => {
+  await chain.hold(false)
+  await chain.release()
 })
 
 afterAll(async () => {
   await device?.stop()
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await run?.close().catch(() => {})
-  await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -134,11 +133,13 @@ async function statusUntil (view: Page, id: string, done: (progress: Progress) =
 }
 
 const sentCount = async (count: number): Promise<void> => {
-  expect(await waitFor(() => chain.sent.length === count, 30_000), `the node holds ${String(count)} transactions; it holds ${String(chain.sent.length)}`).toBe(true)
+  let held = -1
+  expect(await waitFor(async () => { held = (await chain.sent()).length; return held === count }, 30_000), `the node holds ${String(count)} transactions; it holds ${String(held)}`).toBe(true)
 }
 
 const minedCount = async (count: number): Promise<void> => {
-  expect(await waitFor(() => chain.mined.length === count, 60_000), `${String(count)} transactions are in blocks; ${String(chain.mined.length)} are`).toBe(true)
+  let held = -1
+  expect(await waitFor(async () => { held = (await chain.mined()).length; return held === count }, 60_000), `${String(count)} transactions are in blocks; ${String(held)} are`).toBe(true)
 }
 
 /** The line the browser wrote for a report when the series ended, after its id's first eight characters. */
@@ -165,8 +166,8 @@ async function confirmSheet (): Promise<void> {
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
 }
 
-const minedOf = (transaction: SentTransaction): { block: number, status: number, gasUsed: bigint, effectiveGasPrice: bigint } => {
-  const found = chain.mined.find((entry) => entry.tx.hash === transaction.hash)
+const minedOf = (list: readonly MinedTransaction[], transaction: SentTransaction): MinedTransaction => {
+  const found = list.find((entry) => entry.tx.hash === transaction.hash)
   if (found === undefined) throw new Error(`${transaction.hash} is not in a block`)
   return found
 }
@@ -174,10 +175,10 @@ const minedOf = (transaction: SentTransaction): { block: number, status: number,
 it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every step on one sheet, signs all at one press, sends each only after the receipt of the one before, and answers no byte of a transaction', async () => {
   const server = await newSite('series-all')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
   const labels = ['Allow the exchange to take your USDC', 'Deposit the funds', 'List the offer']
-  chain.setCall(GATE, dataOf(1, 9), OPEN)
+  await chain.setCall(GATE, dataOf(1, 9), OPEN)
   const check = { to: GATE, data: dataOf(1, 9), result: OPEN }
   const series = {
     chainId: 1,
@@ -191,7 +192,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
 
   const askedOfDevice = (await askedMany(app, MANY_PRINCIPAL)).length
   const preparedBefore = (await ethCryptoState(app)).prepared.length
-  chain.hold = true
+  await chain.hold(true)
   const asked = await pressSend(view, series)
   await allowWithAccount(app)
   const sheet = await waitConfirm(app)
@@ -207,7 +208,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(read.steps.some((step) => step.checksInSiteBox)).toBe(false)
   expect(read.steps[1]?.gas).toContain('90,000')
   expect(read.closing).toContain('sent only after the one before is in a block and succeeded')
-  expect(chain.sent.length).toBe(before)
+  expect((await chain.sent()).length).toBe(before)
   await pressConfirm(sheet)
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
 
@@ -219,21 +220,22 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   // The first transaction is out and not in a block, so nothing else is sent; each next one goes only once the one before is in a block.
   await sentCount(before + 1)
   expect((await statusUntil(view, id, (progress) => progress.steps[0]?.state === 'sent')).steps.map((step) => step.state)).toEqual(['sent', 'waiting', 'waiting'])
-  expect(chain.pending).toHaveLength(1)
-  const stepOne = chain.release(1)[0]
+  expect(await chain.pending()).toHaveLength(1)
+  const stepOne = (await chain.release(1))[0]
   await sentCount(before + 2)
-  expect(chain.sent[before + 1]?.headWhenSent).toBeGreaterThanOrEqual(stepOne?.block ?? Infinity)
+  expect((await chain.sent())[before + 1]?.headWhenSent).toBeGreaterThanOrEqual(stepOne?.block ?? Infinity)
   expect((await statusUntil(view, id, (progress) => progress.steps[1]?.state === 'sent')).steps.map((step) => step.state)).toEqual(['mined', 'sent', 'waiting'])
-  const stepTwo = chain.release(1)[0]
+  const stepTwo = (await chain.release(1))[0]
   await sentCount(before + 3)
-  expect(chain.sent[before + 2]?.headWhenSent).toBeGreaterThanOrEqual(stepTwo?.block ?? Infinity)
-  chain.release()
+  expect((await chain.sent())[before + 2]?.headWhenSent).toBeGreaterThanOrEqual(stepTwo?.block ?? Infinity)
+  await chain.release()
 
   const done = await statusUntil(view, id, (progress) => progress.state !== 'sending')
   expect(done.state).toBe('done')
-  const sent = chain.sent.slice(before)
-  expect(done.steps.map((step) => ({ state: step.state, hash: step.hash, block: step.block, reason: step.reason }))).toEqual(sent.map((transaction) => ({ state: 'mined', hash: transaction.hash, block: minedOf(transaction).block, reason: null })))
-  expect(done.steps.map((step) => step.cost)).toEqual(sent.map((transaction) => `0x${(minedOf(transaction).gasUsed * minedOf(transaction).effectiveGasPrice).toString(16)}`))
+  const sent = (await chain.sent()).slice(before)
+  const inBlocks = await chain.mined()
+  expect(done.steps.map((step) => ({ state: step.state, hash: step.hash, block: step.block, reason: step.reason }))).toEqual(sent.map((transaction) => ({ state: 'mined', hash: transaction.hash, block: minedOf(inBlocks, transaction).block, reason: null })))
+  expect(done.steps.map((step) => step.cost)).toEqual(sent.map((transaction) => `0x${(minedOf(inBlocks, transaction).gasUsed * minedOf(inBlocks, transaction).effectiveGasPrice).toString(16)}`))
 
   // What was signed is what the sheet said: this account's transactions, the nonces in a row, each handed to the node once.
   expect(sent.map((transaction) => transaction.nonce)).toEqual([first, first + 1, first + 2])
@@ -243,7 +245,8 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(new Set(sent.map((transaction) => transaction.chainId))).toEqual(new Set([1]))
   expect(sent.map((transaction) => transaction.value)).toEqual([FINNEY, 0n, 0n])
   expect(sent.slice(1).map((transaction) => transaction.gas)).toEqual([90_000n, 70_000n])
-  expect(sent.every((transaction) => chain.sendCounts.get(transaction.raw) === 1)).toBe(true)
+  const counts = (await chain.snapshot()).sendCounts
+  expect(sent.every((transaction) => counts.get(transaction.raw) === 1)).toBe(true)
   // The installed Crypto built each step, and the installed Account was asked once for the three of them and for none one at a time.
   expect((await ethCryptoState(app)).prepared.slice(preparedBefore), 'the installed Crypto built each step of the series').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
   expect((await askedMany(app, MANY_PRINCIPAL)).slice(askedOfDevice).map((list) => list.length), 'the Account was asked once for the whole series').toEqual([3])
@@ -266,12 +269,12 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
 it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips the step whose condition the first one changed, sends nothing after it, and gives its nonce to the address\'s next transaction', async () => {
   const server = await newSite('series-check')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
   const condition = { to: GATE, data: dataOf(2, 9), result: OPEN }
-  chain.setCall(GATE, condition.data, OPEN)
+  await chain.setCall(GATE, condition.data, OPEN)
   // The first step, once mined, is what changes the answer the second step's condition expects.
-  chain.onMined(dataOf(2, 1), () => { chain.setCall(GATE, condition.data, CLOSED) })
+  await chain.onMined(dataOf(2, 1), [{ to: GATE, data: condition.data, answer: CLOSED }])
 
   const asked = await pressSend(view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(2, 1), gas: 60_000, label: 'Move the funds' },
@@ -290,15 +293,15 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
   expect(ended.steps.map((step) => step.hash === null)).toEqual([false, true, true])
   expect(ended.steps[1]?.error).toBe('a condition the site set no longer held, so this step was not sent')
   // The series is over, so the node holds the one transaction it was sent: the third was never sent.
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first])
-  expect(chain.nonceOf(WALLET)).toBe(first + 1)
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first])
+  expect(await chain.nonceOf(WALLET)).toBe(first + 1)
 
   // The condition was read as the person's address would, at a block that holds the first step.
-  const stepOne = minedOf(chain.sent[before] as SentTransaction)
-  const reads = chain.calls.filter((call) => call.method === 'eth_call' && (call.params[0] as { to?: string }).to?.toLowerCase() === GATE && (call.params[0] as { data?: string }).data?.toLowerCase() === condition.data)
+  const stepOne = minedOf(await chain.mined(), (await chain.sent())[before] as SentTransaction)
+  const reads = await chain.callsTo(GATE, condition.data)
   expect(reads.length).toBeGreaterThan(0)
-  expect((reads.at(-1)?.params[0] as { from?: string }).from?.toLowerCase()).toBe(WALLET)
-  expect(BigInt(String(reads.at(-1)?.params[1]))).toBeGreaterThanOrEqual(BigInt(stepOne.block))
+  expect(reads.at(-1)?.from?.toLowerCase()).toBe(WALLET)
+  expect(BigInt(String(reads.at(-1)?.block))).toBeGreaterThanOrEqual(BigInt(stepOne.block))
 
   // The second step's place was never used, so the next series from the address signs there.
   const next = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(2, 4), gas: 60_000 }] })
@@ -306,7 +309,7 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
   const again = await answerAfter(view, next)
   expect(again.ok).toBe(true)
   await sentCount(before + 2)
-  expect(chain.sent.at(-1)?.nonce).toBe(first + 1)
+  expect((await chain.sent()).at(-1)?.nonce).toBe(first + 1)
   expect((await statusUntil(view, (again as { value: Progress }).value.id, (progress) => progress.state !== 'sending')).state).toBe('done')
   expect(await endLine(id)).toBe('ended failed: 1 of 3 mined')
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -314,8 +317,8 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
 it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person rejects, answers denied, and signs the next series at the first nonce', async () => {
   const server = await newSite('series-rejected')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
 
   const asked = await pressSend(view, { chainId: 1, steps: [{ to: TARGET, data: dataOf(3, 1), gas: 60_000 }, { to: TARGET, data: dataOf(3, 2), gas: 60_000 }] })
   await allowWithAccount(app)
@@ -325,8 +328,8 @@ it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person re
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'denied' })
   expect(await view.inputValue('#series-id')).toBe('')
-  expect(chain.sent.length).toBe(before)
-  expect(chain.nonceOf(WALLET)).toBe(first)
+  expect((await chain.sent()).length).toBe(before)
+  expect(await chain.nonceOf(WALLET)).toBe(first)
   // The Account was never asked to sign what the person declined.
   expect(device.signed()).toBe(signedBefore)
   // Nor was it asked, whatever it would have answered.
@@ -338,15 +341,15 @@ it('[app:eth-0-1-series-rejected-sends-nothing] sends nothing when the person re
   const answer = await answerAfter(view, next)
   expect(answer.ok).toBe(true)
   expect((await statusUntil(view, (answer as { value: Progress }).value.id, (progress) => progress.state !== 'sending')).state).toBe('done')
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first])
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the step that reverted, tells what it cost, and sends no step after it', async () => {
   const server = await newSite('series-reverted')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
-  chain.reverts.add(dataOf(4, 2))
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
+  await chain.reverts(dataOf(4, 2))
 
   const asked = await pressSend(view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(4, 1), gas: 60_000 },
@@ -360,23 +363,23 @@ it('[app:eth-0-1-series-reverted-step-stops-the-rest] ends the series at the ste
   const id = (answer as { value: Progress }).value.id
   const ended = await statusUntil(view, id, (progress) => progress.state !== 'sending')
   expect(ended.state).toBe('failed')
-  const reverted = minedOf(chain.sent[before + 1] as SentTransaction)
+  const reverted = minedOf(await chain.mined(), (await chain.sent())[before + 1] as SentTransaction)
   expect(reverted.status).toBe(0)
   expect(ended.steps.map((step) => [step.state, step.reason])).toEqual([['mined', null], ['failed', 'reverted'], ['skipped', null]])
   // The reverted step still cost what it used, and its block is the one that holds it.
   expect(ended.steps[1]).toMatchObject({ block: reverted.block, cost: `0x${(reverted.gasUsed * reverted.effectiveGasPrice).toString(16)}`, error: 'the transaction was mined and reverted' })
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1])
-  expect(chain.nonceOf(WALLET)).toBe(first + 2)
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1])
+  expect(await chain.nonceOf(WALLET)).toBe(first + 2)
   expect(await endLine(id)).toBe('ended failed: 1 of 3 mined')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that is out is waited for, then cancelled with nothing after it sent', async () => {
   const server = await newSite('series-cancel')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
   // The second step is taken by the node and kept out of every block until the spec lets it in.
-  chain.hold = (transaction) => transaction.data === dataOf(5, 2)
+  await chain.hold({ data: dataOf(5, 2) })
 
   const asked = await pressSend(view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(5, 1), gas: 60_000 },
@@ -396,13 +399,13 @@ it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that
   expect(stopping?.state).toBe('stopping')
   expect(stopping?.steps.map((step) => step.state)).toEqual(['mined', 'sent', 'skipped'])
   // Held back, the transaction that is out is still waited for, and the address stays held until it is in a block.
-  expect(chain.pending).toHaveLength(1)
+  expect(await chain.pending()).toHaveLength(1)
 
-  chain.release()
+  await chain.release()
   const ended = await statusUntil(view, id, (progress) => progress.state !== 'stopping')
   expect(ended.state).toBe('cancelled')
   expect(ended.steps.map((step) => step.state)).toEqual(['mined', 'mined', 'skipped'])
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1])
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1])
   expect(await ask(view, 'cancel', id)).toEqual({ ok: true, value: false })
   expect(await endLine(id)).toBe('ended cancelled by the site: 2 of 3 mined')
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -410,9 +413,9 @@ it('[app:eth-0-1-series-cancel-sends-no-more] reads stopping while the step that
 it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the site opened again reads it done by the id it kept, which no other site can read', async () => {
   const server = await newSite('series-outlives')
   const opened = await visitInNewTab(app, chrome, `${server.origin}/`)
-  const before = chain.sent.length
-  const minedBefore = chain.mined.length
-  chain.hold = (transaction) => transaction.data === dataOf(6, 2)
+  const before = (await chain.sent()).length
+  const minedBefore = (await chain.mined()).length
+  await chain.hold({ data: dataOf(6, 2) })
 
   const asked = await pressSend(opened.view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(6, 1), gas: 60_000 },
@@ -428,9 +431,9 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
 
   // The person confirmed the whole series: closing the only tab of the site leaves the second step out and the third unsent, and neither is dropped.
   await closeSiteTab(app, chrome, opened.tabId, server.origin)
-  chain.release()
+  await chain.release()
   await minedCount(minedBefore + 3)
-  expect(chain.sent.length).toBe(before + 3)
+  expect((await chain.sent()).length).toBe(before + 3)
   expect(await endLine(id)).toBe('ended done: 3 of 3 mined')
 
   // The page is opened again: it kept the id, and the series reads done with every step in a block.
@@ -450,9 +453,9 @@ it('[app:eth-0-1-series-outlives-the-page] goes on after its tab closes, and the
 it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a grant given for this time only, which ended with the visit', async () => {
   const server = await newSite('series-this-time')
   const opened = await visitInNewTab(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
-  const minedBefore = chain.mined.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
+  const minedBefore = (await chain.mined()).length
 
   const asked = await pressSend(opened.view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(7, 1), gas: 60_000 },
@@ -460,7 +463,7 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
     { to: TARGET, data: dataOf(7, 3), gas: 60_000 }
   ] })
   await allowWithAccount(app, FIXTURE_ACCOUNT_NAME, 'Only this time')
-  chain.hold = true
+  await chain.hold(true)
   await confirmSheet()
   const answer = await answerAfter(opened.view, asked)
   expect(answer.ok).toBe(true)
@@ -469,10 +472,10 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
 
   // The site's last page closes with the first step out: the grant ends with the visit, which is not the person taking it back, so the series goes on to its end.
   await closeSiteTab(app, chrome, opened.tabId, server.origin)
-  chain.hold = false
-  chain.release()
+  await chain.hold(false)
+  await chain.release()
   await minedCount(minedBefore + 3)
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1, first + 2])
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first, first + 1, first + 2])
   expect(await endLine(id)).toBe('ended done: 3 of 3 mined')
 
   // The grant did end: the site opened again is asked, and the series it began reads done.
@@ -487,8 +490,8 @@ it('[app:eth-0-1-series-outlives-the-page] goes on when the tab closes under a g
 it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next step, with the words for a removed permission, when the person removes it with the site\'s page open', async () => {
   const server = await newSite('series-removed')
   const view = await visit(app, chrome, `${server.origin}/`)
-  const first = chain.nonceOf(WALLET)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(WALLET)
+  const before = (await chain.sent()).length
 
   const asked = await pressSend(view, { chainId: 1, steps: [
     { to: TARGET, data: dataOf(8, 1), gas: 60_000 },
@@ -496,7 +499,7 @@ it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next 
     { to: TARGET, data: dataOf(8, 3), gas: 60_000 }
   ] })
   await allowWithAccount(app, FIXTURE_ACCOUNT_NAME, 'Only this time')
-  chain.hold = true
+  await chain.hold(true)
   await confirmSheet()
   const answer = await answerAfter(view, asked)
   expect(answer.ok).toBe(true)
@@ -513,11 +516,11 @@ it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next 
   await popup.waitForSelector(`${row}.off`)
   await closeSiteInfo(app, popup)
 
-  chain.hold = false
-  chain.release()
+  await chain.hold(false)
+  await chain.release()
   expect(await endLine(id)).toBe('ended cancelled: 1 of 3 mined')
-  expect(chain.sent.slice(before).map((transaction) => transaction.nonce)).toEqual([first])
-  expect(chain.nonceOf(WALLET)).toBe(first + 1)
+  expect((await chain.sent()).slice(before).map((transaction) => transaction.nonce)).toEqual([first])
+  expect(await chain.nonceOf(WALLET)).toBe(first + 1)
 
   // The removed permission is given again, only so that the page can read how the series ended: that is not a reason to have it go on.
   expect(await grantCode(app, server.origin, CODE, ['series'])).toEqual(['series'])
@@ -525,5 +528,5 @@ it('[app:eth-0-1-series-stops-when-the-permission-is-removed] stops at the next 
   expect(read?.state).toBe('cancelled')
   expect(read?.steps.map((step) => [step.state, step.reason])).toEqual([['mined', null], ['skipped', 'revoked'], ['skipped', null]])
   expect(read?.steps[1]?.error).toBe('you removed the site\'s permission, so this step was not sent')
-  expect(chain.sent.length).toBe(before + 1)
+  expect((await chain.sent()).length).toBe(before + 1)
 }, QA_TEST_TIMEOUT_MS * 3)

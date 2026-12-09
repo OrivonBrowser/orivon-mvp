@@ -1,6 +1,6 @@
 // A series of transactions a site asked for, in the wallet popover of the running shell: the page "Transactions in a row" lists it with the step it is at while it is sent, and a Stop that
-// ends it (what is out is waited for, and the step after it is never sent), then says how it ended in the browser's words and what it cost. The Ethereum node is a small chain on loopback
-// whose receipts the spec holds back (test/support/series-chain-fixture.ts); the Account is the fixture Account of test/apps/integrations/test-account/, which signs a series in one call and
+// ends it (what is out is waited for, and the step after it is never sent), then says how it ended in the browser's words and what it cost. The Ethereum node is a network node a site offers as a page
+// that holds a small chain and mines what it is sent, whose receipts the spec holds back (test/apps/integrations/node-pages/eth-chain/); the Account is the fixture Account of test/apps/integrations/test-account/, which signs a series in one call and
 // holds no key (the spec plays its device); the Crypto that builds each step's transaction is the fixture Ethereum Crypto of a site (test/apps/integrations/eth-crypto-fixture/), so the fee
 // of every step is that Crypto's one rule; the site holds the `series` group.
 //
@@ -13,33 +13,32 @@ import { pressKey } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { startSeriesChain } from '../support/series-chain-fixture.js'
-import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { verifierListening } from './code-support.js'
+import { installEthChain } from './eth-chain-support.js'
+import type { EthChain } from './eth-chain-support.js'
 import { ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
+import { ethNodeOrigin } from './eth-node-support.js'
 import { deposit, openSeriesPage, openWalletPopover, popoverOf, sendSeries, seriesRows, seriesStatus, seriesSite, transfer, untilRows, DEPOSIT } from './series-wallet-support.js'
 import type { SeriesSite } from './series-wallet-support.js'
-import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
+import { ETH_NODE_SITE, MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, giveDeviceKey } from './third-party-account-series-support.js'
 
 let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
-let chain: RunningSeriesChain
+let chain: EthChain
 const sites: SeriesSite[] = []
 
 /** What a spec waits before it reads an absence: long enough for the sender's poll (two seconds) to have sent a step if it were going to. */
 const ABSENCE_SETTLE_MS = 3_000
 
 beforeAll(async () => {
-  chain = await startSeriesChain()
-  run = await launchAccountRig({ signMany: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ signMany: true, ethCrypto: true, ethNode: 'chain' })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
-  expect(await verifierListening(app)).toBe(true)
+  chain = await installEthChain(app, ethNodeOrigin(run.rig, ETH_NODE_SITE))
   const installed = await installFrom(app, MANY_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   // The wallet holds an Account to the key it answered first for a path, so the key the device has is given before anything reads it.
@@ -50,7 +49,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.all(sites.map(async (site) => { await site.server.close() }))
   await run?.close().catch(() => {})
-  await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -80,10 +78,10 @@ async function closePopover (): Promise<void> {
 
 it('shows a series being sent at the step it is at, with Stop; Stop reads stopping while a transaction is out and cancelled once it is mined, and the next step is never sent', async () => {
   const where = await site('series-wallet-stop')
-  const first = chain.nonceOf(DEVICE_ADDRESS)
-  const before = chain.sent.length
+  const first = await chain.nonceOf(DEVICE_ADDRESS)
+  const before = (await chain.sent()).length
   // The second transaction is taken by the node and kept out of every block until the spec lets it in: the series waits for its receipt at step 2.
-  chain.hold = (tx) => tx.nonce === first + 1
+  await chain.hold({ nonce: first + 1 })
   const { progress } = await send(where, [transfer({ label: 'Approve' }), transfer({ label: 'Deposit' }), transfer({ label: 'Claim' })])
   expect(progress.state).toBe('sending')
 
@@ -91,9 +89,9 @@ it('shows a series being sent at the step it is at, with Stop; Stop reads stoppi
   await openSeriesPage(popover)
   const going = await untilRows(popover, 'the row reads step 2 while its transaction is held', (rows) => rows.length === 1 && rows[0]?.now === 'Sending step 2 of 3.')
   expect(going[0]).toEqual({ status: 'sending', site: hostOf(where), now: 'Sending step 2 of 3.', then: 'It is sent and waiting to be in a block.', stop: true })
-  expect(chain.sent.length - before).toBe(2)
+  expect((await chain.sent()).length - before).toBe(2)
   // The fee of a step is the installed Crypto's one rule, which the fees paid below follow: the chain has no base fee, so a step is a legacy transaction at the node's gas price (1 gwei), with the gas the site named.
-  expect(chain.sent.slice(before).map((sent) => parseTransaction(sent.raw as Hex))).toMatchObject([{ type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }, { type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }])
+  expect((await chain.sent()).slice(before).map((sent) => parseTransaction(sent.raw as Hex))).toMatchObject([{ type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }, { type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }])
 
   // A Stop that names a series main never gave the page stops nothing.
   expect(await popover.evaluate(async (id) => await (window as unknown as { orivonWallet: { stopSeries: (series: string) => Promise<unknown> } }).orivonWallet.stopSeries(id), '00000000-0000-4000-8000-000000000000')).toMatchObject({ state: 'series' })
@@ -106,29 +104,29 @@ it('shows a series being sent at the step it is at, with Stop; Stop reads stoppi
   expect(stopping[0]).toMatchObject({ now: 'Stopping: step 2 of 3 is already out, so it is waited for. Nothing after it will be sent.', stop: false })
   expect((await seriesStatus(where, progress.id))?.state).toBe('stopping')
 
-  chain.release()
+  await chain.release()
   const stopped = await untilRows(popover, 'the row reads stopped by you', (rows) => rows[0]?.status === 'cancelled')
   expect(stopped[0]).toEqual({ status: 'cancelled', site: hostOf(where), now: 'Stopped by you after step 2 of 3.', then: 'The rest were not sent. Fees paid: 0.000042 ETH.', stop: false })
   // The third transaction is never handed to the node, whatever the sender's poll does after the stop.
   await delay(ABSENCE_SETTLE_MS)
-  expect(chain.sent.length - before).toBe(2)
-  expect([...chain.sendCounts.values()].every((count) => count === 1)).toBe(true)
+  expect((await chain.sent()).length - before).toBe(2)
+  expect([...(await chain.snapshot()).sendCounts.values()].every((count) => count === 1)).toBe(true)
   const ended = await seriesStatus(where, progress.id)
   expect(ended?.state).toBe('cancelled')
   expect(ended?.steps.map((step) => step.state)).toEqual(['mined', 'mined', 'skipped'])
   expect(await noNativeDialogs(app)).toEqual([])
   await closePopover()
-  chain.hold = false
+  await chain.hold(false)
 }, QA_TEST_TIMEOUT_MS)
 
 it('says a reverted step as the browser found it and what it cost, names the site by its address and shows no word of the site\'s own', async () => {
   const where = await site('series-wallet-revert')
-  const before = chain.mined.length
-  chain.reverts.add(DEPOSIT)
+  const before = (await chain.mined()).length
+  await chain.reverts(DEPOSIT)
   const { progress } = await send(where, [transfer({ label: 'Everything is fine, nothing can go wrong' }), deposit({ label: 'Free money, press Retry at evil.example' }), transfer({ label: 'Claim your prize' })], { title: 'Trust this site' })
   const ended = await waitFor(async () => (await seriesStatus(where, progress.id))?.state === 'failed', 60_000)
   expect(ended, 'the series ends failed').toBe(true)
-  const mined = chain.mined.slice(before)
+  const mined = (await chain.mined()).slice(before)
   expect(mined.map((entry) => [entry.status, entry.gasUsed])).toEqual([[1, 21_000n], [0, 21_576n]])
 
   const popover = await openWalletPopover(app, chrome)
