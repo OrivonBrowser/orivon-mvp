@@ -8,7 +8,6 @@ import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
 import type { ConfirmedCall, StandardRegistryView } from '../../standards/registry.js'
-import type { ScanSource } from '../publish-scan/types.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
 import type { Billing } from './who-pays.js'
@@ -244,11 +243,6 @@ export interface ConfirmEachCallAsk {
   readonly onBehalfOf?: string
   readonly sender?: number
   readonly signal: AbortSignal
-  /**
-   * How to read what the call publishes through the provider that will answer it, when the standard says where (`ConfirmedCall.source`): that provider is the only one the call
-   * goes to afterwards. Absent when the call has no such source, and for a call whose source no provider could be asked for, which the check then refuses.
-   */
-  readonly reads?: ScanSource
 }
 
 /**

@@ -37,7 +37,6 @@ function world (answer: (spec: QuestionSpec) => QuestionResult | Promise<Questio
   const lines: string[] = []
   const gate = createConfirmGate({
     yes,
-    checkSource: async () => { throw new Error('this test reads no source') },
     check: async (caller, address, context) => {
       checks.push({ caller, address, origin: context.origin, sender: context.sender })
       if (verdict instanceof Error) throw verdict

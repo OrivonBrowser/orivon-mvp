@@ -219,8 +219,6 @@
       "importBegin": "store",
       "importChunk": "store",
       "importEnd": "store",
-      "keptList": "scan",
-      "keptRead": "scan",
       "keyCreate": "address",
       "namePublish": "address",
       "pin": "store",
@@ -243,8 +241,6 @@
       "importBegin": "store",
       "importChunk": "store",
       "importEnd": "store",
-      "keptList": "scan",
-      "keptRead": "scan",
       "keyCreate": "address",
       "keys": "address",
       "nameGet": "read",
@@ -397,23 +393,6 @@
       "feedUpdate": "publish",
       "get": "read",
       "upload": "publish"
-    }
-  },
-  "SWARM_0_4": {
-    "functions": {
-      "batches": "publish",
-      "feedCreate": "publish",
-      "feedGet": "read",
-      "feedUpdate": "publish",
-      "get": "read",
-      "pin": "keep",
-      "pins": "keep",
-      "stagedList": "scan",
-      "stagedRead": "scan",
-      "unpin": "keep",
-      "upload": "publish",
-      "uploadBegin": "publish",
-      "uploadChunk": "publish"
     }
   },
   "THORNODE_NET_0_1": {

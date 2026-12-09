@@ -6,7 +6,7 @@
 
 import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code.js'
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
-import type { ConfirmEachCallSpec, FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
+import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
 import type { TypeSpec } from './type-spec.js'
 import { validateModule, type ModuleValidation } from './validate-module.js'
@@ -49,20 +49,10 @@ export interface ConfirmedCall {
   readonly risk: number
   /** The text of the argument the mark names, when the call gave one; undefined when the function takes none by that name, or the call left it out. */
   readonly address: string | undefined
-  /** The address is content the calling site keeps, which the browser reads through its own reader and checks before it asks (`scan: true`). */
+  /** The address is content the calling site keeps, which the browser checks before it asks. */
   readonly scan: boolean
-  /** What the call publishes is held by whoever answers it, and the browser reads it through them before it asks (`scan: { by, list, read }`); absent when the mark names none or the call does not name what it publishes. */
-  readonly source?: ConfirmedSource
   /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
   readonly refusal?: RefusalForm
-}
-
-/** Where the check before publishing reads what a marked call publishes: the value the call gave for the argument the mark names, the browser-only group that holds the two functions, and their names. */
-export interface ConfirmedSource {
-  readonly by: string
-  readonly group: string
-  readonly list: string
-  readonly read: string
 }
 
 /** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
@@ -224,7 +214,6 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
       const index = mark.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
       const given = index === -1 ? undefined : args[index]
       const address = typeof given === 'string' ? given : undefined
-      const source = sourceOf(found.module, found.fn, mark.scan, args)
       return {
         moduleCode: found.module.code,
         title: found.module.title,
@@ -235,7 +224,6 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         risk: effectiveRisk(group.risk, group.section),
         address,
         scan: mark.scan === true && address !== undefined,
-        ...(source === undefined ? {} : { source }),
         ...refusalIn(found.fn.result)
       }
     },
@@ -276,15 +264,6 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
     if (!result.ok) throw new Error(`module ${String(module.code)} is not valid: ${result.errors.join('; ')}`)
   }
   return registry
-}
-
-/** The source a call names, when the mark names one and the function takes the argument that says what it publishes. */
-function sourceOf (module: StandardModule, fn: FunctionSpec, scan: ConfirmEachCallSpec['scan'], args: readonly unknown[]): ConfirmedSource | undefined {
-  if (typeof scan !== 'object') return undefined
-  const index = fn.args.findIndex((arg) => arg.name === scan.by)
-  const given = index === -1 ? undefined : args[index]
-  const group = module.functions[scan.list]?.group
-  return typeof given === 'string' && group !== undefined ? { by: given, group, list: scan.list, read: scan.read } : undefined
 }
 
 /** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */

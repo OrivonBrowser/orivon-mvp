@@ -5,19 +5,17 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { siteFiles } from '../site-files.mjs'
-import { SCAN_CODE, scanNodeFiles, scanNodeIntegrations } from '../node-pages/scan-site.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 export const CONFIRM_SITE = 'confirms.eth'
 export const CONFIRM_CODE = 'CONFIRM_0_1@confirms.eth'
-export { SCAN_CODE }
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function confirmSiteFiles () {
-  return { ...siteFiles(ROOT, { bytes: true }), ...scanNodeFiles() }
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /**
@@ -28,8 +26,7 @@ export function confirmSiteIntegrations () {
   const files = confirmSiteFiles()
   return [
     { type: 'standard', id: 'confirm-standard', name: 'Confirmed publishing standard', code: CONFIRM_CODE, module: 'standards/confirm-0-1.json', hash: sha256(files['standards/confirm-0-1.json']) },
-    { type: 'network-node', id: 'confirm', name: 'Confirm node', codes: [CONFIRM_CODE], entry: 'node.html' },
-    ...scanNodeIntegrations()
+    { type: 'network-node', id: 'confirm', name: 'Confirm node', codes: [CONFIRM_CODE], entry: 'node.html' }
   ]
 }
 
@@ -50,7 +47,7 @@ export function confirmSiteBundle ({ version = '1.0.0' } = {}) {
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      standards: [CONFIRM_CODE, SCAN_CODE],
+      standards: [CONFIRM_CODE],
       integrations: confirmSiteIntegrations()
     })
   }

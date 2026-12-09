@@ -11,7 +11,6 @@ import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
-import type { ConfirmedSource } from '../../standards/registry.js'
 import type { ProofAsk } from '../../integrations/host-protocol.js'
 import { nestedLines, type LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
@@ -19,7 +18,6 @@ import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
-import { scanSourceOf, type AskScanFunction } from './confirm-each-call/scan-source.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
@@ -235,27 +233,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return { handed, controller }
   }
 
-  /**
-   * Asks `provider`, the one that will answer a marked call, a function of the browser-only group that holds what the call publishes, for the check before publishing: as the call's own
-   * parties (the same caller, root and tab, so the page names the same space), past the site's grants and its call bucket, which only a function a site may call is held to. Each read is
-   * held to the function's own time and the call's, and its answer to the function's shape. A provider that does not answer that group is `unavailable`: the check then reads nothing.
-   */
-  function scanReader (provider: CodeProvider, code: string, moduleCode: string, source: ConfirmedSource, context: CallContext): AskScanFunction {
-    return async (fn, scanArgs, signal) => {
-      const shape = registry.checkCall(code, fn, scanArgs)
-      if (!shape.ok || !answersGroup(provider, moduleCode, source.group)) throw fail(shape.ok ? 'unavailable' : 'invalid', wordsFor(shape.ok ? 'unavailable' : 'invalid'))
-      const own = declared(code, fn)
-      const started = now()
-      if (own === null || own.streams || context.deadlineAt <= started) throw fail(context.deadlineAt <= started ? 'timeout' : 'unavailable', wordsFor(context.deadlineAt <= started ? 'timeout' : 'unavailable'))
-      const reading: CallContext = { ...context, deadlineAt: Math.min(context.deadlineAt, started + (own.deadlineMs ?? USE_LIMITS.maxCallMs)) }
-      const { handed, controller } = handOut(reading, reading.deadlineAt, false, provider)
-      const work = new Promise<unknown>((resolve) => { resolve(provider.call(moduleCode, fn, scanArgs, handed)) })
-      const value = await settle(work, reading, controller, signal)
-      if (!registry.checkResult(code, fn, value).ok) throw fail('unavailable', wordsFor('unavailable'))
-      return value
-    }
-  }
-
   async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
     const tracked = track(principal, asker)
     try {
@@ -269,16 +246,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only, proof)
     let admitted: Admitted
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
-    const { module, found, heldKey, heldLimit, metered } = admitted
-    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
-    const marked = internal ? null : registry.confirmFor(code, fn, args)
-    // A call whose standard says where the check reads what it publishes is read through the provider the walk would ask first, and goes to that provider alone: a provider that fails after
-    // the check is not walked past, since the next would publish what was not read. A call with no such provider is read through nothing, which the check refuses.
-    const sourced = marked?.source !== undefined && !registry.isCoreAnswered(code, found.group)
-    const pinned = sourced ? admitted.list.find((provider) => payment.passes(provider)) : undefined
-    const list = sourced ? pinned === undefined ? [] : [pinned] : admitted.list
-    const reads = marked?.source === undefined || pinned === undefined ? undefined : scanSourceOf(marked.source, scanReader(pinned, code, found.moduleCode, marked.source, context))
-    const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), marked, code, fn, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() }, reads)
+    const { module, found, list, heldKey, heldLimit, metered } = admitted
+    const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), code, fn, args, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() })
     if (asked !== undefined) { const refusal = await asked; if (refusal !== undefined) return answeredRefusal(registry, code, fn, refusal, proof) }
     const ticket = tracker?.start({
       caller: context.caller,
@@ -286,6 +255,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
+    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
