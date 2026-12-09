@@ -1,10 +1,10 @@
-// What the browser's broadcast gate decides, and what a page can reach of the node: every transaction put through main's chain answerer and its gate, signed by
-// a key the suite names as the node's wallet, is refused and counted by its reason in the report, with no address and no amount in it, and a page has no way
-// to the port the node holds.
+// What the report says of the Swarm node, and what a page can reach of it: the node's key, the calls it made for the chain and the transactions it tried to send are stated by the Swarm package's own
+// section of the report (`packages.swarm`) as counts and fixed words, with no address, key or amount in it, and a page has no way to the port the node holds.
 //
-// The first test is on a test build that names the node's wallet and feeds main's gate, the only gate the report counts. The Swarm node that runs in its
-// package's page is refused by the page's own gate (`integration/tests/chain-use.test.ts` holds that), whose counts the report does not read, so this test
-// does not show a real node's transactions in the report. The second test is on an ordinary build.
+// That the node's wallet buys nothing is held by the unit tests of the package's own chain path: every transaction put to the gate is refused, each counted by its reason and never sent on
+// (`integration/tests/node-broadcast-gate.test.ts`, `chain-use.test.ts`), the counts told to the browser's side as reports and stated without an address or an amount
+// (`integration/tests/chain-report.test.ts`, `main/tests/report-section.test.ts`, and `main/tests/report-taken.test.ts` for the way through the host's door). No spec here drives a transaction through the node's page: the node asks for one only when it holds a funded wallet.
+// The first test is on an ordinary build that has asked the node nothing; the second is on an ordinary build too.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-node-sends-nothing.test.ts
 import { createServer } from 'node:http'
@@ -20,16 +20,13 @@ import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } f
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { runCommand } from '../../../../test/support/auth-support.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
-import { NODE_ADDRESS, broadcast, transactions } from '../../../../test/support/swarm-storage-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const AMOUNT = 10n ** 12n
-
-interface Block { broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
+interface Section { key: string, plainLeft: boolean, chainCalls: Record<string, Record<string, number>>, broadcasts: { allowed: number, refused: Record<string, number> }, storage: { batch: string } }
 
 /** What the report would say of the node now: the description changes so the preview, which main rebuilds after each change, is the one asked for. */
-async function swarmNodeInReport (app: ElectronApplication, chrome: Page, description: string): Promise<{ block: Block, text: string }> {
+async function swarmNodeInReport (app: ElectronApplication, chrome: Page, description: string): Promise<{ section: Section | undefined, text: string }> {
   await runCommand(chrome, 'report.open')
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const page = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
@@ -40,30 +37,18 @@ async function swarmNodeInReport (app: ElectronApplication, chrome: Page, descri
     text = await page.locator('#report-preview').textContent() ?? ''
     try { return (JSON.parse(text) as { description?: string }).description === description } catch { return false }
   })).toBe(true)
-  const report = JSON.parse(text) as { diagnostics: { swarmNode: Block } }
-  return { block: report.diagnostics.swarmNode, text }
+  const report = JSON.parse(text) as { diagnostics: { packages: { swarm?: Section } } }
+  return { section: report.diagnostics.packages.swarm, text }
 }
 
-it('[app:swarm-node-sends-nothing] refuses every transaction put through main\'s gate as the node\'s, counts each by its reason, and reports them without an amount or an address', async () => {
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: 'http://127.0.0.1:9', address: NODE_ADDRESS }) } })
+it('[app:swarm-node-sends-nothing] reports the Swarm node in the Swarm package\'s own section as counts and fixed words: no call counted and no transaction decided for a node nothing asked, and no address, key or amount in it', async () => {
+  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_PROVIDER_ANSWERS: 'off' } })
   try {
-    await runPhase('the node\'s broadcasts', async (check) => {
-      const sent: Array<{ what: string, ok: boolean, failure: string | undefined }> = []
-      const send = async (what: string, raw: Uint8Array): Promise<void> => { const result = await broadcast(app, raw); sent.push({ what, ok: result.ok, failure: result.failure }) }
-      await send('approval', await transactions.approval(AMOUNT))
-      await send('creation', await transactions.creation(AMOUNT, 18, 1))
-      await send('second approval', await transactions.approval(AMOUNT, 2))
-      await send('price change', await transactions.priceChange())
-      await send('transfer', await transactions.transfer(`0x${'cd'.repeat(20)}`, 1n))
-      await send('other contract', await transactions.elsewhere())
-      await send('another key', await transactions.foreign(AMOUNT))
-      check('the node tried seven transactions and each was refused', sent.length === 7 && sent.every((entry) => !entry.ok && entry.failure === 'denied'), JSON.stringify(sent))
-
-      const { block, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
-      check('the report counts none passed, and each reason for the ones refused', block.broadcasts.allowed === 0 &&
-        block.broadcasts.refused['no-purchase'] === 3 && block.broadcasts.refused['other-call'] === 2 &&
-        block.broadcasts.refused['other-contract'] === 1 && block.broadcasts.refused['wrong-sender'] === 1, JSON.stringify(block.broadcasts))
-      check('the report holds no address and no amount', !text.includes(NODE_ADDRESS.slice(2)) && !text.includes(AMOUNT.toString()))
+    await runPhase('the report of a node nothing has asked', async (check) => {
+      const { section, text } = await swarmNodeInReport(app, chrome, 'What the Swarm node sent')
+      check('the report holds a section of the Swarm package, with its key not asked for, no call counted and none of the node\'s transactions decided', JSON.stringify(section) === JSON.stringify({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } }), JSON.stringify(section))
+      check('the diagnostics hold no key of the node outside `packages`', !('swarmNode' in (JSON.parse(text) as { diagnostics: object }).diagnostics))
+      check('the report holds no address, key or amount of the node', !/0x[0-9a-fA-F]{40}/.test(JSON.stringify(section)) && !/password|secret|amount/i.test(JSON.stringify(section)))
     })
   } finally {
     await closeElectron(app)

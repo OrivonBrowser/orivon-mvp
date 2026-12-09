@@ -49,7 +49,7 @@ export function keepReporting (jobs: { readonly view: () => readonly JobView[] }
     const now = JSON.stringify(reportOf(views))
     if (now === last) return
     last = now
-    void send(views)
+    send(views).catch((error: unknown) => { console.warn(`[swarm-node] the upload report could not be sent: ${error instanceof Error ? error.name : 'unknown'}`) })
   }, everyMs)
   return () => { clearInterval(timer) }
 }

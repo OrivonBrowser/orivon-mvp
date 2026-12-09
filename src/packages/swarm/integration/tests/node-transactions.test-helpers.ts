@@ -1,7 +1,7 @@
 // Signed transactions as the Swarm node would send them, made with viem so the reader under test is checked against a library that does not share its code.
 import { encodeFunctionData, parseAbi } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { POSTAGE_STAMP_ADDRESS, XBZZ_TOKEN_ADDRESS } from '../../../protocols/swarm-node/postage.js'
+import { POSTAGE_STAMP_ADDRESS, XBZZ_TOKEN_ADDRESS } from '../../../../protocols/swarm-node/postage.js'
 
 export const NODE_KEY = `0x${'11'.repeat(32)}` as const
 export const OTHER_KEY = `0x${'22'.repeat(32)}` as const

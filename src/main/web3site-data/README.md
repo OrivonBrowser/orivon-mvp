@@ -174,9 +174,9 @@ lets go of every pin the node lists for the principal in the shared partition an
 runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
 unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
 having asked it to keep something, because asking starts the verifier host and the node: a plain page's delete never does. The
-step is named *files kept through IPFS* when it fails, and the partition is retired even then. The Swarm chunks the verifier host kept on
-disk for the site (its page's partition, and each partition the step retires) are queued for deletion in the same step and handed to the host
-when it listens, at the latest at its next start (`../verifier/README.md`); that never fails the step. The partition of the website
+step is named *files kept through IPFS* when it fails, and the partition is retired even then. The Swarm chunks and the feed floors the Swarm pages kept
+for the site (its page's partition, and each partition the step retires) are told to the pages through the browser's retirement of the site's spaces, and a page that
+sleeps hears it when it next runs; that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
 
 **Delete offers what the site added to the browser, and takes away only what the person ticks.** The status of a site carries

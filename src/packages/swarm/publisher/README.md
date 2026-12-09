@@ -17,8 +17,8 @@ is pointed at a reference not uploaded here (`confirmTarget`), the secrets' vaul
 | `node-api.ts` | The requests made of the Swarm node: batches, `/bzz`, `/feeds`, `/soc`, `/chunks` |
 | `uploads.ts` | The uploads running or just ended, held apart from the call that began them |
 | `feed-keys.ts` | The key of each feed, sealed through the vault, and how many feeds a caller may have |
-| `feed-limits.ts` | What a caller may stamp on a batch in a day, and the references it uploaded: two records per caller kept beside the keys |
-| `feed-target.ts` | Whether a feed may be pointed at a reference: one the caller uploaded here, or one `confirmTarget` says yes to |
+| `feed-limits.ts` | What a caller may stamp on a batch in a day: a record per caller kept beside the keys. No record is kept of the references an upload made, so every reference a feed is pointed at is asked about |
+| `feed-target.ts` | Whether a feed may be pointed at a reference: what `confirmTarget` says yes to, for every reference |
 | `batch-pick.ts` | Which batch a request is stamped with, and the batches as a site sees them |
 | `page-vault.ts` | The secrets the publisher keeps (a feed's key, a site's write counts, the token of the node the person named): sealed by the package's `secrets`, kept as ciphertext in the node page's own storage under `vault/`, and held for the run only where nothing seals |
 | `stats.ts`, `words.ts` | What the report and the log say; the words, the one error shape a call is refused with and the makers of those errors |
@@ -29,6 +29,6 @@ is pointed at a reference not uploaded here (`confirmTarget`), the secrets' vaul
 vault and the log, so a test hands it fakes.
 
 **What it may import.** Core's generic machinery (`../../../protocols/`, `../../../contracts/`, `../../../main/publish-scan/`, which `check-staged.ts` reads the rules of) and the package's own `integration/page-store.ts` and `node/secret.ts`.
-**What it must never import.** `electron`, `node:*`, another package, and `../main/` (the browser's tied half of this package): nothing here uploads an archive another space began or one the check held back, points a feed at a reference its caller neither uploaded here nor `confirmTarget` said yes to, or signs with a key the node holds.
+**What it must never import.** `electron`, `node:*`, another package, and `../main/` (the browser's tied half of this package): nothing here uploads an archive another space began or one the check held back, points a feed at a reference `confirmTarget` did not say yes to, or signs with a key the node holds.
 
 The order of an upload's steps, the node of the person's own, the feeds and their bounds, what the report says and the design notes are in [`DESIGN.md`](DESIGN.md).

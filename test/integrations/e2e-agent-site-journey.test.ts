@@ -23,7 +23,6 @@ import {
   printing, publishSteps, reportPreview, sendTask, shortOf, PAGE
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
-import { BATCH, filesOfTar } from './swarm-publish-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 
@@ -106,10 +105,9 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
         { kind: 'question', press: 'Go ahead' },
         { kind: 'confirm', press: 'Confirm' },
         { kind: 'question', press: 'Publish', meanwhile: async () => { check('nothing has been announced while the browser\'s own question is up', !(await peerHas(journey!, kept.cid)) && provides() === 0) } },
-        { kind: 'confirm', press: 'Confirm' },
-        { kind: 'question', press: 'Publish', meanwhile: () => { check('nothing has been uploaded while the question for Swarm is up', swarm.posts('/bzz').length === 0) } }
+        { kind: 'confirm', press: 'Confirm' }
       ])
-      const [plan2, announce, announceAsk, upload, uploadAsk] = published.sheets
+      const [plan2, announce, announceAsk, upload] = published.sheets
       const plan = questionOf(plan2)
       check(`the second plan names the three writes in the group's own words, each with the agent's reason (${JSON.stringify(plan.detail)})`,
         plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 3, and all of them ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
@@ -121,36 +119,29 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`then the browser's own question for the site, which names the folder in its short form, where it will be reachable and that it cannot be taken back (${JSON.stringify(announced.title)})`,
         announced.title === 'Publish this site?' && announced.warning && announced.buttons.join() === 'Not now,Publish' && announced.facts.join('\n').includes(`Folder: ${shortOf(kept.cid)}`) && !announced.facts.join('\n').includes(kept.cid) &&
         announced.facts.join('\n').includes('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, or through the relay you set') && `${announced.message} ${announced.facts.join(' ')}`.includes('cannot be taken back'))
-      check('and no sheet of the scan came between them: the files were read and nothing in them was to be put to the person', [announce, announceAsk, upload, uploadAsk].every((sheet) => !describeTitle(sheet).includes('Check before publishing')))
-      check(`the upload is a sheet for upload with the same content id and the agent's reason apart (${confirmOf(upload).headline})`,
+      check('and no sheet of the scan came between them: the files were read and nothing in them was to be put to the person', [announce, announceAsk, upload].every((sheet) => !describeTitle(sheet).includes('Check before publishing')))
+      check(`the agent's call of the old upload by a content id is a sheet for upload with the same content id and the agent's reason apart (${confirmOf(upload).headline})`,
         confirmOf(upload).headline === 'Call upload of Swarm' && confirmOf(upload).payloadRows.join(' ').includes(kept.cid) && reasonOf(upload) === SWARM_WHY)
-      const uploading = questionOf(uploadAsk)
-      check(`then the browser's own question for Swarm, which names the folder, its files, the batch and the room, and that it cannot be taken back (${JSON.stringify(uploading.facts)})`,
-        uploading.title === 'Publish this site to Swarm?' && uploading.buttons.join() === 'Not now,Publish' && uploading.facts.join('\n').includes(`Folder: ${shortOf(kept.cid)}, 2 files`) &&
-        uploading.facts.join('\n').includes(`under batch ${BATCH.slice(0, 8)}...${BATCH.slice(-4)}`) && `${uploading.message} ${uploading.facts.join(' ')}`.includes('cannot be taken back'))
-      check(`and the change of the name drew no sheet of the wallet: the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`, published.sheets.length === 5)
+      check(`and no question for Swarm followed it: the call fails with nothing asked, and the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`,
+        published.sheets.length === 4 && published.sheets.every((sheet) => describeTitle(sheet) !== 'Publish this site to Swarm?'))
       const doneCalls = published.card?.steps.map((step) => step.calls[0] ?? '') ?? []
-      check(`the task is done in five steps with the plan allowed, the announce and the upload done and the change of the name failed, nothing having answered it (${JSON.stringify(doneCalls)})`,
-        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === 'plan: done the person allowed it|IPFS_0_2 provide: done|SWARM_0_2 upload: done' && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
+      check(`the task is done in five steps with the plan allowed, the announce done, the upload by a content id failed (nothing answers it) and the change of the name failed (${JSON.stringify(doneCalls)})`,
+        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === 'plan: done the person allowed it|IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: nothing could answer' && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
 
       // ---- 4. one content id: what the peer, the Swarm node and the chain were given is what was previewed ----
       check('the peer behind the relay holds the folder, announced once', await peerHas(journey, kept.cid) && provides() === 1)
-      const sent = swarm.posts('/bzz')
-      const uploaded = sent[0] === undefined ? {} : filesOfTar(sent[0].body)
-      check(`the Swarm node was sent one collection under the person's batch with exactly the files of the build (${JSON.stringify(Object.keys(uploaded))})`,
-        sent.length === 1 && sent[0]?.headers['swarm-postage-batch-id'] === BATCH && sent[0].headers['swarm-collection'] === 'true' && sent[0].headers['swarm-index-document'] === 'index.html' && JSON.stringify(uploaded) === JSON.stringify(files))
-      check('and the content id of those files is the one that was kept and previewed', Object.keys(uploaded).length > 0 && (await buildDag(uploaded)).root.toString() === kept.cid)
+      check('the Swarm node was sent nothing: the old upload by a content id put nothing on the wire, and what was kept and previewed is what the peer holds', swarm.posts('/bzz').length === 0 && (await buildDag(files)).root.toString() === kept.cid)
       check('the chain mined nothing and the name still points where it did', chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX)
       const reading = await gateReading(journey)
-      check(`the scan read the two files of the folder before the announce and again before the upload, found nothing, and put nothing to the person (${JSON.stringify(reading)})`,
-        reading.scans === 2 && reading.files === 4 && reading.clean === 2 && reading.blocked === 0 && reading.incomplete === 0 && reading.bytes === 2 * bytes)
+      check(`the scan read the two files of the folder once, before the announce (core checks nothing of an upload to Swarm), found nothing, and put nothing to the person (${JSON.stringify(reading)})`,
+        reading.scans === 1 && reading.files === 2 && reading.clean === 1 && reading.blocked === 0 && reading.incomplete === 0 && reading.bytes === bytes)
 
       // ---- 5. the report counts the calls and says nothing of the site ----
       let counted = (await reportedAgent(app, run.chrome)).builtIn
       await waitFor(async () => { counted = (await reportedAgent(app, run!.chrome)).builtIn; return counted?.codes?.calls['NAMES_0_2']?.failed === 1 }, 30_000)
       const callsOf = (code: string): string => JSON.stringify(counted?.codes?.calls[code])
       check(`the report counts the calls by code and by how they ended, the plans, the build and the template (${JSON.stringify([counted?.codes, counted?.builds])})`,
-        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0, declined: 0 }) &&
+        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 1, declined: 0 }) &&
         callsOf('NAMES_0_2') === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 1, declined: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
         counted?.builds?.endings['ok'] === 1 && counted?.builds?.templates['static'] === 1)
       const preview2 = await reportPreview(app)

@@ -53,4 +53,25 @@ describe('the page keeps telling of an upload that is under way', () => {
       vi.useRealTimers()
     }
   })
+
+  it('logs a send that fails and goes on telling, since a rejection that floats ends the page', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      let views: JobView[] = [view()]
+      const send = vi.fn(async () => { throw new Error('the door was closed') })
+      const stop = keepReporting({ view: () => views }, send, REPORT_EVERY_MS)
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain('the door was closed')
+      views = [view({ phase: 'paused' })]
+      await vi.advanceTimersByTimeAsync(REPORT_EVERY_MS)
+      expect(send).toHaveBeenCalledTimes(2)
+      stop()
+    } finally {
+      warn.mockRestore()
+      vi.useRealTimers()
+    }
+  })
 })

@@ -6,19 +6,14 @@
 
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/chain-mapper.js'
-import type { StandardRouter } from '../standards/standard-router.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
 import type { PortHolder } from './page-node.js'
-import { createNodeBroadcastGate } from './node-broadcast-gate.js'
-import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import type { BatchState } from '../../protocols/swarm-node/storage-plan.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
-import type { SwarmNodeReading } from '../diagnostics/diagnostics-facts.js'
-import { ethTestSeam, exposeNodeBroadcast } from './test-seam.js'
+import { ethTestSeam } from './test-seam.js'
 
 /** The code the node answers: the installed row that does is the node. */
 const NODE_CODE = 'SWARM_0_1'
@@ -57,27 +52,12 @@ export const SWARM_SWITCHED_OFF = 'Swarm is switched off. Switch it on in Integr
 /** What the person reads when no installed integration answers the node's code. */
 export const SWARM_NODE_MISSING = "Orivon's Swarm node is not installed. Add it from Integrations"
 
-/** The standards' router, once they exist: the node's reads of the chain go through it as the browser's own. */
-let routerOf: () => Pick<StandardRouter, 'callInternal'> | undefined = () => undefined
-
-export function configureSwarmNodeChain (options: { router: () => Pick<StandardRouter, 'callInternal'> | undefined }): void {
-  routerOf = options.router
-}
-
 /** What seals the node's key password, once the secret store is known: until then a start is handed none, and the node's key lives for that run only. */
 let keySeal: NodeKeySeal | undefined
 
 export function configureSwarmNodeKey (options: NodeKeySealDeps): void {
   keySeal = createNodeKeySeal(options)
 }
-
-/** The node's wallet: from its keystore, or in a test build with the storage fixture, the address the suite named. The gate decides on transactions this key signed. */
-const walletAddress = (): string | undefined => ethTestSeam()?.swarmStorage?.address ?? keySeal?.address()
-
-/** The gate on every transaction the node broadcasts: it refuses all of them. */
-export const broadcastGate = createNodeBroadcastGate({ address: () => walletAddress() })
-
-const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS, broadcast: broadcastGate })
 
 export const swarmNode = createPageNode({
   node: () => declaredNodeOf(rows(), NODE_CODE),
@@ -123,10 +103,6 @@ export const swarmPublishNode = {
   }
 }
 
-exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {
-  chain.answer({ id: 0, fn: 'sendRawTransaction', args: [Uint8Array.from(Buffer.from(rawHex, 'hex'))] }, (result) => { resolve(result.ok ? { ok: true } : { ok: false, failure: result.failure }) })
-}))
-
 export function swarmNodeState (): SwarmNodeState {
   return swarmNode.state()
 }
@@ -136,9 +112,9 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's chain and key: where the key stands, whether a plain key of an earlier version is still kept, how the node's calls for the chain ended, how its broadcasts were decided, and the state of its best batch. */
-export function swarmNodeReading (): SwarmNodeReading {
-  return { key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts(), broadcasts: broadcastGate.counts(), storage: { batch: leadBatch } }
+/** What a bug report says of the node's storage, which this side holds: the state of the best batch the node's page last listed. */
+export function swarmBatchReading (): string {
+  return leadBatch
 }
 
 /** Whether a key an earlier version left in plain hex is still on this computer, unprotected until Orivon can seal it. */

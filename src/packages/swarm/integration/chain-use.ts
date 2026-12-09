@@ -2,12 +2,12 @@
 // (which functions may be asked, how many at once, one try each, a bound on each) over that call instead of the browser's router, and a transaction the node sends still goes to the
 // broadcast gate first: the gate refuses every one.
 import type { StandardRouter } from '../../../main/standards/standard-router.js'
-import { createNodeBroadcastGate } from '../../../main/verifier/node-broadcast-gate.js'
-import type { BroadcastGate } from '../../../main/verifier/node-broadcast-gate.js'
-import { createNodeChainAnswerer } from '../../../main/verifier/node-chain-answerer.js'
-import type { ChainCallCounts } from '../../../main/verifier/node-chain-answerer.js'
+import { createNodeBroadcastGate } from './node-broadcast-gate.js'
+import type { BroadcastGate } from './node-broadcast-gate.js'
+import { createNodeChainAnswerer } from './node-chain-answerer.js'
+import type { ChainCallCounts } from './node-chain-answerer.js'
 import type { ChainAnswer } from '../../../protocols/local-node/protocol.js'
-import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../../protocols/swarm-node/chain-mapper.js'
+import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../node/chain-mapper.js'
 
 /** One function of the chain's code, asked on the package's own behalf; rejects as a failed call does, with an OrivonError code. */
 export type ChainCall = (code: string, fn: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>

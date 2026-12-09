@@ -24,7 +24,7 @@ import { profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { LaunchOptions, ModelRun } from './model-support.js'
-import { NODE_ADDRESS, ROOMY, startPublishNode } from './swarm-publish-support.js'
+import { ROOMY, startPublishNode } from './swarm-publish-support.js'
 import type { PublishNode } from './swarm-publish-support.js'
 import { cardsOf, finalStep, queueScripts } from './builtin-agent-task-support.js'
 import type { Card, Script } from './builtin-agent-task-support.js'
@@ -95,7 +95,7 @@ export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'ar
         ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
         ORIVON_TEST_ETH_RPC: chain.url,
         ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
-        ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin, address: NODE_ADDRESS }),
+        ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin }),
         ORIVON_TEST_PASSWORD_KEYRING: '1'
       }
     })

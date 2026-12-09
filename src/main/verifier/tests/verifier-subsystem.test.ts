@@ -1,11 +1,10 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { IDLE_STOP_MS } from '../host-lifecycle.js'
-import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
@@ -384,16 +383,6 @@ describe('the verifier subsystem', () => {
       const next = started(1)?.config?.ipfsNode?.partitionSalt
       expect(next).toMatch(/^[0-9a-f]{64}$/)
       expect(next).not.toBe(salt)
-    })
-
-    it('deletes every Swarm chunk file an earlier build kept when the verifier starts, whatever salt named it, and leaves every other file', async () => {
-      const directory = join(electron.userData, 'verifier')
-      mkdirSync(directory, { recursive: true })
-      const earlier = [swarmChunkFile('ab'.repeat(32)), swarmChunkFile('cd'.repeat(32))]
-      for (const name of [...earlier, ...earlier.map((file) => `${file}-wal`), 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
-      await launchWith(() => 'node')
-      await vi.waitFor(() => { expect(readdirSync(directory).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([]) })
-      expect(existsSync(join(directory, 'checkpoint.json'))).toBe(true)
     })
 
     it('never forks the IPFS node for a host that asks for it while IPFS is read from public gateways, and says where to switch it on', async () => {

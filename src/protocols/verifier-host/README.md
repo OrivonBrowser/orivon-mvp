@@ -28,8 +28,8 @@ writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: two leaf files here
-(`local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main: the first holds a rule main and the host must apply alike, and the second names the chunk files an earlier build kept, which only main deletes.
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: a leaf file here
+(`local-rpc-fetch.ts`) is imported by main, because it holds a rule main and the host must apply alike.
 
 **Gnosis Chain is not read here.** Its light client is the Helios package's page's (`src/packages/helios/`): the page loads Orivon's own build of Helios from the packet's files and starts it when a read of the chain comes. The host keeps no part of the client: its failover, clock, factories and checkpoint rules are the package's own.
 
@@ -159,7 +159,7 @@ slot, so a page load never waits behind it), and a name that has just failed is 
 other bytes than the open document came from is answered, and kept apart as `moved`, as `Sites.latest` answers it: it never swaps files under a page that is
 open. A `mount` request without `latest` is `Sites.latest`, which answers from what is kept. The reads that follow a check, which name the root it found, are served from what the check proved (`Sites.held`, `moved` included), so the manifest and the files of the release come from the proof and not from the page's mount.
 
-**Files an earlier build kept are deleted by main, not here.** An earlier build kept verified Swarm chunks in `<profile>/verifier/swarm-chunks-<id>.db` (`<id>`: 16 hex of sha256 of the salt) and the newest index of every feed in `swarm-feed-indexes.json`, one map for every site, which the reader does not take over. The host opens none: [`swarm-chunk-files.ts`](swarm-chunk-files.ts) names them, and main deletes every one each time the verifier starts (`main/verifier/swarm-chunk-sweep.ts`), so a deleted site leaves no chunk and no followed feed on disk; a file the system will not let go of is tried again at the next start.
+**Files an earlier build kept are deleted by the Swarm package, not here.** An earlier build kept verified Swarm chunks in `<profile>/verifier/swarm-chunks-<id>.db` (`<id>`: 16 hex of sha256 of the salt) and the newest index of every feed in `swarm-feed-indexes.json`, one map for every site, which the reader does not take over. The host opens none: the package's [`swarm-chunk-files.ts`](../../packages/swarm/main/move/swarm-chunk-files.ts) names them, and its main side deletes every one each time the browser starts ([`swarm-chunk-sweep.ts`](../../packages/swarm/main/move/swarm-chunk-sweep.ts)), so a deleted site leaves no chunk and no followed feed on disk; a file the system will not let go of is tried again at the next start.
 
 **The addresses a CCIP-Read check judges are asked of main while the name relay runs.** [`relayed-addresses.ts`](relayed-addresses.ts) is the `resolveHost` of that check: it posts an `address-lookup` for each name and waits (twenty seconds, at most 64 at a time) for main's `address-answer` (the two messages are in [`address-lookup-protocol.ts`](address-lookup-protocol.ts)); `none` says the relay is not running and the host's own lookup is used, `refused` or an answer that is empty or too long fails the check. The request itself is made as the host's other requests are. The check of a server a name's record names (`record-source.ts`), of an endpoint an installed source declared (`endpoint-fence.ts`) and of a gateway a page's call or a test network's read caused (`pageCcipDeps`, which `testnets.ts` uses) judges the name by the same lookup.
 

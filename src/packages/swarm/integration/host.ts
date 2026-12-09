@@ -7,13 +7,13 @@ import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNode
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
 import { createApiPort } from './api-port.js'
+import { createChainReporter } from './chain-report.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { createOwnNodeKeeper } from './own-node.js'
 import { createOwnNodeCounts } from './own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
-import { countsReportOf } from './own-node-wire.js'
-import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
+import { tellCounts } from './own-node-wire.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -35,6 +35,7 @@ import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { NODE_DOWN } from '../publisher/page-words.js'
 import { Staging } from '../publisher/staged.js'
+import type { StagedUploadDeps } from '../publisher/staged-upload.js'
 import { createStagedUpload } from '../publisher/staged-upload.js'
 import { UploadJobs } from '../publisher/uploads.js'
 import { useErrorMakers } from '../publisher/words.js'
@@ -60,9 +61,7 @@ const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
 const ownVault = createPageVault({ store, secrets: surface.secrets })
 void ownVault.ready().catch(() => {})
 const OWN_NODE_KEY = 'own-node'
-const counts = createOwnNodeCounts(() => {
-  void fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: countsReportOf(counts.reading()) }) }).catch(() => {})
-})
+const counts = createOwnNodeCounts(() => { tellCounts(counts.reading()) })
 const keeper = createOwnNodeKeeper({
   storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) }, remove: () => { window.localStorage.removeItem(OWN_NODE_KEY) } },
   vault: ownVault,
@@ -85,6 +84,8 @@ const earlier = carryEarlierNode({
   secrets: surface.secrets,
   // The node the person named, which an earlier version kept in the profile, is kept by this page now: carried once beside the earlier node, and shown to the package's page as soon as it is held.
   own: { keep: async (setting, token) => { const kept = await keeper.carry(setting, token); void relay.tell(); return kept }, undo: async () => { await keeper.uncarry(); void relay.tell() } },
+  // The node the person named could not be kept: the earlier node is carried all the same, and the browser offers the person's node again at the next start. A line of the page's log says so, never an address or a token.
+  onOwnHeld: () => { console.warn('[orivon][swarm-node] the node the person named was not carried in; the browser keeps it and offers it again at the next start') },
   keep: (name, value) => { window.localStorage.setItem(name, value) },
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
@@ -105,10 +106,15 @@ const nodeNet: PageNet = {
 let gui: GuiAnswerer | undefined
 const facts = createNodeFacts(() => { gui?.changed() })
 
+// What the node's chain counted (how each call ended, how each transaction was decided) and where its key stands are told to the browser's side for the report, with the counts of the runs before this one (`./chain-report.ts`).
+const chainReporter = createChainReporter()
+
 const lifecycle = createNodeLifecycle({
   start: tracked(facts, async () => {
     await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
+    // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.
+    chainReporter.keyed(secret.kept)
     const node = await startSwarmNode({
       net: nodeNet,
       files: await createPageFiles(store, { keep: keptInStorage }),
@@ -129,8 +135,9 @@ const lifecycle = createNodeLifecycle({
         if (state.state === 'off') facts.stopped()
       }
     })
+    chainReporter.began(node.chain, node.finished)
     void node.finished.then(api.release, api.release)
-    return { ...node, stop: async () => { await node.stop(); api.release() } }
+    return { ...node, stop: async () => { await node.stop(); chainReporter.ended(node.chain); api.release() } }
   })
 })
 
@@ -156,21 +163,24 @@ const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()); gui?.changed() } })
 keepReporting(jobs)
+// The node the person chose, read when an upload begins and when the batches are listed: both follow the same choice.
+const chosen: NonNullable<StagedUploadDeps['chosen']> = () => {
+  const kind = keeper.chosen()
+  const handle = kind === 'own' ? keeper.handle() : undefined
+  return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+}
 const flow = createStagedUpload({
   staging,
   node,
-  chosen: () => {
-    const kind = keeper.chosen()
-    const handle = kind === 'own' ? keeper.handle() : undefined
-    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
-  },
+  chosen,
   nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
   check: checkStaged,
   jobs,
   now: Date.now,
-  counted: counts.uploaded
+  counted: counts.uploaded,
+  verdicted: counts.verdicted
 })
-const publishing = createPublishing({ staging, flow, node, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 setInterval(() => { staging.sweep() }, 30_000)

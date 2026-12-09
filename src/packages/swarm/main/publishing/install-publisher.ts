@@ -46,14 +46,14 @@ export function installSwarmPublisher ({ yes, retirementsOf, answeredByMode, fol
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
   const { endpoint, fetch: loopbackFetch, uploadFetch } = swarmPublishNode
-  const stats = new SwarmPublishStats(log, () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin', () => sharedOwnNodeRelay().counts())
+  const stats = new SwarmPublishStats(log, () => sharedOwnNodeRelay().chosen(), () => sharedOwnNodeRelay().counts())
   const now = (): number => Date.now() + testClockSkewMs()
   const confirm = createConfirm({ ask: askInTab, yes, stats, ...(retirementsOf !== undefined && { retirementsOf }), ...(answeredByMode !== undefined && { answeredByMode }) })
   const publisher = createSwarmPublisher({
     node: createNodeApi({ endpoint, fetch: loopbackFetch, uploadFetch }),
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
-    // A person who chose a node of their own is not sent to the browser's: the older codes' feeds, which still run here, answer that no node is named, and the node's page keeps theirs.
-    chosen: () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin',
+    // A person who chose a node of their own is not sent to the browser's: the older codes' feeds, which still run here, answer that no node is named, and the node's page keeps theirs. Until that page has reported, the choice is the one remembered from the last run.
+    chosen: () => sharedOwnNodeRelay().chosen(),
     ...confirm,
     notify: createNotifier({ ask: askInTab, now, stats }),
     feeds, stats,

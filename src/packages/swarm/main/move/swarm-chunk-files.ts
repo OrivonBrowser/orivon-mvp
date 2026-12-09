@@ -1,5 +1,5 @@
-// The files in the verifier's directory that hold Swarm chunks, or the floors of Swarm feeds, an earlier build kept: nothing writes or opens them now, and main deletes every one
-// when it starts (`main/verifier/swarm-chunk-sweep.ts`). One chunk database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
+// The files in the verifier's folder of the profile that hold Swarm chunks, or the floors of Swarm feeds, an earlier build kept: nothing writes or opens them now, and the package's main side
+// deletes every one when it starts (`swarm-chunk-sweep.ts`). One chunk database per salt: its name carries the first 16 hex of sha256(salt), so a replaced salt
 // leaves files that nothing opens and anything can find. The feed file belongs to no site, so no deletion of a site ever reached it.
 
 import { createHash } from 'node:crypto'

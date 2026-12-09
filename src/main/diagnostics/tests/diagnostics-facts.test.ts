@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
@@ -462,16 +462,16 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
-    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 }, cancelled: { 'connected-inside': 2, unobserved: 1 } }
+    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 } }
     const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 }, ownNode: own }
     const wider = {
       ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN },
-      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN }, cancelled: { ...own.cancelled, broken: Number.NaN } }
+      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN }, readBacks: { ...own.readBacks, broken: Number.NaN } }
     }
     const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes', 'ownNode'])
-    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks', 'cancelled'])
+    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks'])
     expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3|192\.168|tok-9f2c/)
   })
 
@@ -482,28 +482,6 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|pins\.example|tk_live/)
-  })
-
-  it('states the Swarm node by where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {
-    const reading = { key: 'session' as const, plainLeft: true, chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { batch: 'waiting' } }
-    const wider = { ...reading, address: '0x52908400098527886e0f7030069857d2e4169ee7', password: 'a'.repeat(48), chainCalls: { blockNumber: { ok: 3, timeout: 1 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1, value: 3 } }, storage: { batch: 'waiting', batchId: 'cd'.repeat(32), amount: 123 } }
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: wider }).swarmNode
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['key', 'plainLeft', 'chainCalls', 'broadcasts', 'storage'])
-    expect(JSON.stringify(stated)).not.toMatch(/0x5290|aaaaaaaa|cdcdcdcd|123/)
-  })
-
-  it('leaves out a refusal reason that never happened, as it leaves out a function the node never called', () => {
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'kept', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 1, refused: { 'no-purchase': 0, replay: 2, value: 0 } }, storage: { batch: 'none' } } }).swarmNode
-    expect(stated.broadcasts).toEqual({ allowed: 1, refused: { replay: 2 } })
-    expect(stated.storage).toEqual({ batch: 'none' })
-  })
-
-  it('copies what the node counted, so a later call does not change a report already built', () => {
-    const calls: Record<string, Record<string, number>> = { blockNumber: { ok: 1 } }
-    const stated = buildDiagnostics({ ...FACTS, swarmNode: { key: 'session', plainLeft: false, chainCalls: calls, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } } }).swarmNode
-    calls['blockNumber']!['ok'] = 99
-    expect(stated.chainCalls).toEqual({ blockNumber: { ok: 1 } })
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {

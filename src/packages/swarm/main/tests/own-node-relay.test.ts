@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createOwnNodeCounts } from '../../integration/own-node-counts.js'
-import { REQUEST_VALUE, countsReportOf, reportOfView } from '../../integration/own-node-wire.js'
+import { REQUEST_VALUE, countsReportOf, reportOfView, verdictsReportOf } from '../../integration/own-node-wire.js'
 import { NO_ANSWER_WORDS, createOwnNodeRelay } from '../own-node-relay.js'
 import type { OwnNodeView } from '../../publisher/own-node/view.js'
 
@@ -53,6 +53,13 @@ describe('the browser\'s side of the requests about the node the person named', 
     counts.uploaded('done', 'own')
     relay.take(countsReportOf(counts.reading()))
     expect(relay.counts()).toMatchObject({ uploads: { done: 1 }, ownUploads: { done: 1 } })
+    // The verdicts come in a report of their own, and neither report takes back what the other carries.
+    counts.verdicted('exclude')
+    relay.take(verdictsReportOf(counts.reading()))
+    expect(relay.counts()).toMatchObject({ lastCheck: 'ok', uploads: { done: 1 }, verdicts: { exclude: 1 } })
+    counts.checked('token')
+    relay.take(countsReportOf(counts.reading()))
+    expect(relay.counts()).toMatchObject({ lastCheck: 'token', verdicts: { exclude: 1 } })
     expect(relay.view()).toBeUndefined()
   })
 

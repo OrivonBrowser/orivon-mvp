@@ -7,11 +7,11 @@ import { bearer, scrubbed } from './token.js'
 
 export type { NodeFetch }
 
-/** Why a request was not made. Its message is fixed text: it names neither the address nor the token. */
+/** A request that named another address than the node's was not made. Its message is fixed text: it names neither the address nor the token. */
 export class NodeRefused extends Error {
   override readonly name = 'NodeRefused'
-  constructor (readonly kind: 'elsewhere' | 'inside' | 'unobserved') {
-    super(kind === 'elsewhere' ? 'a request for another address than the node\'s was not made' : 'the browser did not let this address be reached, so nothing was sent')
+  constructor () {
+    super('a request for another address than the node\'s was not made')
   }
 }
 
@@ -30,7 +30,7 @@ export interface NodeFetchOptions {
 export function createNodeFetch (options: NodeFetchOptions): NodeFetch {
   const base = new URL(options.origin)
   return async (url, init = {}) => {
-    if (new URL(url).origin !== base.origin) throw new NodeRefused('elsewhere')
+    if (new URL(url).origin !== base.origin) throw new NodeRefused()
     const token = await options.token()
     const headers = new Headers(init.headers)
     headers.delete('authorization')

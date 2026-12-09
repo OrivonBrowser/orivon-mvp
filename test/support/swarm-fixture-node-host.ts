@@ -1,12 +1,11 @@
 // The page of the fixture Swarm node the specs list in place of the package's node (`swarm-fixture.ts`): the package's own `get`, over the package's own verifying reader, with a node that is always ready, and the package's own publishing over the stand-in node a spec starts. It runs no
 // Swarm node: the chunks come from the gateway fixture (`test/apps/swarm-gateway/`) listening at the port the package's declaration lists, which the reader reaches as it reaches a node. Bundled by the spec's support, never by the build.
 import type { OrivonIntegrationHost } from '../../src/contracts/index.js'
-import { OFFER_REPORT } from '../../src/integrations/host-offer-wire.js'
 import { SWARM_ENDPOINT } from '../../src/packages/swarm/integration/declaration.js'
 import { createOwnNodeKeeper } from '../../src/packages/swarm/integration/own-node.js'
 import { createOwnNodeCounts } from '../../src/packages/swarm/integration/own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from '../../src/packages/swarm/integration/own-node-relay.js'
-import { countsReportOf } from '../../src/packages/swarm/integration/own-node-wire.js'
+import { tellCounts } from '../../src/packages/swarm/integration/own-node-wire.js'
 import { createIdbStore } from '../../src/packages/swarm/integration/page-store.js'
 import { createPageVault } from '../../src/packages/swarm/publisher/page-vault.js'
 import { createPin } from '../../src/packages/swarm/integration/pin.js'
@@ -17,6 +16,7 @@ import { keepReporting, sendUploadReport } from '../../src/packages/swarm/integr
 import { checkStaged } from '../../src/packages/swarm/publisher/check-staged.js'
 import { createNodeApi } from '../../src/packages/swarm/publisher/node-api.js'
 import { Staging } from '../../src/packages/swarm/publisher/staged.js'
+import type { StagedUploadDeps } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { createStagedUpload } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { UploadJobs } from '../../src/packages/swarm/publisher/uploads.js'
 import { useErrorMakers } from '../../src/packages/swarm/publisher/words.js'
@@ -49,9 +49,7 @@ keepReporting(jobs)
 // requests over the connection the page is lent, and the package page's requests relayed through the browser. The counts it tells the browser's side are the report's.
 const vault = createPageVault({ store: createIdbStore('swarm-node'), secrets: surface.secrets })
 void vault.ready().catch(() => {})
-const counts = createOwnNodeCounts(() => {
-  void fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: countsReportOf(counts.reading()) }) }).catch(() => {})
-})
+const counts = createOwnNodeCounts(() => { tellCounts(counts.reading()) })
 const keeper = createOwnNodeKeeper({
   storage: { get: () => window.localStorage.getItem('own-node'), set: (text) => { window.localStorage.setItem('own-node', text) }, remove: () => { window.localStorage.removeItem('own-node') } },
   vault,
@@ -62,21 +60,24 @@ const keeper = createOwnNodeKeeper({
 const relay = startOwnNodeRelay({ keeper, ...overDoors() })
 // What the page holds is told again once its vault has loaded: the first word, made before it did, would say that no token is kept.
 void vault.ready().then(async () => { await relay.tell() }, () => {})
+// The node the person chose, read when an upload begins and when the batches are listed: both follow the same choice.
+const chosen: NonNullable<StagedUploadDeps['chosen']> = () => {
+  const kind = keeper.chosen()
+  const handle = kind === 'own' ? keeper.handle() : undefined
+  return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+}
 const flow = createStagedUpload({
   staging,
   node,
-  chosen: () => {
-    const kind = keeper.chosen()
-    const handle = kind === 'own' ? keeper.handle() : undefined
-    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
-  },
+  chosen,
   nodeReady: async () => undefined,
   check: checkStaged,
   jobs,
   now: skewed,
-  counted: counts.uploaded
+  counted: counts.uploaded,
+  verdicted: counts.verdicted
 })
-const publishing = createPublishing({ staging, flow, node, ensure: async () => {}, touch: () => {}, now: skewed })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })

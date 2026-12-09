@@ -14,7 +14,7 @@ requests over the connection `orivonIntegration.net` lends the page. Everything 
 | `token.ts`, `bounded.ts` | A token's shape and its scrub, and the cap on an answer |
 | `words.ts`, `view.ts` | The sentences the person reads about the node, and what the package page is shown of it |
 
-The internal-page domain the Swarm package page speaks to is the package's (`src/packages/swarm/main/own-node-domain.ts`); the browser's side relays its requests to the node's page (`src/packages/swarm/main/own-node-relay.ts`) and takes the page's report back, and nothing in it is private-window reachable.
+The Swarm package page asks the node's page itself, over the channel of its origin (`src/packages/swarm/gui/`, answered by `src/packages/swarm/integration/gui-answer.ts` through the page's keeper); the browser's side takes the page's report back (`src/packages/swarm/main/own-node-relay.ts`), which tells the gate below where the node is.
 
 ## Design notes
 

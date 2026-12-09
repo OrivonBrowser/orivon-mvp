@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE, MAX_LOG_RANGE, answerRpc, requestedMethod } from '../chain-mapper.js'
 import type { ChainCall } from '../chain-mapper.js'
-import type { ChainResult } from '../../local-node/protocol.js'
-import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../../local-node/chain-limits.js'
+import type { ChainResult } from '../../../../protocols/local-node/protocol.js'
+import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../../../../protocols/local-node/chain-limits.js'
 
 interface Seen { fn: string, args: readonly unknown[] }
 

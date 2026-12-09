@@ -288,7 +288,9 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
         return Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>
       },
       imported: async (said: Imported) => {
-        if (!said.ok) {
+        // A page that took none of what this offer lent took nothing of it: the word of the whole is "no", or its list holds none of this offer's files (a page that left this part to the next start and
+        // carried another part lent beside it). Nothing is recorded and the next start offers it again; a list of some of its files and not all is the page holding other files than were offered.
+        if (!said.ok || (listed.length > 0 && said.files.length === 0)) {
           held('page-did-not-import')
           return
         }

@@ -81,8 +81,6 @@ export interface OwnNodeReading {
   readonly feedUpdates: Readonly<Record<string, number>>
   /** What reading an upload or a feed's manifest back from the node showed. */
   readonly readBacks: Readonly<Record<string, number>>
-  /** The requests by the node's name that were not made or whose answer was not read, for where the name connected, by kind: connected inside, not told, or a proxy inside. */
-  readonly cancelled: Readonly<Record<string, number>>
 }
 
 /** Who can open the sites, as a report states it: fixed words only. */
@@ -159,10 +157,10 @@ export function publishingStated ({ relaySet, reach, announces, withdrawals, key
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
 export function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verdicts, sheet, keys, indexes, ownNode }: SwarmPublishingReading): SwarmPublishingReading {
-  const { chosen, lastCheck, checks, uploads: ownUploads, feedCreates: ownCreates, feedUpdates: ownUpdates, readBacks, cancelled } = ownNode
+  const { chosen, lastCheck, checks, uploads: ownUploads, feedCreates: ownCreates, feedUpdates: ownUpdates, readBacks } = ownNode
   return {
     uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes),
-    ownNode: { chosen, lastCheck, checks: counted(checks), uploads: counted(ownUploads), feedCreates: counted(ownCreates), feedUpdates: counted(ownUpdates), readBacks: counted(readBacks), cancelled: counted(cancelled) }
+    ownNode: { chosen, lastCheck, checks: counted(checks), uploads: counted(ownUploads), feedCreates: counted(ownCreates), feedUpdates: counted(ownUpdates), readBacks: counted(readBacks) }
   }
 }
 
