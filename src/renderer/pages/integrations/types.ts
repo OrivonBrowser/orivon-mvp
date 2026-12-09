@@ -59,6 +59,14 @@ export interface StandardHolders {
   readonly integrations: number
 }
 
+/** What the page reads of a standard's module to place the row in a section of the Standards page (`PageModule`): the integration type that implements the code, the kind of node it defines, and who may ask for it. */
+export interface StandardModuleFacts {
+  readonly kind: string
+  readonly nodeKind?: NodeKind
+  readonly browserOnly?: true
+  readonly coreAnswered?: true
+}
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -88,6 +96,8 @@ export interface IntegrationRow {
   readonly icon?: string
   /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
   readonly code?: string
+  /** The module of the code, set on a standard's row whose code a module of the browser defines; absent for an installed code. */
+  readonly module?: StandardModuleFacts
   /** The sites and integrations that hold a grant of a standard that is off, which is refused while it is. Set on a standard row that is off and has holders. */
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
@@ -408,7 +418,7 @@ export interface DetailUseGroup {
   readonly id: string
   /** The module's own words for what the group lets the integration do. */
   readonly words: string
-  /** The row's words as the site-info popup words a site's row of the group: "Ethereum network (read)". */
+  /** The row's words as the site-info popup words a site's row of the group: "Alpha network (read)". */
   readonly rowWords: string
   readonly risk: 'low' | 'medium' | 'high' | 'severe'
   /** The integration cannot do without it. */

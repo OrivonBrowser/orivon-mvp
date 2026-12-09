@@ -421,8 +421,8 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 | `builtin:ethfs` (the EthFS upload node) | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry; core still holds it, planned to join the EthFS package |
 
-**Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
-`src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
+**Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, named in the literal that
+describes the row, and never a path or an address). A service shows its own mark, taken from its
 project's own source, and a feature of Orivon's own shows Orivon's, never a third party's;
 `src/renderer/assets/integrations/README.md` records where each file came from and on what terms. The page draws a letter tile
 for a row that names none. An installed row has no mark: the icon its declaration names is vetted and drawn from

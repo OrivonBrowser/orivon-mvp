@@ -12,7 +12,7 @@ import type { ShellInstaller } from '../shell/shell-installers.js'
 import { embeddedBundle } from '../builtin-agent/embedded.js'
 import { createBuiltInFacts } from '../builtin-agent/facts.js'
 import { readLastTask, readUsageCookie } from '../builtin-agent/facts-seam.js'
-import { seatDataDeleted } from '../builtin-agent/delete-data.js'
+import { registerAgentClear, seatDataDeleted } from '../builtin-agent/delete-data.js'
 import { builtInGrants } from '../builtin-agent/grant-seam.js'
 import { createAgentPanel } from './agent-panel.js'
 import { agentModeReadings, startAgentModes } from './agent-modes.js'
@@ -66,6 +66,7 @@ export const installAgentPanel: ShellInstaller = {
     setAgentRefresh(builtIn.refresh)
     setAgentTaskReader(async () => await readLastTask(app.getPath('userData')))
     seatDataDeleted(panel.dataDeleted)
+    registerAgentClear(ctx)
     setAgentReader(() => {
       const facts = panel.reading()
       const { lastEnd } = facts

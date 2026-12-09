@@ -22,6 +22,7 @@ import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../.
 import { effectiveHosting } from '../../../loader/manifest/integrations.js'
 import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 import { rowReachesNode } from '../declared-sockets.js'
+import { ORIVON_MARK } from './marks.js'
 
 export { loadEntryId }
 
@@ -33,6 +34,7 @@ export const loadingSource = (): readonly NewBuiltIn[] =>
     type: 'data-gathering',
     key: row.type,
     name: rowNameOf(row.id),
+    icon: ORIVON_MARK,
     state: DEFAULT_LOAD_ORDER.find((each) => each.id === row.id)?.mode ?? 'on',
     ...(row.place === undefined ? {} : { place: row.place }),
     position,
@@ -67,6 +69,7 @@ export const loadingGapsSource = (): readonly NewBuiltIn[] => {
       type: 'data-gathering',
       key: definition.recordType,
       name: recordTypeName(definition.recordType),
+      icon: ORIVON_MARK,
       state: 'off',
       placeholder: true,
       position: firstServer + index,

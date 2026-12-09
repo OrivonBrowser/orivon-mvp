@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import { pathFor } from '../router.js'
 import { disarm } from '../views/two-press.js'
@@ -24,8 +25,16 @@ afterEach(() => {
 
 const INFO: TypeInfo = { type: 'standard', label: 'Standards', blurb: 'Codes.' }
 
+/** The module facts main sends with the row of an official code. */
+function moduleOf (code: string): IntegrationRow['module'] {
+  const official = OFFICIAL_MODULES.find((module) => module.code === code)
+  if (official === undefined) return undefined
+  return { kind: official.kind, ...(official.nodeKind === undefined ? {} : { nodeKind: official.nodeKind }), ...(official.browserOnly === true ? { browserOnly: true as const } : {}), ...(official.coreAnswered === true ? { coreAnswered: true as const } : {}) }
+}
+
 function row (code: string, extra: Partial<IntegrationRow> = {}): IntegrationRow {
-  return { id: `builtin:std-${code}`, key: 'standard', type: 'standard', name: `Meaning of ${code}`, code, builtIn: true, icon: 'orivon', state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra }
+  const module = moduleOf(code)
+  return { id: `builtin:std-${code}`, ...(module === undefined ? {} : { module }), key: 'standard', type: 'standard', name: `Meaning of ${code}`, code, builtIn: true, icon: 'orivon', state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra }
 }
 
 const ROWS = [
@@ -230,7 +239,7 @@ describe('the group cards', () => {
   })
 
   it('is disabled for a group that has all of its codes on, and sends nothing when pressed', () => {
-    const { root, asked } = draw([row('NAMES_0_1'), row('BTC_0_1', { state: 'off' })])
+    const { root, asked } = draw([row('NAMES_0_1'), row('BTC_NET_0_1', { state: 'off' })])
     const names = all(cardOf(root, 'Names') as FakeNode, 'std-ga')[0] as FakeNode
     expect(disabled(names)).toBe(true)
     press(names)

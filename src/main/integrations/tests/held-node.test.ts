@@ -6,6 +6,7 @@ import { loadRowEntryId } from '../../../integrations/load-rows.js'
 import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_NODE_DECLARATION } from '../../../packages/ipfs/node/declaration.js'
 import { createBuiltinHealth } from '../builtin-health.js'
+import { createOwnConditions } from '../own-conditions.js'
 import type { HealthSources } from '../builtin-health.js'
 import { HELD_OFF_WORDS, heldOffWords } from '../held-node.js'
 import { installed, seeded } from './support.js'
@@ -54,7 +55,7 @@ describe('a node that stands Off for its reading row', () => {
 
   it('has a card on the Health view: needs setup, in the words that name the place to turn the row on', () => {
     const entries = off(off(world(), NODE_ID, 'IPFS_0_1'), NODE_ROW_ID, IPFS_RECORD)
-    const sources = { entries: () => entries, revocationOf: noRevocation, settings: { get: () => undefined }, onChange: () => () => {} } as unknown as HealthSources
+    const sources = { entries: () => entries, revocationOf: noRevocation, ownConditions: createOwnConditions(), waitWordsOf: () => undefined, onChange: () => () => {} } as unknown as HealthSources
     const health = createBuiltinHealth(sources)
     expect(health.healthOf(node(entries))).toEqual({ status: 'needs-setup', reason: HELD_OFF_WORDS, heldOff: true })
     const back = off(world(), NODE_ID, 'IPFS_0_1')

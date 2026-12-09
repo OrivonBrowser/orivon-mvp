@@ -56,7 +56,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'web3-score', label: 'Scores', blurb: 'Web3 Score providers judge sites. Their verdicts are the shields you see beside an address.' },
   { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries a site only once you send the site through it, with the tunnel button in the address bar. The default tunnel is the one that carries everything with no choice of its own, but only while all of Orivon\'s traffic goes through a tunnel (Settings > Tunnels). Make default here sets it, as the Default tunnel choice in Settings > Tunnels does.' },
   { type: 'catalogue', label: 'Catalogue', blurb: 'Catalogues suggest sites and apps to open. Every one that is on is read.' },
-  { type: 'search', label: 'Search', blurb: 'What you type in the address bar that is not an address is searched on the Web3 (sites on IPFS with ENS names) or on the Web2 (ordinary search engines). Each has its own engine.' },
+  { type: 'search', label: 'Search', blurb: 'What you type in the address bar that is not an address is searched on the Web3 (sites with Web3 names) or on the Web2 (ordinary search engines). Each has its own engine.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
   { type: 'protocol', label: 'Protocols', blurb: 'Protocols open the addresses of a scheme, such as web3://, and serve its pages. One opens each scheme.' },

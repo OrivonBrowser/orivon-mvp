@@ -15,7 +15,7 @@ import { BITCOIN_USES } from './facilitator-uses.js'
 import type { BoltzSwapStore } from './swap-store.js'
 
 /** The row the registry lists for the built-in Boltz facilitator. */
-export const boltzRow = (): NewBuiltIn => ({ builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, name: BOLTZ_NAME, uses: [...BITCOIN_USES, { code: 'BOLTZ_NET_0_1' }], installedAt: 0 })
+export const boltzRow = (): NewBuiltIn => ({ builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, name: BOLTZ_NAME, icon: 'boltz', uses: [...BITCOIN_USES, { code: 'BOLTZ_NET_0_1' }], installedAt: 0 })
 
 /** How long the wallet has to give a refund key; it asks nobody. */
 const KEY_READ_MS = 15_000

@@ -4,6 +4,8 @@ import type { HostedCondition } from '../../../../integrations/lifetime.js'
 import type { IntegrationEntry } from '../../../../integrations/registry-model.js'
 import { createBuiltinHealth } from '../../../../main/integrations/builtin-health.js'
 import type { HealthSources } from '../../../../main/integrations/builtin-health.js'
+import { createOwnConditions } from '../../../../main/integrations/own-conditions.js'
+import { officialWaitWords } from '../../../../main/integrations/tests/official-wait-words.test-helpers.js'
 import { installed, seeded } from '../../../../main/integrations/tests/support.js'
 
 const ETHEREUM = 'ETH_NET_0_1_READONLY'
@@ -22,8 +24,8 @@ const world = (): World => ({ providers: new Set(), hosted: new Map(), entries: 
 
 function healthOf (w: World): () => ReturnType<ReturnType<typeof createBuiltinHealth>['healthOf']> {
   const sources: HealthSources = {
-    settings: { get: () => undefined },
-    nym: { state: () => ({ state: 'idle' }) },
+    ownConditions: createOwnConditions(),
+    waitWordsOf: officialWaitWords,
     entries: () => w.entries,
     revocationOf: () => undefined,
     hasProvider: (code) => w.providers.has(code),

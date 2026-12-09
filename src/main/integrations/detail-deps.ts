@@ -1,7 +1,5 @@
 // The part of the integrations domain's dependencies that comes from the running browser: what an integration's own page
 // reads, and the nodes it can restart. Absent while the standards have not started, and the page then has no detail to show.
-import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
-import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
@@ -11,6 +9,7 @@ import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
 import { isListedOrigin } from './listed-origins.js'
 import { defaultHealth } from './page-rows.js'
+import { rowActionsOf } from './row-actions.js'
 import { holdersFactsOf } from './standard-holders.js'
 import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
 
@@ -60,8 +59,9 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       serves: (entry) => ctx.integrationHealth?.serves(entry) ?? true,
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
-      restarts: new Map(),
-      clears: new Map([[AGENT_ROW_ID, async () => { await clearBuiltinAgentData(ctx) }]])
+      // What a service that runs a row registered for it, read at each ask: a service may start after the pages.
+      restarts: rowActionsOf(ctx).restarts(() => ctx.integrations?.entries() ?? []),
+      clears: rowActionsOf(ctx).clears(() => ctx.integrations?.entries() ?? [])
     })
   }
 }

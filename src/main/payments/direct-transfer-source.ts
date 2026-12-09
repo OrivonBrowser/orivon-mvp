@@ -4,13 +4,14 @@
 import { directSupportedAssets } from '../../payments/assets.js'
 import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID, DIRECT_TRANSFER_NAME } from '../../payments/facilitators/direct-transfer.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { ORIVON_MARK } from '../integrations/builtins/marks.js'
 import type { FacilitatorSource } from './facilitator-registry.js'
 import { PAYMENT_KEY } from './facilitator-registry.js'
 import { asFamily, BITCOIN_USES, ETHEREUM_USES } from './facilitator-uses.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
 
 /** The row the registry lists for the built-in direct transfer. */
-export const directTransferRow = (): NewBuiltIn => ({ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, name: DIRECT_TRANSFER_NAME, uses: [...asFamily('ethereum', ETHEREUM_USES), ...asFamily('bitcoin', BITCOIN_USES)], installedAt: 0 })
+export const directTransferRow = (): NewBuiltIn => ({ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, name: DIRECT_TRANSFER_NAME, icon: ORIVON_MARK, uses: [...asFamily('ethereum', ETHEREUM_USES), ...asFamily('bitcoin', BITCOIN_USES)], installedAt: 0 })
 
 export interface DirectTransferSourceDeps {
   readonly now: () => number
