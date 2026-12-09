@@ -8,7 +8,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-provider.test.ts
 import { getAddress, parseTransaction, recoverMessageAddress, recoverTransactionAddress } from 'viem'
-import type { Hex } from 'viem'
+import type { Hex, TransactionSerializedLegacy } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
@@ -240,7 +240,7 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   const raw = rpc.sends[before] as `0x${string}`
   expect(rpc.sends).toHaveLength(before + 1)
   expect((sent as { result: string }).result).toBe(hashOfRaw(raw))
-  expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(ADDRESS)
+  expect(await recoverTransactionAddress({ serializedTransaction: raw as TransactionSerializedLegacy })).toBe(ADDRESS)
   // What the installed Crypto's one rule makes of a call that names no gas, nonce or fee: the chain fixture's latest block has no base fee, so the transaction is a legacy one at the node's gas price
   // (1 gwei), with the node's estimate of gas (21,000) and the node's next nonce.
   expect(parseTransaction(raw)).toMatchObject({ type: 'legacy', chainId: 1, to: RECIPIENT, value: 10n ** 18n, gas: 21_000n, gasPrice: 1_000_000_000n, nonce: Number(BigInt(NONCE)) })

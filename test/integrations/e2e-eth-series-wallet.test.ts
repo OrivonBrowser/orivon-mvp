@@ -6,6 +6,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series-wallet.test.ts
 import { parseTransaction } from 'viem'
+import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pressKey } from '../support/e2e-helpers.js'
@@ -92,7 +93,7 @@ it('shows a series being sent at the step it is at, with Stop; Stop reads stoppi
   expect(going[0]).toEqual({ status: 'sending', site: hostOf(where), now: 'Sending step 2 of 3.', then: 'It is sent and waiting to be in a block.', stop: true })
   expect(chain.sent.length - before).toBe(2)
   // The fee of a step is the installed Crypto's one rule, which the fees paid below follow: the chain has no base fee, so a step is a legacy transaction at the node's gas price (1 gwei), with the gas the site named.
-  expect(chain.sent.slice(before).map((sent) => parseTransaction(sent.raw))).toMatchObject([{ type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }, { type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }])
+  expect(chain.sent.slice(before).map((sent) => parseTransaction(sent.raw as Hex))).toMatchObject([{ type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }, { type: 'legacy', gasPrice: 1_000_000_000n, gas: 21_000n }])
 
   // A Stop that names a series main never gave the page stops nothing.
   expect(await popover.evaluate(async (id) => await (window as unknown as { orivonWallet: { stopSeries: (series: string) => Promise<unknown> } }).orivonWallet.stopSeries(id), '00000000-0000-4000-8000-000000000000')).toMatchObject({ state: 'series' })
