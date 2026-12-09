@@ -3,7 +3,7 @@ import { decodeFunctionData, encodeErrorResult, encodeFunctionData, encodeFuncti
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { HELIOS, ResolutionError } from '../../../../protocols/resolution/records.js'
-import { heliosEntry, heliosOnly } from '../../../../protocols/verifier-host/helios-entry.js'
+import { heliosEntry, heliosOnly } from './node-entries.test-helpers.js'
 import type { Eip1193Provider, EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../../protocols/resolution/offchain-words.js'
 import { MAX_PAY_TO_CCIP_QUERIES, RECORD_NOT_AN_ACCOUNT, readNamePayTo } from '../pay-to.js'

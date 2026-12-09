@@ -1,10 +1,10 @@
-// The host's way to an Ethereum node or an installed name resolver that only main can reach: a call is a message with an id, and the
+// The host's way to an installed name resolver, which only main can reach: a call is a message with an id, and the
 // answer is main's `code-reply`. A reply that never comes is the failure to expect, so every call has a deadline here as well as in
-// main, and a caller that gives up tells main to stop (`code-cancel`). One asker serves every kind of call, so ids never repeat.
+// main, and a caller that gives up tells main to stop (`code-cancel`). One asker serves every call, so ids never repeat.
 
 import { USE_LIMITS } from '../../contracts/index.js'
 import type { StepReport } from '../resolution/progress.js'
-import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_CODE_CALL_MS } from './protocol.js'
+import { CODE_CALL_FAILURES, MAX_CODE_CALL_MS } from './protocol.js'
 import type { CodeCallFailure, FromHost, ToHost, TunnelRoute } from './protocol.js'
 
 type CalledCode = Extract<FromHost, { type: 'code-call' }>['code']
@@ -33,11 +33,11 @@ export class NodeCallFailed extends Error {
 }
 
 export interface NodeCall {
-  /** The code called: the read-only Ethereum code when absent. */
-  readonly code?: CalledCode
+  /** The names code the resolver is asked over. */
+  readonly code: CalledCode
   readonly fn: string
   readonly args: readonly unknown[]
-  /** The handle main gave the node or the resolver. */
+  /** The handle main gave the resolver. */
   readonly provider: string
   /** Whom the call serves: "load of bisq.eth". */
   readonly onBehalfOf: string
@@ -123,7 +123,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
         function start (): void {
           waiting = false
           pending.set(id, { place, until: askedAt + deadlineMs, report: call.report, proof: call.proof, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
-          post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
+          post({ type: 'code-call', id, code: call.code, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
         }
         timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })

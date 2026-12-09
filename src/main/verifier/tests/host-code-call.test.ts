@@ -7,18 +7,17 @@ import { routeDomains, routeNothing } from '../../../protocols/tests/name-router
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
-const call = { type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'a1b2c3' }
+const call = { type: 'code-call', id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['vitalik.eth'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'a1b2c3' }
 
 describe('isFromHost code-call', () => {
-  it.each([
-    ['a read of the latest block', call],
-    ['a call with a transaction and options', { ...call, fn: 'call', args: [{ to: '0x0000000000000000000000000000000000000001', data: new Uint8Array([1, 2]) }, '0x10', { ccipRead: true }] }],
-    ['no arguments', { ...call, fn: 'chainId', args: [] }]
-  ])('accepts %s', (_what, message) => {
-    expect(isFromHost(message)).toBe(true)
+  it('accepts a resolve of one name', () => {
+    expect(isFromHost(call)).toBe(true)
   })
 
   it.each([
+    ['a read of the latest block over the Ethereum read-only code, which the host may no longer ask', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
+    ['a call with a transaction and options over the Ethereum read-only code', { code: 'ETH_NET_0_1_READONLY', fn: 'call', args: [{ to: '0x0000000000000000000000000000000000000001', data: new Uint8Array([1, 2]) }, '0x10', { ccipRead: true }] }],
+    ['no arguments over the Ethereum read-only code', { code: 'ETH_NET_0_1_READONLY', fn: 'chainId', args: [] }],
     ['another code', { code: 'ETH_NET_0_1' }],
     ['a code that sends', { code: 'ETH_NET_0_1_BROADCAST' }],
     ['a function name that is not a name', { fn: 'get Block' }],
@@ -35,9 +34,9 @@ describe('isFromHost code-call', () => {
     ['a fractional deadline', { deadlineMs: 1.5 }],
     ['a deadline past a minute', { deadlineMs: 60_001 }],
     ['a party that is not a load', { onBehalfOf: 'the browser' }],
-    ['a node named by a long id', { provider: 'https://example.org#node' }],
-    ['a node named in capitals', { provider: 'ABC' }],
-    ['a node named with nothing', { provider: '' }],
+    ['a provider named by a long id', { provider: 'https://example.org#node' }],
+    ['a provider named in capitals', { provider: 'ABC' }],
+    ['a provider named with nothing', { provider: '' }],
     ['an id that is negative', { id: -1 }]
   ])('refuses %s', (_what, change) => {
     expect(isFromHost({ ...call, ...change })).toBe(false)

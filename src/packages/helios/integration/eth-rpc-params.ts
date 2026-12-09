@@ -2,8 +2,8 @@
 // must have. `answerEthRpc` refuses anything else before it asks the light client: another method that writes, one that names
 // a block the client cannot prove, or a parameter large enough to be a request in its own right.
 
-import { HEX_BLOCK_NUMBER } from '../../../protocols/verifier-host/lookup-following.js'
-import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from '../../../protocols/verifier-host/protocol.js'
+import { HEX_BLOCK_NUMBER } from './lookup-following.js'
+import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from './eth-vocabulary.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../../main/standards/page-words.js'
 
 export { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS }

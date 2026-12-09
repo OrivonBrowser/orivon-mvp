@@ -435,8 +435,8 @@ describe('the verifier subsystem', () => {
     })
   })
 
-  // A `.eth` name is read through the Ethereum nodes of the person's order, so the host serves one only while a node is in it; with no standards there is none
-  // (`ethereum-nodes.test.ts` lists the nodes; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
+  // A `.eth` name is read through the providers a name resolver's reads go through, so the host serves one only while a provider answers them; with no standards there is none
+  // (`provider-handles.test.ts` holds that check; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
   it('serves no .eth name of its own while no Ethereum node is in the order', async () => {
     const { access } = await launch()
     expect(access.verifierServesName('vitalik.eth')).toBe(false)

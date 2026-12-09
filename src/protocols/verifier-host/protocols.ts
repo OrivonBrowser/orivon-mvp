@@ -4,8 +4,6 @@
 
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
-import { createEthNodes } from './eth-nodes.js'
-import type { EthNodes } from './eth-nodes.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { dnslinkRecords, resolveDnslink } from '../ipfs/dnslink.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
@@ -132,7 +130,7 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 }
 
 /** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
-export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, _controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, _ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, _nodes?: NodeLinks, _controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),

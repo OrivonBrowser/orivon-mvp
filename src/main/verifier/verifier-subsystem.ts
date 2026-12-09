@@ -49,7 +49,6 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
-import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
@@ -109,9 +108,6 @@ const hostAsks = createHostAsks({
 
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
 const { followFound, ...addressInputs } = followAddressFeeds((message) => { supervisor?.send(message) })
-
-/** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
-export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
@@ -239,7 +235,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
-  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf } })
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.providerHandles.rowOf } })
   askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
@@ -268,17 +264,16 @@ const hostConfigInputs: HostConfigInputs = {
   installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
-  ethProviders: () => hostAsks.ethereumNodes.entries(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   ...addressInputs,
   store: verifierStore,
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.providerHandles.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
-/** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by (what a proving node named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
-export const { ethereumNodes: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
+/** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
+export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
 
 const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
@@ -348,7 +343,6 @@ export const verifierSubsystem: Subsystem = {
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
     installSwarmNodeKey(ctx.privateSession)
     hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
-    hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
@@ -427,8 +421,8 @@ export const verifierSubsystem: Subsystem = {
     provideVerifierAccess({
       start: () => { startHost() },
       ready: async () => { await listeningGate.whenSettled() },
-      // A `.eth` name is read through the Ethereum nodes of the person's order, so one is served while a node is in it.
-      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || (hostConfigInputs.ethProviders()?.length ?? 0) > 0
+      // A `.eth` name is read through the providers a name resolver's reads go through, so one is served while a provider answers them.
+      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || hostAsks.providerHandles.serving()
     })
     exposeVerifierStart(() => { startHost() }, () => { host.idle() })
     app.on('will-quit', () => {

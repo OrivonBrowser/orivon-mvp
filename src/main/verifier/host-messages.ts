@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -322,17 +322,16 @@ const isCallLane = (value: unknown): boolean => value === undefined || value ===
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
 /**
- * A call to an Ethereum node (the one read-only code, a function name) or to an installed name resolver (`resolve` of one name over a names code, within a
- * deadline of its own bound), by the handle main gave it and for a load, with a deadline the host may not stretch.
+ * A call to an installed name resolver (`resolve` of one name over a names code, within a deadline of its own bound), by the handle main gave it and for a load,
+ * with a deadline the host may not stretch. A call over any other code is none the host may make.
  */
 function isCodeCall (message: Record<string, unknown>): boolean {
   const { args, deadlineMs, code } = message
-  const resolver = (NAMES_CODES as readonly unknown[]).includes(code)
-  return isCount(message['id']) && (code === ETH_READONLY_CODE || resolver) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
+  return isCount(message['id']) && (NAMES_CODES as readonly unknown[]).includes(code) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
     Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
-    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) && (resolver || message['route'] === undefined) && isCallRoute(message['route']) &&
-    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
-    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider']) &&
+    message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]) && isCallRoute(message['route']) &&
+    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider']) &&
     isProgressAsk(message['progress']) && isCallLane(message['lane'])
 }
 
@@ -380,7 +379,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'load-progress': return isLoadProgress(message)
-    case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
+    case 'code-wait': return isCount(message['id']) && (NAMES_CODES as readonly unknown[]).includes(message['code']) && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'code-call': return isCodeCall(message)
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)

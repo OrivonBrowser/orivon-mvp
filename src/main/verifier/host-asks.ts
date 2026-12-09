@@ -1,9 +1,9 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
-// which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
+// which the call tracker records as the calls they stand for, the calls to the installed name resolvers that only
 // main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
-import type { EthNodeState, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import type { StandardsService } from '../standards/standards-service.js'
@@ -11,12 +11,12 @@ import { createCodeCallAnswerer } from './code-call-answerer.js'
 import type { CodeCall } from './code-call-answerer.js'
 import { createCodeWaits } from './code-waits.js'
 import type { CodeWait } from './code-waits.js'
-import { createEthereumNodes } from './ethereum-nodes.js'
-import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
 import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
+import { createProviderHandles } from './provider-handles.js'
+import type { ProviderHandles } from './provider-handles.js'
 import { isListedOrigin } from '../integrations/listed-origins.js'
 import type { ListedNames } from '../integrations/listed-origins.js'
 import type { NameResolvers } from './name-resolvers.js'
@@ -79,14 +79,12 @@ export interface HostAsks {
     readerWord: (id: number, row: string) => void
     addressLookup: (id: number, host: string) => void
   }
-  /** The Ethereum nodes the host reads names through, in the person's order. */
-  readonly ethereumNodes: EthereumNodes
+  /** The handles the host knows the providers by that a name resolver's reads went through, and the registry row behind each. */
+  readonly providerHandles: ProviderHandles
   /** The installed name resolvers the host asks, in the person's order. */
   readonly nameResolvers: NameResolvers
   /** The standards service of the process, once it exists. */
   standardsFrom: (standards: () => StandardsService | undefined) => void
-  /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
-  nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
   /** The registry of integrations the groups of name resolvers are read from, once it exists, and the build's list of the packages it carries (`listed`): what tells a name resolver of the build's own from one a person or a site installed (`isListedOrigin`). */
   integrationsFrom: (source: () => NameRouterSource | undefined, listed?: () => ListedNames | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
@@ -98,6 +96,9 @@ export interface HostAsks {
   hostGone: () => void
 }
 
+/** The codes a name resolver's reads go through: the providers of these are the ones a handle in a reply's `provedBy` stands for. */
+const READ_THROUGH_CODES: readonly string[] = ['ETH_NET_0_1']
+
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
   const { mountSpace, partitionSalt, inFlight } = options
@@ -105,18 +106,10 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let sourceOf: SourceOf = () => undefined
   let protocolProviderOf: ProtocolProviderOf = () => undefined
   let protocolRowOf: ProtocolRowOf = () => undefined
-  let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
   let integrations: () => NameRouterSource | undefined = () => undefined
   let listed: () => ListedNames | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
-  const ethereumNodes = createEthereumNodes({
-    standards: () => {
-      const service = standards()
-      return service === undefined ? undefined : { providers: service.providers, groupsOf: (code) => service.view.groupsFor(code) }
-    },
-    send: (providers) => { send({ type: 'eth-providers', providers }) },
-    stateOf: (id) => nodeState(id)
-  })
+  const providerHandles = createProviderHandles({ providers: () => standards()?.providers, codes: READ_THROUGH_CODES })
   const toldRows = new Set<string>()
   const nameResolvers = createNameResolvers({
     // The groups the name router holds, read from the same registry and the same list of resolvers not added, so the host asks the rows in the order the router decided a path from, and a namespace the router keeps closed is closed for the host too.
@@ -129,7 +122,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   // What main named to the host as the providers a resolver's reads went through: the host's later word of them is held to it.
   const readers = createRepliedReaders()
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, handleOf: ethereumNodes.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send, replied: readers.note })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, resolverOf: nameResolvers.routeOf, handleOf: providerHandles.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send, replied: readers.note })
   let generation = 0
   // The space a page load hands an integration is the browser's stamp of the page's site, and the sender is told it with its site before the integration is asked.
   const handing = {
@@ -163,7 +156,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   // The row lets go of the mounts made in a space the browser retires; the answerer lets go of them with it, so a read of one is told that nobody holds it and the host mounts the address again.
   retiredSpaces.watch((spaces) => { protocols.retired(spaces) })
   return {
-    ethereumNodes,
+    providerHandles,
     nameResolvers,
     events: (reply) => ({
       integrationNames: nameResolvers.names,
@@ -204,7 +197,6 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       }
     }),
     standardsFrom: (found) => { standards = found },
-    nodeStateFrom: (found) => { nodeState = found },
     integrationsFrom: (found, names) => { integrations = found; if (names !== undefined) listed = names },
     sourcesFrom: (found) => { sourceOf = found },
     protocolRowsFrom: (found, rowOf) => { protocolProviderOf = found; protocolRowOf = rowOf ?? (() => undefined) },

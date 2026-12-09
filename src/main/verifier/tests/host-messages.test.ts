@@ -40,14 +40,19 @@ describe('isFromHost source-held for a page of a claimed scheme', () => {
 })
 
 describe('isFromHost code-wait', () => {
-  const wait = { type: 'code-wait', id: 3, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' }
+  const wait = { type: 'code-wait', id: 3, code: 'NAMES_0_1', onBehalfOf: 'load of bisq.eth', state: 'start' }
 
   it.each(['start', 'end'])('accepts a %s', (state) => {
     expect(isFromHost({ ...wait, state })).toBe(true)
   })
 
+  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('accepts a wait on the names code %s', (code) => {
+    expect(isFromHost({ ...wait, code })).toBe(true)
+  })
+
   it.each([
     ['a code the host does not wait on', { code: 'IPFS_0_1' }],
+    ['the Ethereum read-only code, which the host no longer waits on', { code: 'ETH_NET_0_1_READONLY' }],
     ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
     ['a fetch for a host with a capital or a slash', { onBehalfOf: 'fetch for Evil.example/x' }],
     ['a fetch for no host', { onBehalfOf: 'fetch for ' }],
@@ -66,12 +71,18 @@ describe('isFromHost code-wait', () => {
 })
 
 describe('isFromHost code-call, for the lane a call serves', () => {
-  const call = { type: 'code-call', id: 3, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'a1b2c3' }
+  const call = { type: 'code-call', id: 3, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'a1b2c3' }
 
   it('accepts a call with no lane, as it always was, and a call in the page lane', () => {
     expect(isFromHost(call)).toBe(true)
     expect(isFromHost({ ...call, lane: 'page' })).toBe(true)
-    expect(isFromHost({ ...call, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], onBehalfOf: 'load of site.fixturens', lane: 'page', deadlineMs: 5_000 })).toBe(true)
+  })
+
+  it('refuses a call over the Ethereum read-only code, with the handle of a node or of a resolver, in the page lane or out of it', () => {
+    const read = { ...call, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth' }
+    expect(isFromHost(read)).toBe(false)
+    expect(isFromHost({ ...read, lane: 'page' })).toBe(false)
+    expect(isFromHost({ ...read, provider: 'r1' })).toBe(false)
   })
 
   it.each([

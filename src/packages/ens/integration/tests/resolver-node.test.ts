@@ -6,11 +6,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { HELIOS, ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createEnsResolver, UNIVERSAL_RESOLVER } from '../resolver.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
-import { heliosEntry } from '../../../../protocols/verifier-host/helios-entry.js'
-import { ethNodeProvider } from '../../../../protocols/verifier-host/eth-node-provider.js'
-import { createNodeAsker } from '../../../../protocols/verifier-host/node-asker.js'
-import type { FromHost } from '../../../../protocols/verifier-host/protocol.js'
-import { USE_LIMITS } from '../../../../contracts/index.js'
+import { heliosEntry } from './node-entries.test-helpers.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 
 // The path of a node that follows offchain lookups itself (an installed node, reached through main): the resolver asks it not to for
@@ -163,35 +159,6 @@ describe('the ENS resolver, reading through a node that follows offchain lookups
     stopped.abort()
     await expect(createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('plain.eth', stopped.signal)).rejects.toBeDefined()
     expect(dRPC.asked).toEqual([])
-  })
-
-  it('keeps the calls two offchain names put to one node under the limit main holds a code to, and both read the node\'s records', async () => {
-    let open = 0
-    let most = 0
-    const hexBytes = (hex: Hex): Uint8Array => Uint8Array.from(Buffer.from(hex.slice(2), 'hex'))
-    const asker = createNodeAsker((message: FromHost) => {
-      if (message.type !== 'code-call') return
-      open++
-      most = Math.max(most, open)
-      setTimeout(() => {
-        open--
-        if (message.fn === 'getBlock') { asker.reply({ type: 'code-reply', id: message.id, ok: true, value: { number: Number(BLOCK) } }); return }
-        const [transaction, , options] = message.args as [{ data: Uint8Array }, string, { ccipRead: boolean }]
-        const data = `0x${Buffer.from(transaction.data).toString('hex')}` as Hex
-        const { args } = decodeFunctionData({ abi: universalResolverAbi, data })
-        try {
-          asker.reply({ type: 'code-reply', id: message.id, ok: true, value: { data: hexBytes(offchainAnswers((args as readonly [Hex, Hex, readonly string[]])[1], options.ccipRead)) } })
-        } catch (error) {
-          asker.reply({ type: 'code-reply', id: message.id, ok: true, value: { offchainLookup: hexBytes((error as { data: Hex }).data) } })
-        }
-      }, 5)
-    })
-    const entry = installed(ethNodeProvider({ handle: 'n1', name: 'dRPC', onBehalfOf: 'load of a.eth' }, asker))
-    const resolver = createEnsResolver({ ethNet: () => [entry] })
-    const names = await Promise.all(['a.eth', 'b.eth', 'c.eth', 'd.eth'].map(async (name) => await resolver.resolve(name)))
-    expect(names.every((records) => records[0]?.type === 'contenthash')).toBe(true)
-    expect(most).toBeLessThanOrEqual(USE_LIMITS.inFlightPerCode)
-    expect(most).toBeGreaterThan(4)
   })
 })
 

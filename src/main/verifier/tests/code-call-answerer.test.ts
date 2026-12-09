@@ -6,7 +6,6 @@ import { createCodeCallAnswerer, MAX_OPEN_CODE_CALLS, PAGE_LANE_OPEN_ROOM } from
 import type { CodeCall } from '../code-call-answerer.js'
 import type { NamesRoute } from '../name-resolvers.js'
 
-const NODE_ID = 'https://nodes.example#node'
 const RESOLVERS: Record<string, NamesRoute> = {
   r1: { provider: 'integration:https://fixture.example#names', namespace: '.fixturens', code: 'NAMES_0_1' },
   r2: { provider: 'integration:https://other.example#names', namespace: '.eth', code: 'NAMES_0_1' },
@@ -17,7 +16,8 @@ const RESOLVERS: Record<string, NamesRoute> = {
 /** The namespaces that have a group of their own in the list last handed to the host: a name of one is never the row of `*`'s to answer. */
 const GROUPED = ['.fixturens', '.eth', '.addr']
 
-const call = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1', ...change })
+/** The call every test starts from: `resolve` of a `.eth` name over the code its row was listed under, for the load of that name. */
+const call = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['vitalik.eth'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'r2', ...change })
 
 type Reply = Extract<ToHost, { type: 'code-reply' }>
 
@@ -26,7 +26,6 @@ function setup (callInternal: (...args: unknown[]) => Promise<unknown> = async (
   const router = { callInternal: vi.fn(callInternal) }
   const answerer = createCodeCallAnswerer({
     router: () => router as never,
-    providerOf: (handle) => handle === 'h1' ? NODE_ID : undefined,
     resolverOf: (handle) => RESOLVERS[handle],
     handleOf: (provider) => `n${String(provider.length)}`,
     hasGroup: (namespace) => GROUPED.includes(namespace),
@@ -43,46 +42,26 @@ const OTHER_CALLS = MAX_OPEN_CODE_CALLS - PAGE_LANE_OPEN_ROOM
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-describe('the answerer of the verifier host\'s calls to an Ethereum node', () => {
-  it('asks the node named by the handle, as the verifier, for the load, and sends back what it said', async () => {
-    const { answerer, router, replies } = setup()
-    answerer.answer(call())
-    await settled()
-    expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'ETH_NET_0_1_READONLY', 'getBlock', ['latest'], expect.objectContaining({ onBehalfOf: 'load of vitalik.eth', provider: NODE_ID }))
-    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { number: 5 } }])
-  })
-
-  it('asks a node with proof, and sends back what the node said of its answer beside the value', async () => {
-    const { answerer, router, replies } = setup(async () => ({ value: { number: 5 }, proven: true, block: 41 }))
-    answerer.answer(call())
-    await settled()
-    expect(router.callInternal.mock.calls[0]?.[4]).toMatchObject({ proof: 'with' })
-    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { number: 5 }, proven: true, block: 41 }])
-  })
-
-  it('sends no proof for a node that proved nothing, and asks a resolver none', async () => {
-    const unproven = setup(async () => ({ value: 7, proven: false }))
-    unproven.answerer.answer(call())
-    await settled()
-    expect(unproven.replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: 7 }])
+describe('the answerer of the verifier host\'s calls', () => {
+  it('asks a resolver no proof, and sends its value as it is, whatever shape the value has', async () => {
     const resolver = setup(async () => ({ value: 'x', proven: true }))
-    resolver.answerer.answer(call({ code: 'NAMES_0_1', fn: 'resolve', args: ['a.fixturens'], provider: 'r1', onBehalfOf: 'load of a.fixturens' }))
+    resolver.answerer.answer(call())
     await settled()
     expect(resolver.router.callInternal.mock.calls[0]?.[4]).not.toHaveProperty('proof')
     expect(resolver.replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { value: 'x', proven: true } }])
   })
 
-  it('never lets the router walk on to another node: the call names exactly one provider', async () => {
+  it('never lets the router walk on to another provider: the call names exactly one', async () => {
     const { answerer, router } = setup()
     answerer.answer(call())
     await settled()
     const options = router.callInternal.mock.calls[0]?.[4] as { provider?: string }
-    expect(options.provider).toBe(NODE_ID)
+    expect(options.provider).toBe(RESOLVERS['r2']?.provider)
   })
 
   it.each([
     ['a handle main did not give', { provider: 'zz' }],
-    ['a node that the last list no longer holds, whose handle was given before', { provider: 'hb' }]
+    ['a resolver that the last list no longer holds, whose handle was given before', { provider: 'hb' }]
   ])('refuses %s as invalid and asks nobody', async (_what, change) => {
     const { answerer, router, replies } = setup()
     answerer.answer(call(change))
@@ -92,6 +71,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
   })
 
   it.each([
+    ['the Ethereum read-only code, which the host may no longer ask, whatever the handle and the function', { code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'] }],
     ['another code', { code: 'ETH_NET_0_1' }],
     ['a party that is not a load', { onBehalfOf: 'the browser' }]
   ])('refuses %s as denied', async (_what, change) => {
@@ -104,7 +84,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
 
   it('answers unavailable while the standards do not exist yet', async () => {
     const replies: Reply[] = []
-    const answerer = createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: () => undefined, handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { replies.push(message) } })
+    const answerer = createCodeCallAnswerer({ router: () => undefined, resolverOf: (handle) => RESOLVERS[handle], handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { replies.push(message) } })
     answerer.answer(call())
     await settled()
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
@@ -190,7 +170,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
   it('ignores a second call that reuses the id of one still open', async () => {
     const { answerer, router } = setup(async () => await new Promise(() => {}))
     answerer.answer(call())
-    answerer.answer(call({ fn: 'chainId', args: [] }))
+    answerer.answer(call({ args: ['other.eth'], onBehalfOf: 'load of other.eth' }))
     await settled()
     expect(router.callInternal).toHaveBeenCalledTimes(1)
   })
@@ -291,12 +271,12 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
 
   it('refuses the handle of a resolver for a read of an Ethereum node, and answers unavailable while the standards do not exist', async () => {
     const { answerer, router, replies } = setup()
-    answerer.answer(call({ provider: 'r1' }))
+    answerer.answer(call({ code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], provider: 'r1' } as unknown as Partial<CodeCall>))
     await settled()
     expect(router.callInternal).not.toHaveBeenCalled()
-    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'invalid' }])
+    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'denied' }])
     const later: Reply[] = []
-    createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: (handle) => RESOLVERS[handle], handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { later.push(message) } }).answer(named())
+    createCodeCallAnswerer({ router: () => undefined, resolverOf: (handle) => RESOLVERS[handle], handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { later.push(message) } }).answer(named())
     expect(later).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
   })
 
@@ -308,7 +288,7 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     expect(JSON.stringify(replies)).not.toContain('secret')
   })
 
-  it('counts its calls against the same places as the calls to a node, and stops with the host', async () => {
+  it('counts its calls against the same places as the calls to any other resolver, and stops with the host', async () => {
     const seen: AbortSignal[] = []
     const { answerer, replies } = setup(async (...args) => await new Promise(() => { seen.push((args[4] as { signal: AbortSignal }).signal) }))
     for (let id = 1; id < OTHER_CALLS; id++) answerer.answer(named({ id }))

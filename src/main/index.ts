@@ -60,7 +60,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, ethereumNodesChanged, installedNodesChanged, ipfsSettingsChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsRouterWay, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, installedNodesChanged, ipfsSettingsChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsRouterWay, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
@@ -298,9 +298,7 @@ export function boot (runtime: Runtime): void {
     installPasswordsCode(ctx, shell.passwords)
     // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
     const paymentLinks = installWalletPayments(ctx, shell)
-    // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
-    ctx.integrations?.onChange(ethereumNodesChanged)
-    ctx.integrationHealth?.onChange(ethereumNodesChanged)
+    // The verifier host reads names through the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     followNameResolvers(ctx.integrations)
     ctx.integrations?.onChange(installedNodesChanged)
     // A link of a scheme an app declares can open in that app, and one a row reads as a payment opens the sheet, once the windows that show it exist.

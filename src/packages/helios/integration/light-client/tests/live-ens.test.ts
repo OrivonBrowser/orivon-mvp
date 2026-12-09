@@ -5,12 +5,20 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createEnsResolver } from '../../../../ens/integration/resolver.js'
 import type { CcipRequest } from '../../../../../protocols/resolution/eth-call.js'
-import { lightClientOnly } from '../../../../../protocols/verifier-host/lookup-following.js'
+import { HELIOS } from '../../../../../protocols/resolution/records.js'
+import type { Eip1193Provider, EthNetSelection } from '../../../../../protocols/resolution/eth-net-selection.js'
+import { followingLookups } from '../../lookup-following.js'
 import { ETHEREUM_ENDPOINTS } from '../../endpoints.js'
 import { allowlisted, guardedCcipRequest } from '../../../../../protocols/verifier-host/egress.js'
 import { createDirectFetch } from '../../../../../protocols/verifier-host/direct-fetch.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../protocol.js'
+
+/** The selection whose only node is the light client, which proves every answer and follows the offchain lookups of the names it reads. */
+function lightClientOnly (provider: Eip1193Provider, ccipRequest: CcipRequest): EthNetSelection {
+  const entry = { id: HELIOS.id, name: HELIOS.provider, proven: HELIOS.proven, provider: followingLookups(provider, ccipRequest), followsOffchain: 'whole-call' as const }
+  return () => [entry]
+}
 
 /** The real answer for `host`, exactly as `guardedCcipRequest` will pin its dial to: this test hits real CCIP gateways, so a stub address would only ever fail to connect. */
 async function resolveHost (host: string): Promise<string[]> {

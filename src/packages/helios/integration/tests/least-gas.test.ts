@@ -2,7 +2,7 @@
 // the least limit it succeeds at, and what a full node (geth) answers. The search starts one gas above geth's lower bound, having tried the gas a run used, so it ends within a gas of geth.
 
 import { describe, expect, it } from 'vitest'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { MAX_TRIES, MAX_TX_GAS, failedInTheCall, leastGas } from '../least-gas.js'
 import type { LeastGasRequest } from '../least-gas.js'
 

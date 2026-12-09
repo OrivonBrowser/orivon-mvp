@@ -13,16 +13,16 @@ function setup () {
   return { asker, posted, calls }
 }
 
-const ask = { fn: 'getBlock', args: ['latest'], provider: 'n1', onBehalfOf: 'load of bisq.eth', deadlineMs: 5_000 }
+const ask = { code: 'NAMES_0_1' as const, fn: 'resolve', args: ['bisq.eth'], provider: 'r1', onBehalfOf: 'load of bisq.eth', deadlineMs: 5_000 }
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-describe('the host\'s asker of an Ethereum node main reaches', () => {
-  it('posts the call for the read-only code with its own id, and resolves with the value main answers', async () => {
+describe('the host\'s asker of a name resolver main reaches', () => {
+  it('posts the call for the code it names with its own id, and resolves with the value main answers', async () => {
     const { asker, calls } = setup()
     const pending = asker.ask(ask)
-    expect(calls()).toEqual([{ type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 5_000, onBehalfOf: 'load of bisq.eth', provider: 'n1' }])
+    expect(calls()).toEqual([{ type: 'code-call', id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['bisq.eth'], deadlineMs: 5_000, onBehalfOf: 'load of bisq.eth', provider: 'r1' }])
     asker.reply({ type: 'code-reply', id: 1, ok: true, value: { number: 7 } })
     await expect(pending).resolves.toEqual({ number: 7 })
   })
@@ -170,15 +170,15 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
   })
 })
 
-describe('the same asker, for a call to an installed name resolver', () => {
+describe('the same asker, for a call over another names code', () => {
   const resolve = { code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens', deadlineMs: 5_000 } as const
 
-  it('posts the call for the names code, and numbers it among the calls to a node', async () => {
+  it('posts the call for the names code it names, and numbers it among the calls before it', async () => {
     const { asker, calls } = setup()
-    const node = asker.ask(ask)
+    const node = asker.ask({ ...ask, code: 'NAMES_0_3' })
     const name = asker.ask(resolve)
     expect(calls()).toEqual([
-      expect.objectContaining({ id: 1, code: 'ETH_NET_0_1_READONLY' }),
+      expect.objectContaining({ id: 1, code: 'NAMES_0_3' }),
       { type: 'code-call', id: 2, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'r1' }
     ])
     asker.reply({ type: 'code-reply', id: 2, ok: true, value: { ownerDefault: null, records: [] } })

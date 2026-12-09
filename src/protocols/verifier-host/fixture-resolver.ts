@@ -12,13 +12,27 @@ import { parseReference, referenceCid } from '../swarm/reference.js'
 import { isPayableCoinType, recipientText } from '../resolution/coin-types.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../resolution/record-keys.js'
 import { parseTextRecord } from '../resolution/text-records.js'
-import { whileAskingEthereum } from './eth-wait.js'
 import { spellHost } from './host-spelling.js'
+import { NAMES_CODE } from './name-resolver-protocol.js'
 import type { FromHost } from './protocol.js'
 
-/** The fixture key that holds a name for this many milliseconds before it answers, with the wait on Ethereum reported meanwhile as a slow node's would be. */
+/** The fixture key that holds a name for this many milliseconds before it answers, with the wait on the names code reported meanwhile as a slow resolver's would be. */
 export const DELAY_KEY = 'delayMs'
 const MAX_DELAY_MS = 30_000
+
+let nextWaitId = 1
+
+/** Runs `work` with a wait on the names code reported around it, whether it answers or fails, so the shell shows it among the calls waiting now as it shows a slow resolver's. */
+async function whileAskingResolver<T> (post: (message: FromHost) => void, name: string, work: () => Promise<T>): Promise<T> {
+  const id = nextWaitId++
+  const onBehalfOf = `load of ${name}`
+  post({ type: 'code-wait', id, code: NAMES_CODE, onBehalfOf, state: 'start' })
+  try {
+    return await work()
+  } finally {
+    post({ type: 'code-wait', id, code: NAMES_CODE, onBehalfOf, state: 'end' })
+  }
+}
 
 /** The fixture key that names the account that controls the name (`name-owner`), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. A name that names one stands for a chain that proved its records too, so a read of who publishes a site is as proven as a chain's; any other fixture name's records are never proven. */
 export const OWNER_KEY = 'owner'
@@ -122,7 +136,7 @@ export interface FixtureSeam {
 
 /**
  * The seam over `names`. Throws on a malformed map, whatever the namespace of the entry: a test that names content it cannot load should fail loudly, not fall
- * through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
+ * through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on the names code around it.
  */
 export function createFixtureSeam (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}): FixtureSeam {
   const records = new Map<string, { readonly records: NameRecord[], readonly delayMs: number }>()
@@ -136,7 +150,7 @@ export function createFixtureSeam (names: Readonly<Record<string, FixtureRecords
     async resolve (name, signal = new AbortController().signal) {
       const held = records.get(name)
       if (held === undefined) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
-      if (held.delayMs > 0) await whileAskingEthereum(post, name, async () => { await pause(held.delayMs, signal) })
+      if (held.delayMs > 0) await whileAskingResolver(post, name, async () => { await pause(held.delayMs, signal) })
       return held.records
     }
   }

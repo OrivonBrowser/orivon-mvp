@@ -1,6 +1,6 @@
 // What the verifier host and main say to each other about the name resolvers: the codes a name is resolved through, the bounds
 // of the list and of a call, the shape of a row of a namespace's group as the host is told of it, and the message that changes the list. A call to a
-// resolver is a `code-call` (`eth-node-protocol.ts`) of one of these codes. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
+// resolver is a `code-call` (`code-call-protocol.ts`) of one of these codes. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
 import type { NameRowState } from '../name-router.js'
 import type { TunnelRoute } from './protocol.js'

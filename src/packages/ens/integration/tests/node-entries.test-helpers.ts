@@ -1,16 +1,14 @@
-// A call that reverts with an EIP-3668 OffchainLookup, followed to the gateway its contract names. It is what a page's `eth_call` and the
-// light client as a node of the person's order both do, and it is done at the node: the ENS resolver asks for the call to be followed and
-// never fetches a gateway itself, as it asks an installed node, which follows lookups itself through main.
+// The light client as the entries of a selection the ENS resolver's tests read through, with or without following the offchain lookups of the names it reads.
+// The follow is the one a light client does at its node (an `eth_call` told to follow
+// is followed to the gateway its contract names, every call of it pinned to one block); the resolver itself never fetches a gateway.
 
 import { createPublicClient, custom } from 'viem'
 import type { CallParameters, Hex } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
-import { causes, pinnedTo } from '../resolution/eth-call.js'
-import type { CcipRequest } from '../resolution/eth-call.js'
-import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
-import { heliosEntry } from './helios-entry.js'
-import type { EthNetEntry, EthNetSelection } from '../resolution/eth-net-selection.js'
-import { EgressRefused } from '../gateways/allowlisted-fetch.js'
+import { ResolutionError, HELIOS } from '../../../../protocols/resolution/records.js'
+import { causes, pinnedTo } from '../../../../protocols/resolution/eth-call.js'
+import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
+import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../../../../protocols/resolution/eth-net-selection.js'
+import { EgressRefused } from '../../../../protocols/gateways/allowlisted-fetch.js'
 
 /** A block number: a quantity of at most 64 bits, which no chain's blocks pass. */
 export const HEX_BLOCK_NUMBER = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
@@ -103,12 +101,23 @@ export function followingLookups (provider: Eip1193Provider, ccipRequest: CcipRe
   }
 }
 
-/** The light client in this process as a node of the person's order: it proves every answer, and follows an offchain lookup itself, as many as a call's `onLookup` allows. */
+/** The light client as an entry of the selection: it proves every answer, whichever provider is behind it. */
+export function heliosEntry (provider: Eip1193Provider): EthNetEntry {
+  return { id: HELIOS.id, name: HELIOS.provider, proven: HELIOS.proven, provider }
+}
+
+/** The selection of a browser whose only Ethereum node is the light client. */
+export function heliosOnly (provider: Eip1193Provider): EthNetSelection {
+  const entry = heliosEntry(provider)
+  return () => [entry]
+}
+
+/** The light client as an entry that follows an offchain lookup itself, as many as a call's `onLookup` allows. */
 export function lightClientEntry (provider: Eip1193Provider, ccipRequest: CcipRequest): EthNetEntry {
   return { ...heliosEntry(followingLookups(provider, ccipRequest)), followsOffchain: 'whole-call' }
 }
 
-/** The selection of a browser whose only Ethereum node is the light client it runs, which follows the lookups of the names it reads. */
+/** The selection whose only node is the light client that follows the lookups of the names it reads. */
 export function lightClientOnly (provider: Eip1193Provider, ccipRequest: CcipRequest): EthNetSelection {
   const entry = lightClientEntry(provider, ccipRequest)
   return () => [entry]

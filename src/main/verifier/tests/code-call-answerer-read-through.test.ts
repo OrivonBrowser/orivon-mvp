@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_ETH_PROVIDERS } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_PROVIDER_HANDLES } from '../../../protocols/verifier-host/protocol.js'
 import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
 import { createCodeCallAnswerer } from '../code-call-answerer.js'
 import type { CodeCall } from '../code-call-answerer.js'
@@ -23,7 +23,6 @@ function setup (callInternal: (options: Options) => Promise<unknown>) {
   const router = { callInternal: vi.fn(async (...args: unknown[]) => await callInternal(args[4] as Options)) }
   const answerer = createCodeCallAnswerer({
     router: () => router as never,
-    providerOf: (handle) => handle === 'h1' ? NODE : undefined,
     resolverOf: (handle) => handle === 'r1' ? RESOLVER : undefined,
     handleOf,
     hasGroup: () => true,
@@ -62,11 +61,11 @@ describe('what the host is told of the nodes a name resolver\'s reads went throu
   })
 
   it('stays within the nodes a list may hold, the providers past it named as one nobody can name', async () => {
-    const { answerer, replies } = setup(async (options) => { for (let at = 0; at < MAX_ETH_PROVIDERS + 5; at++) options.readThrough?.(`integration:https://many.example#n${String(at)}`); return answer })
+    const { answerer, replies } = setup(async (options) => { for (let at = 0; at < MAX_PROVIDER_HANDLES + 5; at++) options.readThrough?.(`integration:https://many.example#n${String(at)}`); return answer })
     answerer.answer(resolve())
     await settled()
     const named = (replies[0] as Extract<Reply, { ok: true }>).provedBy ?? []
-    expect(named).toHaveLength(MAX_ETH_PROVIDERS)
+    expect(named).toHaveLength(MAX_PROVIDER_HANDLES)
     expect(named.at(-1)).toBe('nunnamed')
   })
 
@@ -79,13 +78,13 @@ describe('what the host is told of the nodes a name resolver\'s reads went throu
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
   })
 
-  it('is asked of the call to a resolver alone: a call to an Ethereum node carries no report', async () => {
+  it('is asked of the call to a resolver alone: a call over the Ethereum read-only code is refused, and no provider is asked for it', async () => {
     const seen: Options[] = []
     const { answerer, replies } = setup(async (options) => { seen.push(options); options.readThrough?.(NODE); return { value: 1, proven: true } })
-    answerer.answer(resolve({ code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], provider: 'h1', onBehalfOf: 'load of vitalik.eth' }))
+    answerer.answer(resolve({ code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], provider: 'h1', onBehalfOf: 'load of vitalik.eth' } as never))
     await settled()
-    expect(seen[0]).not.toHaveProperty('readThrough')
-    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: 1, proven: true }])
+    expect(seen).toEqual([])
+    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'denied' }])
   })
 })
 
@@ -106,7 +105,7 @@ describe('what main keeps of the providers it named in a reply to a name resolve
     failing.answerer.answer(resolve())
     await settled()
     const node = setup(async () => ({ value: '0x1', proven: true }))
-    node.answerer.answer({ id: 2, code: 'ETH_NET_0_1_READONLY', fn: 'getBlockNumber', args: [], deadlineMs: 5_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1' })
+    node.answerer.answer({ id: 2, code: 'ETH_NET_0_1_READONLY', fn: 'getBlockNumber', args: [], deadlineMs: 5_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1' } as never)
     await settled()
     expect(none.replied).toEqual([{ name: 'vitalik.eth', row: 'r1', handles: [] }])
     expect([failing.replied, node.replied]).toEqual([[], []])

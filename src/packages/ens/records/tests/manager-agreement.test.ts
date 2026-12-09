@@ -4,7 +4,7 @@ import { contenthashAddress } from '../../../../protocols/ens/contenthash-encode
 import { readContenthash } from '../manager.js'
 import { createEnsResolver } from '../../integration/resolver.js'
 import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
-import { lightClientOnly } from '../../../../protocols/verifier-host/lookup-following.js'
+import { lightClientOnly } from '../../integration/tests/node-entries.test-helpers.js'
 import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
 import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
 

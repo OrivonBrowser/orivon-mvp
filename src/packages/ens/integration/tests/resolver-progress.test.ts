@@ -6,7 +6,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createEnsResolver } from '../resolver.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
-import { heliosEntry } from '../../../../protocols/verifier-host/helios-entry.js'
+import { heliosEntry } from './node-entries.test-helpers.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 
 const resolverAbi = parseAbi(['function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)'])
