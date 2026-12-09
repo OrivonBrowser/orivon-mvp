@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 
 const electronPath = createRequire(import.meta.url)('electron') as string
 /** Both fit the 1280 by 1024 display the headless runner gives; the second is larger than the window's first size. */
@@ -77,12 +77,12 @@ export const SHOWN_OVERLAYS = inMain(`return win.contentView.children.filter((v)
 
 export interface Shell { main: Inspector, close: () => Promise<void> }
 
-/** The shell on a throwaway profile with an inspector on its main process and nothing on its pages, its names and `ipfs://` sites served by `gateway`. */
-export async function launchShell (gateway: { url: string }): Promise<Shell> {
+/** The shell on a throwaway profile with an inspector on its main process and nothing on its pages, under the launch environment `served` (`rigLaunchEnv`) that names the pages it opens. */
+export async function launchShell (served: Record<string, string>): Promise<Shell> {
   const dir = await mkdtemp(join(tmpdir(), 'orivon-chrome-shown-'))
   const env = {
     ...process.env, PULSE_SERVER: 'unix:/nonexistent', ORIVON_WINDOW_NO_FOCUS: '1', ORIVON_ETH_LIGHT_CLIENT: 'off', ORIVON_INTRO: 'off', ORIVON_UPDATE_CHECK: 'off', ORIVON_SECURE_DNS: 'off',
-    ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway.url), ORIVON_TEST_DOH: `${gateway.url}/dns-query`
+    ...served
   } as Record<string, string | undefined>
   delete env['ELECTRON_RUN_AS_NODE']
   const child = spawn(electronPath, ['.', `--user-data-dir=${dir}`, '--inspect=0', '--no-sandbox', '--alsa-output-device=null', HERMETIC_RESOLVER], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
@@ -117,22 +117,23 @@ export async function launchShell (gateway: { url: string }): Promise<Shell> {
   }
 }
 
-/** Serves `sites` from a fixture gateway, launches the shell against it, runs `body`, and tears both down whatever happens. */
+/** Publishes `sites` in the web3 update rig under `names` (name -> site), launches the shell against it, runs `body`, and tears both down whatever happens. */
 export async function withShell (
   sites: Record<string, Record<string, string>>,
+  names: Record<string, string>,
   options: { blockDelayMs: number },
-  body: (main: Inspector, gateway: Awaited<ReturnType<typeof startFixtureGateway>>) => Promise<void>
+  body: (main: Inspector, rig: Rig) => Promise<void>
 ): Promise<void> {
-  const gateway = await startNamedGateway(sites, options)
+  const rig = await startRig(sites, {}, {}, undefined, options)
   try {
-    const shell = await launchShell(gateway)
+    const shell = await launchShell(rigLaunchEnv(rig, names))
     try {
-      await body(shell.main, gateway)
+      await body(shell.main, rig)
     } finally {
       await shell.close()
     }
   } finally {
-    await gateway.close()
+    await rig.close()
   }
 }
 
