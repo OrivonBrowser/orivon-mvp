@@ -283,7 +283,7 @@ credential vault (so with Electron's `safeStorage` and the system's keyring), ha
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
-that imports `electron`. The Swarm package's section of `orivon://report` reads where the key stands and the state of the best batch from this folder (`swarmKeyAndStorageReading` in `swarm-node-subsystem.ts`).
+that imports `electron`. The Swarm package's section of `orivon://report` ([`../../packages/swarm/README.md`](../../packages/swarm/README.md)) reads the state of the best batch from this folder (`swarmBatchReading` in `swarm-node-subsystem.ts`).
 The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).

@@ -199,7 +199,7 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 (`@orivon/shim`'s WASI host) and its first peer arrives three to eight seconds
 after the start.
 
-**What a report says of the node.** `orivon://report` carries the Swarm package's own section, `packages.swarm` ([`../../packages/swarm/main/report-section.ts`](../../packages/swarm/main/report-section.ts)): the key's state, the node's chain calls and the broadcasts the gate decided, counted by fixed words, and the newest batch's state. Never an address, a key, a password, an amount, a batch or an argument of a call ([`DESIGN.md`](DESIGN.md) says what each count is and who tells it).
+**What a report says of the node.** The Swarm package's section of `orivon://report`, `packages.swarm`: [`../../packages/swarm/README.md`](../../packages/swarm/README.md).
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node in the Swarm package's page, on the public network
 ([`src/packages/swarm/e2e/e2e-swarm-node-live.test.ts`](../../packages/swarm/e2e/e2e-swarm-node-live.test.ts), never in CI), and
