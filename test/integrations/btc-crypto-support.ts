@@ -1,5 +1,5 @@
 // What the specs that need a Bitcoin Crypto of a site share: the site that offers the fixture Crypto (`test/apps/integrations/btc-crypto-fixture/`), its install, the Replace that makes it the Crypto
-// every Bitcoin call of the browser goes through, the reads of what its host was asked, and the keys of the fixture Account's device (`test/apps/integrations/test-account/`) for Bitcoin: the
+// every Bitcoin call of the browser goes through, what its host was asked, and the keys of the fixture Account's device (`test/apps/integrations/test-account/`) for Bitcoin: the
 // Account holds none, so a spec gives it the public keys it serves and plays the device that signs a payment. The Crypto is installed beside the one the build carries, which stays installed and idle.
 import { hex } from '@scure/base'
 import type { ElectronApplication, Page } from 'playwright'
@@ -16,7 +16,6 @@ import { seam } from './channel-support.js'
 
 export const BTC_CRYPTO_SITE = 'btccrypto.eth'
 export const BTC_CRYPTO_ORIGIN = `https://${BTC_CRYPTO_SITE}`
-export const BTC_CRYPTO_ROW = `${BTC_CRYPTO_ORIGIN}#btc`
 export const BTC_CRYPTO_PRINCIPAL = `integration:${BTC_CRYPTO_ORIGIN}#btc`
 export const BTC_CRYPTO_NAME = 'Test Bitcoin'
 /** What the sheet says of the Crypto that read a request, as an installed one: "Read by <name>, <level>". */
@@ -50,12 +49,6 @@ export async function btcCryptoState (app: ElectronApplication): Promise<BtcCryp
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', BTC_CRYPTO_PRINCIPAL)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', BTC_CRYPTO_PRINCIPAL, 'cryptoState')
-}
-
-/** Makes the fixture Crypto dishonest or unable to read (`wrongAddress`, `otherPath`, `extraField`, `noFacts`, `chips`), or honest again. */
-export async function misbehaveBtcCrypto (app: ElectronApplication, change: Record<string, boolean>): Promise<void> {
-  await seam(app, 'start', BTC_CRYPTO_PRINCIPAL)
-  await seam(app, 'call', BTC_CRYPTO_PRINCIPAL, 'cryptoBehaviour', change)
 }
 
 const CRYPTO_PAGE = '.type-title:text-is("Crypto")'
