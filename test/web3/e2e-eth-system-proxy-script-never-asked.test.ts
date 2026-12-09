@@ -16,7 +16,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -37,15 +38,15 @@ const SETUP_TIMEOUT_MS = 240_000
 const LEAKING_SCRIPT = 'function FindProxyForURL(url, host) { alert("asked " + host); dnsResolve(host + ".leak.test"); return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }'
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-script-never-asked-'))
-  gateway = await startNamedGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -96,7 +97,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     scripts = await startScriptServer()
     scripts.serve(LEAKING_SCRIPT)
     desktop = await computer.set(scripts.url)
-    running = await launchShellOn(gateway, desktop.env)
+    running = await launchShellOn(rig, desktop.env)
     const { app, chrome } = running
     const settled = await waitFor(() => mainOutput(app).includes(`(${computer.source}, script, disagrees)`), 90_000)
     if (!settled) throw new Error('the mirror never said the bridge carries the script')
@@ -168,7 +169,7 @@ describe.skipIf(!LINUX)('a computer whose proxy script is turned on while the br
     scripts.serve(LEAKING_SCRIPT)
     const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), 1)
     desktop.off()
-    running = await launchShellOn(gateway, desktop.env)
+    running = await launchShellOn(rig, desktop.env)
     const { app, chrome } = running
     const before = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     desktop.script(scripts.url)
