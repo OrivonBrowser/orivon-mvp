@@ -10,8 +10,7 @@ const CONFIRMED: ConfirmedCall = {
   learns: 'which folders the site announces',
   privacy: 'that this computer serves these files',
   risk: 6,
-  address: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
-  scan: true
+  address: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 }
 
 describe('the sheet of a call the person confirms', () => {

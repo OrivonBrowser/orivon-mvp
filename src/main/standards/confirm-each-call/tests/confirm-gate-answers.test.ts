@@ -20,7 +20,6 @@ const CONFIRMED: ConfirmedCall = {
   privacy: 'that this computer serves these files',
   risk: 6,
   address: 'bafy-folder-one',
-  scan: true,
   refusal: { verdicts: ['ok', 'exclude', 'ask-agent', 'dismissed', 'declined', 'unscanned'], fields: ['verdict', 'blocks', 'paths', 'kinds', 'reason'], reasons: ['invalid', 'not-kept', 'unavailable', 'cancelled'] }
 }
 

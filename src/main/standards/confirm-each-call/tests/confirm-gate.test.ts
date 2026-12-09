@@ -19,8 +19,7 @@ const CONFIRMED: ConfirmedCall = {
   learns: 'which folders the site announces',
   privacy: 'that this computer serves these files',
   risk: 6,
-  address: 'bafy-folder-one',
-  scan: true
+  address: 'bafy-folder-one'
 }
 
 const CLEAN: PublishVerdict = { ok: true, via: 'clean', warnings: [] }
