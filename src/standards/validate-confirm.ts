@@ -108,7 +108,7 @@ function checkScanSource (scan: Json, marked: string, groups: ReadonlyMap<string
     const args = Array.isArray(fn.args) ? fn.args as Json[] : []
     const [by, given] = args
     if (args.length !== 2 || by?.name !== scan.by || given?.name !== 'path') errors.push(`${path}.${key}: ${JSON.stringify(name)} must take exactly the arguments ${JSON.stringify(scan.by)} and "path", in that order`)
-    else if (!isString(by.type) || !isString(given.type) || by.optional === true || given.optional === true) errors.push(`${path}.${key}: both arguments of ${JSON.stringify(name)} must be required strings`)
+    else if (by === undefined || given === undefined || !isString(by.type) || !isString(given.type) || by.optional === true || given.optional === true) errors.push(`${path}.${key}: both arguments of ${JSON.stringify(name)} must be required strings`)
     const result = fn.result as Json | undefined
     if (key === 'read' ? result?.kind !== 'bytes' : !(result?.kind === 'object' && LIST_FIELDS.every((field) => typeof result.fields === 'object' && result.fields !== null && Object.hasOwn(result.fields as Json, field)))) {
       errors.push(`${path}.${key}: ${JSON.stringify(name)} must answer ${key === 'read' ? 'bytes' : `an object with ${LIST_FIELDS.join(', ')}`}`)

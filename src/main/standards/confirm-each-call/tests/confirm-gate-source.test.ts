@@ -3,7 +3,7 @@ import { YesBook } from '../../../announce/yes-book.js'
 import type { PublishedSource, PublishVerdict } from '../../../publish-scan/gate.js'
 import type { ScanSource } from '../../../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../../../shell/question/question-spec.js'
-import type { ConfirmedCall } from '../../../../standards/registry.js'
+import type { ConfirmedCall, ConfirmedSource } from '../../../../standards/registry.js'
 import type { ConfirmEachCallAsk } from '../../router-types.js'
 import { createConfirmGate, type ConfirmGateDeps } from '../confirm-gate.js'
 import { ALLOW, NOT_NOW } from '../confirm-sheet.js'
@@ -30,8 +30,12 @@ const reads: ScanSource = {
   file: async () => ({ ok: false, failure: 'unavailable' })
 }
 
-function request (change: Partial<ConfirmEachCallAsk> = {}, confirmed: Partial<ConfirmedCall> = {}): ConfirmEachCallAsk {
-  return { confirmed: { ...UPLOAD, ...confirmed }, fn: 'upload', caller: SITE, sender: 7, signal: new AbortController().signal, reads, ...change }
+function request (change: Omit<Partial<ConfirmEachCallAsk>, 'reads'> & { readonly reads?: ScanSource | undefined } = {}, confirmed: Omit<Partial<ConfirmedCall>, 'source'> & { readonly source?: ConfirmedSource | undefined } = {}): ConfirmEachCallAsk {
+  const { reads: given, ...rest } = change
+  const { source: named, ...others } = confirmed
+  const source = 'source' in confirmed ? named : UPLOAD.source
+  const read = 'reads' in change ? given : reads
+  return { confirmed: { ...UPLOAD, ...others, ...(source === undefined ? { source: undefined } : { source }) } as ConfirmedCall, fn: 'upload', caller: SITE, sender: 7, signal: new AbortController().signal, ...(read === undefined ? {} : { reads: read }), ...rest }
 }
 
 function world (verdict: PublishVerdict | Error = CLEAN, reply: QuestionResult = YES, extra: Partial<ConfirmGateDeps> = {}) {
@@ -124,7 +128,7 @@ describe('a call whose content is read through the integration that will answer 
 describe('a call whose content is read as the site keeps it', () => {
   it('goes through the browser\'s own reader as before, with no source asked for', async () => {
     const { gate, sources, hostedChecks } = world()
-    await expect(gate(request({}, { source: undefined, scan: true, address: 'bafy-one', ...{} }))).resolves.toBe('go')
+    await expect(gate(request({}, { source: undefined, scan: true, address: 'bafy-one' }))).resolves.toBe('go')
     expect(hostedChecks()).toBe(1)
     expect(sources).toEqual([])
   })
