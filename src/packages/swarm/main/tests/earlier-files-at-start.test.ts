@@ -27,7 +27,7 @@ const profileWithEarlierFiles = (): { readonly folder: string, readonly director
 
 const start = (folder: string | undefined, isPrivate = false): void => {
   const integrations: SwarmPackageDeps['integrations'] = { entries: () => [], change: () => ({ ok: true, entries: [] }) as never, onChange: () => () => {}, revocationOf: () => undefined }
-  registerSwarmPackage({ isPrivate, publish: () => {}, folder, broker: () => undefined, integrations })
+  registerSwarmPackage({ isPrivate, folder, broker: () => undefined, integrations })
 }
 
 describe('the package at its start', () => {

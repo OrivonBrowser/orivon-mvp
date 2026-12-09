@@ -37,7 +37,7 @@ async function registered (): Promise<Registered> {
   const chain = await import('../../integration/chain-report.js')
   const { registerSwarmPackage } = await import('../index.js')
   const integrations: SwarmPackageDeps['integrations'] = { entries: () => [], change: () => ({ ok: true, entries: [] }) as never, onChange: () => () => {}, revocationOf: () => undefined }
-  registerSwarmPackage({ isPrivate: false, publish: () => {}, folder: undefined, broker: () => undefined, integrations })
+  registerSwarmPackage({ isPrivate: false, folder: undefined, broker: () => undefined, integrations })
   cleanup = () => { sections.clearReportSections(); hooks.clearHostOffers() }
   return { take: PRINCIPAL === null ? undefined : hooks.hostReportOf(PRINCIPAL), section: () => sections.packageSections()[SWARM_PACKET.name] as Record<string, unknown> | undefined, chain, hooks, sections }
 }
