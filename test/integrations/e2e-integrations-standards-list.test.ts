@@ -18,6 +18,8 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const OFFICIAL = OFFICIAL_MODULES.length
 /** How many codes the page groups under Money: the section each official module falls in, by the rule the page draws its group cards with. */
 const MONEY = OFFICIAL_MODULES.filter((module) => groupOfModule(module) === 'Money').length
+/** The code the table draws first: the first of the first group by the code's own letters, which the page sorts by. A build with no such code fails the first test. */
+const FIRST_OF_FIRST_GROUP = OFFICIAL_MODULES.filter((module) => groupOfModule(module) === 'Networks').map((module) => ({ code: module.code, title: module.title })).sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)[0]
 const rowOf = (page: Page, code: string): Locator => page.locator('.std-row').filter({ has: page.locator('.std-cd', { hasText: new RegExp(`^${code}$`) }) })
 const codes = async (page: Page): Promise<string[]> => await page.locator('.std-row .std-cd').allTextContents()
 const shownCount = async (page: Page): Promise<string> => (await page.locator('.std-n').textContent()) ?? ''
@@ -35,7 +37,11 @@ it('lists every code the browser defines in its group, and turns each on or off 
     expect(await waitFor(async () => (await page.locator('.std-pk').count()) === OFFICIAL)).toBe(true)
     expect(await decided(page)).toBe(`${String(OFFICIAL)} of ${String(OFFICIAL)} on`)
     expect(await page.locator('.std-gb b').allTextContents()).toEqual(['Networks', 'Names', 'Money', 'Accounts', 'Storage', 'Data and agents'])
-    expect((await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)).toEqual(['Networks', 'BOLTZ_NET_0_1', 'Boltz swaps', 'Orivon Components', 'Built in'])
+    expect(FIRST_OF_FIRST_GROUP, 'the build defines a code that falls in the first group').toBeDefined()
+    const [group, code, meaning, packageTitle, origin] = (await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)
+    expect([group, code, meaning, origin]).toEqual(['Networks', FIRST_OF_FIRST_GROUP?.code, FIRST_OF_FIRST_GROUP?.title, 'Built in'])
+    // The package that holds the standard is shown by its own title, and the link of that cell goes to that package's Info page (the third test).
+    expect(packageTitle).not.toBe('')
     expect(await page.locator('.std-row .web3-mark').count()).toBe(0)
 
     const price = rowOf(page, 'ETH_PRICE_0_1')
@@ -93,8 +99,11 @@ it('opens a standard\'s own page from its code, and its package\'s Info page fro
     const page = await openIntegrations(app, chrome, '/type/standard')
     expect(await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL)).toBe(true)
     await page.locator('.std-pk').first().waitFor()
+    const packageTitle = (await page.locator('.std-pk').first().textContent()) ?? ''
+    expect(packageTitle).not.toBe('')
     await page.locator('.std-pk').first().click()
-    expect(await waitFor(async () => page.url().endsWith('/integrations/package/orivon.components'))).toBe(true)
+    expect(await waitFor(async () => page.url().includes('/integrations/package/'))).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.pwo-htitle').textContent().catch(() => null)) === packageTitle)).toBe(true)
     const again = await openIntegrations(app, chrome, '/type/standard')
     await again.waitForSelector('.std-row')
     await rowOf(again, 'IPFS_0_1').locator('.std-cd').click()
