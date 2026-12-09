@@ -4,7 +4,8 @@
 //
 // A yes is kept for the site (the root of the chain: an integration's call made for a site is the site's), the module's group and the address the call names, for the
 // run of the browser and until a Delete of the site retires its partitions; a call that names no address is asked every time. Only a yes is kept: a Not now, a closed
-// sheet and a check that held the content back leave the next call free to ask. A site that asks twice at once for the same address is asked once.
+// sheet and a check that held the content back leave the next call free to ask. Calls made together share one answer only when the same caller made them for the same
+// party: another caller, or an AI agent the person's mode answers for, is never handed it, and a call that ended while it was asked answers nothing for a call that waited on it.
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { YesBook, YesNetwork } from '../../announce/yes-book.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
@@ -37,12 +38,16 @@ export interface ConfirmGateDeps {
 type Ending = 'remembered' | 'allowed' | 'by-mode' | 'declined' | 'held-back' | 'unscanned'
 
 export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
-  const asking = new Map<string, Promise<ConfirmVerdict>>()
+  /** The calls being asked about now, by who made them: the answer of each, and the signal of the call that was asked. */
+  const asking = new Map<string, { readonly answer: Promise<ConfirmVerdict>, readonly signal: AbortSignal }>()
   const retired = (site: string): number => deps.retirementsOf?.(site) ?? 0
 
-  /** The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal. */
-  function refusedWith (confirmed: ConfirmedCall, refused: Refused, plain: 'declined' | 'unscanned'): ConfirmVerdict {
-    const answer = refusalAnswer(confirmed, refused)
+  /**
+   * The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal. The check's detail (the paths to leave out,
+   * the kinds of finding, why nothing was read) goes only to the site whose content was checked; any other caller gets the bare verdict.
+   */
+  function refusedWith (request: ConfirmEachCallAsk, site: string, refused: Refused, plain: 'declined' | 'unscanned'): ConfirmVerdict {
+    const answer = refusalAnswer(request.confirmed, refused, request.caller === site)
     return answer === undefined ? plain : { answer }
   }
 
@@ -60,7 +65,7 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
       } catch {
         verdict = { ok: false, answer: 'unscanned', reason: 'unavailable' }
       }
-      if (!verdict.ok) return [refusedWith(confirmed, { by: 'check', verdict }, verdict.answer === 'unscanned' ? 'unscanned' : 'declined'), verdict.answer === 'unscanned' ? 'unscanned' : 'held-back']
+      if (!verdict.ok) return [refusedWith(request, site, { by: 'check', verdict }, verdict.answer === 'unscanned' ? 'unscanned' : 'declined'), verdict.answer === 'unscanned' ? 'unscanned' : 'held-back']
     }
     if (signal.aborted) return ['declined', 'declined']
     // The mode's answer is for this call alone, as an unchecked "remember" would be: nothing goes in the book.
@@ -68,30 +73,37 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const named = origin === undefined ? deps.integrationNamed?.(request.caller) : undefined
     const asker: Asker = origin !== undefined ? { origin } : named === undefined ? {} : { integration: named }
     const reply = await deps.ask(sender, confirmSheet(confirmed, asker), signal).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
-    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return [signal.aborted ? 'declined' : refusedWith(confirmed, { by: 'person' }, 'declined'), 'declined']
+    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return [signal.aborted ? 'declined' : refusedWith(request, site, { by: 'person' }, 'declined'), 'declined']
     if (keyed !== undefined) deps.yes.remember(site, keyed.address, retired(site), keyed.network)
     return ['go', 'allowed']
   }
 
   return async (request) => {
-    const { confirmed } = request
+    const { confirmed, signal } = request
     const site = request.root ?? request.caller
     const network: YesNetwork = `standard:${confirmed.moduleCode}:${confirmed.group}`
     // An address that holds a line break would run two parts of the book's key together, so it is kept as it is written in a web address.
     const keyed = confirmed.address === undefined ? undefined : { address: encodeURIComponent(confirmed.address), network }
     const say = (ending: Ending): void => { deps.say?.(`[confirm-each-call] ${confirmed.moduleCode} ${confirmed.group}: ${ending}`) }
-    if (keyed !== undefined && deps.yes.has(site, keyed.address, retired(site), network)) {
-      say('remembered')
-      return 'go'
+    // What a call waits on is the call of the same caller, for the same party, at the same site and address: the mode's answer and the check's detail are for the one who asked.
+    const key = keyed === undefined ? undefined : JSON.stringify([site, request.caller, request.onBehalfOf ?? null, network, keyed.address])
+    for (;;) {
+      if (keyed !== undefined && deps.yes.has(site, keyed.address, retired(site), network)) {
+        say('remembered')
+        return 'go'
+      }
+      const running = key === undefined ? undefined : asking.get(key)
+      if (running === undefined) break
+      const verdict = await running.answer
+      // A call that ended while it was asked said `declined` for itself alone: a call that waited on it was not asked about, so it is asked for itself.
+      if (verdict === 'go' || !running.signal.aborted) return verdict
+      if (signal.aborted) return 'declined'
     }
-    const key = keyed === undefined ? undefined : `${site}\n${network}\n${keyed.address}`
-    const running = key === undefined ? undefined : asking.get(key)
-    if (running !== undefined) return await running
     const asked = decide(request, site, keyed).then(([verdict, ending]) => {
       say(ending)
       return verdict
-    }).finally(() => { if (key !== undefined) asking.delete(key) })
-    if (key !== undefined) asking.set(key, asked)
+    }).finally(() => { if (key !== undefined && asking.get(key)?.answer === asked) asking.delete(key) })
+    if (key !== undefined) asking.set(key, { answer: asked, signal })
     return await asked
   }
 }

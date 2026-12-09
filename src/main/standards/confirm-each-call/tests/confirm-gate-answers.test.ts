@@ -72,17 +72,31 @@ describe('a refusal a function says as a verdict', () => {
 
   it('keeps the paths within what a standard declares', () => {
     const many = Array.from({ length: MAX_VERDICT_PATHS + 20 }, (_item, index) => `p${String(index)}`)
-    const answer = refusalAnswer(CONFIRMED, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['x'.repeat(MAX_VERDICT_PATH + 1), ...many] } })
+    const answer = refusalAnswer(CONFIRMED, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['x'.repeat(MAX_VERDICT_PATH + 1), ...many] } }, true)
     expect((answer?.['paths'] as string[]).length).toBe(MAX_VERDICT_PATHS)
     expect((answer?.['paths'] as string[]).every((path) => path.length <= MAX_VERDICT_PATH)).toBe(true)
   })
 
   it('leaves the detail out of a result that has no field for it, and refuses as an error where the result has no such verdict', () => {
     const narrow = { ...CONFIRMED, refusal: { verdicts: ['declined', 'exclude'], fields: ['verdict'], reasons: [] } }
-    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['.env'] } })).toEqual({ verdict: 'exclude' })
-    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'dismissed', findings: [] } })).toBeUndefined()
+    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['.env'] } }, true)).toEqual({ verdict: 'exclude' })
+    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'dismissed', findings: [] } }, true)).toBeUndefined()
     const { refusal: _none, ...plain } = CONFIRMED
-    expect(refusalAnswer(plain, { by: 'person' })).toBeUndefined()
+    expect(refusalAnswer(plain, { by: 'person' }, true)).toBeUndefined()
+  })
+
+  it('tells the detail only to the site whose content was checked: an integration in its chain gets the bare verdict', async () => {
+    const INTEGRATION = 'integration:https://tool.eth#tool'
+    const exclude: PublishVerdict = { ok: false, answer: 'exclude', findings: [], exclude: ['.env'] }
+    const askAgent = { ok: false, answer: 'ask-agent', findings: [{ kind: 'secret' }] } as unknown as PublishVerdict
+    const unscanned: PublishVerdict = { ok: false, answer: 'unscanned', reason: 'not-kept' }
+    await expect(world(exclude).gate(request())).resolves.toEqual({ answer: { verdict: 'exclude', paths: ['.env'] } })
+    await expect(world(exclude).gate(request({ caller: INTEGRATION, root: SITE }))).resolves.toEqual({ answer: { verdict: 'exclude' } })
+    await expect(world(askAgent).gate(request({ caller: INTEGRATION, root: SITE }))).resolves.toEqual({ answer: { verdict: 'ask-agent' } })
+    await expect(world(unscanned).gate(request({ caller: INTEGRATION, root: SITE }))).resolves.toEqual({ answer: { verdict: 'unscanned' } })
+    const { gate, sheets } = world(CLEAN, NO)
+    await expect(gate(request({ caller: INTEGRATION, root: SITE }))).resolves.toEqual({ answer: { verdict: 'declined' } })
+    expect(sheets).toHaveLength(1)
   })
 
   it('never answers a yes as a refusal, and keeps the yes as before', async () => {

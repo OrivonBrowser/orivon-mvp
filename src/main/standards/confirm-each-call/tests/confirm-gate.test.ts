@@ -55,6 +55,7 @@ function world (answer: (spec: QuestionSpec) => QuestionResult | Promise<Questio
 }
 
 const NO: QuestionResult = { response: NOT_NOW, checkboxChecked: false, clicked: true }
+const YES: QuestionResult = { response: ALLOW, checkboxChecked: false, clicked: true }
 
 describe('a call the person is asked about', () => {
   it('asks in the tab the call came from, worded from the standard, and lets the call go on on a yes', async () => {
@@ -164,6 +165,61 @@ describe('the yes the person gave', () => {
     await vi.waitFor(() => { expect(sheets).toHaveLength(1) })
     answer({ response: ALLOW, checkboxChecked: false, clicked: true })
     await expect(Promise.all([first, second])).resolves.toEqual(['go', 'go'])
+    expect(sheets).toHaveLength(1)
+  })
+
+  it('is not handed to a call made by another caller at the same moment: each caller is asked for itself', async () => {
+    const answers: Array<(reply: QuestionResult) => void> = []
+    const { gate, sheets } = world(async () => await new Promise<QuestionResult>((resolve) => { answers.push(resolve) }))
+    const bySite = gate(request())
+    const byIntegration = gate(request({ caller: INTEGRATION, root: SITE }))
+    await vi.waitFor(() => { expect(sheets).toHaveLength(2) })
+    answers[0]?.({ response: NOT_NOW, checkboxChecked: false, clicked: true })
+    answers[1]?.({ response: ALLOW, checkboxChecked: false, clicked: true })
+    await expect(Promise.all([bySite, byIntegration])).resolves.toEqual(['declined', 'go'])
+  })
+
+  it('is not handed to a call made for another party, so the answer of the mode for an agent stays that agent\'s', async () => {
+    const AGENT = 'integration:https://agent.eth#agent'
+    let answer: (reply: QuestionResult) => void = () => {}
+    const { gate, sheets } = world(async () => await new Promise<QuestionResult>((resolve) => { answer = resolve }), CLEAN, { answeredByMode: (party) => party === AGENT })
+    const forAgent = gate(request({ caller: INTEGRATION, root: SITE, onBehalfOf: AGENT }))
+    const forNobody = gate(request({ caller: INTEGRATION, root: SITE }))
+    await expect(forAgent).resolves.toBe('go')
+    await vi.waitFor(() => { expect(sheets).toHaveLength(1) })
+    answer(NO)
+    await expect(forNobody).resolves.toBe('declined')
+  })
+
+  it('is asked again for a call that waited on one which ended: it was never asked about', async () => {
+    const first = new AbortController()
+    let answer: (reply: QuestionResult) => void = () => {}
+    const { gate, sheets, yes } = world(async () => await new Promise<QuestionResult>((resolve) => { answer = resolve }))
+    const aborted = gate(request({ signal: first.signal }))
+    const waiting = gate(request())
+    await vi.waitFor(() => { expect(sheets).toHaveLength(1) })
+    first.abort()
+    answer(YES)
+    await expect(aborted).resolves.toBe('declined')
+    expect(yes.size).toBe(0)
+    await vi.waitFor(() => { expect(sheets).toHaveLength(2) })
+    answer(YES)
+    await expect(waiting).resolves.toBe('go')
+    expect(yes.size).toBe(1)
+  })
+
+  it('answers a call that waited on one which ended, with nothing asked, when its own call ended too', async () => {
+    const first = new AbortController()
+    const second = new AbortController()
+    let answer: (reply: QuestionResult) => void = () => {}
+    const { gate, sheets } = world(async () => await new Promise<QuestionResult>((resolve) => { answer = resolve }))
+    const aborted = gate(request({ signal: first.signal }))
+    const waiting = gate(request({ signal: second.signal }))
+    await vi.waitFor(() => { expect(sheets).toHaveLength(1) })
+    first.abort()
+    second.abort()
+    answer(YES)
+    await expect(Promise.all([aborted, waiting])).resolves.toEqual(['declined', 'declined'])
     expect(sheets).toHaveLength(1)
   })
 })

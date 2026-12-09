@@ -16,13 +16,16 @@ export type Refused =
 /** The check's own words for a check that could not run: its reason, in the words a result may carry. */
 const UNREADABLE = 'unavailable'
 
-/** The value the call ends with, or undefined when the function's result cannot say this refusal. */
-export function refusalAnswer (confirmed: ConfirmedCall, refused: Refused): Readonly<Record<string, unknown>> | undefined {
+/**
+ * The value the call ends with, or undefined when the function's result cannot say this refusal. `detail` is whether the caller is the site whose content was checked: only
+ * that site is told the paths, the kinds of finding or why the content was not read; any other caller, such as an integration in the site's chain, gets the bare verdict.
+ */
+export function refusalAnswer (confirmed: ConfirmedCall, refused: Refused, detail: boolean): Readonly<Record<string, unknown>> | undefined {
   const form = confirmed.refusal
   if (form === undefined) return undefined
   const word = refused.by === 'person' ? 'declined' : refused.verdict.answer
   if (!form.verdicts.includes(word)) return undefined
-  if (refused.by === 'person') return { verdict: word }
+  if (refused.by === 'person' || !detail) return { verdict: word }
   const { verdict } = refused
   switch (verdict.answer) {
     case 'exclude': {
