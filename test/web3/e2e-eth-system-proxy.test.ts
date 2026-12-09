@@ -28,8 +28,8 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { askedForRigContent, bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
-import { startRig, tunnelNamesOf } from './app-update-support.js'
+import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
+import { askedForRigContent, startRig, tunnelNamesOf } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 

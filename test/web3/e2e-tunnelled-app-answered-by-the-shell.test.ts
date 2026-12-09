@@ -22,7 +22,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { blockReadsOf, directReadsGoTo, launchPhase, profileOf, startRig, tunnelNamesOf } from './app-update-support.js'
+import { blockReadsOf, launchPhase, profileOf, rigsEnv, startRig, tunnelNamesOf } from './app-update-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pageValue, pinPath, withDeclaredTree } from './first-visit-support.js'
 
@@ -63,7 +63,7 @@ it('serves an allowed tunnelled site that is not pinned yet from the shell, thro
       app = await launchPhase(real, {
         names: { 'entry.eth': 'entry', 'held.eth': 'held' },
         env: {
-          ...directReadsGoTo(decoy),
+          ...rigsEnv(decoy),
           // The download is held back: both apps stay served live, and every file is checked as it is served.
           ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'
         },

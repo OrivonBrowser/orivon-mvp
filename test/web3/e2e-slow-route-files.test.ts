@@ -19,8 +19,7 @@ import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig, tunnelNamesOf } from './app-update-support.js'
-import { askedForContent, blockReadsOf } from './rig-content-support.js'
+import { askedForRigContent, blockReadsOf, launchPhase, startRig, tunnelNamesOf } from './app-update-support.js'
 
 const STYLED = 'rgb(18, 52, 86)'
 const page = (title: string, sheet: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><link rel="stylesheet" href="/${sheet}"><body>${title}</body>`
@@ -111,6 +110,6 @@ it('[app:slow-route-waits-for-bytes] over a slow route a stylesheet held back lo
   expect(await waitFor(async () => await background(view) === STYLED, 150_000), 'the stylesheet that took 40 s styled the page').toBe(true)
   expect(Date.now() - began, 'and it really was held back').toBeGreaterThanOrEqual(38_000)
   expect(await chipShown(chrome), 'and nothing says a file failed').toBe(false)
-  expect(askedForContent(tunnel, real), 'the content was asked for through the tunnel').toBe(true)
+  expect(askedForRigContent(tunnel, real), 'the content was asked for through the tunnel').toBe(true)
   expect(blockReadsOf(decoy), 'and never around it').toBe(0)
 }, 12 * QA_TEST_TIMEOUT_MS)

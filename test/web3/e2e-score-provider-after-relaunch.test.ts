@@ -15,8 +15,7 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { answerAccepting, stubNativeDialogs } from '../support/question-support.js'
 import { updateApp } from '../apps/app-update/site.mjs'
-import { eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig, tunnelNamesOf } from './app-update-support.js'
-import { askedForContent, shownOnRig } from './rig-content-support.js'
+import { askedForRigContent, eventually, launchPhase, pinOf, profileOf, runsAsApp, shownOnRig, startRig, tunnelNamesOf } from './app-update-support.js'
 import { bucketOf, MARKS_FILE, readBarMarks, readScore, startSite } from './score-provider-support.js'
 
 const ORIGIN = 'https://scores.eth'
@@ -146,7 +145,7 @@ it('draws a provider\'s marks as the name leads to now, after a relaunch with th
       const bar = await readBarMarks(app, true)
       check(`the shield names the provider as the name leads to now (${judged.label})`, judged.label.includes(`judged by ${NEW}`))
       check(`the address bar's mark wears the word the provider's marks give the grade now (${bar.graded.text})`, bar.graded.look === 'web3' && bar.graded.text === NEW_WORD)
-      check('the browser is on the tunnel: the rig\'s content was read through it', askedForContent(socks, rig))
+      check('the browser is on the tunnel: the rig\'s content was read through it', askedForRigContent(socks, rig))
       expect(judged.label).toContain(`judged by ${NEW}`)
       expect(bar.graded.text).toBe(NEW_WORD)
       expect(pinOf(app, ORIGIN)?.content?.cid).toBe(rootA)

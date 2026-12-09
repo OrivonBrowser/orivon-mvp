@@ -50,25 +50,40 @@ export const tunnelNamesOf = (rig: Rig): ReturnType<typeof tunnelGatewayNames> =
 /** What a fixture name resolver answers for a name that opens the page the rig serves at `root`: the owner's default record, which names that content. */
 export const pageAnswer = (root: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${root}` } })
 
-/** The address the bar shows for `url` once a page the rig serves has loaded: the name, under the scheme the rig's content is read by. */
-export const shownOnRig = (url: string): string => shownOnIpfs(url)
-
 /** How many block reads the rig's content store has answered, whoever made them. */
 export const blockReadsOf = (rig: Rig): number => rig.gateway.requests.filter((request) => request.endsWith('?format=raw')).length
 
+/** The address the content of `site` has of its own, which no name stands for: where the rig's content store holds it. */
+export const ownAddressOf = (rig: Rig, site: string): string => `ipfs://${rig.gateway.roots[site]!}`
+
 /**
- * What a launch's `env` adds so the reads the shell makes itself, not through a tunnel, reach the content store of `rig`, not the one of the rig the phase is launched on. A spec that tells a tunnelled read from
- * a direct one starts a second rig for the direct reads and reads its request log: a log that stays empty says no read skipped the tunnel.
+ * What a launch's `env` adds so the shell reads the content stores of `rigs`, the first asked first: the rig a phase is launched on is read through its own `launchPhase`, so a spec that tells a tunnelled read from a direct one
+ * names a second rig here, whose request log stays empty when no read skipped the tunnel.
  */
-export const directReadsGoTo = (rig: Rig): Record<string, string> => ipfsGatewayEnv(rig.gateway)
+export const rigsEnv = (...rigs: readonly Rig[]): Record<string, string> => ipfsGatewayEnv(...rigs.map((rig) => rig.gateway))
+
+/** The fixture names (`ORIVON_TEST_ETH_FIXTURES`) of a launch whose names lead to sites of different rigs: name -> the rig and the site in it. */
+export const rigNames = (table: Record<string, readonly [Rig, string]>): string => JSON.stringify(Object.fromEntries(Object.entries(table).map(([name, [rig, site]]) => [name, ownAddressOf(rig, site)])))
 
 /**
  * The launch environment of a shell started apart from `launchPhase` (an inspector on its main process, nothing driving its pages): `names` (name -> site of the rig) as the names the verifier answers, the rig's content store as
  * the one the shell reads, and the rig's DNS answers.
  */
-export function rigLaunchEnv (rig: Rig, names: Record<string, string>): Record<string, string> {
-  const fixtures = Object.fromEntries(Object.entries(names).map(([name, site]) => [name, `ipfs://${rig.gateway.roots[site]!}`]))
-  return { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query` }
+export const rigLaunchEnv = (rig: Rig, names: Record<string, string>): Record<string, string> =>
+  ({ ORIVON_TEST_ETH_FIXTURES: rigNames(Object.fromEntries(Object.entries(names).map(([name, site]) => [name, [rig, site] as const]))), ...rigsEnv(rig), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query` })
+
+/** What a spec seeds into a new profile to choose its own Web3 Score provider (none when `address` is undefined), with `more` settings beside it. */
+export function providerSeed (address: string | undefined, more: Record<string, unknown> = {}): (dir: string) => Promise<void> {
+  return async (dir) => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { ...(address === undefined ? {} : { 'web3.scoreProvider': address }), ...more } }))
+  }
+}
+
+/** Whether `socks` was asked for a read of the rig's content: a request addressed to a server `tunnelNamesOf` maps. */
+export const askedForRigContent = (socks: { readonly requests: ReadonlyArray<{ readonly destination: string, readonly port: number }> }, rig: Rig): boolean => {
+  const mapped = tunnelNamesOf(rig)
+  return socks.requests.some((request) => `${request.destination}:${String(request.port)}` in mapped)
 }
 
 /** Every phase launched against a rig and still running: a spec that fails mid-phase never reaches its own close, and a phase left running fails the next spec's survivor check. */
@@ -159,7 +174,7 @@ export const RIG_READ_KIND = 'ipfs'
 
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers, startDelayMs }: PhaseOptions): Promise<ElectronApplication> {
-  const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : ownAddressOf(rig, target)
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
     return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
@@ -173,11 +188,10 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
     ...(resumeWorkers === undefined ? {} : { resumeWorkers }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
-      await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
+      await providerSeed(rig.providerAddress)(dir)
       await seed?.(dir)
     },
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...(startDelayMs === undefined ? {} : { ORIVON_TEST_VERIFIER_START_DELAY_MS: String(startDelayMs) }), ...env }
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...rigsEnv(rig), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...(startDelayMs === undefined ? {} : { ORIVON_TEST_VERIFIER_START_DELAY_MS: String(startDelayMs) }), ...env }
   })
   const running = launched.get(rig)
   running?.push(app)
