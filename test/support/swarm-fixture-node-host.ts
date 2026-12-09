@@ -58,7 +58,9 @@ const keeper = createOwnNodeKeeper({
   readBack: counts.readBack,
   checked: counts.checked
 })
-startOwnNodeRelay({ keeper, ...overDoors() })
+const relay = startOwnNodeRelay({ keeper, ...overDoors() })
+// What the page holds is told again once its vault has loaded: the first word, made before it did, would say that no token is kept.
+void vault.ready().then(async () => { await relay.tell() }, () => {})
 const flow = createStagedUpload({
   staging,
   node,

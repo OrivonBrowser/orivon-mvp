@@ -68,6 +68,8 @@ const keeper = createOwnNodeKeeper({
   checked: counts.checked
 })
 const relay = startOwnNodeRelay({ keeper, ...overDoors() })
+// What the page holds is told again once its vault has loaded: the first word, made before it did, would say that no token is kept.
+void ownVault.ready().then(async () => { await relay.tell() }, () => {})
 
 /**
  * An earlier version's wallet and storage, when the browser lends them, are copied into the store before the node ever runs on it. While the browser cannot offer them yet the node

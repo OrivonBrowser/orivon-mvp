@@ -143,12 +143,12 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   expect(await questionGone(app)).toBe(true)
 
   // The person says No to an address the page holds nothing for: nothing reaches it, nothing is kept, and the same address is not asked about again in this run.
-  const refused = await startOwnBee({ token: OWN_TOKEN })
+  const refused = await startOwnBee()
   try {
-    const denied = await nameNodeAsking(app, settings, refused.origin, OWN_TOKEN, 'Deny')
+    const denied = await nameNodeAsking(app, settings, refused.origin, '', 'Deny')
     expect(denied.words).not.toMatch(/answered as a Swarm node/)
     expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
-    expect(await nameNode(settings, refused.origin, OWN_TOKEN)).not.toMatch(/answered as a Swarm node/)
+    expect(await nameNode(settings, refused.origin)).not.toMatch(/answered as a Swarm node/)
     expect(await questionGone(app)).toBe(true)
     expect(refused.seen).toEqual([])
   } finally {
@@ -295,7 +295,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   bee.ready = false
   const sentBefore = bee.posts('/bzz').length
   try {
-    expect(await uploadAllowed(site, view, folder.id)).toMatchObject({ ok: false, code: 'timeout' })
+    expect(await callOnce(site, view, 'upload', [folder.id])).toMatchObject({ ok: false, code: 'timeout' })
   } finally {
     bee.ready = true
   }
@@ -305,7 +305,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   const token = bee.token
   bee.token = 'a-token-the-browser-was-not-given'
   try {
-    const refused = await uploadAllowed(site, view, folder.id)
+    const refused = await callOnce(site, view, 'upload', [folder.id])
     expect(refused).toMatchObject({ ok: false, code: 'timeout' })
     expect(refusedWords(refused)).toMatch(/token/i)
   } finally {
