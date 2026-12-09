@@ -27,6 +27,8 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const TALL = { width: 1280, height: 1000 }
 /** The address pill of the site's page: its port changes on every run. */
 const SITE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The chip in the address pill that says the page is waiting on the Swarm node: its mark turns, so no two captures are alike. */
+const PROGRESS_CHIP: Rect = { x: 758, y: 44, width: 180, height: 24 }
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
@@ -85,7 +87,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view', fit.fits, fit.detail)
         await state(check, app, `swarm-publish-sheet-${scheme}`, {
-          expected: 'SHEET_EXPECTED',
+          expected: 'The site\'s own page behind (a white page reading "app") and a question panel under the address pill at the top left. The site\'s own address is the origin line at its top (left out of the comparison), then the heading "Allow this?"; under it, in the warning colour with a "High" risk pill at its right, "This site asks to: Publish files to Swarm. What it does may not be possible to take back."; then three lines: "Standard:" in the muted colour and "Swarm" in the ordinary colour; "What the integration learns:" in the muted colour and, in the ordinary colour, the files the site hands over and when, the references and feed addresses it gets, in that site\'s own space on the computer of whoever answers; never another site\'s; and "What this tells about you:" with, in the muted colour, that this computer uploads these files to the Swarm network; what is uploaded stays fetchable and cannot be taken back; two buttons at the bottom right, "Not now" with the focus ring and "Allow" in the primary colour. The sheet shows no id, reference or file name. Nothing is cut off.',
           action: 'A site granted the publish group of SWARM_0_4 handed the Swarm node\'s page a two-file folder in pieces and asked to upload it; the sheet\'s guard has run out.',
           pointer: 'keep',
           ignore: [SITE_ADDRESS, await rectIn(app, panel, '.q-origin', 'overlay=question')]
@@ -100,7 +102,7 @@ for (const scheme of SCHEMES) {
         await settings.waitForSelector('#storage-uploads li')
         await rest(settings)
         await state(check, app, `swarm-publish-uploading-${scheme}`, {
-          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and the words "From swarm.orivon.eth"), scrolled so the new row is in the middle of the window. After "Your storage" (one batch, "Ready to upload to.") a row "Publishing to Swarm" with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by "A folder" in the muted colour (the page reports no site) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. "How much can be uploaded" follows. Nothing overlaps or is cut off.',
+          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and the words "From swarm.orivon.eth", and the buttons "Info" and "Integrations" at its right), scrolled so the new row is in the middle of the window. Under "Your storage" and its help, "The Swarm node is running.", "Peers: 8" and a "Check again" button, then one card, "Ready to upload to." in the positive colour above "Holds about 8.3 GB. 0% of its fullest part used. 30 days left."; a row "Publishing to Swarm" follows with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by "A folder" in the muted colour (the page reports no site) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. The row "Publish through a node of your own" follows. Nothing overlaps or is cut off.',
           action: 'Pressed Allow on the sheet; the stand-in node holds its answer to the upload; opened the Swarm package page.'
         })
 
@@ -136,10 +138,10 @@ for (const scheme of SCHEMES) {
         const targetFit = await panelFits(target)
         check('the card sits inside its view', targetFit.fits, targetFit.detail)
         await state(check, app, `swarm-publish-feed-target-${scheme}`, {
-          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: the first, "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm" (the line is left out of the comparison, the feed\'s owner being new each run), then "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off.',
+          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: the first, "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm" (the line is left out of the comparison, the feed\'s owner being new each run), then "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off. In the address pill the page\'s progress chip "Asking your Swarm node..." with a turning mark sits left of the "Web2" chip (left out of the comparison): the site\'s call waits for the answer.',
           action: 'The site made a feed and asked to point it at a reference it never uploaded; the sheet\'s guard has run out.',
           pointer: 'keep',
-          ignore: [SITE_ADDRESS, await rectIn(app, target, '.q-origin', 'overlay=question'), await rectIn(app, target, '.q-fact', 'overlay=question')]
+          ignore: [SITE_ADDRESS, PROGRESS_CHIP, await rectIn(app, target, '.q-origin', 'overlay=question'), await rectIn(app, target, '.q-fact', 'overlay=question')]
         })
         await answerQuestion(app, 'Not now')
         check('Not now sent nothing to the feed', (await pointing).steps[0]?.ok === false && world.node.posts('/soc').length === 0)
