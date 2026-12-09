@@ -4,7 +4,9 @@
 // `window.ethereum`, `denied` for `window.nostr`), tells the Account's own page that the call is over, and closes the sheet. A signature the Account
 // gives after that is neither passed on nor logged as signed, and the same signature given in time is the page's answer. An Account that is slow to
 // answer its first list of accounts is offered in the question a site's first wallet call draws, as soon as the list comes in; so is one whose first
-// list failed, which the browser reads again while the question is open.
+// list failed, which the browser reads again while the question is open. The Ethereum calls of the dApp go through the fixture Ethereum Crypto of a site
+// (`test/apps/integrations/eth-crypto-fixture/`), installed and made the Ethereum Crypto before any site connects, so the signing of `window.ethereum` is built, read and finished
+// by an installed Crypto and not by the one the build carries.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-waits.test.ts
 import { mkdirSync } from 'node:fs'
@@ -21,6 +23,7 @@ import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { signingLog } from '../support/wallet-send-pays-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
+import { ETH_CRYPTO_READ_BY, ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
 import { allowOnThisSite, refused, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { lifetimeOf } from './lifetime-support.js'
@@ -47,10 +50,11 @@ let chrome: Page
 beforeAll(async () => {
   // The page connects to window.ethereum, which needs a node to read the chain from: the Helios package's row is off in a test launch, so the suite stands one.
   chain = await startSeriesChain()
-  run = await launchAccountRig({ late: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  run = await launchAccountRig({ late: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
+  await installEthCrypto(app, chrome)
 }, 180_000)
 
 afterAll(async () => {
@@ -228,13 +232,16 @@ it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign 
   if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
   const [address] = connected.result as string[]
   expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+  expect((await ethCryptoState(app)).calls.addressFromKey, 'the address of the connect was spelled by the installed Crypto').toBeGreaterThan(0)
 
   // An answer that takes ten minutes: only the person's Cancel ends the call here.
   await misbehave(app, WAIT_PRINCIPAL, { holdMs: 10 * 60_000 })
   const signing = request(dapp, 'personal_sign', [`0x${Buffer.from('Log in to the exchange').toString('hex')}`, address])
   await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
-  expect((await readConfirm(sheet)).headline).toBe('Sign a message')
+  const shown = await readConfirm(sheet)
+  expect(shown.headline).toBe('Sign a message')
+  expect(shown.readBy, 'the sheet names the installed Crypto that read the request').toContain(ETH_CRYPTO_READ_BY)
   await pressConfirm(sheet)
   expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000), 'the Account was never asked').toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
@@ -277,6 +284,7 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   expect(address?.toLowerCase()).toBe(DEVICE_ADDRESS)
 
   const logged = (await signingLog(app)).length
+  const finishedBefore = (await ethCryptoState(app)).calls.finish
   // The device was asked, and answered, in the cases before this one too: what this case reads is what comes after these.
   const askedOfDevice = (await askedOne(app, WAIT_PRINCIPAL)).length
   const answeredByDevice = (await answeredOne(app, WAIT_PRINCIPAL)).length
@@ -289,6 +297,7 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[askedOfDevice] as Parameters<typeof deviceSigns>[0]))
   const given = await inTime
   expect(given.ok && typeof given.result === 'string' && /^0x[0-9a-f]{130}$/.test(given.result), JSON.stringify(given)).toBe(true)
+  expect((await ethCryptoState(app)).calls.finish, 'the installed Crypto built the answer the page was given').toBe(finishedBefore + 1)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
 
   // Cancelled, the same device still answers, and its signature comes after the page was refused.
@@ -309,6 +318,7 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   expect(await waitFor(async () => (await answeredOne(app, WAIT_PRINCIPAL)).length === answeredByDevice + 2, 20_000), 'the Account did not give its signature after the call was over').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(await loggedSince(logged), 'a signature that came after Cancel was logged as signed').toEqual(['signed', 'rejected'])
+  expect((await ethCryptoState(app)).calls.finish, 'the installed Crypto was asked to finish an answer that came after Cancel').toBe(finishedBefore + 1)
   expect(await lifetimeOf(app, WAIT_PRINCIPAL)).not.toHaveProperty('failing')
   expect(await questionGone(app) && await confirmGone(app)).toBe(true)
   await misbehave(app, WAIT_PRINCIPAL, { holdMs: 0, answerAfterCancel: false })
