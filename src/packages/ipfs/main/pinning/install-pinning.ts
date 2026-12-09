@@ -33,7 +33,7 @@ export function installPinning ({ callInternal, log = (line) => { console.log(li
   }
   const { service, setup } = createPinningClient({ ask, stats, refresh: (view) => { pinningSet = view.set } })
   // The report's reading is synchronous and the integration is asked once; until it has answered, no service is set.
-  void setup.view().then((view) => { pinningSet = view.set })
+  void setup.view().then((view) => { pinningSet = view.set }) // orivon:floating-ok -- `view` catches every failure of the ask and answers that no service is set
   setPinningReader(() => stats.reading())
   return { service, setup, stats }
 }
