@@ -17,7 +17,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { accountSpecificQuestion } from '../../src/main/consent/account-specific-words.js'
 import { NEEDS_SETUP_WORDS, noticeSpec } from '../../src/main/wallet/wallet-notice.js'
 import type { WalletAdditions } from '../../src/main/consent/code-grant-words.js'
-import { BTC_ADDRESS_0, ETH_WALLET, FIXTURE_ADDRESS, SCHEMES, lastLineInReach, panelFits, reach, state, walletQuestion } from '../support/wallet-consent-visual-support.js'
+import { BTC_ADDRESS_0, ETH_WALLET, FIXTURE_ADDRESS, SCHEMES, SHORT_WINDOW, VERY_SHORT_WINDOW, lastLineInReach, panelFits, reach, state, walletQuestion } from '../support/wallet-consent-visual-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])

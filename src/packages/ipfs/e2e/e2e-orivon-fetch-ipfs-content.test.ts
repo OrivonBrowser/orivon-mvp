@@ -75,12 +75,6 @@ it('[app:orivon-fetch-says-when-content-was-checked] an ipfs:// address is read 
   })
 }, TEST_TIMEOUT_MS)
 
-afterAll(async () => {
-  expect(await noNativeDialogs(app).catch(() => [])).toEqual([])
-  if (app !== undefined) await closeElectron(app)
-  await granted?.close()
-  await rig?.close()
-
 // Last on purpose: a node that sent a bad block is not asked again for a while, so any name read after this one would come from nowhere.
 it('[app:orivon-fetch-says-when-content-was-checked] bytes that fail their check are never answered as a Response: they are unavailable with the kind of page a tab would show, and nothing is asked', async () => {
   await runPhase('orivon-fetch-unverifiable', async (check) => {
@@ -94,3 +88,10 @@ it('[app:orivon-fetch-says-when-content-was-checked] bytes that fail their check
     expect(await noNativeDialogs(app)).toEqual([])
   })
 }, TEST_TIMEOUT_MS)
+
+afterAll(async () => {
+  expect(await noNativeDialogs(app).catch(() => [])).toEqual([])
+  if (app !== undefined) await closeElectron(app)
+  await granted?.close()
+  await rig?.close()
+})
