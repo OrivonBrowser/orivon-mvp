@@ -25,7 +25,7 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { answerAccepting, answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
-import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
+import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, PUBLISHED_TITLES, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { ETHFS_ROW, showRows, SWARM_ROW, WEB3_ROW } from '../support/load-order-support.js'
@@ -445,7 +445,7 @@ for (const scheme of SCHEMES) {
         const userData = profileDirOf(running) as string
         await clickAddressBarRetrying(chrome, 'reask.eth')
         await answerAccepting(running)
-        check('reask.eth loads from IPFS', (await waitForTab(chrome, { title: 'reask from ipfs' }, 60_000)).ok)
+        check('reask.eth loads from its published copy', (await waitForTab(chrome, { title: PUBLISHED_TITLES.reask }, 60_000)).ok)
         check('its broad grant is saved', await waitFor(() => savedGrants(userData, 'https://reask.eth').includes('tcp.connect'), 20_000))
         check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
         const panel = await heldQuestion(running, 'reask.eth')

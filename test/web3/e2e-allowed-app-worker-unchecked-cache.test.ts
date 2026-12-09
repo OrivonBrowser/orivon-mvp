@@ -16,7 +16,7 @@ import { ABSENCE_SETTLE_MS, waitFor, waitForTab } from '../support/smoke-helpers
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { pageValue } from './first-visit-support.js'
-import { CHECKED_SOURCE, CHECKED_TITLES, chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
+import { CHECKED_SOURCE, chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, PUBLISHED_TITLES, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS + LOAD_TIMEOUT_MS * 8
 const ORIGIN = 'https://cache.eth/'
@@ -60,7 +60,7 @@ it('[app:allowed-app-worker-cache-from-unchecked-source-never-answers-after-the-
       await stubNativeDialogs(running)
       const userData = profileDirOf(running) as string
 
-      check('cache.eth loads from its checked source, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'cache.eth', CHECKED_TITLES.cache))
+      check('cache.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'cache.eth', PUBLISHED_TITLES.cache))
       const workerReady = async (): Promise<boolean> => await runsWhereWebsitesRun(running, ORIGIN) && await pageValue(running, ORIGIN, 'typeof window.orivon === "object" && document.body.dataset.sw === "registered"') === true
       check('its caching worker registers on the app\'s own page, in the session websites run in', await waitFor(workerReady, 30_000))
       check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
@@ -77,7 +77,7 @@ it('[app:allowed-app-worker-cache-from-unchecked-source-never-answers-after-the-
 
       const askedBefore = rig.cache.requests.length
       check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, CHECKED_SOURCE))
-      check('the tab shows the page the checked source gave', (await waitForTab(chrome, { title: CHECKED_TITLES.cache }, LOAD_TIMEOUT_MS)).ok)
+      check('the tab shows the page its published copy gave', (await waitForTab(chrome, { title: PUBLISHED_TITLES.cache }, LOAD_TIMEOUT_MS)).ok)
       check('the page registers its worker again', await waitFor(async () => await pageValue(running, ORIGIN, 'document.body.dataset.sw ?? null') === 'registered' && await registrations(running) === 1, 30_000))
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       const shown = (await chrome.evaluate(() => document.title)) + ' | ' + String(await pageValue(running, ORIGIN, 'document.title'))

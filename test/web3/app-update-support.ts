@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { shellWindowCount, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
@@ -68,11 +68,11 @@ async function listen (server: Server): Promise<number> {
  * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
  * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it. `tls` serves the gateway over HTTPS with that certificate,
- * for a spec whose gateway the host reaches by a name.
+ * for a spec whose gateway the host reaches by a name. `paced` makes the content store slow: each block answer waits `blockDelayMs`, or every answer shares a link of `linkBytesPerSecond`.
  */
-export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }, paced: { blockDelayMs?: number, linkBytesPerSecond?: number } = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
-  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
+  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }), ...paced })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
@@ -117,6 +117,11 @@ export interface PhaseOptions {
   readonly scheme?: 'light' | 'dark'
   /** Whether the launch has the service-worker watcher (`resumeWorkers` of `launchElectron`); off unless given. A spec whose site has a service worker that answers its pages asks for it. */
   readonly resumeWorkers?: boolean
+  /**
+   * How long the verifier host's start is held, in milliseconds. The launch then returns at once, before the host listens and without starting it, so a spec can type an
+   * address in the first moments after the launch; a launch with none returns once the host listens.
+   */
+  readonly startDelayMs?: number
 }
 
 /** The account that controls the fixture names of a spec whose site installs integrations: the install proves who publishes the site by it, so its rows are not stopped as an unproven publisher's are. */
@@ -125,11 +130,14 @@ export const SITE_PUBLISHER = `0x${'a1'.repeat(20)}`
 /** `owners` for `launchPhase` that give each of `names` the account `SITE_PUBLISHER`. */
 export const ownedByPublisher = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, SITE_PUBLISHER]))
 
+/** The address the bar shows for `url` once a page the rig serves has loaded: the rig's content store is read as IPFS, so a name shows under `ipfs://`. */
+export const shownOnRig = (url: string): string => shownOnIpfs(url)
+
 /** What a pin's `via` holds for a site the rig serves: `launchPhase` points each of its names at `ipfs://<root>`, so the record names the content identifier itself. */
 export const RIG_READ_KIND = 'ipfs'
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers, startDelayMs }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
@@ -148,13 +156,15 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
       await seed?.(dir)
     },
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...(startDelayMs === undefined ? {} : { ORIVON_TEST_VERIFIER_START_DELAY_MS: String(startDelayMs) }), ...env }
   })
   const running = launched.get(rig)
   running?.push(app)
   app.once('close', () => { running?.splice(running.indexOf(app), 1) })
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
+  if (startDelayMs === undefined) {
+    const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+    if (!listening) throw new Error('the verifier host never reported listening')
+  }
   await waitFor(async () => await shellWindowCount(app) === 2)
   await waitForAddressBarStable(findChrome(app))
   // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).
@@ -230,4 +240,19 @@ export async function openTab (app: ElectronApplication, url: string): Promise<v
 /** True when `predicate` holds within `ms`, re-asked on a short beat. */
 export async function eventually (predicate: () => Promise<boolean> | boolean, ms = 20_000): Promise<boolean> {
   return await waitFor(predicate, ms)
+}
+
+/** How many reads the rig's content store has had for the first block of `path` in `site`: the reads of one file, whatever the way each came. */
+export function readsOfFile (rig: Rig, site: string, path: string): number {
+  return rig.gateway.requests.filter((request) => request.startsWith(`/ipfs/${rig.gateway.blockOf(site, path)}`)).length
+}
+
+/** How many reads the rig's content store has had for exactly the block `block`, by the identifier the store knows it by. */
+export function readsOfBlock (rig: Rig, block: string): number {
+  return rig.gateway.requests.filter((request) => request.split('?')[0] === `/ipfs/${block}`).length
+}
+
+/** Makes the rig's content store answer the next `times` reads of `path` in `site` with `status` (zero lifts it): a file that cannot be read for a while. */
+export function failReadsOfFile (rig: Rig, site: string, path: string, status: number, times: number): void {
+  rig.gateway.failNext(site, path, status, times)
 }

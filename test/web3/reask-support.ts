@@ -21,10 +21,10 @@ import type { RecordServer } from './record-server-support.js'
 
 export const HOLDING_TITLE = 'Orivon is asking before this site loads from its server'
 
-/** The title each site's page has when it is read from its checked source (the content its owner published), against `SERVER_TITLES` for the page its server answers. */
-export const CHECKED_TITLES = { reask: 'reask from ipfs', plain: 'plain from ipfs', worker: 'worker from ipfs', swap: 'swap from ipfs', cache: 'cache from ipfs' } as const
+/** The page title of each site as its owner's published copy shows it, which a spec waits for to know the site loaded from there. */
+export const PUBLISHED_TITLES = { reask: 'reask from its published copy', plain: 'plain from its published copy', worker: 'worker from its published copy', swap: 'swap from its published copy', cache: 'cache from its published copy' } as const
 
-/** The files of a site as its owner publishes them on IPFS: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
+/** The files of a site as its owner publishes them: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
 export function reaskSite (title: string, id: string, worker = false): Record<string, string> {
   const manifest = { orivonApiVersion: 0, id, name: title, version: '1.0.0', entry: 'index.html', assets: ['app.js', 'sw.js'], capabilities: { net: { tcp: { connect: ['*:*'] } } } }
   return {
@@ -74,7 +74,7 @@ function swapServerFiles (): Record<string, string> {
   return {
     '/': index,
     '/index.html': index,
-    '/.well-known/orivon.json': reaskSite(CHECKED_TITLES.swap, 'eth.orivon.reask.swap')['.well-known/orivon.json']!,
+    '/.well-known/orivon.json': reaskSite(PUBLISHED_TITLES.swap, 'eth.orivon.reask.swap')['.well-known/orivon.json']!,
     '/app.js': `document.body.dataset.ran = 'server'
 navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { document.body.dataset.sw = 'registered' }, (error) => { document.body.dataset.sw = 'failed: ' + error })`,
     '/sw.js': `self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(caches.open('server').then((cache) => cache.addAll(['/', '/index.html', '/app.js']))) })
@@ -89,7 +89,7 @@ function cacheServerFiles (): Record<string, string> {
   return {
     '/': index,
     '/index.html': index,
-    '/.well-known/orivon.json': cachingSite(CHECKED_TITLES.cache, 'eth.orivon.reask.cache')['.well-known/orivon.json']!,
+    '/.well-known/orivon.json': cachingSite(PUBLISHED_TITLES.cache, 'eth.orivon.reask.cache')['.well-known/orivon.json']!,
     '/app.js': 'document.body.dataset.ran = "server"'
   }
 }
@@ -122,11 +122,11 @@ export async function startReaskRig (): Promise<ReaskRig> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-reask-tls-'))
   const tls = selfSigned(dir, ['127.0.0.1'])
   const gateway = await startNamedGateway({
-    reask: reaskSite(CHECKED_TITLES.reask, 'eth.orivon.reask'),
-    plain: reaskSite(CHECKED_TITLES.plain, 'eth.orivon.reask.plain'),
-    worker: reaskSite(CHECKED_TITLES.worker, 'eth.orivon.reask.worker', true),
-    swap: reaskSite(CHECKED_TITLES.swap, 'eth.orivon.reask.swap'),
-    cache: cachingSite(CHECKED_TITLES.cache, 'eth.orivon.reask.cache')
+    reask: reaskSite(PUBLISHED_TITLES.reask, 'eth.orivon.reask'),
+    plain: reaskSite(PUBLISHED_TITLES.plain, 'eth.orivon.reask.plain'),
+    worker: reaskSite(PUBLISHED_TITLES.worker, 'eth.orivon.reask.worker', true),
+    swap: reaskSite(PUBLISHED_TITLES.swap, 'eth.orivon.reask.swap'),
+    cache: cachingSite(PUBLISHED_TITLES.cache, 'eth.orivon.reask.cache')
   })
   const https = await startRecordServer({ files: { '/': page(SERVER_TITLES.https), '/index.html': page(SERVER_TITLES.https) }, tls })
   const http = await startRecordServer({ files: { '/': page(SERVER_TITLES.http) } })

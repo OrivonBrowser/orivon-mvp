@@ -1,9 +1,9 @@
 // A site that holds a broad grant given while its files were checked is held back from a server that cannot be checked, and the
-// person is asked before it loads from there. `reask.eth` loads from its owner's IPFS site first, where the person presses Grant all
+// person is asked before it loads from there. `reask.eth` loads first from its owner's published copy, whose files are checked, where the person presses Grant all
 // for a manifest that asks to reach any server; its content.https and content.http records name servers on this computer, with a
 // log of every request that reaches them.
 //   - Moved to its https row, the tab shows the holding page and the question is on screen, and the https server is asked nothing;
-//   - the same for the http row of a second name, and for a site that registered a service worker while it loaded from IPFS:
+//   - the same for the http row of a second name, and for a site that registered a service worker while it loaded from its published copy:
 //     nothing from its server reaches the page, and its question comes with the first file the worker cannot answer itself;
 //   - Load from the server revokes the grants switched off and confirms the rest; Not now changes nothing and the question comes
 //     back with the next page load, also after a restart;
@@ -15,7 +15,7 @@ import { ABSENCE_SETTLE_MS, evaluateRetrying, findViewShowing, waitFor, waitForT
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerAccepting, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow } from '../support/question-support.js'
 import { pageValue, savedGrants } from './first-visit-support.js'
-import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant, WINDOWS_PATH_CHARS, workerCachePathChars } from './reask-support.js'
+import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, PUBLISHED_TITLES, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant, WINDOWS_PATH_CHARS, workerCachePathChars } from './reask-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 8
 
@@ -40,7 +40,7 @@ it('[app:broad-grants-asked-again-on-an-unchecked-source] holds a site that hold
         check(`the profile folder leaves room for a service worker's cache (${String(chars)} of the ${String(WINDOWS_PATH_CHARS)} characters Windows allows)`, chars <= WINDOWS_PATH_CHARS)
       }
 
-      check('reask.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'reask.eth', 'reask from ipfs'))
+      check('reask.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'reask.eth', PUBLISHED_TITLES.reask))
       check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
       check('the tab shows the holding page', await onHoldingPage(chrome))
       const asked = await heldQuestion(running, 'reask.eth')
@@ -50,7 +50,7 @@ it('[app:broad-grants-asked-again-on-an-unchecked-source] holds a site that hold
       check('and the http server was asked nothing', rig.http.requests.length === 0)
       if (asked !== undefined) await pressHeld(asked, 'Not now')
 
-      check('plain.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'plain.eth', 'plain from ipfs'))
+      check('plain.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'plain.eth', PUBLISHED_TITLES.plain))
       check('the http row is chosen for it', await chooseLoadFrom(running, chrome, 'http'))
       check('the tab shows the holding page', await onHoldingPage(chrome))
       const askedHttp = await heldQuestion(running, 'plain.eth')
@@ -60,7 +60,7 @@ it('[app:broad-grants-asked-again-on-an-unchecked-source] holds a site that hold
       if (askedHttp !== undefined) await pressHeld(askedHttp, 'Not now')
 
       // A site whose service worker answers from the cache it filled while the site was checked.
-      check('worker.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'worker.eth', 'worker from ipfs'))
+      check('worker.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'worker.eth', PUBLISHED_TITLES.worker))
       // The grant lets the site in as an app, which runs where websites run and loads it again as the shell's own page: the worker that answers
       // later is the one that page registers, after the workers the first load registered were removed.
       const workerReady = async (): Promise<boolean> => await runsWhereWebsitesRun(running, 'https://worker.eth/') && await pageValue(running, 'https://worker.eth/', 'typeof window.orivon === "object" && document.body.dataset.sw === "registered"') === true
@@ -102,7 +102,7 @@ it('[app:broad-grants-asked-again-on-an-unchecked-source] Load revokes what was 
       await stubNativeDialogs(running)
       const userData = profileDirOf(running) as string
 
-      check('reask.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'reask.eth', 'reask from ipfs'))
+      check('reask.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'reask.eth', PUBLISHED_TITLES.reask))
       check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
       const question = await heldQuestion(running, 'reask.eth')
       check('the question is on screen', question !== undefined)
@@ -120,7 +120,7 @@ it('[app:broad-grants-asked-again-on-an-unchecked-source] Load revokes what was 
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS * 2)
       check('a further load of the site asks nothing', await heldQuestion(running, 'reask.eth', ABSENCE_SETTLE_MS) === undefined)
 
-      check('plain.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'plain.eth', 'plain from ipfs'))
+      check('plain.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(running, chrome, userData, 'plain.eth', PUBLISHED_TITLES.plain))
       check('the http row is chosen for it', await chooseLoadFrom(running, chrome, 'http'))
       const plain = await heldQuestion(running, 'plain.eth')
       check('its question is on screen', plain !== undefined)
@@ -159,7 +159,7 @@ it('holds a site again after a restart when the person said Not now, and asks on
       app = first.app
       await stubNativeDialogs(app)
       const userData = profileDirOf(app) as string
-      check('reask.eth loads from IPFS, and the person gave it the broad grant', await visitAndGrant(app, first.chrome, userData, 'reask.eth', 'reask from ipfs'))
+      check('reask.eth loads from its published copy, and the person gave it the broad grant', await visitAndGrant(app, first.chrome, userData, 'reask.eth', PUBLISHED_TITLES.reask))
       check('the https row is chosen for it', await chooseLoadFrom(app, first.chrome, 'https'))
       const asked = await heldQuestion(app, 'reask.eth')
       check('the question is on screen', asked !== undefined)
