@@ -222,7 +222,7 @@ log in the answer is one the client checked against its block. Before the first,
 that hold a named block are asked of the client; a request they cannot answer leaves the pieces as before, and a wait that runs out refuses the query. After each piece `planPiece` reads the pace (the piece's time over its blocks, less `PIECE_OVERHEAD_MS`) and stops, with the range
 refused, when the time spent plus the blocks left to check at that pace would pass the call's deadline less `REPLY_MARGIN_MS`; otherwise the next piece is the blocks that fit `PIECE_TARGET_MS`, at least
 `MIN_PIECE_BLOCKS`, at most `PIECE_GROWTH` times the last and at most `MAX_PIECE_BLOCKS`. The client is waited for before the first request is timed, so its start is not read as a pace. A range of
-sixteen blocks or fewer, a query by block hash, and a read answered by a test endpoint are one request. Nothing is answered in part: a piece the client refuses refuses the query. The reply says in `answeredBy.pieces` how many there were when it is more than one, and main counts how each log read ended, by chain and without an address, a topic or a range, under `browser.logReads` in a bug report.
+sixteen blocks or fewer, a query by block hash, and a read answered by a test endpoint are one request. Nothing is answered in part: a piece the client refuses refuses the query. The reply says in `answeredBy.pieces` how many there were when it is more than one, and the Helios page counts how each log read ended, by chain, in a bug report (`packages.helios.logReads`).
 
 | Constant | Value | Where it comes from |
 |---|---|---|

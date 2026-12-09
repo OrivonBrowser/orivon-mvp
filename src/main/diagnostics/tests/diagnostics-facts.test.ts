@@ -1,20 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { buildDiagnostics, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_TLS_LISTENERS, tlsListenerReadings } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { MAX_AGENT_MODES } from '../agent-summary.js'
+import { clearReportSections, registerReportSection } from '../package-sections.js'
 import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
 
 describe('buildDiagnostics', () => {
+  registerReportSection('example', () => ({}), ['calls', 'answered', 'failed', 'state', 'ready'])
   const diagnostics = buildDiagnostics(FACTS)
+  afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -266,17 +269,14 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/bank\.example|SECRET_9_9|keep my notes/)
   })
 
-  it('states how the log reads of each chain ended as six counts, and nothing else', () => {
-    expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
-    expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])
-    expect(Object.keys(diagnostics.browser.logReads.gnosis)).toEqual(['answered', 'split', 'tooWide', 'tooSlow', 'tooLarge', 'failed'])
-  })
-
-  it('copies only those counts of a chain, so a reader that knows more cannot put it in a report', () => {
-    const chain = { answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0, address: '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d' }
-    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, logReads: { ethereum: chain, gnosis: chain } } })
-    expect(report.browser.logReads.gnosis).toEqual({ answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0 })
-    expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
+  it('lists the sections packages add under their names, in order, and states each again within the limits of a section and the words its package registered', () => {
+    expect(diagnostics.packages).toEqual({ example: { calls: { answered: 3, failed: 1 }, state: 'ready' } })
+    for (const name of ['zeta', 'alpha', 'beta']) registerReportSection(name, () => ({}), ['reads', 'site', 'list'])
+    const wider = { zeta: { reads: 1 }, alpha: { reads: 2, site: 'https://bank.example/account', list: [1] }, beta: { reads: 3 }, gamma: { reads: 4 } }
+    const report = buildDiagnostics({ ...FACTS, packages: wider as never })
+    expect(Object.keys(report.packages)).toEqual(['beta', 'zeta'])
+    expect(JSON.stringify(report.packages)).not.toContain('bank.example')
+    expect(buildDiagnostics({ ...FACTS, packages: {} }).packages).toEqual({})
   })
 
   it('states how the reading of each declared name call ended as one count for each outcome, and nothing else', () => {

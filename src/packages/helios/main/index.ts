@@ -8,6 +8,7 @@ import { carryEarlierSwitch, lendEarlierSettings, noteEarlierServers, watchEarli
 import type { CarryDeps, SwitchDeps } from './carry.js'
 import { CHAIN_FIXTURE_NODE } from './fixture-node.js'
 import { lendHeldChoice } from './hold.js'
+import { installReportSection } from './report-section.js'
 
 /** How a test build's stand-in answers Ethereum's node codes from an endpoint a suite gives. */
 export const HELIOS_FIXTURE_NODE = CHAIN_FIXTURE_NODE
@@ -26,12 +27,13 @@ export interface HeliosInputs extends Pick<CarryDeps, 'settings' | 'say' | 'refu
 }
 
 /**
- * Lends the package's page the earlier server settings, which its first start carries into the page's storage, and the chains whose choice this process is held to (a private window held to
+ * Adds the package's section to the bug report and takes what its page tells of the reads it answers (`./report-section.ts`). Lends the package's page the earlier server settings, which its first start carries into the page's storage, and the chains whose choice this process is held to (a private window held to
  * Nym), which its pages then leave to Orivon's servers. Needs no row, so core calls it before anything can start a host: a host that started before the lend would find the door with no offer, and
  * Ethereum's client would start on Orivon's servers for a person who chose their own. The addresses those settings hold are noted for the log and report scrub here too, in a private session as in
  * any other, and again at each change of them: the browser keeps its copy until the page confirms the carry, and a carry that failed leaves it.
  */
 export function lendHeliosSettings ({ isPrivate, settings, say, refuse, note }: HeliosInputs): void {
+  installReportSection(HELIOS_PACKET.name, originOf(HELIOS_PACKET))
   lendHeldChoice(settings, originOf(HELIOS_PACKET))
   watchEarlierServers(settings, note)
   if (isPrivate) return

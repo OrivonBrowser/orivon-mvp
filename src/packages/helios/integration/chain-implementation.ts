@@ -7,6 +7,8 @@ import { UNPROVEN_HISTORY, NET_FUNCTIONS, outcomeOf } from './eth-answers.js'
 import type { EthFailure } from './eth-answers.js'
 import { answerEthRpc } from './eth-rpc.js'
 import type { EthRpcRequest, EthSource } from './eth-rpc.js'
+import { countedLogRead, logReadChainOf } from './log-read-counts.js'
+import type { NoteLogRead } from './log-read-counts.js'
 import type { HeliosNetwork } from './checkpoints.js'
 
 /** The functions of `GNOSIS_NET_0_1`: the ones of `ETH_NET_0_1` it declares, nothing else is asked. */
@@ -18,6 +20,8 @@ export interface ChainDeps {
   /** A test network, or Gnosis Chain; absent is Ethereum's own. */
   readonly network?: Exclude<HeliosNetwork, 'mainnet'>
   readonly now?: () => number
+  /** Told how each read of logs ended, for the bug report (`log-read-counts.ts`); Ethereum's and Gnosis Chain's reads only. */
+  readonly noteLogRead?: NoteLogRead
 }
 
 /** A signed transaction starts with its type (1 to 127) or, for a legacy one, with the list that holds its fields (192 to 255). */
@@ -72,7 +76,7 @@ export function createChainImplementation (deps: ChainDeps): IntegrationImplemen
       // Older history is answered by the servers only for a caller that asked `'with'`: one that did not, or that asked `'only'`, is answered by what the client proves.
       ...(context.proof === 'with' && UNPROVEN_HISTORY.has(fn) ? { unprovenHistory: true as const } : {})
     }
-    const reply = await answerEthRpc(request, reporting(source, context.progress), context.signal)
+    const reply = await countedLogRead(deps.noteLogRead, logReadChainOf(deps.network), fn, async () => await answerEthRpc(request, reporting(source, context.progress), context.signal))
     // What the client checked of this very answer: said beside it, and only for an answer the client gave (the servers' word for old history is marked unproven).
     if (reply.ok && reply.answeredBy.proven) context.prove(reply.answeredBy.block)
     let outcome: ReturnType<typeof outcomeOf>

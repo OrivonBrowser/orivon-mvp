@@ -14,9 +14,10 @@ import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
-import { OFFER_INDEX, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
+import { OFFER_INDEX, OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
 import { GNOSIS_FRAME } from '../integration/light-client/clock.js'
+import { logReadOfReport } from '../integration/log-read-counts.js'
 import pins from '../gnosis-light-client.json'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -126,8 +127,15 @@ describe('the install\'s tests of the node, run in a host that has no network an
     const result = await checkNode(HELIOS_DECLARATION, depsOf())
     expect(result).toMatchObject({ report: { failed: [] } })
     expect((result as { report: { ran: number } }).report.ran).toBeGreaterThan(0)
-    // The requests the page makes are to the host's own door (the earlier settings offered, and the choices the browser holds), which answers nothing in an install's check; the network is asked for nothing.
-    expect(network.mock.calls.map(([input]) => String(input)).filter((input) => input !== OFFER_INDEX && input !== OFFER_VALUES)).toEqual([])
+    // The requests the page makes are to the host's own door (the earlier settings offered, the choices the browser holds, and the report of how a read of logs ended), which answers nothing in an install's check; the network is asked for nothing.
+    expect(network.mock.calls.map(([input]) => String(input)).filter((input) => input !== OFFER_INDEX && input !== OFFER_VALUES && input !== OFFER_REPORT)).toEqual([])
+    // What the page tells that door is the report of a read that ended, which the package's main side takes, and nothing else.
+    for (const [, init] of network.mock.calls.filter(([input]) => String(input) === OFFER_REPORT)) {
+      const body = JSON.parse(String(init?.body)) as { report: Record<string, string> }
+      expect(Object.keys(body)).toEqual(['report'])
+      expect(logReadOfReport(body.report)).toBeDefined()
+      expect(Object.keys(body.report)).toHaveLength(2)
+    }
   }, 120_000)
 })
 

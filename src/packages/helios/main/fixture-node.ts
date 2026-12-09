@@ -5,13 +5,14 @@
 import { fail } from '../../../broker/errors.js'
 import type { BuiltinEnvironment } from '../../../main/standards/builtin-providers/environment.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost } from '../../../main/standards/builtin-providers/environment.js'
-import type { NoteLogRead } from '../../../main/standards/builtin-providers/log-reads.js'
 import type { FixtureNode, FixtureNodeKind } from '../../../main/standards/fixture-node.js'
 import type { CodeProvider } from '../../../main/standards/standard-router.js'
-import { LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE } from '../integration/eth-rpc-params.js'
 import { NET_FUNCTIONS, UNPROVEN_HISTORY, failureOf, outcomeOf } from '../integration/eth-answers.js'
 import { answerEthRpc, fixtureEthSource } from '../integration/eth-rpc.js'
 import type { EthRpcReply } from '../integration/eth-rpc.js'
+import { countedLogRead, logReadChainOf } from '../integration/log-read-counts.js'
+import type { NoteLogRead } from '../integration/log-read-counts.js'
+import { noteLogRead } from './report-section.js'
 import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 import type { EthTestNetwork } from '../integration/eth-vocabulary.js'
 
@@ -31,29 +32,6 @@ export type NodeAsk = (origin: string, method: string, params: readonly unknown[
 export function provenAt (method: string, reply: EthRpcReply, block: number): EthRpcReply {
   if (!reply.ok || reply.answeredBy.provider !== 'fixture' || reply.answeredBy.network !== undefined || !PROVABLE_BY_FIXTURE.has(method)) return reply
   return { ...reply, answeredBy: { ...reply.answeredBy, proven: true, block } }
-}
-
-/** How a reply to a log query ended, for the report's counts. */
-export function logReadOutcome (reply: EthRpcReply): 'answered' | 'split' | 'tooWide' | 'tooSlow' | 'tooLarge' | 'failed' {
-  if (reply.ok) return (reply.answeredBy.pieces ?? 1) > 1 ? 'split' : 'answered'
-  if (reply.failure !== 'refused') return 'failed'
-  if (reply.reason.includes(LOG_RANGE_TOO_WIDE)) return 'tooWide'
-  if (reply.reason.includes(LOG_RANGE_TOO_SLOW)) return 'tooSlow'
-  if (reply.reason.includes(LOG_RANGE_TOO_LARGE)) return 'tooLarge'
-  return 'failed'
-}
-
-/** Asks for the logs and notes how the read ended, whether the answer came or the ask itself failed. */
-async function countedLogRead (note: NoteLogRead | undefined, ask: () => Promise<EthRpcReply>): Promise<EthRpcReply> {
-  let reply: EthRpcReply
-  try {
-    reply = await ask()
-  } catch (error) {
-    note?.('ethereum', 'failed')
-    throw error
-  }
-  note?.('ethereum', logReadOutcome(reply))
-  return reply
 }
 
 /** Throws what a failed reply of a send means to a page. A node that stays silent is a `timeout`: the page reads the transaction by its hash. */
@@ -76,8 +54,8 @@ export function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>
   return failedWith(code, words)
 }
 
-/** The provider that answers the codes in `CODES` through `ask`, over the function table of the module. */
-export function createChainStandIn (ask: NodeAsk, env: BuiltinEnvironment): CodeProvider {
+/** The provider that answers the codes in `CODES` through `ask`, over the function table of the module. Its log reads are counted through `note`, as the page's are, for the report's section of the package. */
+export function createChainStandIn (ask: NodeAsk, env: BuiltinEnvironment, note: NoteLogRead = noteLogRead): CodeProvider {
   return {
     id: 'fixture-ethereum-net',
     name: 'Ethereum test node',
@@ -97,7 +75,7 @@ export function createChainStandIn (ask: NodeAsk, env: BuiltinEnvironment): Code
       const network = Object.hasOwn(TEST_NETWORK_OF, code) ? TEST_NETWORK_OF[code] : undefined
       const asked = async (): Promise<EthRpcReply> => await ask(origin, method, params, msLeft(env, context), ccipRead, context.signal, network, sender, tunnel, history)
       if (fn === 'sendRawTransaction') return await sent(asked)
-      const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, asked) : await asked()
+      const reply = await countedLogRead(note, logReadChainOf(code === 'GNOSIS_NET_0_1' ? 'gnosis' : network), fn, asked)
       // What the client checked of this very answer, said as an installed node says it: the router hands it to a caller that asked for proof and to no other.
       if (reply.ok && reply.answeredBy.proven) context.prove?.(reply.answeredBy.block)
       const outcome = outcomeOf(fn, reply)

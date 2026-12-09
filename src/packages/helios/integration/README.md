@@ -23,7 +23,9 @@
 | `client-condition.ts` | What a client's state says to the row's health: a failed client is reported at once as a standing condition (`orivonIntegration.condition(id, words, { standing: true })`) with its reason, cleared when the client is running again or released |
 | `test-seam.ts` | What a test build lends the page through `orivonIntegration.testValue('orivon.helios')`: the beacon servers to ask in place of Orivon's and how old the release's checkpoint is taken to be; and the page's `orivonHeliosCheckpoint` global, which a spec reads through the host seam. Nothing is lent in a packaged build |
 | `ccip.ts` | The offchain lookup a call follows: https on 443, a redirect only within the origin, a size and a time cap |
-| `chain-implementation.ts` | The functions of one code: the request each asks the client, how its reply becomes the module's value, what is said proven |
+| `chain-implementation.ts` | The functions of one code: the request each asks the client, how its reply becomes the module's value, what is said proven, and how each read of logs ended (told through `noteLogRead`) |
+| `log-read-counts.ts` | How the reads of logs end (`answered`, `split`, `tooWide`, `tooSlow`, `tooLarge`, `failed`), the counts by chain, and the report the page makes of one read: two closed words. Plain, so the page and `main/report-section.ts` read one definition |
+| `log-read-report.ts` | The page telling its package how a read ended (`OFFER_REPORT`): one report for each read, never throwing, waiting at most two seconds |
 | `eth-vocabulary.ts` | The Ethereum networks a read may name, and the bounds of a read's method, parameters and answer |
 | `lookup-following.ts` | A call that reverts with an offchain lookup, followed to the gateway its contract names, every call of it pinned to one block |
 | `least-gas.ts` | The least gas limit a call succeeds at, found by proven calls at one block (`DESIGN.md` says why the search is geth's) |
