@@ -287,7 +287,7 @@ it('Phase 2: the real broker binds a real UDP socket, round-trips a datagram, an
       const afterRefusal = await socket.send({
         data: new TextEncoder().encode(payload), address: HOST, port: UDP_ECHO_PORT, family: 'IPv4'
       })
-      check('the socket still works after a refused datagram -- one excluded peer must not end a swarm (A87)',
+      check('the socket still works after a refused datagram -- one excluded peer must not end the exchange with the other peers (A87)',
         afterRefusal.sent, JSON.stringify(afterRefusal))
       const echoedAgain = await readOneDatagram(socket.readable)
       check('and it still round-trips real bytes afterwards',

@@ -1,4 +1,4 @@
-// An app that talks to a swarm binds a `dgram` socket on every interface and lets the system pick the
+// An app that talks to many peers at once (a torrent client, say) binds a `dgram` socket on every interface and lets the system pick the
 // port, sends datagrams to peers its grant names, reads the replies on the same socket, and listens for
 // peers with `net.createServer().listen(0)`. This proves those calls through the real shell, over
 // loopback: the page's bundled `dgram` and `net` modules, the preload, the broker's grant check and the
