@@ -12,14 +12,14 @@ import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
-import { FRESH_LOAD_ORDER, loadRowModes, savedLoadOrder, setLoadRowMode, SWARM_ROW } from '../support/load-order-support.js'
+import { loadRowModes, savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import { PAYLOAD_SCHEMA } from '../../src/telemetry/disclosure.js'
 import { NOTICE_VERSION } from '../../src/telemetry/consent.js'
-import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -38,6 +38,22 @@ async function openSettings (app: ElectronApplication, chrome: Page, path: strin
   await page.waitForSelector('.layout')
   return page
 }
+
+interface DrawnRow { readonly id: string, readonly name: string, readonly mode: string }
+
+/** The rows of the Loading page as drawn, in order: the id, the name the row's source goes by and its mode. */
+async function drawnRows (loading: Page): Promise<DrawnRow[]> {
+  await loading.waitForSelector('.load-order .lo-row')
+  const modes = await loadRowModes(loading)
+  const names = await loading.locator('.load-order .lo-row .lo-source-name').allTextContents()
+  return modes.map((entry, index) => ({ id: entry.slice(0, entry.lastIndexOf(':')), mode: entry.slice(entry.lastIndexOf(':') + 1), name: names[index] ?? '' }))
+}
+
+/** The name the Web3 section gives a row: the browser's own web server rows carry the badge of their record type, which the Loading page draws beside them. */
+const summaryName = (row: DrawnRow): string => row.id === 'https' || row.id === 'http' ? `${row.id.toUpperCase()} ${row.name}` : row.name
+
+/** What the Web3 section says of an order: the rows that are not Off, in order, each by its name, and "asks first" where it is set to Ask. */
+const summaryOf = (rows: readonly DrawnRow[]): string => rows.filter((row) => row.mode !== 'off').map((row) => row.mode === 'ask' ? `${summaryName(row)} (asks first)` : summaryName(row)).join(', then ')
 
 const userDataOf = async (app: ElectronApplication): Promise<string> => await app.evaluate(({ app: electron }) => electron.getPath('userData'))
 
@@ -119,27 +135,36 @@ it('draws no switch, state line or server list for the Ethereum light client, wh
 it('summarises the load order, has no state line for the nodes (their cards and package pages say it), and has no router port switch in Settings, whether or not a row that reads through a node is on in Integrations', async () => {
   const { app, chrome } = await launched(REAL_IPFS_NODE)
   try {
+    // The order is read from the Loading page first, so the summary is checked against the rows the profile holds and their words, whatever the build lists.
+    const loading = await openIntegrations(app, chrome, '/loading')
+    const fresh = await drawnRows(loading)
+    const built = fresh.filter((row) => isPacketRow({ id: row.id }))
+    expect(built.length, 'the build lists rows of its own on the Loading page').toBeGreaterThan(1)
+    expect(fresh[0]?.id, 'the owner\'s record is the first row').toBe('owner')
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')
-    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then Files on Ethereum, then Public gateways (asks first), then Sites on Ethereum, then HTTPS The site's server")
+    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe(summaryOf(fresh))
     expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
     // The node's own settings (lookup service, relay, keeping sites announced) are the IPFS package's page, not Settings', and so is whether its page may ask the router for a port: that is the node's `tcp.router` grant, which the person gives and takes back on the package's page.
     expect(await page.locator('#row-web3-ipfs-lookup, #row-web3-ipfs-relay, #row-web3-ipfs-keep-announced, #row-web3-ipfs-open-port').count()).toBe(0)
     // A node's state is drawn from its row, on its Available networks card and on its package's page, so Settings holds no line for any node.
     expect(await page.locator('#row-web3-ipfs-node, #row-web3-swarm-node').count()).toBe(0)
 
-    const loading = await openIntegrations(app, chrome, '/loading')
-    expect(await loadRowModes(loading)).toEqual(FRESH_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
-    // Both rows that read through a node on this computer go Off.
-    await setLoadRowMode(loading, IPFS_NODE, 'off')
-    expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${IPFS_NODE}:off`) === true)).toBe(true)
-    await setLoadRowMode(loading, SWARM_ROW, 'off')
-    expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${SWARM_ROW}:off`) === true)).toBe(true)
+    const again = await openIntegrations(app, chrome, '/loading')
+    expect(await drawnRows(again)).toEqual(fresh)
+    // Two rows of the build go Off, the first two it lists after the owner's record.
+    const off = built.slice(0, 2)
+    for (const row of off) {
+      await setLoadRowMode(again, row.id, 'off')
+      expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${row.id}:off`) === true)).toBe(true)
+    }
     // The Web3 section is drawn again in the same tab, from what the table saved.
     const web3 = await openSettings(app, chrome, '/web3')
     await web3.waitForSelector('#row-web3-load-order .value')
     expect(await web3.locator('#row-web3-ipfs-open-port').count()).toBe(0)
-    expect(await waitFor(async () => !((await web3.locator('#row-web3-load-order .value').textContent()) ?? '').includes("Orivon's IPFS node"))).toBe(true)
+    const left = fresh.map((row) => off.some((turned) => turned.id === row.id) ? { ...row, mode: 'off' } : row)
+    expect(summaryOf(left)).not.toBe(summaryOf(fresh))
+    expect(await waitFor(async () => (await web3.locator('#row-web3-load-order .value').textContent()) === summaryOf(left))).toBe(true)
     expect(await web3.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -192,14 +217,26 @@ it('lists Integrations in the Privacy and owning group of the sidebar as one lin
 it('finds the Integrations places by the names of the rows the profile holds, and words Clear data with the domains its name resolvers resolve', async () => {
   const { app, chrome } = await launched()
   try {
+    // A word of a row's name that the Nodes place and the Loading place both hold: the build's own rows are on both, and it is read from them, not named here.
+    const loading = await openIntegrations(app, chrome, '/loading')
+    const built = (await drawnRows(loading)).filter((row) => isPacketRow({ id: row.id }))
+    const words = [...new Set(built.flatMap((row) => row.name.toLowerCase().split(/[^a-z0-9]+/)).filter((word) => word.length >= 4))]
+    const nodes = await openIntegrations(app, chrome, '/nodes')
+    await waitFor(async () => (await nodes.locator('body').innerText()).trim().length > 0)
+    const nodesText = (await nodes.locator('body').innerText()).toLowerCase()
+    const shared = words.filter((word) => nodesText.includes(word))
+    expect(shared.length, 'a word of a row\'s name is on the Nodes place too').toBeGreaterThan(0)
     const page = await openSettings(app, chrome, '/privacy')
     const search = page.getByRole('searchbox', { name: 'Search settings' })
     // The places carry no service word of their own: a word such as a node's name finds one because the profile holds a row of that name, as it did when the words were written into the page.
     const found = await waitFor(async () => {
-      await search.fill('')
-      await search.fill('ipfs')
-      const hits = await page.locator('button.hit').allTextContents()
-      return hits.some((text) => text.includes('Nodes')) && hits.some((text) => text.includes('Loading'))
+      for (const word of shared) {
+        await search.fill('')
+        await search.fill(word)
+        const hits = await page.locator('button.hit').allTextContents()
+        if (hits.some((text) => text.includes('Nodes')) && hits.some((text) => text.includes('Loading'))) return true
+      }
+      return false
     }, 20_000)
     expect(found).toBe(true)
     await search.fill('')
