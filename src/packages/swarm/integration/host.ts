@@ -12,6 +12,7 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
+import { createTcpFetch } from './tcp-fetch.js'
 import { createReader } from '../reader/row.js'
 import { memoryFeedIndexes, partitionedFeedIndexes } from '../reader/feed-indexes.js'
 import { createKeptStore } from '../reader/kept-chunks.js'
@@ -65,6 +66,7 @@ const lifecycle = createNodeLifecycle({
       files: await createPageFiles(store, { keep: keptInStorage }),
       secret,
       wallet: () => address,
+      // No `fetcher`: a poll of the port is a connection the page's own listener takes for a call for the node, which would keep it from ever idling out, and nothing the page reports reads the peers.
       read,
       loader: { instantiate: instantiateFromOrigin },
       call: async (code, fn, args) => {
@@ -83,13 +85,16 @@ const lifecycle = createNodeLifecycle({
   }
 })
 
+// The node's API is the page's own listener, which the browser keeps every page's `fetch` away from: the page asks its node over a connection `orivonIntegration.net` gives it.
+const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
+
 /**
  * Reads files of Swarm content through the verifying reader over the node's own API, in the space of the site each call serves. `get` starts the node first, so the first read of a sleeping node waits
  * for it; the reader's page asks for the reference that names no content to wake the node before a page load.
  */
 // A warning of the page is what the browser writes to the log a bug report carries, tagged with this host: a slow or partial read leaves its counts there, never an address or a site.
 const log = (line: string): void => { console.warn(line) }
-const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log })
+const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log })
 const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
