@@ -38,7 +38,15 @@ describe('what the package page knows', () => {
     const { state, request } = stateWith({ 'packageGui.find': { ok: true, state: 'installed', package: card } })
     await state.start()
     expect(request).toHaveBeenCalledWith('packageGui', { type: 'find', name: 'com.example.app' })
-    expect(state.phase).toEqual({ kind: 'installed', card })
+    expect(state.phase).toEqual({ kind: 'installed', card, icons: {} })
+  })
+
+  it('keeps the icons main sent with the package that are the shape the page draws, and drops the rest', async () => {
+    const icon = 'data:image/png;base64,iVBORw0KGgo='
+    const icons = { 'https://app.example#feed': icon, 'https://app.example#bad': 'https://elsewhere.example/icon.png' }
+    const { state } = stateWith({ 'packageGui.find': { ok: true, state: 'installed', package: card, icons } })
+    await state.start()
+    expect(state.phase).toEqual({ kind: 'installed', card, icons: { 'https://app.example#feed': icon } })
   })
 
   it('reads the catalogue\'s entries for a package nothing holds', async () => {

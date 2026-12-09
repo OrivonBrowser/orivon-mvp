@@ -9,7 +9,8 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { bridgePort, exactly, launchShellOn, proxyEnvironment, reportedMirror, resolved, startLoggingProxy, UNSURE_SHEET, visitReporting, waitForAnswer } from './system-proxy-support.js'
@@ -24,14 +25,14 @@ const HERE = 'launch-here.test'
 const PUBLIC = 'launch-public.test'
 const ETH = 'launch-mapped.eth'
 
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
 beforeAll(async () => {
-  gateway = await startNamedGateway({ site: { 'index.html': '<!doctype html><title>fixture</title>' } })
+  rig = await startRig({ site: { 'index.html': '<!doctype html><title>fixture</title>' } }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -50,7 +51,7 @@ describe.skipIf(!LINUX)('a launch that maps names with --host-resolver-rules, on
     await new Promise<void>((done) => { site.listen(0, '127.0.0.1', done) })
     const port = (site.address() as AddressInfo).port
     const rules = `--host-resolver-rules=MAP ${HERE} 127.0.0.1, MAP ${ETH} 127.0.0.1, MAP ${PUBLIC} 93.184.216.34, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`
-    running = await launchShellOn(gateway, { ...XFCE, ...proxyEnvironment(proxy.url) }, undefined, [rules])
+    running = await launchShellOn(rig, { ...XFCE, ...proxyEnvironment(proxy.url) }, undefined, [rules])
     const { app, chrome } = running
     bridge = `PROXY 127.0.0.1:${String(await bridgePort(app))}`
     await waitForAnswer(app, 'http://ordinary.test:8080/', exactly(bridge), 60_000)

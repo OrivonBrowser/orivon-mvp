@@ -5,7 +5,7 @@ import type { LightClientView } from '../status-view.js'
 
 const CALLER = {} as InternalCaller
 const ORDER = [{ id: 'owner', mode: 'on', name: 'Site Owner Default' }, { id: 'http', mode: 'off', name: 'HTTP The site\'s server' }] as const
-const VIEW: LightClientView = { swarmNode: { state: 'ready', summary: 'Running, with 3 peers.' }, endpoints: [] }
+const VIEW: LightClientView = { endpoints: [{ label: 'Swarm node, on this computer', urls: ['http://127.0.0.1:24242'] }] }
 
 describe('the web3 domain', () => {
   it('says how the light client is, with the load order', () => {

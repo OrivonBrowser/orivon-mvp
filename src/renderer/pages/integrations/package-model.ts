@@ -43,23 +43,8 @@ export function shortTitle (title: string): string {
   return rest === '' ? title : `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`
 }
 
-/** The colour of the field behind a package's mark, for the cards of the browser's own packages the colour of the service. */
-const BRAND_TINTS: Readonly<Record<string, string>> = {
-  'orivon.ipfs': '#0d9488',
-  'orivon.swarm': '#f59e0b',
-  'orivon.ethereum': '#6366f1',
-  'orivon.ens': '#3b82f6',
-  'orivon.wallet': '#4f46e5',
-  'orivon.nym': '#1f2937',
-  'orivon.thorchain': '#0891b2',
-  'orivon.boltz': '#7c3aed',
-  'orivon.uniswap': '#db2777'
-}
-
-/** The same name always gets the same colour: a hue from a hash of the name, dark enough that the white words of a cover read on it. */
+/** The colour of the field behind a package's mark, the same for every package: the same name always gets the same colour, a hue from a hash of the name, dark enough that the white words of a cover read on it. */
 export function tintOf (name: string): string {
-  const known = Object.hasOwn(BRAND_TINTS, name) ? BRAND_TINTS[name] : undefined
-  if (known !== undefined) return known
   let hash = 0x811c9dc5
   for (const unit of name) hash = Math.imul(hash ^ (unit.codePointAt(0) ?? 0), 0x01000193) >>> 0
   return `hsl(${String(hash % 360)} 48% 34%)`

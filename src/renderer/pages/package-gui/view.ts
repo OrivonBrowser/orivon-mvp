@@ -5,12 +5,12 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { badgeCheckIcon } from '../shared/integration-icons.js'
 import { serviceIcon } from '../shared/service-icon.js'
 import { letterTile } from '../shared/letter-tile.js'
-import { isUnpackedCard, originWords } from '../integrations/package-model.js'
+import { isUnpackedCard, markOf, originWords } from '../integrations/package-model.js'
 import type { PackageCandidate, PackageCard } from '../integrations/types.js'
 import { drawsPageBeside, moduleFor, mountModule } from './builtin.js'
 import type { PackageGuiState } from './state.js'
 
-const VERIFIED_WORDS = 'Verified: the name is this site\'s own, written from its address backwards.'
+const VERIFIED_WORDS = 'Verified: the name is this site\'s own.'
 
 const levelWords = (level: PackageCandidate['level']): string | undefined => level === undefined ? undefined : level === null ? 'Web3 Score: not rated' : `Web3 Score: level ${String(level)}`
 
@@ -36,7 +36,7 @@ export class PackageGuiView {
     const { phase } = this.state
     const card = phase.kind === 'installed' ? phase.card : undefined
     document.title = card === undefined ? this.state.name : `${card.title} · ${this.state.name}`
-    replaceChildren(this.head, this.header(card))
+    replaceChildren(this.head, this.header(card, phase.kind === 'installed' ? phase.icons : {}))
     const wantsModule = moduleFor(card)
     if (wantsModule === undefined) this.unmountModule()
     if (wantsModule !== undefined) {
@@ -53,9 +53,9 @@ export class PackageGuiView {
     else replaceChildren(this.body, this.noGui())
   }
 
-  private header (card: PackageCard | undefined): HTMLElement {
+  private header (card: PackageCard | undefined, icons: Readonly<Record<string, string>>): HTMLElement {
     const { name } = this.state
-    const mark = card === undefined ? letterTile(name, 'gui-mark') : serviceIcon(card.mark, card.title, 'gui-mark', 'span', card.picture)
+    const mark = card === undefined ? letterTile(name, 'gui-mark') : serviceIcon(card.mark, card.title, 'gui-mark', 'span', card.picture ?? markOf(card, icons).src)
     const origin = card === undefined
       ? h('span', { className: 'gui-origin', textContent: this.state.phase.kind === 'loading' ? '' : 'Not installed' })
       : card.builtIn || isUnpackedCard(card)

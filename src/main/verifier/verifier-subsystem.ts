@@ -319,7 +319,7 @@ export function nodeTraffic (node: string): { readonly active: number, readonly 
 export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice(), ipfsLookupService: () => ipfsLookupServiceChoice(), ipfsKeptNames: () => hostAsleep || hostDown !== undefined ? 0 : keptNamesCount() })
+export const verifierView = createVerifierView({ loadOrder: hostLoadOrder, rowSources: () => protocolRowsChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {

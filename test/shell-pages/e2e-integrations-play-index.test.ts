@@ -135,32 +135,51 @@ it('keeps what a card holds inside the shelf: a verified package at its end, who
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('shows the IPFS mark on the tile of the network nodes, among the packages that provide them, and lists what it leaves out under "+N"', async () => {
+it('shows the marks of the packages that provide the network nodes on its tile, as many as there is room for, and lists the rest under "+N", IPFS among the ones it names', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome)
     await card(page, 'orivon.ipfs').waitFor()
     const tile = indexRow(page, 'Nodes')
-    const chip = tile.locator('.pwo-cm[title="IPFS"]')
-    await chip.waitFor()
-    const mark = chip.locator('img.service-mark')
-    // The same mark as the IPFS card's own: the page bundles each service's mark once and both draw it.
-    const cardMark = await card(page, 'orivon.ipfs').locator('img.pwo-mark').getAttribute('src')
-    expect(cardMark).not.toBeNull()
-    expect(await mark.getAttribute('src')).toBe(cardMark)
-    expect(await waitFor(async () => await mark.evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true)
-    expect(await chip.getAttribute('aria-label')).toBe('IPFS')
-    expect(await tile.locator('.pwo-chp').first().locator('.pwo-cn').textContent()).toBe('IPFS')
+    await tile.locator('.pwo-cm').first().waitFor()
+    const chips = await tile.locator('.pwo-chp').evaluateAll((nodes) => nodes.map((node) => {
+      const mark = node.querySelector('.pwo-cm')
+      return {
+        more: mark?.classList.contains('more') === true,
+        title: mark?.getAttribute('title') ?? '',
+        label: mark?.getAttribute('aria-label') ?? '',
+        text: mark?.textContent ?? '',
+        word: node.querySelector('.pwo-cn')?.textContent ?? '',
+        src: mark?.querySelector('img.service-mark')?.getAttribute('src') ?? null
+      }
+    }))
+    const shown = chips.filter((chip) => !chip.more)
+    const more = chips.find((chip) => chip.more)
+    // At most five packages are shown as chips; the rest are one "+N" whose title names them. The packages ahead of IPFS in the shelf's order take the room, so IPFS is named there.
+    expect(shown.length).toBeGreaterThan(0)
+    expect(shown.length).toBeLessThanOrEqual(5)
+    expect(more).toBeDefined()
+    expect(more?.text).toMatch(/^\+\d+$/)
+    expect(more?.word).toBe('more')
+    expect(more?.label).toBe(more?.title)
+    const left = /^(\d+) more: (.+)$/.exec(more?.title ?? '')
+    expect(left, more?.title).not.toBeNull()
+    const named = (left?.[2] ?? '').split(', ')
+    expect(named).toHaveLength(Number(left?.[1]))
+    expect(more?.text).toBe(`+${String(named.length)}`)
+    expect([...shown.map((chip) => chip.title), ...named]).toContain('IPFS')
 
-    const chips = await tile.locator('.pwo-chp').count()
-    const more = tile.locator('.pwo-cm.more')
-    // At most five packages are shown as chips; the rest are one "+N" whose title names them.
-    expect(chips).toBeLessThanOrEqual(6)
-    if (await more.count() > 0) {
-      expect(chips).toBe(6)
-      expect(await more.getAttribute('title')).toMatch(/^\d+ more: .+/)
-      expect(await more.textContent()).toMatch(/^\+\d+$/)
+    // A chip says its package's name in short, and draws the mark its package's own card draws.
+    const cardMarks = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.pwo-cap')].map((each) => [each.querySelector('.pwo-cname')?.textContent ?? '', each.querySelector('img.pwo-mark')?.getAttribute('src') ?? null])))
+    for (const chip of shown) {
+      expect(chip.label).toBe(chip.title)
+      expect(chip.word, chip.title).not.toBe('')
+      expect(chip.title.toLowerCase().endsWith(chip.word.toLowerCase()), chip.title).toBe(true)
+      if (chip.src !== null) expect(chip.src, chip.title).toBe(cardMarks[chip.title])
     }
+    const marked = tile.locator('.pwo-cm:not(.more) img.service-mark').first()
+    expect(await marked.count()).toBe(1)
+    expect(await waitFor(async () => await marked.evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true)
   } finally {
     await closeElectron(app)
   }

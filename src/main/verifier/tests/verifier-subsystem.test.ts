@@ -433,13 +433,11 @@ describe('the verifier subsystem', () => {
       expect(ipfsNodeState()).toEqual({ state: 'off', reason: IPFS_NODE_MISSING })
     })
 
-    it('says in the view what the node is doing while IPFS is read from it, and nothing when it is not', async () => {
+    it('lists the node\'s endpoint in the view while IPFS is read from it, and the gateways alone when it is not', async () => {
       let source: 'node' | 'gateways' = 'node'
       const { verifierView } = await launchWith(() => source)
-      expect(verifierView().ipfsNode?.state).toBe('off')
       expect(verifierView().endpoints.map((group) => group.label)).toContain('IPFS node, on this computer')
       source = 'gateways'
-      expect(verifierView().ipfsNode).toBeUndefined()
       expect(verifierView().endpoints.map((group) => group.label)).toContain('IPFS gateways')
     })
   })
