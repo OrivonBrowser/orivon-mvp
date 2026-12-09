@@ -6,15 +6,12 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, LOAD_ROWS, loadRow, savedLoadOrder, WEB3_ROW } from '../support/load-order-support.js'
+import { FRESH_LOAD_ENV, FRESH_LOAD_ORDER, FRESH_ROW_IDS, LOAD_ROWS, loadRow, savedLoadOrder } from '../support/load-order-support.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
-import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { SWARM_ROW } from '../support/load-order-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -24,7 +21,7 @@ const SHORT_WINDOW = { width: 1024, height: 700 }
 const REST = 6
 
 async function openShortLadder (): Promise<{ app: ElectronApplication, page: Page }> {
-  const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
+  const { app, chrome } = await launchShell({ env: FRESH_LOAD_ENV })
   await prepareWindow(app, SHORT_WINDOW)
   const page = await openIntegrations(app, chrome, '/loading')
   await page.waitForSelector(LOAD_ROWS)
@@ -85,7 +82,7 @@ it('scrolls down by itself while a step is held at the bottom edge, and drops it
     await page.mouse.move(x, target.top + 4, { steps: 6 })
     expect(await page.locator('.load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
-    await expectSaved(app, page, [IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'https', 'owner', 'http'])
+    await expectSaved(app, page, [...FRESH_ROW_IDS.filter((id) => id !== 'owner' && id !== 'http'), 'owner', 'http'])
     expect(await savedLoadOrder(app)).not.toBe(encodeLoadOrder(FRESH_LOAD_ORDER))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
