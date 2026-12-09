@@ -7,6 +7,7 @@ import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNode
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
 import { createApiPort } from './api-port.js'
+import { createChainReporter } from './chain-report.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { createOwnNodeKeeper } from './own-node.js'
@@ -98,6 +99,9 @@ const nodeNet: PageNet = {
   lookup: async (options) => await net.lookup(options)
 }
 
+// What the node's chain counted (how each call ended, how each transaction was decided) is told to the browser's side for the report, with the counts of the runs before this one (`./chain-report.ts`).
+const chainReporter = createChainReporter()
+
 const lifecycle = createNodeLifecycle({
   start: async () => {
     await beforeNodeStarts(earlier, (words) => surface.unavailable(words))
@@ -121,8 +125,9 @@ const lifecycle = createNodeLifecycle({
         else surface.condition('node')
       }
     })
+    chainReporter.began(node.chain)
     void node.finished.then(api.release, api.release)
-    return { ...node, stop: async () => { await node.stop(); api.release() } }
+    return { ...node, stop: async () => { await node.stop(); chainReporter.ended(node.chain); api.release() } }
   }
 })
 

@@ -1,5 +1,5 @@
 // How large the Swarm node's call for the chain may be. The node is a program that hostile peers can steer, and its page answers each call by reading a JSON-RPC request text,
-// so the bounds are applied to that text and to the values in it before a call is made of it (`src/protocols/swarm-node/chain-mapper.ts`, `src/packages/swarm/node/chain-import.ts`).
+// so the bounds are applied to that text and to the values in it before a call is made of it (`src/packages/swarm/node/chain-mapper.ts`, `src/packages/swarm/node/chain-import.ts`).
 // Every figure is *provisional*: the largest value the standard takes (src/standards/official/gnosis-net-0-1.json) and a little room, to be tightened
 // if the node is found to need less.
 

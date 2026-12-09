@@ -128,14 +128,14 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
     // The start-up record of this run: the launch's own marks, whole milliseconds, and the hooks that ran.
     const startup = (body['diagnostics'] as { startup: { complete: boolean, marks: Record<string, number | null>, hooks: Array<{ name: string, phase: string, ms: number }> } }).startup
     for (const name of ['entry', 'launched', 'bootStart', 'appReady', 'afterReadyDone', 'afterWindowDone', 'storesLoaded', 'firstWindowCreated']) expect(Number.isInteger(startup.marks[name])).toBe(true)
     expect(startup.hooks.length).toBeGreaterThan(0)
     expect(startup.hooks.every((hook) => Number.isInteger(hook.ms) && ['beforeReady', 'afterReady', 'afterWindow'].includes(hook.phase))).toBe(true)
-    // Nothing has asked the browser's side of the Swarm node: its key has not been asked for, and it has counted no call.
-    expect((body['diagnostics'] as { swarmNode: unknown }).swarmNode).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
+    // Nothing has asked the browser's side of the Swarm node: its key has not been asked for, and it has counted no call. The package says it in its own section, under the packages key.
+    expect((body['diagnostics'] as { packages: { swarm?: unknown } }).packages.swarm).toEqual({ key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { batch: 'none' } })
     // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
     expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
     // The packages add their own sections under one key, by package name: every value is a count, a switch or a fixed word, and nothing a site asked is in them.

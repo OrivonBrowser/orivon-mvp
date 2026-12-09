@@ -1,13 +1,12 @@
-// Answers the calls a local node's process makes for the chain: the browser's own read of the chain, made through the standards' router as the
-// browser. The process is Orivon's own code around a program that hostile peers can steer, so it is treated as one that may ask for anything: only
-// the functions main was told to serve are answered, at most `MAX_OPEN_CHAIN_CALLS` at a time, each stopped when it has taken
-// `CHAIN_CALL_TIMEOUT_MS` or when the process is gone, and each is sent once and never retried (a transaction asked twice is sent twice). The router
-// holds the code: until a provider answers it, a call is `unavailable`, which the node reads as "not configured". A transaction is first put to the
-// broadcast gate (node-broadcast-gate.ts); one it refuses is answered `denied`, which the node reads as a failed broadcast, and never reaches the router.
+// Answers the calls the Swarm node makes for the chain: the node's one import of the browser, over the package's own call of the chain's code (`chain-use.ts`). The node is
+// Orivon's own code around a program that hostile peers can steer, so it is treated as one that may ask for anything: only the functions it was told to serve are answered, at
+// most `MAX_OPEN_CHAIN_CALLS` at a time, each stopped when it has taken `CHAIN_CALL_TIMEOUT_MS` or when the node is gone, and each is sent once and never retried (a transaction
+// asked twice is sent twice). The call the package makes holds the code: until a provider answers it, a call is `unavailable`, which the node reads as "not configured". A transaction
+// is first put to the broadcast gate (`node-broadcast-gate.ts`); one it refuses is answered `denied`, which the node reads as a failed broadcast, and never reaches the call.
 
-import { CHAIN_CALL_TIMEOUT_MS, CHAIN_FAILURES } from '../../protocols/local-node/protocol.js'
-import type { ChainFailure, ChainResult } from '../../protocols/local-node/protocol.js'
-import type { StandardRouter } from '../standards/standard-router.js'
+import { CHAIN_CALL_TIMEOUT_MS, CHAIN_FAILURES } from '../../../protocols/local-node/protocol.js'
+import type { ChainFailure, ChainResult } from '../../../protocols/local-node/protocol.js'
+import type { StandardRouter } from '../../../main/standards/standard-router.js'
 import type { BroadcastGate } from './node-broadcast-gate.js'
 
 /** The caller the router sees: the browser, for a read no site and no tab asked for. */

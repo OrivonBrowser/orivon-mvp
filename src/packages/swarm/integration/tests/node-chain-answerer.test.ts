@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChainResult } from '../../../protocols/local-node/protocol.js'
+import type { ChainResult } from '../../../../protocols/local-node/protocol.js'
 import { MAX_OPEN_CHAIN_CALLS, NODE_CHAIN_PRINCIPAL, createNodeChainAnswerer } from '../node-chain-answerer.js'
 import type { NodeChainDeps } from '../node-chain-answerer.js'
 import type { BroadcastGate } from '../node-broadcast-gate.js'

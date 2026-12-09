@@ -42,7 +42,6 @@ import { hostedRoadsReading } from './hosted-road-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
 import { publishingReading } from './publishing-hook.js'
 import { swarmPublishingReading } from './swarm-publish-hook.js'
-import { swarmNodeReading } from './swarm-node-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -170,7 +169,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     publishScan: publishScanReading(),
     publishing: publishingReading(),
     swarmPublishing: swarmPublishingReading(),
-    swarmNode: swarmNodeReading(),
     packages: packageSections(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],

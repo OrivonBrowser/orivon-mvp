@@ -277,16 +277,15 @@ over on the node's `route-ask`, and tells it when the address stops being right)
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
-The Swarm node's chain reads (`chain-call` messages, or the page's `chain-use.ts`) are answered by [`node-chain-answerer.ts`](node-chain-answerer.ts): nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
-process goes, none with arguments over the size bound (the answerer counts one that is as `oversized`; [`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says where the bound comes from), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
-([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
+The Swarm node's chain reads are the node page's: [`../../packages/swarm/integration/chain-use.ts`](../../packages/swarm/integration/chain-use.ts) answers them, with the answerer and the broadcast gate beside it
+([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)); this folder holds no answerer of them.
 The key password of core's own Swarm data directory is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
 credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
 (`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
-that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+that imports `electron`. The Swarm package's section of `orivon://report` reads where the key stands and the state of the best batch from this folder (`swarmKeyAndStorageReading` in `swarm-node-subsystem.ts`).
 The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
@@ -295,7 +294,7 @@ The port the IPFS node publishes through is the node page's: it asks the person'
 [`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What this folder keeps is `ipfsRouterWay` in `ipfs-node.ts`, the way the announcer is told the node can be reached through
 the router while its installed row is read from and holds the grant; it also tells the page the yes and what the node holds.
 
-Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets none through: the browser buys no
+Every `sendRawTransaction` the node makes passes the page's broadcast gate first ([`../../packages/swarm/integration/node-broadcast-gate.ts`](../../packages/swarm/integration/node-broadcast-gate.ts)), which lets none through: the browser buys no
 storage for the node, so the gate refuses every transaction the node signs and counts it by the first reason that applies
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-storage.ts`](swarm-storage.ts) reads the node's state, the batches
 it lists (`/stamps`) and the uploads under way, and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it.

@@ -11,7 +11,7 @@ import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
 import type { UploadJobs } from '../publisher/uploads.js'
-import { configureSwarmStorage, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
+import { configureSwarmStorage, swarmKeyAndStorageReading, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { SWARM_NODE_ID } from '../integration/declaration.js'
 import { viewsOf } from '../integration/upload-report.js'
@@ -23,6 +23,7 @@ import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
 import { swarmOwnNodeDomain } from './own-node-domain.js'
 import { sharedOwnNodeRelay } from './own-node-relay.js'
+import { createSwarmSection } from './report-section.js'
 import { peersOf, swarmStorageDomain, withNodeFacts } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
@@ -31,6 +32,9 @@ export { installSwarmPublisher } from './publishing/install-publisher.js'
 export type { PublisherInputs } from './publishing/install-publisher.js'
 export { installedPublisher } from './publishing/installed.js'
 export type { FeedKeys, SwarmPublisher, SwarmPublishStats, UploadJobs }
+
+/** The package's section of the bug report: the key and the batch are read here, and the node's page tells the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
+const reportSection = createSwarmSection({ key: () => swarmKeyAndStorageReading().key, plainLeft: swarmPlainKeyLeft, batch: () => swarmKeyAndStorageReading().storage.batch })
 
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']
@@ -56,6 +60,7 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   let reported: readonly JobView[] = []
   const changed = (): void => { publish('swarmStorage.changed', withNodeFacts(swarmStorage.view(), nodeFacts()), PAGES) }
   configureSwarmStorage({ changed, uploads: () => reported })
+  reportSection.install(SWARM_PACKET.name)
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
   // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report.
   const relay = sharedOwnNodeRelay()
@@ -64,6 +69,7 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
     lendHostReport(node, (report) => {
       if ('uploads' in report) { reported = viewsOf(report); changed() }
       relay.take(report)
+      reportSection.take(report)
     })
   }
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.

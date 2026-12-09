@@ -15,12 +15,12 @@ import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names
 import { closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { tarOf } from '../../src/protocols/swarm-node/site-tar.js'
 import { SWARM_API_PORT } from '../../src/packages/swarm/integration/declaration.js'
-import { BATCH, NODE_ADDRESS } from '../support/swarm-storage-support.js'
+import { BATCH } from '../support/swarm-storage-support.js'
 import { listSwarmNode } from '../support/swarm-fixture.js'
 import { bytesOf, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
-export { BATCH, NODE_ADDRESS }
+export { BATCH }
 
 /** A request the node was sent, with the headers the publisher sets and the whole body. */
 export interface Recorded {
@@ -149,7 +149,7 @@ export async function startWorld (): Promise<World> {
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin }),
       ORIVON_TEST_PASSWORD_KEYRING: '1'
     },
     close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]) }
@@ -207,7 +207,7 @@ export async function startPageWorld (): Promise<World> {
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin }),
       ORIVON_TEST_PASSWORD_KEYRING: '1',
       ...listing.env
     },

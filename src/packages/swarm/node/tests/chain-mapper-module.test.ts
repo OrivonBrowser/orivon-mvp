@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { checkArgs, checkResult } from '../../../standards/call-shape.js'
-import type { FunctionSpec, StandardModule } from '../../../standards/module-format.js'
-import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { checkArgs, checkResult } from '../../../../standards/call-shape.js'
+import type { FunctionSpec, StandardModule } from '../../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE, answerRpc } from '../chain-mapper.js'
-import type { ChainResult } from '../../local-node/protocol.js'
+import type { ChainResult } from '../../../../protocols/local-node/protocol.js'
 
 const chain = OFFICIAL_MODULES.find((module: StandardModule) => module.code === GNOSIS_NET_CODE)
 const functions = (chain?.functions ?? {}) as Readonly<Record<string, FunctionSpec>>

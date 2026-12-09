@@ -7,10 +7,9 @@ import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import { noteSecret } from '../diagnostics/secret-scrub.js'
-import { setSwarmNodeReader } from '../diagnostics/swarm-node-hook.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
-import { configureSwarmNodeKey, swarmNodeReading } from './swarm-node-subsystem.js'
+import { configureSwarmNodeKey } from './swarm-node-subsystem.js'
 
 /** Electron's `safeStorage`, read when a start asks for the password and not before, so installing the seal touches nothing of Electron's. */
 export const systemStorage: SafeStorageLike = {
@@ -20,7 +19,7 @@ export const systemStorage: SafeStorageLike = {
   getSelectedStorageBackend: () => safeStorage.getSelectedStorageBackend()
 }
 
-/** Seals the node's key password in `swarm-node-key.json` of the profile folder, and lets a report read where the key stands. */
+/** Seals the node's key password in `swarm-node-key.json` of the profile folder. */
 export function installSwarmNodeKey (privateSession: boolean): void {
   const folder = app.getPath('userData')
   configureSwarmNodeKey({
@@ -28,5 +27,4 @@ export function installSwarmNodeKey (privateSession: boolean): void {
     dataDir: () => join(folder, SWARM_NODE_IDENTITY.name),
     note: (password) => { noteSecret(password) }
   })
-  setSwarmNodeReader(swarmNodeReading)
 }

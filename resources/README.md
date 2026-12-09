@@ -5,8 +5,8 @@
 - [`flavours.json`](flavours.json): the apps a package can be tagged to open on first run (read by [`src/main/flavour/`](../src/main/flavour/README.md); the release workflow checks each against its port).
 - [`integrations/`](integrations/): the revocation list the build carries (`revocations.json`, format `orivon-revocations/1`),
   read by [`src/main/integrations/`](../src/main/integrations/README.md); a profile uses it until a newer list arrives.
-- [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`), and the one import the
-  host gives the Swarm node (`orivon-node.wit`). Nothing reads them at run time; they are the interfaces component authors build against.
+- [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`). Nothing reads it at run time; it is the interface component authors build against. The one import
+  the Swarm node's page gives the node is described beside the code that answers it, in [`../src/packages/swarm/node/orivon-node.wit`](../src/packages/swarm/node/orivon-node.wit).
 - [`preinstalled-sites/`](preinstalled-sites/README.md): the files of the sites the build adds to a profile at its first start, written beside the
   main build at build time (`out/main/packets/`) and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists `qrwallet.orivonstack.eth`, whose
   folder [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where it comes from.

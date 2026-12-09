@@ -3,8 +3,8 @@
 // the wallet's own strict reader from the bytes that were signed, which this rebuilds, so the signer recovered is the signer of what was read.
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { parseUnsignedTransaction, rlpDecode } from '../../wallet/sign-payloads/eth-transaction.js'
-import type { EthTransaction, RlpItem } from '../../wallet/sign-payloads/eth-transaction.js'
+import { parseUnsignedTransaction, rlpDecode } from '../../../wallet/sign-payloads/eth-transaction.js'
+import type { EthTransaction, RlpItem } from '../../../wallet/sign-payloads/eth-transaction.js'
 
 /** A postage call is under 300 bytes once signed; anything larger is not one. */
 export const MAX_RAW_BYTES = 2048

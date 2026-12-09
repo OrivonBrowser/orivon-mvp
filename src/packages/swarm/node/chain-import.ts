@@ -1,11 +1,11 @@
-// The Swarm node's one import of the browser, `orivon:node/chain` (resources/wit/orivon-node.wit): a JSON-RPC request in, its response out. The node
+// The Swarm node's one import of the browser, `orivon:node/chain` (`orivon-node.wit`, beside this file): a JSON-RPC request in, its response out. The node
 // waits on its one thread while the answer is made, so a call is bounded: after `CHAIN_CALL_TIMEOUT_MS` the import answers a reason, the call is
 // stopped, and an answer that comes later is dropped. Nothing here retries: a transaction is asked once, and its outcome after a timeout is
 // the reason's to say.
 
 import { CHAIN_CALL_TIMEOUT_MS } from '../../../protocols/local-node/protocol.js'
 import type { ChainAnswer } from '../../../protocols/local-node/protocol.js'
-import { answerRpc, requestedMethod } from '../../../protocols/swarm-node/chain-mapper.js'
+import { answerRpc, requestedMethod } from './chain-mapper.js'
 
 /** The import's own error: the glue lowers a thrown value that has a `payload` as the function's `err`, and a plain `Error` as a trap. */
 function reason (words: string): Error {
