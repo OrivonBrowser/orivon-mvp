@@ -1180,7 +1180,8 @@ what the registry holds, so it ends with the package: removing the last integrat
 nothing else removes it. The profile keeps beside the registry (`package-names.json`) what each origin's package is called,
 the title its manifest gave it and its `package` block, since an origin whose integrations all run from their declaration
 pins no manifest to read them from; a file that cannot be used as a whole stops every install until it is moved out of the
-profile folder. A name that is held is also refused to an update that would take it. A name equal to the
+profile folder. A package the browser carries whose record an earlier build wrote without the summary or the page takes them from
+the build's own manifest of the same packet at the next start, and nothing else of the record changes. A name that is held is also refused to an update that would take it. A name equal to the
 origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
 
 The Integrations page asks main for the packages as cards (`packages`) and for one package's Info page (`package`, with the
