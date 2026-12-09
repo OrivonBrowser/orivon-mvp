@@ -6,10 +6,11 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
 import { bytesToHex } from 'viem'
 import { buildFeedManifest, buildSite } from '../apps/swarm-gateway/encode.mjs'
+import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { ListedBatch, Recorded } from './swarm-publish-support.js'
 import { ROOMY } from './swarm-publish-support.js'
 
@@ -167,4 +168,15 @@ export async function nameNode (settings: Page, address: string, token = ''): Pr
 export async function choose (settings: Page, which: 'builtin' | 'own'): Promise<void> {
   await settings.locator(`#own-node-use-${which}`).click()
   await settings.waitForFunction((id) => document.querySelector(id)?.getAttribute('aria-pressed') === 'true', `#own-node-use-${which}`)
+}
+
+/**
+ * `nameNode` for an address the page has not been allowed to dial yet: the first request to it raises the question the browser puts at use (the Swarm node's declaration says it may ask), which is read and
+ * answered with `label` while the check waits. Returns what the question said and the words the check ended with. An address already allowed asks nothing: use `nameNode`.
+ */
+export async function nameNodeAsking (shell: ElectronApplication, settings: Page, address: string, token = '', label: 'Allow' | 'Deny' = 'Allow'): Promise<{ readonly words: string, readonly said: Awaited<ReturnType<typeof readQuestion>> }> {
+  const naming = nameNode(settings, address, token)
+  const said = await readQuestion(await waitQuestion(shell))
+  await answerQuestion(shell, label)
+  return { words: await naming, said }
 }
