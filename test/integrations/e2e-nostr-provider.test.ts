@@ -1,7 +1,7 @@
 // `window.nostr` (NIP-07) and `orivon.id.requestIdentity`, from a real page in the real shell, in what the browser itself decides: `window.nostr` exists in an ordinary
 // tab's top frame before the page's first script runs and in no frame below it, NIP-04 and a malformed request are refused before anything is asked or shown, a person who
 // declines the identity question denies the provider for the visit, and a window with no Account shows the notice and answers denied only once the person closes it.
-// What the Account's Nostr Crypto answers, and how a signature or a NIP-44 call is shown and held, is src/packages/wallet/e2e/e2e-nostr-provider-signing.test.ts.
+// What the Account's Nostr Crypto answers, and how a signature or a NIP-44 call is shown and held, is proved in the wallet package's own e2e folder.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-nostr-provider.test.ts
 import type { ElectronApplication, Page } from 'playwright'

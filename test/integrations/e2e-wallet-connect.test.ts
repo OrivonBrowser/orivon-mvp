@@ -1,7 +1,7 @@
 // How a site is connected to the built-in wallet, from a real page in the real shell: the rule of the person's Web3 Score provider. A Web3site the provider rates
 // Level 4 is connected without a question and the site info shows the address it was given; a Level 2 site draws the question with the address it would be given and a switch
 // for an address of its own. A mixed ask (a wallet code beside one that is not) is always asked, and a code the person switched off is asked again. The address of its own a
-// site is given, the lists the address may come from and what Clear data and Delete forget are src/packages/wallet/e2e/e2e-wallet-connect-addresses.test.ts. The score provider
+// site is given, the lists the address may come from and what Clear data and Delete forget are proved in the wallet package's own e2e folder. The score provider
 // is a loopback server; the pages are loopback origins in developer mode, whose served DDOC tree gives them an identifier the provider rates; the Account holds the published
 // BIP-39 test phrase, so every address below is one a wallet vector knows.
 //
