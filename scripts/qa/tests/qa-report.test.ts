@@ -92,4 +92,14 @@ describe('the spec lists behind npm run qa', () => {
     expect(states.length).toBeGreaterThan(0)
     for (const name of states) expect(VISUAL_SPECS).toContain(`test/qa/${name}`)
   })
+
+  it('take every visual-state spec a package keeps in its own e2e folder by its name, after those of test/qa', () => {
+    const packages = readdirSync(join(process.cwd(), 'src/packages'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    const kept = packages.flatMap((name) => existsSync(join(process.cwd(), 'src/packages', name, 'e2e')) ? readdirSync(join(process.cwd(), 'src/packages', name, 'e2e')).filter((file) => /^e2e-qa-visual.*\.test\.ts$/.test(file)).map((file) => `src/packages/${name}/e2e/${file}`) : [])
+    expect(kept.length).toBeGreaterThan(0)
+    for (const spec of kept) expect(VISUAL_SPECS).toContain(spec)
+    const firstOfPackages = VISUAL_SPECS.findIndex((spec) => spec.startsWith('src/packages/'))
+    expect(VISUAL_SPECS.slice(firstOfPackages).every((spec) => spec.startsWith('src/packages/'))).toBe(true)
+    expect(VISUAL_SPECS.slice(0, firstOfPackages).filter((spec) => spec.startsWith('test/qa/e2e-qa-visual')).length).toBeGreaterThan(0)
+  })
 })

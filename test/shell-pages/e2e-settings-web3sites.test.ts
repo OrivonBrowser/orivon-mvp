@@ -1,23 +1,24 @@
 // Settings > Web3sites end to end: the two lists ("Kept offline", "Using permissions"), a row with its icon, name and
 // domain, the panel it opens onto, and what a row keeps while the page is drawn again. A site that holds a permission
-// is made with the test seam's grant; a site kept offline is a Web3site published to the fixture gateway, visited and
-// allowed on its first visit.
+// is made with the test seam's grant; a site kept offline is a Web3site whose bundle the profile holds, kept with its grants
+// as an allowed first visit leaves it, at an address a protocol serves (so it runs in the session websites run in, as a site kept by a
+// visit does) and visited once before the page is opened.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
-import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { runCommand } from '../support/auth-support.js'
+import { seedFixtureProtocol } from '../integrations/seed-support.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { devGrant, grantRequest, keepSiteOffline, keptSiteFiles, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import type { Grant } from '../../src/contracts/index.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TEST_TIMEOUT_MS = 240_000
 
-async function launched (options: { env?: Record<string, string> } = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+async function launched (options: { env?: Record<string, string>, seedProfile?: (dir: string) => void } = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], ...options })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   return { app, chrome: findChrome(app) }
@@ -158,21 +159,25 @@ it('lists the sites kept offline with their version, a site that never held a pe
   await runPhase('settings-web3sites-kept-offline', async (check) => {
     const longVersion = `1.4.0-beta.2.${'20261026.'.repeat(10)}abcdef`
     const longName = `Kept long ${'name with many words '.repeat(7)}`.trim()
-    const gateway = await startNamedGateway({
-      alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7')),
-      bare: await withDeclaredTree(keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0')),
-      long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion)),
-      silent: await withDeclaredTree(keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {}))
-    })
+    // Sites a protocol serves: an app kept there runs where websites run.
+    const originOf = (key: string): string => `https://${key}.fixproto.orivon`
+    const sites = {
+      alpha: keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7'),
+      bare: keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0'),
+      long: keptSiteFiles('web3sites.e2e.long', longName, longVersion),
+      silent: keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {})
+    }
     let app: ElectronApplication | undefined
     try {
-      const started = await launched({ env: gatewayEnv(gateway.url) })
+      const started = await launched({ seedProfile: seedFixtureProtocol })
       app = started.app
       const running = app
-      const userData = await startVerifierHost(running)
       const chrome = started.chrome
-      for (const key of ['alpha', 'bare', 'long']) await keepOffline(running, chrome, userData, gateway.roots[key] as string)
-      await keepOffline(running, chrome, userData, gateway.roots['silent'] as string, { asks: false })
+      for (const [key, files] of Object.entries(sites)) await keepSiteOffline(running, originOf(key), files)
+      // Alpha is visited once, so history holds the visit before the page is drawn: a site that has been opened and left no icon still wears a mark.
+      await runCommand(chrome, 'tab.new')
+      await clickAddressBarRetrying(chrome, `${originOf('alpha')}/`)
+      check('alpha ran from its kept copy in a tab of its own', await waitFor(async () => await running.evaluate(({ webContents }, prefix: string) => webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix) && !contents.isLoading()), originOf('alpha')), 60_000))
       const page = await openSettings(running, chrome, '/apps')
       await page.waitForSelector('li.w3s-site')
 
@@ -182,14 +187,14 @@ it('lists the sites kept offline with their version, a site that never held a pe
 
       // The version and what it holds, in the summary.
       const alpha = siteOf(page, 'kept', 'Kept alpha site')
-      check('a site allowed on its first visit shows its version and its permission', await alpha.locator('.w3s-summary').textContent() === '1 permission · Version 1.0.0')
-      check('it carries a mark in place of an icon, since history keeps none yet', await alpha.locator('span.mark.w3s-icon').count() === 1 && await alpha.locator('img.w3s-icon').count() === 0)
+      check('a kept site that holds a permission shows its version and its permission', await alpha.locator('.w3s-summary').textContent() === '1 permission · Version 1.0.0')
+      check('it carries a mark in place of an icon, since the visit left none in history', await alpha.locator('span.mark.w3s-icon').count() === 1 && await alpha.locator('img.w3s-icon').count() === 0)
       const panel = (await openWeb3site(page, 'Kept alpha site')).locator('.w3s-panel')
       check('its panel says since when it is kept, and at which version', /^Kept offline since .+, version 1\.0\.0\.$/.test((await panel.locator('.w3s-kept').textContent()) ?? ''))
       check('its panel says what it keeps', ((await panel.locator('.w3s-stored').textContent()) ?? '').startsWith('Keeps '))
 
-      // A site that declares no capability is kept on its first visit with no question and no grant: it is listed from
-      // the kept bundle alone, under its own name rather than its address.
+      // A site that declares no capability is kept with no grant: it is listed from the kept bundle alone, under its own name
+      // rather than its address.
       const silent = siteOf(page, 'kept', 'Kept silent site')
       check('a site that declares no capability is under Kept offline with its name, not its address', await silent.locator('.w3s-name').textContent() === 'Kept silent site')
       check('it shows its version and No permissions', await silent.locator('.w3s-summary').textContent() === 'No permissions · Version 3.0.0')
@@ -210,7 +215,6 @@ it('lists the sites kept offline with their version, a site that never held a pe
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
     }
   })
 }, TEST_TIMEOUT_MS * 2)

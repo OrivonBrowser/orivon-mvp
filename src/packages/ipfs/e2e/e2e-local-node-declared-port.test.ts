@@ -3,19 +3,19 @@
 // same packet (as the IPFS package offers its node and its reader), so the two are of one origin, the only one the broker lets reach a port the node's declaration holds; an ipfs:// address loads through the node's port with no other source on the way (every public gateway the reader declares is a refused connection,
 // so none can answer). A node that answers by pointing at a port the pattern does not list is not followed: that port's gateway holds the whole site, is never asked, and the page does not load.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-declared-port.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-declared-port.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
-import { gatewayEnvOf } from '../support/ipfs-gateway-names.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp } from '../../../../test/support/e2e-helpers.js'
+import { ABSENCE_SETTLE_MS, delay, findViewShowing, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { NODE_API_PORT } from '../node/declaration.js'
+import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { listFixtureIpfsNode } from '../../../../test/integrations/ipfs-port-listing.js'
+import { gatewayEnvOf } from '../../../../test/support/ipfs-gateway-names.js'
 
 const TITLE = 'declared port fixture'
 const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>declared</body>` }

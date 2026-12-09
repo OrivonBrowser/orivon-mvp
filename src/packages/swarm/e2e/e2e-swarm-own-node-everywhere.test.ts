@@ -4,21 +4,21 @@
 // connects, and the same page reaches another server on the same hosts, so the refusal is the gate's and not the system's. The browser's own requests
 // to the node, which leave from the main process and not from a page, still answer.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-everywhere.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node-everywhere.test.ts
 import { createServer, request as httpRequest } from 'node:http'
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { ABSENCE_SETTLE_MS, findViewShowing, waitForTab } from '../support/smoke-helpers.mjs'
-import { openPackagePage } from '../support/package-gui-support.js'
-import { verifierListening } from './code-support.js'
-import { listenOn, nameNode, OWN_TOKEN, startOwnBee } from './swarm-own-node-support.js'
-import type { OwnBee } from './swarm-own-node-support.js'
-import { startWorld } from './swarm-publish-support.js'
-import type { World } from './swarm-publish-support.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
+import { ABSENCE_SETTLE_MS, findViewShowing, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { verifierListening } from '../../../../test/integrations/code-support.js'
+import { listenOn, nameNode, OWN_TOKEN, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import type { OwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { startWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import type { World } from '../../../../test/integrations/swarm-publish-support.js'
 
 /** Hosts that reach a listener on every interface of this computer, in the spellings a URL can carry. */
 const HOSTS = ['127.0.0.2', '127.1.2.3', '[::1]', '[::]', '[::ffff:7f00:2]', '0.0.0.0', 'localhost.', 'sub.localhost']

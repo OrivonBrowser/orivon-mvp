@@ -2,11 +2,11 @@
 // at the port the package's declaration lists answers nothing; a newer update the background look then finds is used only from the next page load, the page being read never changes under its reader, and a
 // feed is never read as older than the newest update this profile followed it to, so a node that holds only older updates gives the name the page it was followed to and never an older one.
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { buildFeedManifest, ownerOf } from '../apps/swarm-gateway/encode.mjs'
-import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
+import { buildFeedManifest, ownerOf } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { listSwarmNode, startSwarmNode } from '../../../../test/support/swarm-fixture.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 3 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS * 3 + 180_000
 

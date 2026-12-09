@@ -7,18 +7,18 @@
 // What it proves: Connect in Settings sends no token to a name that leads to this computer, says the service could not be reached in words that name no address, and keeps
 // nothing; a service that is let through is kept as ever, its token sealed and sent to it alone; a service on this computer is kept as ever once the person allowed its address.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-hosted-road-pinning.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-hosted-road-pinning.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { FAILURE_WORDS } from '../../src/packages/ipfs/pinning/pin-wire.js'
-import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { serverIdentity } from '../support/integration-servers.js'
-import type { ServerIdentity } from '../support/integration-servers.js'
-import { answerQuestion, questionGone, waitQuestion } from '../support/question-support.js'
-import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { openPackagePage } from '../support/package-gui-support.js'
+import { FAILURE_WORDS } from '../pinning/pin-wire.js'
+import { startFixturePinningService } from '../../../../test/apps/pinning-service/service.mjs'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { serverIdentity } from '../../../../test/support/integration-servers.js'
+import type { ServerIdentity } from '../../../../test/support/integration-servers.js'
+import { answerQuestion, questionGone, waitQuestion } from '../../../../test/support/question-support.js'
+import { HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 
 /** The name the browser has for the hosted service, which the run maps to a fixture on loopback or lets through to it. */
 const HOST = 'pins.fixture.test'

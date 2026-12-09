@@ -19,13 +19,12 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import type { FrontEndpoint, FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, pageAnswer, rigRootsOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const PLAIN_SITE = 'fixturens-resolver.eth'
@@ -110,17 +109,14 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     const nymLines = (): string[] => readFileSync(nymLog, 'utf8').split('\n').filter((line) => line !== '')
     const dialledByNym = (name: string): boolean => nymLines().some((line) => line.startsWith('tcp ') && line.endsWith(`${name}:443`))
 
-    const probe = await startFixtureGateway({ page: PAGE }, {})
-    const cid = probe.roots['page']!
-    await probe.close()
-    const content = `ipfs://${cid}`
-    const plain = await withDeclaredTree(fixturensResolverFiles({ names: { [ANSWERED]: { ownerDefault: { type: 'ipfs', value: content } } } }))
+    const { page: root } = await rigRootsOf({ page: PAGE })
+    const plain = await withDeclaredTree(fixturensResolverFiles({ names: { [ANSWERED]: pageAnswer(root) } }))
     const reaching = await withDeclaredTree(fixturensResolverFiles({
       appId: 'fixturens.reaching.example',
       namespaces: ['.reachns'],
       title: 'Reaching names',
       uses: [{ code: 'CLOCK_0_1', optional: true, why: 'tells the time' }],
-      names: { [REACHING]: { ownerDefault: { type: 'ipfs', value: content } } }
+      names: { [REACHING]: pageAnswer(root) }
     }))
     const rig = await startRig({ plain, reaching, page: PAGE }, {})
     let app: ElectronApplication | undefined

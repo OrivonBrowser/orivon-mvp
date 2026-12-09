@@ -15,7 +15,7 @@ import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers
 import { waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 
 export const PROVIDER_NAME = 'E2E update provider'
@@ -30,6 +30,25 @@ export interface Rig {
   /** Closes whatever phase is still running, then the servers. */
   close: () => Promise<void>
 }
+
+/**
+ * The identifier the rig's gateway gives each of `sites`, known before the rig exists: the same files make the same identifier, so a fixture resolver's table can name a page the rig serves
+ * later. A spec that has such a table reads this and leaves the gateway to the rig.
+ */
+export async function rigRootsOf<K extends string> (sites: Record<K, Record<string, string | Uint8Array> | string>): Promise<Record<K, string>> {
+  const probe = await startFixtureGateway(sites, {})
+  try {
+    return Object.fromEntries((Object.keys(sites) as K[]).map((site) => [site, probe.roots[site]!])) as Record<K, string>
+  } finally {
+    await probe.close()
+  }
+}
+
+/** What a tunnel's fixture maps so a read of the rig's content the tunnel carries reaches the rig (a SOCKS5 fixture's `names`): the server each read is addressed to, and where the fixture sends it. */
+export const tunnelNamesOf = (rig: Rig): ReturnType<typeof tunnelGatewayNames> => tunnelGatewayNames(rig.gateway)
+
+/** What a fixture name resolver answers for a name that opens the page the rig serves at `root`: the owner's default record, which names that content. */
+export const pageAnswer = (root: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${root}` } })
 
 /** Every phase launched against a rig and still running: a spec that fails mid-phase never reaches its own close, and a phase left running fails the next spec's survivor check. */
 const launched = new WeakMap<Rig, ElectronApplication[]>()
