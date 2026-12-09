@@ -32,6 +32,7 @@ import { checkStaged } from '../publisher/check-staged.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { NODE_DOWN } from '../publisher/page-words.js'
 import { Staging } from '../publisher/staged.js'
+import type { StagedUploadDeps } from '../publisher/staged-upload.js'
 import { createStagedUpload } from '../publisher/staged-upload.js'
 import { UploadJobs } from '../publisher/uploads.js'
 import { useErrorMakers } from '../publisher/words.js'
@@ -148,21 +149,23 @@ const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
 keepReporting(jobs)
+// The node the person chose, read when an upload begins and when the batches are listed: both follow the same choice.
+const chosen: NonNullable<StagedUploadDeps['chosen']> = () => {
+  const kind = keeper.chosen()
+  const handle = kind === 'own' ? keeper.handle() : undefined
+  return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+}
 const flow = createStagedUpload({
   staging,
   node,
-  chosen: () => {
-    const kind = keeper.chosen()
-    const handle = kind === 'own' ? keeper.handle() : undefined
-    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
-  },
+  chosen,
   nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
   check: checkStaged,
   jobs,
   now: Date.now,
   counted: counts.uploaded
 })
-const publishing = createPublishing({ staging, flow, node, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 setInterval(() => { staging.sweep() }, 30_000)

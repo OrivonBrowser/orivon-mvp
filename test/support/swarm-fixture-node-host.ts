@@ -17,6 +17,7 @@ import { keepReporting, sendUploadReport } from '../../src/packages/swarm/integr
 import { checkStaged } from '../../src/packages/swarm/publisher/check-staged.js'
 import { createNodeApi } from '../../src/packages/swarm/publisher/node-api.js'
 import { Staging } from '../../src/packages/swarm/publisher/staged.js'
+import type { StagedUploadDeps } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { createStagedUpload } from '../../src/packages/swarm/publisher/staged-upload.js'
 import { UploadJobs } from '../../src/packages/swarm/publisher/uploads.js'
 import { useErrorMakers } from '../../src/packages/swarm/publisher/words.js'
@@ -62,21 +63,23 @@ const keeper = createOwnNodeKeeper({
 const relay = startOwnNodeRelay({ keeper, ...overDoors() })
 // What the page holds is told again once its vault has loaded: the first word, made before it did, would say that no token is kept.
 void vault.ready().then(async () => { await relay.tell() }, () => {})
+// The node the person chose, read when an upload begins and when the batches are listed: both follow the same choice.
+const chosen: NonNullable<StagedUploadDeps['chosen']> = () => {
+  const kind = keeper.chosen()
+  const handle = kind === 'own' ? keeper.handle() : undefined
+  return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+}
 const flow = createStagedUpload({
   staging,
   node,
-  chosen: () => {
-    const kind = keeper.chosen()
-    const handle = kind === 'own' ? keeper.handle() : undefined
-    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
-  },
+  chosen,
   nodeReady: async () => undefined,
   check: checkStaged,
   jobs,
   now: skewed,
   counted: counts.uploaded
 })
-const publishing = createPublishing({ staging, flow, node, ensure: async () => {}, touch: () => {}, now: skewed })
+const publishing = createPublishing({ staging, flow, node, chosen, ensure: async () => {}, touch: () => {}, now: skewed })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 surface.provide('SWARM_0_4', { get, feedGet, ...publishing, ...pin })
 surface.onForget(async (partitions, cleared) => { staging.forget(cleared ? undefined : partitions); await reader.forget(partitions, cleared) })
