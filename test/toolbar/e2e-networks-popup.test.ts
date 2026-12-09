@@ -52,9 +52,14 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
     const popup = await openPopup(app, chrome)
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
-    // A node that starts at launch reads Starting until its host's page is up: the cards are read once none does.
-    const settled = await waitFor(async () => (await cards(popup)).every((card) => card.status !== 'Starting'), 60_000)
-    expect(settled, `a card still reads Starting: ${JSON.stringify(await cards(popup))}`).toBe(true)
+    // The build's own nodes are added as the profile starts and start with the browser: a card is absent until its package is added, then reads Asleep and Starting until its host's page is up.
+    // The cards are read once both stand and none of them is still on its way.
+    const ownNodes = async (): Promise<Awaited<ReturnType<typeof cards>>> => (await cards(popup)).filter((card) => [IPFS_CARD, SWARM_CARD].includes(card.id))
+    const settled = await waitFor(async () => {
+      const own = await ownNodes()
+      return own.length === 2 && own.every((card) => card.status !== 'Starting' && card.status !== 'Asleep') && (await cards(popup)).every((card) => card.status !== 'Starting')
+    }, 90_000)
+    expect(settled, `a node card is missing or still on its way: ${JSON.stringify(await cards(popup))}`).toBe(true)
     const read = await cards(popup)
     // A node's card is its row's: the id is the row's, `<origin>#<declarationId>`, and the Nym tunnel's card is last.
     expect(read.length).toBeGreaterThanOrEqual(2)
