@@ -3,18 +3,18 @@
 // both hold opens from the fixture while the installed resolver stands below ENS, and from the installed resolver once the person has moved it above; a name only the installed resolver holds opens from it
 // once the person has moved it above ENS, which with no light client in a test build ends the chain at ENS's own failure while the installed resolver stands below it.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-order-parity.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ens/e2e/e2e-ens-order-parity.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
-import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { evaluateRetrying, findChrome, tabViews, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { namesUnder, openIntegrations } from '../../../../test/support/integrations-page-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../../../../test/web3/app-update-support.js'
+import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
+import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { fixturensResolverFiles } from '../../../../test/apps/integrations/fixturens-resolver/site.mjs'
 
 const ETH_HEADING = 'Names ending .eth'
 const ENS = "Orivon's ENS resolver"

@@ -1,4 +1,4 @@
-// What the two EthFS specs (e2e-use-ethfs.test.ts on a fixture chain, e2e-ethfs-anvil.test.ts on a real node) do the same way: a site granted
+// What the two EthFS specs (src/packages/ethfs/e2e/e2e-use-ethfs.test.ts on a fixture chain, e2e-ethfs-anvil.test.ts on a real node) do the same way: a site granted
 // ETHFS_0_1, an upload whose one sheet is read and answered, and the wait for an upload to end.
 
 import { createHash } from 'node:crypto'

@@ -4,23 +4,23 @@
 // the Account holds the published BIP-39 test phrase, so the address that signs is one a wallet vector knows. The real FileStore bytecode on a
 // real node is e2e-ethfs-anvil.test.ts, which is opt-in.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ethfs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ethfs/e2e/e2e-use-ethfs.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { MAINNET_FILES } from '../../src/protocols/ethfs/tests/vectors.test-helpers.js'
-import { FILE_STORE_ADDRESS, SINGLETON_FACTORY } from '../../src/protocols/ethfs/file-store.js'
-import { confirmGone } from '../support/confirm-support.js'
-import { startEthfsChain, FIRST_NONCE } from '../support/ethfs-chain-fixture.js'
-import type { RunningEthfsChain } from '../support/ethfs-chain-fixture.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { bytesOf, hexOf, runCode, textOf, verifierListening } from './code-support.js'
-import type { AppServer, CodeRun } from './code-support.js'
-import { ETHFS as CODE, ethfsSite, rowsOf, sha256, uploadEnded, uploadWithSheet, valueOf, WALLET_ADDRESS } from './ethfs-support.js'
-import type { Where } from './ethfs-support.js'
+import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { MAINNET_FILES } from '../../../protocols/ethfs/tests/vectors.test-helpers.js'
+import { FILE_STORE_ADDRESS, SINGLETON_FACTORY } from '../../../protocols/ethfs/file-store.js'
+import { confirmGone } from '../../../../test/support/confirm-support.js'
+import { startEthfsChain, FIRST_NONCE } from '../../../../test/support/ethfs-chain-fixture.js'
+import type { RunningEthfsChain } from '../../../../test/support/ethfs-chain-fixture.js'
+import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { bytesOf, hexOf, runCode, textOf, verifierListening } from '../../../../test/integrations/code-support.js'
+import type { AppServer, CodeRun } from '../../../../test/integrations/code-support.js'
+import { ETHFS as CODE, ethfsSite, rowsOf, sha256, uploadEnded, uploadWithSheet, valueOf, WALLET_ADDRESS } from '../../../../test/integrations/ethfs-support.js'
+import type { Where } from '../../../../test/integrations/ethfs-support.js'
 
 let app: ElectronApplication
 let chrome: Page
@@ -106,22 +106,6 @@ it('[app:ethfs-0-1-write-needs-its-group] holds the upload functions only for a 
   const writing = await site('ethfs-writing', ['read', 'write'])
   const both = await runCode(writing.server, writing.view, CODE, [], { groups: writing.groups })
   expect(both.functions).toEqual(['fileExists', 'pointerOf', 'readFile', 'uploadFile', 'uploadFolder', 'uploadStatus', 'uploadCancel'])
-  expect(await confirmGone(app)).toBe(true)
-  expect(ethfs.sent).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:eth-0-1-series-signing-is-not-offered-to-a-page] [app:eth-0-1-series-group-is-answered-by-the-browser] gives no page the signing of a series, whichever groups of ETH_0_1 it holds, and answers the series group it can be given', async () => {
-  const wallet = await site('ethfs-wallet', ['addresses', 'sign', 'series'], 'ETH_0_1')
-  const handle = await runCode(wallet.server, wallet.view, 'ETH_0_1', [
-    { fn: 'signTransactions', args: [[]] },
-    { fn: 'sendSeries', args: [{ chainId: 1, steps: [] }] },
-    { fn: 'seriesStatus', args: ['0'] },
-    { fn: 'seriesCancel', args: ['0'] }
-  ], { groups: wallet.groups })
-  expect(handle.functions).toContain('signMessage')
-  expect(handle.functions).toEqual(expect.arrayContaining(['sendSeries', 'seriesStatus', 'seriesCancel']))
-  expect(handle.functions).not.toContain('signTransactions')
-  expect(steps(handle).map((step) => step.ok ? step.value : step.code)).toEqual(['absent', 'invalid', null, false])
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

@@ -11,7 +11,7 @@
 // loads is not checked, no provider is asked about it, and it shows Level 2 whatever the source is rated from Level 2 up; a source rated Level 1 still caps it at
 // Level 1. That a page is capped at the rating of an installed source that does check is held by e2e-protocol-trust.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-ipfs-source-reports.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,20 +19,20 @@ import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import type { Integration } from '../../src/contracts/index.js'
-import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
-import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
-import { IPFS_DECLARATION_ID } from '../../src/packages/ipfs/integration/declaration.js'
-import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
-import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { HERMETIC_RESOLVER, findChrome } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
-import { packetIntegrationId } from '../support/preinstalled-packets.js'
-import { selfSigned } from '../support/self-signed.js'
-import { bucketFile, bucketOf, ensResolverId, listen, readScore } from '../web3/score-provider-support.js'
+import type { Integration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { loadingSource } from '../../../main/integrations/builtins/loading.js'
+import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
+import { IPFS_PACKET } from '../listing.js'
+import { integrationIdOf } from '../../../trust/integration-subject.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { HERMETIC_RESOLVER, findChrome } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { installedRow, seedGrant, seedInstalled } from '../../../../test/support/integrations-page-support.js'
+import { packetIntegrationId } from '../../../../test/support/preinstalled-packets.js'
+import { selfSigned } from '../../../../test/support/self-signed.js'
+import { bucketFile, bucketOf, ensResolverId, listen, readScore } from '../../../../test/web3/score-provider-support.js'
 
 const PROVIDER_NAME = 'Source e2e provider'
 /** What the cap of a page the package's gateways row loaded names: the row, and the reader integration it read through. */
