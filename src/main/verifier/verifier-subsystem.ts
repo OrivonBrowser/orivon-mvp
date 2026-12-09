@@ -41,7 +41,6 @@ import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { createLightClientSwitches } from './light-client-switches.js'
 import { createVerifierView, hostConditionWords } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
@@ -150,8 +149,8 @@ export function tunnelDefaultChanged (): void {
   changed()
 }
 
-/** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+/** Gives the verifier the places it reads the person's choices from. */
+export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -169,7 +168,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
-  lightClientSwitches.enableBy(options.lightClientEnabled)
   options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
@@ -216,10 +214,6 @@ export const ipfsSettingsChanged = createIpfsSettingChanges({ ipfsNode, idleHost
 export async function forgetNodeData (): Promise<void> {
   await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost({ forgetting: true }) }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
-
-/** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
-const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() } })
-export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient } = lightClientSwitches
 
 function changed (): void { for (const listener of listeners) listener() }
 

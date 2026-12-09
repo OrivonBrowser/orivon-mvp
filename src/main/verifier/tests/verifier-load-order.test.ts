@@ -58,7 +58,7 @@ async function launch () {
   vi.setSystemTime(FRESH_AT_MS)
   const subsystem = await import('../verifier-subsystem.js')
   await subsystem.verifierSubsystem.afterReady?.({} as never)
-  subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false })
+  subsystem.configureVerifier({ windows: () => [], servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
   if (gate === undefined) throw new Error('the listening gate was not registered')
   return { ...subsystem, request: async () => await gate({ url: 'https://vitalik.eth/' }, {}) }
@@ -79,7 +79,7 @@ describe('the verifier subsystem and the load order', () => {
   it('names the table, not the gateways, as the reason when the node row is Off and the gateways row is not On', async () => {
     const off = setMode(setMode(DEFAULT_WITH_IPFS, IPFS_NODE, 'off'), IPFS_GATEWAYS, 'ask')
     const launched = await launch()
-    launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => off })
+    launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => off })
     const { ipfsNodeState } = await import('../ipfs-node.js')
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
@@ -94,7 +94,7 @@ describe('the verifier subsystem and the load order', () => {
   it('draws the node\'s reason again when the gateways row changes while the node row stays Off', async () => {
     let order: typeof DEFAULT_WITH_IPFS = withIpfsRows(DEFAULT_WITH_IPFS, 'gateways')
     const launched = await launch()
-    launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order })
+    launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order })
     const { ipfsNodeState } = await import('../ipfs-node.js')
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)
@@ -114,7 +114,7 @@ describe('the verifier subsystem and the load order', () => {
       let order = initial
       let endpoints = firstEndpoints
       const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order, endpointSources: () => endpoints })
+      launched.configureVerifier({ windows: () => [], servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => order, endpointSources: () => endpoints })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()

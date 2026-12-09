@@ -60,7 +60,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, ethereumNodesChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsRouterWay, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, ethereumNodesChanged, installedNodesChanged, ipfsSettingsChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsRouterWay, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
@@ -80,7 +80,7 @@ import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
 import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
-import { nodeSwitchRuns, startBuiltins } from './networks/builtins-runner.js'
+import { startBuiltins } from './networks/builtins-runner.js'
 import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, modeOfEarlier, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateCarriedSettings } from './integrations/migrate-carried-settings.js'
@@ -352,7 +352,6 @@ export function boot (runtime: Runtime): void {
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
     const fromTheBuild = preinstalledOrigins()
     configureVerifier({
-      lightClientEnabled: () => nodeSwitchRuns(shell.settings),
       windows: () => shell.windows.all(),
       servedFromCache: needsNoVerifierHost,
       siteKeepsData,
@@ -384,9 +383,8 @@ export function boot (runtime: Runtime): void {
     const watched = ctx.integrations
     if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.nodeLightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
-      else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') noteEthServers()
+      if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') noteEthServers()
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') noteGnosisServers()
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
