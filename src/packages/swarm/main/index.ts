@@ -10,7 +10,7 @@ import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
 import type { UploadJobs } from '../publisher/uploads.js'
-import { configureSwarmStorage, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
+import { configureSwarmStorage, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { lendPreviousNode } from './move/install-move.js'
 import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
@@ -18,7 +18,7 @@ import { followNodeRow } from './node-follows-row.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
 import { swarmOwnNodeDomain } from './own-node-domain.js'
-import { swarmStorageDomain } from './swarm-storage-domain.js'
+import { peersOf, swarmStorageDomain, withNodeFacts } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
 // What core builds and reads of today's publisher, until the Swarm package's node page answers the publish group: the publisher's installation, the registry that holds it, and its types.
@@ -45,14 +45,16 @@ export interface SwarmPackageDeps {
 
 /** The internal domains the package answers, by the name the page asks them under, and the wiring that keeps its page told. */
 export function registerSwarmPackage ({ isPrivate, publish, folder, broker, integrations }: SwarmPackageDeps): { readonly swarmStorage: InternalDomain, readonly swarmOwnNode: InternalDomain } {
-  configureSwarmStorage({ changed: () => { publish('swarmStorage.changed', swarmStorage.view(), PAGES) }, uploads: () => installedPublisher()?.jobs.view() ?? [] })
+  // What the page shows of the node beside the storage: the peers the node reports and whether a key of an earlier version is still kept in plain hex.
+  const nodeFacts = (): { readonly peers: number | undefined, readonly plainKeyLeft: boolean } => ({ peers: peersOf(swarmPublishNode.state()), plainKeyLeft: swarmPlainKeyLeft() })
+  configureSwarmStorage({ changed: () => { publish('swarmStorage.changed', withNodeFacts(swarmStorage.view(), nodeFacts()), PAGES) }, uploads: () => installedPublisher()?.jobs.view() ?? [] })
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
   // The rows it switched Off are written down in the profile's folder, so only those go back On.
   followNodeRow(integrations, originOf(SWARM_PACKET), isPrivate || folder === undefined ? memoryHeldRows() : fileHeldRows(folder))
   return {
-    swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate, earlierWalletLeft: () => folder !== undefined && notCarried(folder) }),
+    swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate, nodeFacts, earlierWalletLeft: () => folder !== undefined && notCarried(folder) }),
     swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate })
   }
 }

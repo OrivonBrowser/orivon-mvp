@@ -6,7 +6,7 @@
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
 | `main/index.ts` | The door: `registerSwarmPackage` gives the internal domains the page asks and tells the page when the storage changed | Yes, through the pages' internal channel |
-| `main/swarm-storage-domain.ts` | What the page may ask of the storage: view, read and start. It has no command that prices or buys | Yes, through the pages' internal channel |
+| `main/swarm-storage-domain.ts` | What the page may ask of the storage: view, read and start. It has no command that prices or buys. Every view it answers carries what the node reports beside the storage: its peers, and that a key an earlier version left in plain hex is still kept unprotected, which the page's node section shows | Yes, through the pages' internal channel |
 | `main/own-node-domain.ts` | What the page may ask of the node the person named: view, check, choose and forget | No |
 | `main/node-follows-row.ts` | Keeps the node's rows as the person's Swarm row says: Off while that row is Off, is not read (the package's `bzz` row is off, idle beside another `bzz://` reader or revoked) or is not there, and only the rows it switched Off go back, to the state they had, when the row is on and read again | Yes, through the registry service |
 | `main/held-node-rows.ts` | The rows that follower switched Off, kept in the profile's folder so a restart tells its Off from the person's | Only through the folder |
