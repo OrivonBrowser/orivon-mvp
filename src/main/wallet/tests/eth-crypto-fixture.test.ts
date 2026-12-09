@@ -95,7 +95,7 @@ describe('the fixture Ethereum Crypto answers', () => {
     expect(prepared.request).toMatchObject({ payloadType: 'eth-personal-message', path: CONFORMANCE_PATH, scheme: ETH_SCHEME })
     expect(prepared.request.payload[0]).toBe(2)
     const read = await crypto.read?.(prepared.request, undefined, [])
-    expect(read).toMatchObject({ ok: true, facts: { headline: 'Test Ethereum reads a personal message', rows: [{ label: 'Message', value: 'Log in to the exchange' }] } })
+    expect(read).toMatchObject({ ok: true, facts: { headline: 'Sign a message', rows: [{ label: 'Message', value: 'Log in to the exchange' }] } })
     expect(read?.ok === true ? read.facts.chips.map((chip) => chip.kind) : []).toEqual(['danger', 'danger', 'danger', 'danger'])
     loaded.behave({ chips: false, noFacts: true })
     expect(await crypto.read?.(prepared.request, undefined, [])).toEqual({ ok: false, reason: 'unavailable' })

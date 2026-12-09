@@ -61,7 +61,8 @@ export async function installEthCrypto (app: ElectronApplication, chrome: Page):
   await page.waitForSelector(CRYPTO_PAGE)
   const tab = await activeTabId(chrome)
   try {
-    const row = page.locator('.irow', { hasText: ETH_CRYPTO_NAME })
+    // The Crypto is listed under the Ethereum code and, a second time, under its plan profile: the rows of the code itself are the ones that are made default.
+    const row = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: /ETH_0_1$/ }) }).locator('.irow', { hasText: ETH_CRYPTO_NAME })
     await row.getByRole('button', { name: `Make ${ETH_CRYPTO_NAME} the default` }).click()
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')

@@ -181,11 +181,11 @@ async function prepareOperation (context, call, from) {
 function factsOf (payload) {
   const body = payload.slice(1)
   if (payload[0] === KIND['eth-personal-message']) {
-    return { headline: 'Test Ethereum reads a personal message', rows: [{ label: 'Message', value: new TextDecoder().decode(body).slice(0, 200) }] }
+    return { headline: 'Sign a message', rows: [{ label: 'Message', value: new TextDecoder().decode(body).slice(0, 200) }] }
   }
   if (payload[0] === KIND['eth-typed-data']) {
     const data = JSON.parse(new TextDecoder().decode(body))
-    return { headline: 'Test Ethereum reads typed data', rows: [{ label: 'Primary type', value: String(data.primaryType).slice(0, 200) }] }
+    return { headline: 'Sign typed data', rows: [{ label: 'Primary type', value: String(data.primaryType).slice(0, 200) }] }
   }
   if (payload[0] !== KIND['eth-transaction']) return null
   const eip1559 = body[0] === 2
@@ -194,7 +194,7 @@ function factsOf (payload) {
   const [chain, nonce, value, to] = eip1559 ? [items[0], items[1], items[6], items[5]] : [items[6], items[0], items[4], items[3]]
   if (![chain, nonce, value, to].every((item) => item instanceof Uint8Array)) return null
   return {
-    headline: 'Test Ethereum reads a transaction',
+    headline: 'Send a transaction',
     rows: [
       { label: 'Chain', value: integerOf(chain).toString() },
       { label: 'Nonce', value: integerOf(nonce).toString() },

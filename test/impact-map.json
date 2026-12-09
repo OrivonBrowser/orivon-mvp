@@ -266,6 +266,7 @@
     { "prefix": "test/apps/integrations/sqlite-consumer", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/apps/integrations/ethfs-site", "run": ["integrations", "packages/ethfs", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/apps/integrations/series-site", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
+    { "prefix": "test/apps/integrations/eth-crypto-fixture", "run": ["integrations", "packages/wallet", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/apps/integrations/own-code-site", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/apps/integrations/runner-node", "run": ["integrations", "qa", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/apps/integrations/icon-site", "run": ["integrations", "shell-pages"] },
