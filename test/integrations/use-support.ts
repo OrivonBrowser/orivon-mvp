@@ -55,6 +55,21 @@ export async function leavePricesUnprovided (app: ElectronApplication): Promise<
   await switchOff(app, `${NODES_ORIGIN}#${PRICES_DECLARATION_ID}`, [ETH_PRICE_CODE, BTC_PRICE_CODE], 'the prices node')
 }
 
+/**
+ * Switches off every row of the registry that answers one of `codes`, as the person's own switch does, whatever the build ships for it, so a spec about a code
+ * nothing provides keeps the code with its module and its groups and finds no row to answer it. A code no row answers is left as it is.
+ */
+export async function leaveUnprovided (app: ElectronApplication, codes: readonly string[]): Promise<void> {
+  const done = await app.evaluate((_electron, request) => {
+    const hook = (globalThis as unknown as {
+      __orivonDevIntegrations?: { entries: () => ReadonlyArray<{ id: string, key: string, state: string }>, switchOff: (id: string, key: string) => boolean }
+    }).__orivonDevIntegrations
+    if (hook === undefined) return null
+    return hook.entries().filter((row) => request.codes.includes(row.key) && (row.state === 'on' || row.state === 'ask')).every((row) => hook.switchOff(row.id, row.key))
+  }, { codes })
+  if (done !== true) throw new Error(`the rows that answer ${codes.join(', ')} could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)`)
+}
+
 async function switchOff (app: ElectronApplication, id: string, keys: readonly string[], what: string): Promise<void> {
   const done = await app.evaluate((_electron, request) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations

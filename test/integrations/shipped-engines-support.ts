@@ -12,6 +12,8 @@ export interface ShippedEngine {
   readonly id: string
   readonly name: string
   readonly mode: 'web2' | 'web3'
+  /** The address the engine searches, `%s` in place of the query. */
+  readonly url: string
 }
 
 /** Every search engine a packet of this build adds at a profile's first start, in the order the build lists the packets and each packet its ids. */
@@ -21,7 +23,7 @@ export async function shippedEngines (): Promise<readonly ShippedEngine[]> {
     const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
     if (!read.ok) throw new Error(`${packet.name}: ${read.reason}`)
     for (const declaration of read.manifest.integrations ?? []) {
-      if (declaration.type === 'search' && packet.ids.includes(declaration.id)) engines.push({ id: `${originOf(packet)}#${declaration.id}`, name: declaration.name, mode: declaration.mode ?? 'web2' })
+      if (declaration.type === 'search' && packet.ids.includes(declaration.id)) engines.push({ id: `${originOf(packet)}#${declaration.id}`, name: declaration.name, mode: declaration.mode ?? 'web2', url: declaration.url })
     }
   }
   return engines
