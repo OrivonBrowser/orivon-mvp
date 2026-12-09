@@ -2,7 +2,8 @@
 // (`../integration/own-node-wire.ts`). The page keeps the node, its address, its choice and its token, and decides every answer; nothing of them is kept here but the last view the page reported.
 // A typed token is in the lent request only while a check waits, and is dropped as the answer arrives or the wait ends. No Electron: the doors are handed in.
 import { randomUUID } from 'node:crypto'
-import { REQUEST_VALUE, answerOfReport, viewOfReport } from '../integration/own-node-wire.js'
+import { REQUEST_VALUE, answerOfReport, countsOfReport, viewOfReport } from '../integration/own-node-wire.js'
+import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
 import type { NodeKind } from '../publisher/ports.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 
@@ -20,14 +21,17 @@ export interface OwnNodeDoor {
 }
 
 export interface OwnNodeRelay extends OwnNodeDoor {
+  /** What the node's page last counted of the node the person named, for the report; undefined while it has told none. */
+  readonly counts: () => OwnNodeCountsReading | undefined
   /** The texts lent to the node's page now: the waiting request, if any. */
   readonly lent: () => Record<string, string>
-  /** Takes a report of the node's page; ignores one that carries no view. */
+  /** Takes a report of the node's page: its counts, and its view when it carries one. */
   readonly take: (report: Readonly<Record<string, string | number | boolean>>) => void
 }
 
 export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS): OwnNodeRelay {
   let view: OwnNodeView | undefined
+  let counted: OwnNodeCountsReading | undefined
   let waiting: { readonly id: string, readonly text: string, readonly done: (answer: { ok: boolean, words: string }) => void } | undefined
   let queue: Promise<unknown> = Promise.resolve()
 
@@ -49,8 +53,10 @@ export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS): OwnNodeRel
 
   return {
     view: () => view,
+    counts: () => counted,
     lent: () => waiting === undefined ? {} : { [REQUEST_VALUE]: waiting.text },
     take (report) {
+      counted = countsOfReport(report) ?? counted
       const held = viewOfReport(report)
       if (held === undefined) return
       view = held

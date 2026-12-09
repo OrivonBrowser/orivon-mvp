@@ -3,6 +3,7 @@
 // node publishes is the person's alone: naming a node does not choose it. Whether the address may be dialled at all is the browser's check at the dial (the use pattern for `localhost:1633`, the question
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
 import { MAX_UPLOAD_SECONDS } from '../../../protocols/swarm-node/upload-clock.js'
+import { OWN_NODE_TOKEN_ID } from './declaration.js'
 import { createNodeApi } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
@@ -12,12 +13,13 @@ import type { NodeFetch } from '../publisher/own-node/node-fetch.js'
 import { tokenOf } from '../publisher/own-node/token.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
+import type { CheckOutcome } from '../publisher/own-node/words.js'
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import type { NodeKind, OwnNodeHandle } from '../publisher/ports.js'
 import type { PageVault } from '../publisher/page-vault.js'
 
-/** The id of the node's token in the page's vault. */
-export const TOKEN_ID = 'swarm-node-token'
+/** The id of the node's token in the page's vault: the id the credential file of an earlier version kept it under, so a carried token keeps its name. */
+export const TOKEN_ID = OWN_NODE_TOKEN_ID
 
 const REQUEST_MS = 120_000
 const UPLOAD_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
@@ -35,11 +37,13 @@ export const NO_NODE: OwnNodeSetting = { chosen: 'builtin', url: undefined }
 
 export interface OwnNodeKeeperDeps {
   /** Where the setting is kept as text, between starts. */
-  readonly storage: { readonly get: () => string | null, readonly set: (text: string) => void }
+  readonly storage: { readonly get: () => string | null, readonly set: (text: string) => void, readonly remove: () => void }
   readonly vault: Pick<PageVault, 'put' | 'get' | 'remove' | 'has' | 'persistent'>
   /** One request over the page's own connection; the broker judges the dial. */
   readonly send: NodeFetch
   readonly readBack?: (outcome: ReadBack) => void
+  /** Told how each check of an address ended, for the report. */
+  readonly checked?: (outcome: CheckOutcome) => void
 }
 
 export interface OwnNodeKeeper {
@@ -51,6 +55,13 @@ export interface OwnNodeKeeper {
   chosen: () => NodeKind
   /** The node as an upload asks it, or undefined while none is named. */
   handle: () => OwnNodeHandle | undefined
+  /**
+   * Takes the setting and the token an earlier version kept in the profile, which the browser lends once. What the page holds already is the person's later word, so it is never written over
+   * (`already`); a text that is no setting, or a token that cannot be kept for good, is `failed` and nothing is changed, so the earlier copies stay.
+   */
+  carry: (setting: string, token: string | undefined) => Promise<'carried' | 'already' | 'failed'>
+  /** Takes back what a `carried` answer wrote, when a later step of the same move failed. */
+  uncarry: () => Promise<void>
 }
 
 export function settingOf (text: string | null): OwnNodeSetting {
@@ -61,6 +72,16 @@ export function settingOf (text: string | null): OwnNodeSetting {
     return { chosen: parsed.chosen === 'own' ? 'own' : 'builtin', url: typeof parsed.url === 'string' ? parsed.url : undefined }
   } catch {
     return NO_NODE
+  }
+}
+
+/** Whether `text` is a setting this version wrote: an object with the file's version. */
+function isSetting (text: string): boolean {
+  try {
+    const parsed = JSON.parse(text) as { version?: unknown } | null
+    return typeof parsed === 'object' && parsed !== null && parsed.version === FILE_VERSION
+  } catch {
+    return false
   }
 }
 
@@ -144,13 +165,20 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
 
   async function checkOnce (input: { readonly url?: unknown, readonly token?: unknown }): Promise<{ readonly ok: boolean, readonly words: string }> {
     const address = parseNodeAddress(input.url)
-    if (!address.ok) return { ok: false, words: address.words }
+    if (!address.ok) {
+      deps.checked?.('address')
+      return { ok: false, words: address.words }
+    }
     const given = typeof input.token === 'string' && input.token.trim() !== ''
     const typed = given ? tokenOf(input.token) : undefined
-    if (given && typed === undefined) return { ok: false, words: TOKEN_FORM_WORDS }
+    if (given && typed === undefined) {
+      deps.checked?.('token')
+      return { ok: false, words: TOKEN_FORM_WORDS }
+    }
     const same = kept()?.url === address.url
     const used = typed ?? (same ? await token() : undefined)
     const result = await checkBeeNode(fetchFor(address, CHECK_MS, async () => used), address.url)
+    deps.checked?.(result.ok ? 'ok' : result.outcome)
     if (!result.ok) return { ok: false, words: CHECK_WORDS[result.outcome] }
     const failure = await keep(address, typed, same)
     if (failure !== undefined) return { ok: false, words: failure }
@@ -183,6 +211,33 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
         if (which === 'own' && kept() === undefined) return await reply(false, KEEP_WORDS.nothing)
         if (!write({ ...setting, chosen: which })) return await reply(false, KEEP_WORDS.setting)
         return await reply(true, which === 'own' ? 'Your node publishes.' : 'Orivon\'s own node publishes.')
+      })
+    },
+    async carry (text, carried) {
+      return await serial(async () => {
+        if (deps.storage.get() !== null || vault.has(TOKEN_ID)) return 'already'
+        if (!isSetting(text)) return 'failed'
+        // A token that would not outlive this run is not carried: the earlier copy is the only one that does.
+        if (carried !== undefined && !(await vault.persistent())) return 'failed'
+        if (carried !== undefined && !(await vault.put(TOKEN_ID, carried))) return 'failed'
+        if (!write(settingOf(text))) {
+          await vault.remove(TOKEN_ID).catch(() => undefined)
+          return 'failed'
+        }
+        built = undefined
+        return 'carried'
+      })
+    },
+    async uncarry () {
+      await serial(async () => {
+        await vault.remove(TOKEN_ID).catch(() => undefined)
+        try {
+          deps.storage.remove()
+        } catch {
+          // the setting stays; the move is offered again and finds it already held
+        }
+        setting = NO_NODE
+        built = undefined
       })
     },
     async forget () {

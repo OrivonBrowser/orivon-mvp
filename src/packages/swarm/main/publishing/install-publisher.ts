@@ -57,7 +57,7 @@ export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirem
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
   const { endpoint, fetch: loopbackFetch, uploadFetch } = swarmPublishNode
-  const stats = new SwarmPublishStats(log, () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin')
+  const stats = new SwarmPublishStats(log, () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin', () => sharedOwnNodeRelay().counts())
   const now = (): number => Date.now() + testClockSkewMs()
   const jobs = new UploadJobs({ now, changed: notifySwarmStorageChanged })
   const confirm = createConfirm({ check: checkBeforePublish, ask: askInTab, previews, yes, stats, ...(retirementsOf !== undefined && { retirementsOf }), ...(answeredByMode !== undefined && { answeredByMode }) })

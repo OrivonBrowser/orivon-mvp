@@ -13,8 +13,9 @@ import { NODE_WORDS } from './own-node/words.js'
 import { REPLY_MARGIN_MS } from './ports.js'
 import type { NodeKind, NotUploaded, Uploaded } from './ports.js'
 import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
+import type { UploadOutcome } from './stats.js'
 import type { UploadJob, UploadJobs } from './uploads.js'
-import { asOrivonError, refused, unavailable } from './words.js'
+import { asOrivonError, codeOf, refused, unavailable } from './words.js'
 
 /** How long what an upload came to is kept, for a site that rejoins it. */
 const REMEMBER_MS = 10 * 60_000
@@ -50,6 +51,8 @@ export interface StagedUploadDeps {
   readonly now: () => number
   /** The longest an upload may run, in ms. */
   readonly ceilingMs?: number
+  /** Told how each upload ended and through which node, once, for the report: never a reference, a site or an address. */
+  readonly counted?: (outcome: UploadOutcome, node: NodeKind) => void
 }
 
 export interface StagedUpload {
@@ -90,7 +93,7 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
     return choice.ok ? choice.batch.batchId : unavailable(target.kind === 'own' ? choice.words : BATCH_WORDS[choice.why])
   }
 
-  async function run (target: StagedTarget | undefined, archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void): Promise<Uploaded> {
+  async function run (target: StagedTarget | undefined, archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void, count: (outcome: UploadOutcome) => void): Promise<Uploaded> {
     const read = readArchive(archive)
     if (!read.ok) return unavailable(ARCHIVE_WORDS[read.why])
     const files = read.files
@@ -109,6 +112,7 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
     const job = deps.jobs.start(key, { bytes: content, files: files.length, site: undefined, node: target.kind }, async (stop) => await target.node.upload({ tar, batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), files, signal: stop }))
     started(job)
     const end = await job.done
+    count(end.ok ? (end.afterPause ? 'paused-then-done' : 'done') : 'failed')
     return end.ok ? { verdict: 'ok', reference: end.reference, bytes: end.bytes, files: end.files } : unavailable(FAILED_WORDS[end.because])
   }
 
@@ -133,10 +137,16 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
       const chosen = deps.chosen?.()
       const target: StagedTarget | undefined = chosen === undefined || chosen.kind === 'builtin' ? { kind: 'builtin', node: deps.node, ready: deps.nodeReady } : chosen.handle
       let job: UploadJob | undefined
+      let counted = false
+      const count = (outcome: UploadOutcome): void => {
+        if (counted) return
+        counted = true
+        deps.counted?.(outcome, target?.kind ?? chosen?.kind ?? 'builtin')
+      }
       const entry: Sent = {
-        flow: run(target, taken.bytes, key, signal, (started) => { job = started }).then(
-          (value) => { entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
-          (error: unknown): never => { entry.settled = { ok: false, error }; entry.settledAt = deps.now(); throw error }
+        flow: run(target, taken.bytes, key, signal, (started) => { job = started }, count).then(
+          (value) => { count(value.verdict === 'ok' ? 'done' : value.verdict === 'declined' ? 'declined' : 'gate-refused'); entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
+          (error: unknown): never => { count(codeOf(asOrivonError(error)) === 'invalid' ? 'invalid' : 'unavailable'); entry.settled = { ok: false, error }; entry.settledAt = deps.now(); throw error }
         ),
         phase: () => job?.phase() ?? 'sending'
       }

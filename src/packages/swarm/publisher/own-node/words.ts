@@ -43,6 +43,7 @@ export const NODE_WORDS = {
   connectedInside: 'The name of your Swarm node connected to an address on this computer or a home network, so its answer was thrown away unread. Type the node\'s address as numbers on the Swarm package page.',
   unobserved: 'Orivon could not tell where the connection to the name of your Swarm node went, so its answer was thrown away unread. Try again in a moment.',
   proxy: 'The proxy your system uses for the name of your Swarm node is on this computer or a home network, so nothing was sent. Type the node\'s address as numbers on the Swarm package page.',
+  browserNodeOnly: 'This call goes through Orivon\'s own Swarm node for now, and you chose a node of your own, so nothing was sent. Choose Orivon\'s own node on the Swarm package page to make it. An upload made with the newest Swarm code does go through your node.',
   noStorage: 'Your Swarm node did not list its storage. Check that it is running and that the token is right, then try again.',
   noBatch: 'Your Swarm node has no usable postage batch for this. Buy one on your node (for example with swarm-cli stamp buy), wait for it to be usable, then publish again. Orivon does not pay for your node\'s storage.',
   notAgain: 'Your Swarm node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'

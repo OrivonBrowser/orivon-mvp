@@ -11,6 +11,7 @@ import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_REA
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
 import { askUntilAnswered, carryFailedWords, nodeMayStart, refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'
+import { OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../integration/declaration.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
 import { fromBase64, toHex } from './secret.js'
@@ -24,7 +25,15 @@ export const IMPORTING_MARK = '.importing'
 export const WAITING_CONDITION = 'earlier-node'
 export const WAITING_CONDITION_WORDS = 'Waiting to carry the earlier node'
 
+/** What keeps the node the person named, which the browser lends beside any earlier node: the page's own setting and token, never the node's store (`../integration/own-node.ts`). */
+export interface OwnNodeCarry {
+  readonly keep: (setting: string, token: string | undefined) => Promise<'carried' | 'already' | 'failed'>
+  readonly undo: () => Promise<void>
+}
+
 export interface ImportDeps {
+  /** Keeps the node the person named; without it an offer that holds one is not taken. */
+  readonly own?: OwnNodeCarry
   readonly fetch: (input: string, init?: { readonly method?: string, readonly body?: string }) => Promise<Pick<Response, 'ok' | 'status' | 'json' | 'arrayBuffer'>>
   readonly store: PageStore
   /** `orivonIntegration.secrets`: what opens the sealed password. Without it a key cannot be shown to open, and nothing is moved. */
@@ -64,6 +73,28 @@ function offeredOf (body: unknown): Offered | undefined {
     texts[name] = value
   }
   return { files: listed.files, values: texts }
+}
+
+/** The node the person named in an offer, apart from the earlier node's files and texts: its setting file and its sealed token. */
+function splitOwn (offered: Offered): { readonly earlier: Offered, readonly file: OfferedFile | undefined, readonly sealed: string | undefined, readonly any: boolean } {
+  const file = offered.files.find((each) => each.path === OWN_NODE_FILE)
+  const sealed = offered.values[OWN_NODE_TOKEN_SECRET]
+  const values = Object.fromEntries(Object.entries(offered.values).filter(([name]) => name !== OWN_NODE_TOKEN_SECRET))
+  return { earlier: { files: offered.files.filter((each) => each.path !== OWN_NODE_FILE), values }, file, sealed, any: file !== undefined || sealed !== undefined }
+}
+
+/** Keeps the node the person named from what was offered. A token that cannot be opened here, or a setting that cannot be read, keeps nothing. */
+async function keepOwn (deps: ImportDeps, own: ReturnType<typeof splitOwn>): Promise<'carried' | 'already' | 'failed' | 'none'> {
+  if (own.file === undefined || deps.own === undefined) return own.any ? 'failed' : 'none'
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(own.file.path)}`)
+  if (!response.ok) return 'failed'
+  const text = new TextDecoder().decode(new Uint8Array(await response.arrayBuffer()))
+  let token: string | undefined
+  if (own.sealed !== undefined) {
+    if (deps.secrets === undefined || !(await deps.secrets.available())) return 'failed'
+    token = new TextDecoder().decode(await deps.secrets.decrypt(fromBase64(own.sealed)))
+  }
+  return await deps.own.keep(text, token)
 }
 
 /** Copies one offered file into the store. */
@@ -127,33 +158,45 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     await say(deps, { ok: false })
     return failed('offer-unreadable')
   }
-  const sealed = offered
+  const own = splitOwn(offered)
+  const sealed = own.earlier
+  const hasEarlier = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let why: CarryFailure = 'copy-failed'
   let wrote = false
+  let ownWrote = false
   try {
-    const held = await deps.store.keys()
-    if (held.includes(IMPORTING_MARK)) {
-      for (const path of held) await deps.store.delete(path)
-    } else if (held.length > 0) {
-      await say(deps, { ok: false })
-      return failed('storage-not-empty')
+    if (hasEarlier) {
+      const held = await deps.store.keys()
+      if (held.includes(IMPORTING_MARK)) {
+        for (const path of held) await deps.store.delete(path)
+      } else if (held.length > 0) {
+        await say(deps, { ok: false })
+        return failed('storage-not-empty')
+      }
+      wrote = true
+      await deps.store.put(IMPORTING_MARK, new Uint8Array(0))
+      for (const file of sealed.files) await copy(deps, file)
+      for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
+      why = 'key-does-not-open'
+      if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')
+      why = 'copy-failed'
     }
-    wrote = true
-    await deps.store.put(IMPORTING_MARK, new Uint8Array(0))
-    for (const file of sealed.files) await copy(deps, file)
-    for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
-    why = 'key-does-not-open'
-    if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')
-    why = 'copy-failed'
+    // The node the person named is the page's own setting and token, kept apart from the node's store. Everything is held or nothing is: a failure here undoes the rest, so the browser keeps every earlier copy.
+    const kept = await keepOwn(deps, own)
+    if (kept === 'failed') throw new Error('the node the person named could not be kept here')
+    ownWrote = kept === 'carried'
     const here: OfferedFile[] = []
     for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
-    await deps.store.delete(IMPORTING_MARK)
+    if (own.file !== undefined) here.push({ path: own.file.path, size: own.file.size })
+    if (hasEarlier) await deps.store.delete(IMPORTING_MARK)
     if (await say(deps, { ok: true, files: here })) return 'imported'
     await undo(deps, sealed)
+    if (ownWrote) await deps.own?.undo()
     return failed('browser-not-told')
   } catch {
     // Only what this attempt wrote is taken away: before the store was found empty (or wiped of an interrupted copy) nothing here is this attempt's.
     if (wrote) await undo(deps, sealed)
+    if (ownWrote) await deps.own?.undo()
     await say(deps, { ok: false })
     return failed(why)
   }

@@ -10,7 +10,10 @@ import { createApiPort } from './api-port.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { createOwnNodeKeeper } from './own-node.js'
+import { createOwnNodeCounts } from './own-node-counts.js'
 import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
+import { countsReportOf } from './own-node-wire.js'
+import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -45,6 +48,27 @@ const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (
 
 const store = createIdbStore('swarm-node')
 
+// The node's API is the page's own listener, which the browser keeps every page's `fetch` away from: the page asks its node, for a read and for a publish alike, over a connection `orivonIntegration.net` gives it.
+const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
+
+// The node the person named, kept here: its address and choice in this page's storage, its token sealed by this page's `secrets`, its requests sent over the connection the page is lent. The package's page
+// asks about it through the browser (`./own-node-relay.ts`); an upload goes to it only while the person chose it, and never to the browser's own node instead. What the page counts of it (checks, uploads,
+// read-backs by how each ended) is told to the browser's side for the report (`./own-node-counts.ts`).
+const ownVault = createPageVault({ store, secrets: surface.secrets })
+void ownVault.ready().catch(() => {})
+const OWN_NODE_KEY = 'own-node'
+const counts = createOwnNodeCounts(() => {
+  void fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: countsReportOf(counts.reading()) }) }).catch(() => {})
+})
+const keeper = createOwnNodeKeeper({
+  storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) }, remove: () => { window.localStorage.removeItem(OWN_NODE_KEY) } },
+  vault: ownVault,
+  send: nodeFetch,
+  readBack: counts.readBack,
+  checked: counts.checked
+})
+const relay = startOwnNodeRelay({ keeper, ...overDoors() })
+
 /**
  * An earlier version's wallet and storage, when the browser lends them, are copied into the store before the node ever runs on it. While the browser cannot offer them yet the node
  * is not started (it would make a wallet of its own, and the earlier one could not be moved in after), and the page's condition, and so the report, say it waits. A carry that failed
@@ -54,6 +78,8 @@ const earlier = carryEarlierNode({
   fetch: async (input, init) => await fetch(input, init),
   store,
   secrets: surface.secrets,
+  // The node the person named, which an earlier version kept in the profile, is kept by this page now: carried once beside the earlier node, and shown to the package's page as soon as it is held.
+  own: { keep: async (setting, token) => { const kept = await keeper.carry(setting, token); void relay.tell(); return kept }, undo: async () => { await keeper.uncarry(); void relay.tell() } },
   keep: (name, value) => { window.localStorage.setItem(name, value) },
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
@@ -98,9 +124,6 @@ const lifecycle = createNodeLifecycle({
   }
 })
 
-// The node's API is the page's own listener, which the browser keeps every page's `fetch` away from: the page asks its node, for a read and for a publish alike, over a connection `orivonIntegration.net` gives it.
-const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
-
 /**
  * Reads files of Swarm content through the verifying reader over the node's own API, in the space of the site each call serves. `get` starts the node first, so the first read of a sleeping node waits
  * for it; the reader's page asks for the reference that names no content to wake the node before a page load.
@@ -122,17 +145,6 @@ const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
 keepReporting(jobs)
-// The node the person named, kept here: its address and choice in this page's storage, its token sealed by this page's `secrets`, its requests sent over the connection the page is lent. The package's page
-// asks about it through the browser (`./own-node-relay.ts`); an upload goes to it only while the person chose it, and never to the browser's own node instead.
-const ownVault = createPageVault({ store, secrets: surface.secrets })
-void ownVault.ready().catch(() => {})
-const OWN_NODE_KEY = 'own-node'
-const keeper = createOwnNodeKeeper({
-  storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) } },
-  vault: ownVault,
-  send: nodeFetch
-})
-startOwnNodeRelay({ keeper, ...overDoors() })
 const flow = createStagedUpload({
   staging,
   node,
@@ -144,7 +156,8 @@ const flow = createStagedUpload({
   nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
   check: checkStaged,
   jobs,
-  now: Date.now
+  now: Date.now,
+  counted: counts.uploaded
 })
 const publishing = createPublishing({ staging, flow, node, ensure: lifecycle.ensure, touch: lifecycle.touch, now: Date.now })
 const pin = createPin({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })

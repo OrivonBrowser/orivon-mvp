@@ -3,6 +3,7 @@ import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX,
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
+import { OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../../integration/declaration.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import type { PageStore } from '../../integration/page-store.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
@@ -207,6 +208,61 @@ describe('importing what the browser offers', () => {
     expect(await importOffered(deps(lent))).toBe('imported')
     expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('xyz')
     expect(await store.get(IMPORTING_MARK)).toBeUndefined()
+  })
+
+  describe('beside the node the person named', () => {
+    const OWN = JSON.stringify({ version: 1, chosen: 'own', url: 'http://127.0.0.1:1633' })
+    const SEALED_TOKEN = Buffer.from(xor(text('tok-9f2c7a1e5b3d'))).toString('base64')
+    async function lentBoth (): Promise<Lent> {
+      const earlier = await lentWithKey()
+      const offered = earlier.offered as Offered
+      return {
+        offered: { files: [...offered.files, { path: OWN_NODE_FILE, size: OWN.length }], values: { ...offered.values, [OWN_NODE_TOKEN_SECRET]: SEALED_TOKEN } },
+        files: { ...earlier.files, [OWN_NODE_FILE]: text(OWN) },
+        words: []
+      }
+    }
+
+    it('keeps the node the person named apart from the earlier node\'s store, and tells the browser it holds every file', async () => {
+      const { store, kept, deps } = page()
+      const lent = await lentBoth()
+      const taken: Array<{ setting: string, token: string | undefined }> = []
+      const own = { keep: async (setting: string, token: string | undefined) => { taken.push({ setting, token }); return 'carried' as const }, undo: async () => {} }
+      expect(await importOffered(deps(lent, { own }))).toBe('imported')
+      expect(taken).toEqual([{ setting: OWN, token: 'tok-9f2c7a1e5b3d' }])
+      expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+      expect([...kept.keys()]).toEqual([KEY_SECRET_NAME])
+      expect((lent.words[0] as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual([OWN_NODE_FILE, 'keys/swarm.key', 'postage/b.bin'])
+    })
+
+    it('leaves nothing of the earlier node and says it holds nothing, when the node the person named cannot be kept', async () => {
+      const { store, kept, deps } = page()
+      const lent = await lentBoth()
+      const own = { keep: async () => 'failed' as const, undo: async () => { throw new Error('nothing was carried, so nothing is undone') } }
+      expect(await importOffered(deps(lent, { own }))).toBe('failed')
+      expect(await store.keys()).toEqual([])
+      expect(kept.size).toBe(0)
+      expect(lent.words).toEqual([{ ok: false }])
+    })
+
+    it('takes back the node it carried when the browser could not be told', async () => {
+      const { store, deps } = page()
+      const lent = await lentBoth()
+      lent.answers = 500
+      let undone = 0
+      const own = { keep: async () => 'carried' as const, undo: async () => { undone += 1 } }
+      expect(await importOffered(deps(lent, { own }))).toBe('failed')
+      expect(undone).toBe(1)
+      expect(await store.keys()).toEqual([])
+    })
+
+    it('takes no offer that holds the node the person named when the page has nothing to keep it with', async () => {
+      const { store, deps } = page()
+      const lent = await lentBoth()
+      expect(await importOffered(deps(lent))).toBe('failed')
+      expect(await store.keys()).toEqual([])
+      expect(lent.words).toEqual([{ ok: false }])
+    })
   })
 })
 

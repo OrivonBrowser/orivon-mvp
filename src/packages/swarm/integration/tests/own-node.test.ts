@@ -21,7 +21,7 @@ function world (options: { token?: string, health?: unknown } = {}): { deps: Own
     return new Response('{}', { status: 200 })
   }
   const deps: OwnNodeKeeperDeps = {
-    storage: { get: () => saved.at(-1) ?? null, set: (text) => { saved.push(text) } },
+    storage: { get: () => saved.at(-1) ?? null, set: (text) => { saved.push(text) }, remove: () => { saved.length = 0 } },
     vault: {
       put: async (id, secret) => { secrets.set(id, secret); return true },
       get: async (id) => secrets.get(id),
@@ -113,5 +113,45 @@ describe('the node the person named, kept by the page', () => {
     seen.length = 0
     expect(await handle?.ready()).toBeUndefined()
     expect(seen.map((each) => each.url)).toEqual([`${ADDRESS}/readiness`])
+  })
+
+  it('tells how each check ended, by the word the report counts: an address refused as written, a token that is no token, a node that is not one, and one that is', async () => {
+    const ended: string[] = []
+    const { deps } = world({ health: '<html></html>' })
+    const keeper = createOwnNodeKeeper({ ...deps, checked: (outcome) => { ended.push(outcome) } })
+    await keeper.check({ url: 'http://bee.example.com' })
+    await keeper.check({ url: ADDRESS, token: 'has spaces' })
+    await keeper.check({ url: ADDRESS })
+    const good = world()
+    await createOwnNodeKeeper({ ...good.deps, checked: (outcome) => { ended.push(outcome) } }).check({ url: ADDRESS })
+    expect(ended).toEqual(['address', 'token', 'not-a-node', 'ok'])
+  })
+
+  it('carries a setting and a token an earlier version kept, once, and never over what the page holds', async () => {
+    const { deps, saved, secrets } = world()
+    const keeper = createOwnNodeKeeper(deps)
+    const earlier = JSON.stringify({ version: 1, chosen: 'own', url: ADDRESS })
+    expect(await keeper.carry(earlier, TOKEN)).toBe('carried')
+    expect(await keeper.view()).toMatchObject({ named: true, url: ADDRESS, chosen: 'own', tokenKept: true })
+    expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
+    expect(await keeper.carry(JSON.stringify({ version: 1, chosen: 'builtin', url: 'https://bee.example.org' }), 'another-token')).toBe('already')
+    expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
+    expect(settingOf(saved.at(-1) ?? null)).toEqual({ chosen: 'own', url: ADDRESS })
+  })
+
+  it('carries nothing from a text that is no setting, nor a token it could not keep for good, and takes back what it carried when told to', async () => {
+    const { deps, secrets, saved } = world()
+    const keeper = createOwnNodeKeeper(deps)
+    expect(await keeper.carry('not json', TOKEN)).toBe('failed')
+    expect(await keeper.carry(JSON.stringify({ version: 2, url: ADDRESS }), undefined)).toBe('failed')
+    const volatile = world()
+    expect(await createOwnNodeKeeper({ ...volatile.deps, vault: { ...volatile.deps.vault, persistent: async () => false } }).carry(JSON.stringify({ version: 1, chosen: 'own', url: ADDRESS }), TOKEN)).toBe('failed')
+    expect(volatile.saved).toEqual([])
+    expect(secrets.size).toBe(0)
+    expect(saved).toEqual([])
+    expect(await keeper.carry(JSON.stringify({ version: 1, chosen: 'own', url: ADDRESS }), TOKEN)).toBe('carried')
+    await keeper.uncarry()
+    expect(await keeper.view()).toMatchObject({ named: false, tokenKept: false, chosen: 'builtin' })
+    expect(secrets.size).toBe(0)
   })
 })

@@ -15,8 +15,11 @@ export interface RelayDeps {
 
 export const RELAY_EVERY_MS = 700
 
-/** Starts the relay and returns what stops it. */
-export function startOwnNodeRelay (deps: RelayDeps): () => void {
+/** What stops the relay, and what makes it tell the browser what the page holds now (after a change no request of the person made). */
+export type OwnNodeRelay = (() => void) & { readonly tell: () => Promise<void> }
+
+/** Starts the relay. */
+export function startOwnNodeRelay (deps: RelayDeps): OwnNodeRelay {
   const answered = new Set<string>()
   let busy = false
   const tell = async (id?: string, reply?: Awaited<ReturnType<OwnNodeKeeper['check']>>): Promise<void> => {
@@ -38,7 +41,7 @@ export function startOwnNodeRelay (deps: RelayDeps): () => void {
   }
   void tell()
   const timer = setInterval(() => { void tick() }, deps.everyMs ?? RELAY_EVERY_MS)
-  return () => { clearInterval(timer) }
+  return Object.assign(() => { clearInterval(timer) }, { tell: async () => { await tell() } })
 }
 
 /** The relay's reads and reports over the host's own doors. */

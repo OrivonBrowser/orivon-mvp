@@ -146,4 +146,23 @@ describe('uploading through the node the person chose', () => {
     expect(own).toHaveLength(0)
     expect(notReady.sent).toHaveLength(0)
   })
+
+  it('counts how each upload ended and through which node, once, and counts a refusal before anything was sent', async () => {
+    const counted: string[] = []
+    const own: UploadRequest[] = []
+    const through = world({ chosen: () => ({ kind: 'own', handle: ownNode(own) }), counted: (outcome, node) => { counted.push(`${node}:${outcome}`) } })
+    stage(through.staging)
+    await through.flow.upload(call(), 'u1')
+    const none = world({ chosen: () => ({ kind: 'own', handle: undefined }), counted: (outcome, node) => { counted.push(`${node}:${outcome}`) } })
+    stage(none.staging)
+    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
+    const failing = world({ counted: (outcome, node) => { counted.push(`${node}:${outcome}`) } })
+    failing.hold.answer = async () => ({ ok: false, because: 'unreachable' })
+    stage(failing.staging)
+    await expect(failing.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
+    const blocked = world({ check: async () => ({ verdict: 'exclude', paths: ['index.html'] }), counted: (outcome, node) => { counted.push(`${node}:${outcome}`) } })
+    stage(blocked.staging)
+    await blocked.flow.upload(call(), 'u1')
+    expect(counted).toEqual(['own:done', 'own:unavailable', 'builtin:failed', 'builtin:gate-refused'])
+  })
 })

@@ -34,13 +34,13 @@ describe('which node a call goes to', () => {
     expect(target).toMatchObject({ kind: 'own', node: own, ready: ownReady, network: 'swarm-own', shown: OWN_SHOWN })
   })
 
-  it('is never the browser\'s own node when theirs is chosen and none is named: it says so in words', async () => {
+  it('is never the browser\'s own node when theirs is chosen and this process cannot ask it: it says so in words', async () => {
     const target = targetOf({ node: builtin, nodeReady: ready, chosen: () => 'own', own: () => undefined })
     expect(target.kind).toBe('own')
     expect(target.node).not.toBe(builtin)
-    expect(await target.ready()).toBe(NODE_WORDS.none)
+    expect(await target.ready()).toBe(NODE_WORDS.browserNodeOnly)
     expect(await target.node.stamps(new AbortController().signal)).toEqual({ ok: false })
-    await expect(target.node.updateExists('00'.repeat(20), TARGET, 0n, new AbortController().signal)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.none })
+    await expect(target.node.updateExists('00'.repeat(20), TARGET, 0n, new AbortController().signal)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.browserNodeOnly })
   })
 
   it('is read again for each call, so a change of choice takes effect on the next call and not in the middle of one', () => {
@@ -157,13 +157,13 @@ describe('uploading through the node the person named', () => {
     await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.noStorage })
   })
 
-  it('never falls back to the browser\'s own node when theirs is chosen and none is named', async () => {
+  it('never falls back to the browser\'s own node when theirs is chosen and this process cannot ask it', async () => {
     const k = kit()
     k.chosen = 'own'
     k.ownNamed = false
-    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.none })
-    await expect(k.publisher.batches(call())).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.none })
-    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.none })
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.browserNodeOnly })
+    await expect(k.publisher.batches(call())).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.browserNodeOnly })
+    await expect(k.publisher.feedCreate(call(), 'site')).rejects.toMatchObject({ code: 'unavailable', message: NODE_WORDS.browserNodeOnly })
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toBeDefined()
     expect(k.node.uploads).toHaveLength(0)
     expect(k.node.manifests).toHaveLength(0)

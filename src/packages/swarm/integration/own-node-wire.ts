@@ -4,6 +4,9 @@
 import type { NodeKind } from '../publisher/ports.js'
 import type { NodeRoad } from '../publisher/own-node/address.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
+import { CHECK_OUTCOMES } from '../publisher/own-node/words.js'
+import { READ_BACKS, UPLOAD_OUTCOMES } from '../publisher/stats.js'
+import type { OwnNodeCountsReading } from './own-node-counts.js'
 
 /** The name the browser lends the request under. */
 export const REQUEST_VALUE = 'own-node-request'
@@ -63,4 +66,29 @@ export function viewOfReport (report: Readonly<Record<string, string | number | 
 export function answerOfReport (report: Readonly<Record<string, string | number | boolean>>): { readonly id: string, readonly ok: boolean, readonly words: string } | undefined {
   const { 'own.answer.id': id, 'own.answer.ok': ok, 'own.answer.words': words } = report
   return typeof id === 'string' && typeof ok === 'boolean' && typeof words === 'string' ? { id, ok, words } : undefined
+}
+
+/** The report's key of the last check; its presence marks a report as the counts' (`countsReportOf`). */
+const LAST_CHECK = 'count.lastCheck'
+
+/** The counts as flat numbers: `count.<kind>.<outcome>` for each that is not none, and `count.lastCheck`. At most the report door's key budget: 7 checks, 9 uploads, 9 through the person's node and 4 read-backs. */
+export function countsReportOf (reading: OwnNodeCountsReading): Record<string, string | number> {
+  const out: Record<string, string | number> = { [LAST_CHECK]: reading.lastCheck }
+  const put = (kind: string, counts: Readonly<Record<string, number>>): void => { for (const [outcome, count] of Object.entries(counts)) if (count > 0) out[`count.${kind}.${outcome}`] = count }
+  put('check', reading.checks)
+  put('upload', reading.uploads)
+  put('own-upload', reading.ownUploads)
+  put('read-back', reading.readBacks)
+  return out
+}
+
+/** The counts a report holds, or undefined when it is no counts' report. A key that names no outcome of its kind, or whose value is no whole number, is left out. */
+export function countsOfReport (report: Readonly<Record<string, string | number | boolean>>): OwnNodeCountsReading | undefined {
+  const last = report[LAST_CHECK]
+  if (typeof last !== 'string' || (last !== 'never' && !(CHECK_OUTCOMES as readonly string[]).includes(last))) return undefined
+  const read = <K extends string>(kind: string, outcomes: readonly K[]): Record<K, number> => Object.fromEntries(outcomes.map((outcome) => {
+    const value = report[`count.${kind}.${outcome}`]
+    return [outcome, typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0]
+  })) as Record<K, number>
+  return { lastCheck: last as OwnNodeCountsReading['lastCheck'], checks: read('check', CHECK_OUTCOMES), uploads: read('upload', UPLOAD_OUTCOMES), ownUploads: read('own-upload', UPLOAD_OUTCOMES), readBacks: read('read-back', READ_BACKS) }
 }

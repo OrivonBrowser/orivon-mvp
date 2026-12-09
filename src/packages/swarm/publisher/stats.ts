@@ -7,6 +7,7 @@ import { CANCEL_KINDS, CHECK_OUTCOMES } from './own-node/words.js'
 import type { CancelKind, CheckOutcome } from './own-node/words.js'
 import type { ReadBack } from './own-node/read-back.js'
 import type { NodeKind } from './ports.js'
+import type { OwnNodeCountsReading } from '../integration/own-node-counts.js'
 
 /** How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway. */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'gate-refused', 'declined', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
@@ -47,7 +48,11 @@ export class SwarmPublishStats {
   readonly #cancelled = zero(CANCEL_KINDS)
   #lastCheck: LastCheck = 'never'
 
-  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin') {}
+  /**
+   * `page` is what the Swarm node's page counted of the node the person named and of the uploads it made (`../integration/own-node-counts.ts`): the checks, the uploads and the
+   * read-backs go through that page, so the report adds its counts to those counted here.
+   */
+  constructor (private readonly log: (line: string) => void = () => {}, private readonly chosen: () => NodeKind = () => 'builtin', private readonly page: () => OwnNodeCountsReading | undefined = () => undefined) {}
 
   /** The counts of every upload count here; those through the node the person named count again apart, so a report can tell the two nodes' outcomes apart. */
   uploaded (outcome: UploadOutcome, node: NodeKind = 'builtin'): void {
@@ -105,15 +110,17 @@ export class SwarmPublishStats {
   }
 
   reading (): SwarmPublishingReading {
+    const page = this.page()
+    const added = <K extends string>(here: Record<K, number>, there: Readonly<Record<K, number>> | undefined): Record<K, number> => Object.fromEntries(Object.entries(here).map(([key, count]) => [key, (count as number) + (there?.[key as K] ?? 0)])) as Record<K, number>
     return {
-      uploads: { ...this.#uploads },
+      uploads: added(this.#uploads, page?.uploads),
       feedCreates: { ...this.#creates },
       feedUpdates: { ...this.#updates },
       verdicts: { ...this.#verdicts },
       sheet: { ...this.#sheet },
       keys: { ...this.#keys },
       indexes: { ...this.#indexes },
-      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck, checks: { ...this.#checks }, uploads: { ...this.#ownUploads }, feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: { ...this.#readBacks }, cancelled: { ...this.#cancelled } }
+      ownNode: { chosen: this.chosen(), lastCheck: this.#lastCheck === 'never' ? page?.lastCheck ?? 'never' : this.#lastCheck, checks: added(this.#checks, page?.checks), uploads: added(this.#ownUploads, page?.ownUploads), feedCreates: { ...this.#ownCreates }, feedUpdates: { ...this.#ownUpdates }, readBacks: added(this.#readBacks, page?.readBacks), cancelled: { ...this.#cancelled } }
     }
   }
 }

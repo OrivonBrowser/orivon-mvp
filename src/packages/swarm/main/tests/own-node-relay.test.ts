@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { REQUEST_VALUE, reportOfView } from '../../integration/own-node-wire.js'
+import { createOwnNodeCounts } from '../../integration/own-node-counts.js'
+import { REQUEST_VALUE, countsReportOf, reportOfView } from '../../integration/own-node-wire.js'
 import { NO_ANSWER_WORDS, createOwnNodeRelay } from '../own-node-relay.js'
 import type { OwnNodeView } from '../../publisher/own-node/view.js'
 
@@ -39,6 +40,19 @@ describe('the browser\'s side of the requests about the node the person named', 
   it('reads no report that carries no view', () => {
     const relay = createOwnNodeRelay(10)
     relay.take({ uploads: 0 })
+    expect(relay.view()).toBeUndefined()
+  })
+
+  it('keeps what the page counted, without a view, and the newest counts only', () => {
+    const relay = createOwnNodeRelay(10)
+    expect(relay.counts()).toBeUndefined()
+    const counts = createOwnNodeCounts()
+    counts.checked('ok')
+    relay.take(countsReportOf(counts.reading()))
+    expect(relay.counts()).toMatchObject({ lastCheck: 'ok', checks: { ok: 1 } })
+    counts.uploaded('done', 'own')
+    relay.take(countsReportOf(counts.reading()))
+    expect(relay.counts()).toMatchObject({ uploads: { done: 1 }, ownUploads: { done: 1 } })
     expect(relay.view()).toBeUndefined()
   })
 })

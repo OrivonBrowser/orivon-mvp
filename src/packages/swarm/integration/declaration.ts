@@ -12,6 +12,13 @@ export const SWARM_GUI = 'gui.html'
 export const SWARM_VERSION = '1.0.0'
 
 export const SWARM_NODE_ID = 'swarm-node'
+/**
+ * What an earlier version kept in the profile's folder about the node the person named: a file with its setting, and the credential file that sealed its token under `OWN_NODE_TOKEN_ID`.
+ * The packet's listing (`../listing.ts`) carries both into the node's page once, which keeps the node as its own now.
+ */
+export const OWN_NODE_FILE = 'swarm-own-node.json'
+export const OWN_NODE_TOKEN_ID = 'swarm-node-token'
+export const OWN_NODE_TOKEN_SECRET = `swarm-own-node-token.json#${OWN_NODE_TOKEN_ID}`
 export const SWARM_NODE_NAME = 'Swarm node'
 export const SWARM_NODE_ENTRY = 'node.html'
 /** The picture the node is drawn with, a file of the packet. */
