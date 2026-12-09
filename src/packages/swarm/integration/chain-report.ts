@@ -153,7 +153,7 @@ export function createChainReporter (send: (report: ChainReport) => Promise<bool
       told.set(name, text)
       // What moved while this was on its way is sent now, since no look may follow it.
       look()
-    })
+    }).catch((error: unknown) => { console.error('[swarm] the chain report failed:', error) })
   }
 
   function look (): void {
