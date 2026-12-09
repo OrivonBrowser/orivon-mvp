@@ -92,6 +92,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
   })
+  // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (here), and the wait before the node is asked again (below).
+  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  const settleMs = test?.settleMs
   // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to publishing or the node holds something it announces (both are
   // the browser's to say, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
   // the component at the next connection.
@@ -105,6 +108,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     store: portStoreIn(window.localStorage),
     punch: createPunchPort({ binds: () => true }),
     canPunch: () => NODE_PINS.features.includes('punch'),
+    ...(settleMs === undefined ? {} : { settleMs: () => settleMs }),
     log: (line) => { console.log(line) }
   })
   const stopWatching = routing.watch({ running: lifecycle.running, restart: async () => { await lifecycle.whileStopped(async () => {}) } })
@@ -146,8 +150,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
   const sequences = storedSequences(window.localStorage)
-  // A test build lends the wait before the node is asked again for what it could not give, so a suite that stands a node in for the real one does not wait out the node's own memory of a miss.
-  const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
+  // The wait before the node is asked again for what it could not give does not wait out the node's own memory of a miss.
   const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
   const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.

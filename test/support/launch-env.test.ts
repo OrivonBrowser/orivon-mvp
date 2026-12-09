@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRowsOff, emptyDesktopTables, withIpfsNodeStandIn, withIpfsRetryWait, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, emptyDesktopTables, withIpfsNodeStandIn, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
 
 describe('the test values a launch hands to the integration hosts', () => {
   it('carry the wallet phrase under the package name, keeping what a spec handed over', () => {
@@ -15,17 +15,24 @@ describe('the test values a launch hands to the integration hosts', () => {
   })
 })
 
-describe('the wait before the IPFS node is asked again', () => {
+describe('the waits the IPFS package is lent', () => {
   it('reaches the IPFS package\'s reader under its package name, keeping what a spec handed over', () => {
-    expect(JSON.parse(withIpfsRetryWait('{}', '1500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":1500}' })
-    expect(JSON.parse(withIpfsRetryWait(undefined, '500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":500}' })
-    expect(JSON.parse(withIpfsRetryWait('{"orivon.wallet":"phrase"}', '500') ?? '')).toEqual({ 'orivon.wallet': 'phrase', 'orivon.ipfs': '{"retryWaitMs":500}' })
-    expect(JSON.parse(withIpfsRetryWait('{"orivon.ipfs":"own"}', '500') ?? '')).toEqual({ 'orivon.ipfs': 'own' })
+    expect(JSON.parse(withIpfsTestValue('{}', '1500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":1500}' })
+    expect(JSON.parse(withIpfsTestValue(undefined, '500') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":500}' })
+    expect(JSON.parse(withIpfsTestValue('{"orivon.wallet":"phrase"}', '500') ?? '')).toEqual({ 'orivon.wallet': 'phrase', 'orivon.ipfs': '{"retryWaitMs":500}' })
+    expect(JSON.parse(withIpfsTestValue('{"orivon.ipfs":"own"}', '500') ?? '')).toEqual({ 'orivon.ipfs': 'own' })
+  })
+
+  it('lends how long after the node starts its answer about being reached counts, 0 included, beside the wait', () => {
+    expect(JSON.parse(withIpfsTestValue('{}', undefined, '0') ?? '')).toEqual({ 'orivon.ipfs': '{"settleMs":0}' })
+    expect(JSON.parse(withIpfsTestValue(undefined, '500', '250') ?? '')).toEqual({ 'orivon.ipfs': '{"retryWaitMs":500,"settleMs":250}' })
+    expect(JSON.parse(withIpfsTestValue('{"orivon.ipfs":"own"}', '500', '0') ?? '')).toEqual({ 'orivon.ipfs': 'own' })
+    for (const settle of ['', ' ', 'soon', '-5', '1.5', 'Infinity']) expect(withIpfsTestValue('{}', undefined, settle), settle).toBe('{}')
   })
 
   it('adds nothing for no wait, or one that is not a positive whole number', () => {
-    expect(withIpfsRetryWait('{"a":"b"}', undefined)).toBe('{"a":"b"}')
-    for (const wait of ['', ' ', 'soon', '0', '-5', '1.5', 'Infinity']) expect(withIpfsRetryWait('{}', wait), wait).toBe('{}')
+    expect(withIpfsTestValue('{"a":"b"}', undefined)).toBe('{"a":"b"}')
+    for (const wait of ['', ' ', 'soon', '0', '-5', '1.5', 'Infinity']) expect(withIpfsTestValue('{}', wait), wait).toBe('{}')
   })
 })
 

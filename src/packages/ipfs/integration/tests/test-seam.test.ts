@@ -7,6 +7,13 @@ describe('the test value the IPFS reader is lent', () => {
     expect(ipfsTestOf(' {"retryWaitMs": 1, "other": true} ')).toEqual({ retryWaitMs: 1 })
   })
 
+  it('names how long after the node starts its answer about being reached counts, a whole number of milliseconds, 0 for at once', () => {
+    expect(ipfsTestOf('{"settleMs":0}')).toEqual({ settleMs: 0 })
+    expect(ipfsTestOf('{"retryWaitMs":500,"settleMs":250}')).toEqual({ retryWaitMs: 500, settleMs: 250 })
+    for (const text of ['{"settleMs":-1}', '{"settleMs":1.5}', '{"settleMs":"0"}', '{"settleMs":1e999}']) expect(ipfsTestOf(text), text).toBeUndefined()
+    expect(ipfsTestOf('{"retryWaitMs":500,"settleMs":-1}')).toEqual({ retryWaitMs: 500 })
+  })
+
   it('leaves out no text, text that is not a JSON object, and any wait that is not a positive whole number', () => {
     for (const text of [undefined, '', '  ', '{', '[]', '"text"', 'null', '{}', '{"retryWaitMs":0}', '{"retryWaitMs":-1}', '{"retryWaitMs":1.5}', '{"retryWaitMs":"500"}', '{"retryWaitMs":1e999}']) expect(ipfsTestOf(text), String(text)).toBeUndefined()
   })

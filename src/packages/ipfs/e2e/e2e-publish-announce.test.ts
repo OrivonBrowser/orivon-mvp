@@ -32,6 +32,8 @@ import { capabilityGrantId } from '../../../main/integrations/capability-grant-i
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
+import type { NodeSetting } from '../../../main/announce/node-settings-hook.js'
+import { setNodeSetting } from '../../../../test/web3/ipfs-node-page-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 
 const CODE = 'IPFS_0_2'
@@ -87,12 +89,12 @@ afterAll(async () => {
 })
 
 /** The settings of the node's package, which the spec names as the browser once did: the relay and whether published sites stay announced. */
-const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
+const NODE_SETTING: Readonly<Record<string, NodeSetting>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
 
 const setSetting = async (key: string, value: unknown): Promise<void> => {
   const setting = NODE_SETTING[key]
   if (setting === undefined) throw new Error(`${key} is not a setting of the node's package`)
-  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+  expect(await setNodeSetting(app, setting, value), `the node's page takes ${key}`).toBe(true)
 }
 
 /** The node's `tcp.router` grant, the person's word that the node's page may ask their router for a port: it is taken back and given back on the package's page, as the rows of Integrations do it. */
@@ -466,9 +468,14 @@ it('[app:ipfs-code-publish-reach] says relay when only the relay the person name
 it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visitors cannot open the site and what they can do, in order, when the router opened no port and the node has run long enough', async () => {
   const { site, view } = await newSite('announce-unreachable')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>unreachable</title>' })
-  node.setReachable(false)
+  const first = await keeps(site, view, { 'index.html': '<!doctype html><title>reached first</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
   try {
+    // The node's page says the port it listens on only once it holds something and has been told the yes, which takes it a moment: the notice names the port when the page has said it, so a folder is announced
+    // while the node can be reached, and the next one is announced after the page has said the router's answer.
+    expect(await callAnswering(site, view, 'provide', [first], 'Publish')).toMatchObject({ outcome: { ok: true, value: { verdict: 'ok' } } })
+    expect(await waitFor(async () => (await reading()).reach.mapping === 'none', 20_000), 'the node\'s page says the router opened no port').toBe(true)
+    node.setReachable(false)
     const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
     // The call itself is answered ok: the node holds the announce until it can be reached.
     expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
@@ -487,6 +494,7 @@ it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visito
     expect(await questionGone(app)).toBe(true)
     expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'unreachable', reason: 'no-port-mapping' })
     await callOnce(site, view, 'unprovide', [cid])
+    await callOnce(site, view, 'unprovide', [first])
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
     node.setReachable(true)
@@ -508,6 +516,7 @@ it('[app:publish-punches-when-no-port-is-mapped] says punch once the node has op
     const published = await callOnce(site, view, 'published')
     expect(published).toMatchObject({ ok: true, value: { relay: 'none', reachable: true, reach: 'punch', sites: [{ cid, held: 'this-computer' }] } })
     expect(JSON.stringify(published)).not.toContain('"reason"')
+    expect(await waitFor(async () => (await reading()).reach.mapping === 'none', 20_000), 'the node\'s page says the router opened no port').toBe(true)
     expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'punch', reason: 'none' })
     const report = await keepingWhere((keeping) => keeping.punch.state === 'ready')
     expect(report.keeping.punch).toEqual({ state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 3 })
