@@ -83,7 +83,7 @@ export async function startRig (sites: Record<string, Record<string, string | Ui
 }
 
 export interface PhaseOptions {
-  /** Name -> where it points: a site of the rig, `dnslink://<domain>`, `ar://<transaction id>` or `eth://<pointer>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
+  /** Name -> where it points: a site of the rig, `dnslink://<domain>`, `ar://<transaction id>`, `eth://<pointer>` or the address of a web server (`https://`, `http://`); or the name's records, each key (`contenthash`, `content.ipfs`, `content.http`) with the same. */
   readonly names: Record<string, string | Record<string, string>>
   /** Name -> the account that controls it (a 0x address), which the verifier answers an owner read with as proven. A name without one is controlled by a fixed account. */
   readonly owners?: Record<string, string>
@@ -108,7 +108,7 @@ export const ownedByPublisher = (...names: readonly string[]): Record<string, st
 
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
-  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const pointerTo = (target: string): string => ['dnslink://', 'ar://', 'eth://', 'bzz://', 'http://', 'https://'].some((scheme) => target.startsWith(scheme)) ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
     return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
