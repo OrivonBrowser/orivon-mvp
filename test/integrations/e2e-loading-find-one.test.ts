@@ -1,5 +1,5 @@
 // Integrations > Loading draws a row for each record type nobody gathers, in the real shell: 'Arweave   No source yet   Find one'
-// and the same for the Torrent, each with a grip and no mode, between the IPFS and Swarm rows and HTTPS, where a source that is
+// and the same for the Torrent, each with a grip and no mode, between the rows the build's packages declare and HTTPS, where a source that is
 // checked stands before a server that is trusted. Such a row holds a place in the order: it is dragged or moved with Alt+Up /
 // Alt+Down like a source, the place is kept, and the first source installed for its type takes it.
 // 'Find one' looks the record type up in the person's catalogues, on this computer from the feed already kept: it opens
@@ -18,15 +18,14 @@ import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../suppo
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { builtIn, describeBuiltIns, installRow, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
 import { dragRowBefore } from '../support/list-drag-support.js'
-import { ETHFS_ROW, loadRowMode, showRows, WEB3_ROW } from '../support/load-order-support.js'
+import { loadRowMode, showRows } from '../support/load-order-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { feedCid, feedText } from './catalogue-support.js'
-import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { SWARM_ROW } from '../support/load-order-support.js'
 
 const ENTRY = 'arweavegw.eth'
 const OTHER = 'bitcoinnode.eth'
@@ -36,7 +35,6 @@ const EMPTY = '.load-order .lo-empty'
 const SOURCES = '.load-order .lo-row'
 const PLACES = '.load-order .lo-list > li'
 const ARW = 'builtin:no-source-arw'
-const NEW_PROFILE = ['owner', IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'gap:arw', 'gap:magnet', 'https', 'http']
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -48,10 +46,15 @@ const gaps = async (page: Page): Promise<string[]> => await page.locator(EMPTY).
 const placesOf = async (page: Page): Promise<string[]> => await page.locator(PLACES).evaluateAll((rows) =>
   rows.map((row) => { const item = row as HTMLElement; return item.dataset['recordType'] === undefined ? item.dataset['id'] ?? '' : `gap:${item.dataset['recordType']}` }))
 
-/** The data-gathering rows the registry files keep for the built-ins and for the rows the pre-installed packages declare, in their order: the one list the person orders, kept in two files. */
-function keptOrder (userData: string): string[] {
+/** The rows the build's packages declare, in the order a list of places has them: every place that is a row a packet of this build added. */
+const builtRows = (places: readonly string[]): string[] => places.filter((id) => isPacketRow({ id }))
+
+/** The order of a new profile: the owner's own record, the rows the build's packages declare, the record types nobody gathers, then the two servers. */
+const newProfile = (built: readonly string[]): string[] => ['owner', ...built, 'gap:arw', 'gap:magnet', 'https', 'http']
+
+/** The data-gathering rows the registry files keep for the built-ins and for the rows the pre-installed packages declare (`declaredRows`), in their order: the one list the person orders, kept in two files. */
+function keptOrder (userData: string, declaredRows: readonly string[]): string[] {
   const kept = (JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')) as { entries: Array<{ id: string, order: number }> }).entries
-  const declaredRows = [IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW]
   const declared = readInstalledEntries(userData).filter((entry) => declaredRows.includes(entry.id)).map((entry) => ({ id: entry.id, order: entry.order }))
   return [...kept.filter((entry) => entry.id.startsWith('builtin:load-') || entry.id.startsWith('builtin:no-source-')), ...declared].sort((a, b) => a.order - b.order).map((entry) => entry.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
 }
@@ -105,9 +108,11 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     const page = await openIntegrations(app, findChrome(app), '/loading')
     await page.waitForSelector(EMPTY)
 
-    // The eight sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
-    expect(await page.locator(SOURCES).count()).toBe(8)
-    expect(await placesOf(page)).toEqual(NEW_PROFILE)
+    // The sources keep their rows (the owner's, the build's and the two servers); the two types nobody gathers stand before the two servers, as rows that are not sources.
+    const built = builtRows(await placesOf(page))
+    expect(built.length, 'the build declares rows of its own').toBeGreaterThan(0)
+    expect(await page.locator(SOURCES).count()).toBe(built.length + 3)
+    expect(await placesOf(page)).toEqual(newProfile(built))
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
     for (const [type, badge] of [['arw', 'Arweave'], ['magnet', 'Torrent']] as const) {
       const place = page.locator(`${EMPTY}[data-record-type="${type}"]`)
@@ -169,7 +174,9 @@ it('draws no row for a record type a source gathers, and names that source\'s ty
   try {
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(EMPTY)
-    expect(await page.locator(SOURCES).count()).toBe(9)
+    const built = builtRows(await placesOf(page))
+    expect(built.length, 'the build declares rows of its own').toBeGreaterThan(0)
+    expect(await page.locator(SOURCES).count()).toBe(built.length + 4)
     expect(await gaps(page)).toEqual(['magnet'])
     const installed = page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"]`)
     expect(await installed.locator('.lo-badge').textContent()).toBe('Arweave')
@@ -200,34 +207,38 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
   try {
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(EMPTY)
-    expect(await placesOf(page)).toEqual(NEW_PROFILE)
+    const built = builtRows(await placesOf(page))
+    expect(built.length, 'the build declares rows of its own').toBeGreaterThan(0)
+    expect(await placesOf(page)).toEqual(newProfile(built))
+    const last = built[built.length - 1] as string
+    const before = built.slice(0, -1)
     // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.
     await page.evaluate(() => { document.querySelector('.load-order')?.scrollIntoView({ block: 'start' }) })
 
-    // A drag by the grip puts the Arweave row above the Web3 row, after the public gateways, and the registry keeps it there.
-    await dragAbove(page, ARW, WEB3_ROW)
+    // A drag by the grip puts the Arweave row above the last row the build declares, after the others, and the registry keeps it there.
+    await dragAbove(page, ARW, last)
     expect(await waitFor(async () => await page.locator(`${PLACES}.drag-lifted`).count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1)).toBe(true)
     await page.mouse.up()
-    const dragged = ['owner', IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, 'gap:arw', WEB3_ROW, 'gap:magnet', 'https', 'http']
-    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the Web3 row: ${(await placesOf(page)).join()}`).toBe(true)
-    expect(keptOrder(profileDirOf(app) as string)).toEqual(dragged)
-    expect(await page.locator(`${SOURCES}`).count()).toBe(8)
+    const dragged = ['owner', ...before, 'gap:arw', last, 'gap:magnet', 'https', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the last row of the build: ${(await placesOf(page)).join()}`).toBe(true)
+    expect(keptOrder(profileDirOf(app) as string, built)).toEqual(dragged)
+    expect(await page.locator(`${SOURCES}`).count()).toBe(built.length + 3)
 
     // Alt+Down on the Torrent row's grip moves it below HTTPS, and says so.
     await page.locator(`${EMPTY}[data-record-type="magnet"] .drag-grip`).focus()
     await page.keyboard.press('Alt+ArrowDown')
-    const nudged = ['owner', IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http']
+    const nudged = ['owner', ...before, 'gap:arw', last, 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went below HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
-    expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 9 of 10')).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === `Torrent moved to ${String(built.length + 4)} of ${String(built.length + 5)}`)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Move Torrent, no source yet')
 
     // The first source installed for Arweave lands where its row stood: the row is replaced by the source, with its mode control.
     await installRow(app, installedRow(arweave, 'arw'))
-    const installed = ['owner', IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, 'https://site.example#arweave-gateway', WEB3_ROW, 'https', 'gap:magnet', 'http']
+    const installed = ['owner', ...before, 'https://site.example#arweave-gateway', last, 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await loadRowMode(page, 'https://site.example#arweave-gateway')).toBe('on')
     expect(await gaps(page)).toEqual(['magnet'])
-    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, 'gap:arw', WEB3_ROW, 'https', 'gap:magnet', 'http'])
+    expect(keptOrder(profileDirOf(app) as string, built)).toEqual(['owner', ...before, 'gap:arw', last, 'https', 'gap:magnet', 'http'])
   } finally {
     await closeElectron(app)
   }
