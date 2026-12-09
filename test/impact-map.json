@@ -250,6 +250,7 @@
     { "prefix": "test/support/undriven-shell.ts", "run": ["web3", "support"] },
     { "prefix": "test/support/series-chain-fixture.ts", "run": ["integrations", "support", "packages/helios", "packages/wallet", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/support/tests/series-chain-fixture.test.ts", "run": [] },
+    { "prefix": "test/support/wallet-page-lists-support.ts", "run": ["shell-pages", "packages/wallet"] },
     { "prefix": "test/support/wallet-send-support.ts", "run": ["shell-pages", "qa", "packages/wallet", "packages/ipfs", "packages/swarm", "packages/helios", "packages/search", "packages/extensions"] },
     { "prefix": "test/support/wallet-send-pays-support.ts", "run": ["shell-pages", "qa", "packages/wallet", "packages/ipfs", "packages/swarm", "packages/helios", "packages/search", "packages/extensions"] },
     { "prefix": "test/apps/integrations/seal-probe", "run": ["integrations", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
