@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { parseNodeAddress } from '../address.js'
-import { reachRefusal } from '../reach.js'
 
 const ok = (text: string): ReturnType<typeof parseNodeAddress> & { ok: true } => {
   const parsed = parseNodeAddress(text)
@@ -131,57 +130,5 @@ describe('how a kept address is shown', () => {
     expect(ok('https://k7f3a9c2b1d4e8h5j2.bee.example.com').display).toBe('https://••••.bee.example.com')
     expect(ok('http://192.168.1.20:1633').display).toBe('http://192.168.1.20:1633')
     expect(ok('https://bee.example.com:1635').display).toBe('https://bee.example.com:1635')
-  })
-})
-
-describe('a name that resolves inside is refused when it is looked up', () => {
-  const fence = (answers: Record<string, string[]>, farEnd = false): Parameters<typeof reachRefusal>[1] => ({
-    resolveHost: async (name) => answers[name] ?? [],
-    farEnd
-  })
-
-  it('lets a name that resolves to public addresses through', async () => {
-    const address = ok('https://bee.example.com')
-    expect(await reachRefusal(address, fence({ 'bee.example.com': ['93.184.216.34'] }))).toBeUndefined()
-  })
-
-  it.each([
-    ['127.0.0.1'],
-    ['192.168.1.20'],
-    ['10.1.2.3'],
-    ['169.254.169.254'],
-    ['::1'],
-    ['fd00::5']
-  ])('refuses a name that resolves to %s', async (inside) => {
-    const address = ok('https://bee.example.com')
-    expect(await reachRefusal(address, fence({ 'bee.example.com': ['93.184.216.34', inside] }))).toBe('inside')
-  })
-
-  it('refuses a name that resolves to nothing', async () => {
-    expect(await reachRefusal(ok('https://bee.example.com'), fence({}))).toBe('inside')
-  })
-
-  it('refuses a name whose lookup fails', async () => {
-    const failing = { resolveHost: async (): Promise<string[]> => { throw new Error('no resolver') } }
-    expect(await reachRefusal(ok('https://bee.example.com'), failing)).toBe('unresolved')
-  })
-
-  it('looks up no name through a tunnel, whose far end resolves it, and still judges the spelling', async () => {
-    let asked = 0
-    const through = { resolveHost: async (): Promise<string[]> => { asked += 1; return ['127.0.0.1'] }, farEnd: true }
-    expect(await reachRefusal(ok('https://bee.example.com'), through)).toBeUndefined()
-    expect(asked).toBe(0)
-  })
-
-  it('asks nothing of an address on this computer or a home network', async () => {
-    let asked = 0
-    const counting = { resolveHost: async (): Promise<string[]> => { asked += 1; return [] } }
-    expect(await reachRefusal(ok('http://192.168.1.20:1633'), counting)).toBeUndefined()
-    expect(asked).toBe(0)
-  })
-
-  it('allows the port the person typed, and only that one', async () => {
-    const address = ok('https://bee.example.com:1635')
-    expect(await reachRefusal(address, fence({ 'bee.example.com': ['93.184.216.34'] }))).toBeUndefined()
   })
 })

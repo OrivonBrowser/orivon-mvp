@@ -1,0 +1,72 @@
+// The browser's side of the person's requests about the node they named: the package's page asks, this lends the Swarm node's page the request and takes its answer back in the page's report
+// (`../integration/own-node-wire.ts`). The page keeps the node, its address, its choice and its token, and decides every answer; nothing of them is kept here but the last view the page reported.
+// A typed token is in the lent request only while a check waits, and is dropped as the answer arrives or the wait ends. No Electron: the doors are handed in.
+import { randomUUID } from 'node:crypto'
+import { REQUEST_VALUE, answerOfReport, viewOfReport } from '../integration/own-node-wire.js'
+import type { NodeKind } from '../publisher/ports.js'
+import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
+
+/** How long a request waits for the page's answer: a check asks a node that may be slow, and a page that never answers leaves the person's box as it was. */
+export const ANSWER_WAIT_MS = 45_000
+export const NO_ANSWER_WORDS = 'The Swarm node\'s page did not answer. Try again in a moment.'
+
+/** What the package's page asks of the node the person named. */
+export interface OwnNodeDoor {
+  /** The view the node's page last reported; undefined while it has not reported. */
+  view: () => OwnNodeView | undefined
+  check: (input: { readonly url?: unknown, readonly token?: unknown }) => Promise<OwnNodeReply | undefined>
+  choose: (which: NodeKind) => Promise<OwnNodeReply | undefined>
+  forget: () => Promise<OwnNodeReply | undefined>
+}
+
+export interface OwnNodeRelay extends OwnNodeDoor {
+  /** The texts lent to the node's page now: the waiting request, if any. */
+  readonly lent: () => Record<string, string>
+  /** Takes a report of the node's page; ignores one that carries no view. */
+  readonly take: (report: Readonly<Record<string, string | number | boolean>>) => void
+}
+
+export function createOwnNodeRelay (waitMs: number = ANSWER_WAIT_MS): OwnNodeRelay {
+  let view: OwnNodeView | undefined
+  let waiting: { readonly id: string, readonly text: string, readonly done: (answer: { ok: boolean, words: string }) => void } | undefined
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const ask = async (request: Record<string, unknown>): Promise<OwnNodeReply | undefined> => {
+    const run = async (): Promise<OwnNodeReply | undefined> => {
+      const id = randomUUID()
+      const answer = await new Promise<{ ok: boolean, words: string } | undefined>((resolve) => {
+        const timer = setTimeout(() => { resolve(undefined) }, waitMs)
+        waiting = { id, text: JSON.stringify({ id, ...request }), done: (said) => { clearTimeout(timer); resolve(said) } }
+      })
+      waiting = undefined
+      if (view === undefined) return undefined
+      return { ok: answer?.ok ?? false, words: answer?.words ?? NO_ANSWER_WORDS, view }
+    }
+    const next = queue.then(run, run)
+    queue = next.catch(() => undefined)
+    return await next
+  }
+
+  return {
+    view: () => view,
+    lent: () => waiting === undefined ? {} : { [REQUEST_VALUE]: waiting.text },
+    take (report) {
+      const held = viewOfReport(report)
+      if (held === undefined) return
+      view = held
+      const answer = answerOfReport(report)
+      if (answer !== undefined && answer.id === waiting?.id) waiting.done(answer)
+    },
+    check: async (input) => await ask({ type: 'check', url: typeof input.url === 'string' ? input.url : '', token: typeof input.token === 'string' ? input.token : '' }),
+    choose: async (node) => await ask({ type: 'choose', node }),
+    forget: async () => await ask({ type: 'forget' })
+  }
+}
+
+let shared: OwnNodeRelay | undefined
+
+/** The relay of this process: the package's registration lends it to the node's page, and what still reads the person's choice (the feed path of the older codes) reads it here. */
+export function sharedOwnNodeRelay (): OwnNodeRelay {
+  shared ??= createOwnNodeRelay()
+  return shared
+}

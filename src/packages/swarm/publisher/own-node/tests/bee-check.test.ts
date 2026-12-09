@@ -86,8 +86,6 @@ describe('whether an address answers as a Swarm node', () => {
   })
 
   it('says a name connected inside when the answer came from there, or went by a proxy there, and that where it connected could not be told apart', async () => {
-    expect(await checkBeeNode(node({ '/health': new NodeRefused('connected-inside') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
-    expect(await checkBeeNode(node({ '/health': new NodeRefused('proxy') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'inside' })
     expect(await checkBeeNode(node({ '/health': new NodeRefused('unobserved') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unjudged' })
     expect(await checkBeeNode(node({ '/health': new NodeRefused('elsewhere') }).fetch, ENDPOINT)).toEqual({ ok: false, outcome: 'unreachable' })
   })

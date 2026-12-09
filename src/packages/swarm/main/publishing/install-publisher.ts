@@ -2,17 +2,12 @@
 // secret store, and hands the report the reader of what it did. Tied to Electron through the panel's tab, `safeStorage` and the profile folder.
 
 import { join } from 'node:path'
-import { net, safeStorage } from 'electron'
+import { safeStorage } from 'electron'
 import { nodeUnreadyWords } from '../../../../protocols/swarm-node/protocol.js'
-import { MAX_UPLOAD_SECONDS } from '../../../../protocols/swarm-node/upload-clock.js'
-import { createLocalRpcFetch } from '../../../../protocols/verifier-host/local-rpc-fetch.js'
 import { exposeSwarmPublisherForTests, testClockSkewMs } from '../../../../main/dev/dev-swarm-publisher.js'
 import { setSwarmPublishReader } from '../../../../main/diagnostics/swarm-publish-hook.js'
 import { SESSION_ONLY_STORAGE } from '../../../../main/keyring/seed-store.js'
 import { devPasswordStorage } from '../../../../main/passwords/dev-password-storage.js'
-import { watchDefaultSession } from '../../../../main/route/install-hosted-roads.js'
-import { ownFetch } from '../../../../main/route/own-requests.js'
-import { setOwnNodePlace } from '../../../../main/sessions/own-node-place.js'
 import type { YesBook } from '../../../../main/announce/yes-book.js'
 import type { PreviewOpener } from '../../../../main/preview/preview-ports.js'
 import { askInTab } from '../../../../main/publish-scan/ask-in-tab.js'
@@ -23,9 +18,7 @@ import { createCredentialVault } from '../../../../main/standards/model-provider
 import { notifySwarmStorageChanged, swarmPublishNode } from '../../../../main/verifier/swarm-node-subsystem.js'
 import { createFeedKeys } from '../../publisher/feed-keys.js'
 import { createNodeApi } from '../../publisher/node-api.js'
-import { createOwnNode } from './own-node/service.js'
-import type { Roads } from './own-node/node-fetch.js'
-import { createOwnNodeStore } from './own-node/store.js'
+import { sharedOwnNodeRelay } from '../own-node-relay.js'
 import { setInstalledPublisher } from './installed.js'
 import type { InstalledPublisher } from './installed.js'
 import type { PublisherDeps } from '../../publisher/ports.js'
@@ -37,10 +30,6 @@ import type { ConfirmDeps } from './confirm.js'
 import { createNotifier } from './notifier.js'
 import { SwarmPublishStats } from '../../publisher/stats.js'
 import { UploadJobs } from '../../publisher/uploads.js'
-
-/** The longest a node may stay silent when it answers an ordinary request, and when it answers an upload (once every chunk is taken). */
-const REQUEST_IDLE_MS = 330_000
-const UPLOAD_IDLE_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
 
 export interface PublisherInputs {
   readonly verifier: ScanVerifier
@@ -68,34 +57,15 @@ export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirem
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
   const { endpoint, fetch: loopbackFetch, uploadFetch } = swarmPublishNode
-  const ownStore = createOwnNodeStore(privateSession ? undefined : join(folder, 'swarm-own-node.json'))
-  const stats = new SwarmPublishStats(log, () => ownStore.read().chosen)
-  // A node of the person's on this computer or a home network is asked at its address and nowhere else, never through a tunnel; any other goes by the person's route.
-  const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
-  // The address each answer by a name came from is read from the session's report of it, and only while such a request is in flight.
-  const watch = watchDefaultSession()
-  const roadsFor = (idleTimeoutMs: number): Roads => ({
-    local: createLocalRpcFetch({ idleTimeoutMs }),
-    route: hosted,
-    fence: watch.fence,
-    connections: { ledger: watch.ledger, road: watch.road }
-  })
-  const ownNode = createOwnNode({
-    store: ownStore,
-    vault: createCredentialVault({ path: join(folder, 'swarm-own-node-token.json'), storage: sealing }),
-    roads: roadsFor(REQUEST_IDLE_MS),
-    uploadRoads: roadsFor(UPLOAD_IDLE_MS),
-    stats,
-    placed: setOwnNodePlace
-  })
+  const stats = new SwarmPublishStats(log, () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin')
   const now = (): number => Date.now() + testClockSkewMs()
   const jobs = new UploadJobs({ now, changed: notifySwarmStorageChanged })
   const confirm = createConfirm({ check: checkBeforePublish, ask: askInTab, previews, yes, stats, ...(retirementsOf !== undefined && { retirementsOf }), ...(answeredByMode !== undefined && { answeredByMode }) })
   const publisher = createSwarmPublisher({
     node: createNodeApi({ endpoint, fetch: loopbackFetch, uploadFetch }),
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
-    chosen: () => ownNode.chosen(),
-    own: () => ownNode.handle(),
+    // A person who chose a node of their own is not sent to the browser's: the older codes' feeds, which still run here, answer that no node is named, and the node's page keeps theirs.
+    chosen: () => sharedOwnNodeRelay().view()?.chosen ?? 'builtin',
     keeps,
     sourceOf: (call, cid) => hostScanSource(verifier, call.caller, cid, { origin: call.origin, sender: call.sender }),
     ...confirm,
@@ -105,7 +75,7 @@ export function installSwarmPublisher ({ verifier, keeps, yes, previews, retirem
   })
   setSwarmPublishReader(() => stats.reading())
   exposeSwarmPublisherForTests({ stats, jobs, feeds })
-  const built = { publisher, jobs, feeds, ownNode }
+  const built = { publisher, jobs, feeds }
   setInstalledPublisher(built)
   return built
 }

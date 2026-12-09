@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { REQUEST_VALUE, reportOfView } from '../../integration/own-node-wire.js'
+import { NO_ANSWER_WORDS, createOwnNodeRelay } from '../own-node-relay.js'
+import type { OwnNodeView } from '../../publisher/own-node/view.js'
+
+const VIEW: OwnNodeView = { chosen: 'builtin', named: true, url: 'http://127.0.0.1:1633', shown: 'http://127.0.0.1:1633', road: 'local', tokenKept: true, tokenLasts: true, checking: false, words: 'Your node answered as a Swarm node.' }
+
+describe('the browser\'s side of the requests about the node the person named', () => {
+  it('lends the page a request while one waits and takes the page\'s answer, with the view it reported', async () => {
+    const relay = createOwnNodeRelay(1000)
+    relay.take(reportOfView(VIEW))
+    expect(relay.lent()).toEqual({})
+    const asking = relay.check({ url: 'http://127.0.0.1:1633', token: 'tok-abc' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const lent = JSON.parse(relay.lent()[REQUEST_VALUE] ?? '{}') as { id: string, type: string, token: string }
+    expect(lent).toMatchObject({ type: 'check', token: 'tok-abc' })
+    relay.take(reportOfView({ ...VIEW, words: 'kept' }, { id: lent.id, reply: { ok: true, words: 'kept', view: VIEW } }))
+    expect(await asking).toMatchObject({ ok: true, words: 'kept', view: { words: 'kept' } })
+    // The token is lent no longer once the answer is in.
+    expect(relay.lent()).toEqual({})
+  })
+
+  it('ignores an answer to a request that is not the one waiting, and ends a wait the page does not answer, taking the token out', async () => {
+    const relay = createOwnNodeRelay(20)
+    relay.take(reportOfView(VIEW))
+    const asking = relay.check({ url: 'http://127.0.0.1:1633', token: 'tok-abc' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    relay.take(reportOfView(VIEW, { id: 'another', reply: { ok: true, words: 'x', view: VIEW } }))
+    expect(await asking).toMatchObject({ ok: false, words: NO_ANSWER_WORDS })
+    expect(relay.lent()).toEqual({})
+  })
+
+  it('has no view, and answers nothing, before the page has reported', async () => {
+    const relay = createOwnNodeRelay(10)
+    expect(relay.view()).toBeUndefined()
+    expect(await relay.forget()).toBeUndefined()
+  })
+
+  it('reads no report that carries no view', () => {
+    const relay = createOwnNodeRelay(10)
+    relay.take({ uploads: 0 })
+    expect(relay.view()).toBeUndefined()
+  })
+})

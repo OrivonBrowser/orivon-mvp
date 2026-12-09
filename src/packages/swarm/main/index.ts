@@ -3,11 +3,10 @@
 // reads in plain Node. Tied to Electron through the pages' internal channel.
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
+import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
-import { installedPublisher } from './publishing/installed.js'
 import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
@@ -23,6 +22,7 @@ import { followNodeRow } from './node-follows-row.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
 import { swarmOwnNodeDomain } from './own-node-domain.js'
+import { sharedOwnNodeRelay } from './own-node-relay.js'
 import { peersOf, swarmStorageDomain, withNodeFacts } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
@@ -57,7 +57,15 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   const changed = (): void => { publish('swarmStorage.changed', withNodeFacts(swarmStorage.view(), nodeFacts()), PAGES) }
   configureSwarmStorage({ changed, uploads: () => reported })
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
-  if (node !== null) lendHostReport(node, (report) => { reported = viewsOf(report); changed() })
+  // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report.
+  const relay = sharedOwnNodeRelay()
+  if (node !== null) {
+    lendHostValues(node, () => relay.lent())
+    lendHostReport(node, (report) => {
+      if ('uploads' in report) { reported = viewsOf(report); changed() }
+      relay.take(report)
+    })
+  }
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
@@ -65,6 +73,6 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   followNodeRow(integrations, originOf(SWARM_PACKET), isPrivate || folder === undefined ? memoryHeldRows() : fileHeldRows(folder))
   return {
     swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate, nodeFacts, earlierWalletLeft: () => folder !== undefined && notCarried(folder) }),
-    swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate })
+    swarmOwnNode: swarmOwnNodeDomain({ node: () => relay, isPrivate })
   }
 }

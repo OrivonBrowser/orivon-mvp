@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { swarmOwnNodeDomain } from '../own-node-domain.js'
-import type { OwnNode } from '../publishing/own-node/service.js'
+import type { OwnNodeDoor } from '../own-node-relay.js'
 
 const VIEW = { chosen: 'builtin', named: false }
 const caller = { page: 'package-gui', contents: {} } as never
 
-function service (): { node: OwnNode, calls: unknown[][] } {
+function service (): { node: OwnNodeDoor, calls: unknown[][] } {
   const calls: unknown[][] = []
   const node = {
-    view: vi.fn(async () => { calls.push(['view']); return VIEW }),
+    view: vi.fn(() => { calls.push(['view']); return VIEW }),
     check: vi.fn(async (input: unknown) => { calls.push(['check', input]); return { ok: true, words: 'w', view: VIEW } }),
     choose: vi.fn(async (which: unknown) => { calls.push(['choose', which]); return { ok: true, words: 'w', view: VIEW } }),
     forget: vi.fn(async () => { calls.push(['forget']); return { ok: true, words: 'w', view: VIEW } })
-  } as unknown as OwnNode
+  } as unknown as OwnNodeDoor
   return { node, calls }
 }
 

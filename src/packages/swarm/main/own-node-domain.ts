@@ -1,14 +1,14 @@
-// What the Swarm package's page may ask about the node the person named: how it stands, to check an address and keep it, to choose which node publishes, and to
+// What the Swarm package's page may ask about the node the person named, passed to the node's page that keeps it: how it stands, to check an address and keep it, to choose which node publishes, and to
 // forget it. A private window has no such node, and a page other than the package's cannot ask. The token is only ever an argument of a check: no reply
 // holds it.
 
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { NodeKind } from '../publisher/ports.js'
-import type { OwnNode } from './publishing/own-node/service.js'
+import type { OwnNodeDoor } from './own-node-relay.js'
 
 export interface OwnNodeDomainDeps {
-  /** The service of this process, or undefined before the publisher is installed. */
-  readonly node: () => OwnNode | undefined
+  /** The door to the node's page, which keeps the node the person named; undefined before the package is registered. */
+  readonly node: () => OwnNodeDoor | undefined
   readonly isPrivate: boolean
 }
 
@@ -26,12 +26,9 @@ export function swarmOwnNodeDomain (deps: OwnNodeDomainDeps): InternalDomain {
       if (deps.isPrivate) return { unavailable: 'private' }
       const service = deps.node()
       if (service === undefined) return { unavailable: 'starting' }
-      switch (type) {
-        case 'view': return await service.view()
-        case 'check': return await service.check({ url, token })
-        case 'choose': return await service.choose(node as NodeKind)
-        default: return await service.forget()
-      }
+      // A page that has not reported, or does not answer, leaves the package's page as it was.
+      const answer = type === 'view' ? service.view() : type === 'check' ? await service.check({ url, token }) : type === 'choose' ? await service.choose(node as NodeKind) : await service.forget()
+      return answer ?? { unavailable: 'starting' }
     }
   }
 }

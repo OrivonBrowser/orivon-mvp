@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildFeedManifest, buildSite, chunkAddress } from '../../../../../../test/apps/swarm-gateway/encode.mjs'
 import { filesToRead, READ_BACK_BYTES, READ_BACK_FILES, verifyCollection, verifyFeedManifest } from '../read-back.js'
 import type { SentFile } from '../read-back.js'
-import type { NodeFetch } from '../../../main/publishing/own-node/node-fetch.js'
+import type { NodeFetch } from '../node-fetch.js'
 
 const ENDPOINT = 'http://127.0.0.1:1633'
 const OWNER = 'ab'.repeat(20)

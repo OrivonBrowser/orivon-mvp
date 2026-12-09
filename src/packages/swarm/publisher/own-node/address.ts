@@ -1,14 +1,16 @@
 // The address of the Swarm node a person names, judged as written before anything is asked or kept. A node on this computer or a home network is
 // reached directly, at an address the person typed as numbers (or `localhost`); any other address is https and goes by the person's route. A name
-// is never taken to mean this computer or a network behind it: that is the person's to type as numbers, and `reach.ts` looks a name up. Pure over the record of found domains it is handed, the browser's own when none is.
+// is never taken to mean this computer or a network behind it: that is the person's to type as numbers, and the browser judges where a name leads at every dial. Pure over the record of found domains it is handed, the browser's own when none is.
 
-import { classifyAddress, isPublicUnicast } from '../../../../../broker/policy/address.js'
-import { isFoundName } from '../../../../../main/route/found-names.js'
-import type { IsFoundName } from '../../../../../main/route/found-names.js'
-import { isInternetHost } from '../../../../../protocols/servers/server-address.js'
-import { displayEndpoint, isLocalLiteral } from '../../../../../protocols/servers/endpoint-mask.js'
-import { ADDRESS_WORDS } from '../../../publisher/own-node/words.js'
-import type { AddressRefusal } from '../../../publisher/own-node/words.js'
+import { classifyAddress, isPublicUnicast } from '../../../../broker/policy/address.js'
+import { isInternetHost } from '../../../../protocols/servers/server-address.js'
+import { displayEndpoint, isLocalLiteral } from '../../../../protocols/servers/endpoint-mask.js'
+import { ADDRESS_WORDS } from './words.js'
+import type { AddressRefusal } from './words.js'
+
+/** Whether `host` is a name under a domain found for a proxy or a tunnel, which only its carrier looks up: the page cannot tell, so it asks nothing and the browser's per-dial check judges where a name leads. */
+export type IsFoundName = (host: string) => boolean
+const never: IsFoundName = () => false
 
 export type NodeRoad = 'local' | 'route'
 
@@ -34,7 +36,7 @@ function namesInside (host: string, found: IsFoundName): boolean {
   return host.endsWith('.') || found(host) || !isInternetHost(host) || host.endsWith('.orivon') || host === 'orivon'
 }
 
-export function parseNodeAddress (text: unknown, found: IsFoundName = isFoundName): NodeAddress {
+export function parseNodeAddress (text: unknown, found: IsFoundName = never): NodeAddress {
   if (typeof text !== 'string') return refuse('not-an-address')
   const typed = text.trim()
   if (typed === '' || typed.length > MAX_NODE_ADDRESS || /\s/.test(typed)) return refuse('not-an-address')

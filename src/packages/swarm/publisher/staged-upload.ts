@@ -9,8 +9,9 @@ import type { TarFile } from '../../../protocols/swarm-node/site-tar.js'
 import { NODE_UPLOAD_CAP_BYTES, chooseBatch, uploadBytes } from '../../../protocols/swarm-node/upload-plan.js'
 import type { NodeApi } from './node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE, TOO_MUCH } from './page-words.js'
+import { NODE_WORDS } from './own-node/words.js'
 import { REPLY_MARGIN_MS } from './ports.js'
-import type { NotUploaded, Uploaded } from './ports.js'
+import type { NodeKind, NotUploaded, Uploaded } from './ports.js'
 import { ARCHIVE_WORDS, Staging, readArchive } from './staged.js'
 import type { UploadJob, UploadJobs } from './uploads.js'
 import { asOrivonError, refused, unavailable } from './words.js'
@@ -24,12 +25,25 @@ export interface UploadCall {
   readonly ms: number
 }
 
+/** The node one upload goes to, fixed when the upload begins: a change of the person's choice meanwhile moves the next upload and not this one. */
+export interface StagedTarget {
+  readonly kind: NodeKind
+  readonly node: NodeApi
+  /** Words that say why the node cannot take a request now, or undefined when it can. */
+  readonly ready: () => Promise<string | undefined>
+}
+
 export interface StagedUploadDeps {
   readonly staging: Staging
   /** The browser's own node. */
   readonly node: NodeApi
-  /** Words that say why the node cannot take a request now, or undefined when it can: it starts the node when nothing has. */
+  /** Words that say why the browser's own node cannot take a request now, or undefined when it can: it starts the node when nothing has. */
   readonly nodeReady: () => Promise<string | undefined>
+  /**
+   * The node the person chose, read once when an upload begins. A person who chose a node of their own and has none named is told so, and nothing is sent: an upload never falls back to the browser's
+   * own node, which would spend storage the person did not mean to. Absent: the browser's own node always.
+   */
+  readonly chosen?: () => { readonly kind: NodeKind, readonly handle: StagedTarget | undefined }
   /** The package's check of the files; what it answers when the upload must not go on. */
   readonly check: (files: readonly TarFile[], signal: AbortSignal) => Promise<NotUploaded | undefined>
   readonly jobs: UploadJobs
@@ -69,29 +83,30 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
   }
 
   /** The batch the files are stamped with, or why none can be, in the words a page may say. */
-  async function batchFor (needed: number, signal: AbortSignal): Promise<string> {
-    const listed = await deps.node.stamps(signal)
-    if (!listed.ok) return unavailable(NOT_LISTED)
-    const choice = chooseBatch(listed.stamps, needed, 'builtin')
-    return choice.ok ? choice.batch.batchId : unavailable(BATCH_WORDS[choice.why])
+  async function batchFor (target: StagedTarget, needed: number, signal: AbortSignal): Promise<string> {
+    const listed = await target.node.stamps(signal)
+    if (!listed.ok) return unavailable(target.kind === 'own' && listed.because === 'unauthorized' ? NODE_WORDS.token : target.kind === 'own' ? NODE_WORDS.noStorage : NOT_LISTED)
+    const choice = chooseBatch(listed.stamps, needed, target.kind)
+    return choice.ok ? choice.batch.batchId : unavailable(target.kind === 'own' ? choice.words : BATCH_WORDS[choice.why])
   }
 
-  async function run (archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void): Promise<Uploaded> {
+  async function run (target: StagedTarget | undefined, archive: Uint8Array, key: string, signal: AbortSignal, started: (job: UploadJob) => void): Promise<Uploaded> {
     const read = readArchive(archive)
     if (!read.ok) return unavailable(ARCHIVE_WORDS[read.why])
     const files = read.files
     if (files.length === 0) return unavailable(ARCHIVE_WORDS['not-an-archive'])
-    const why = await deps.nodeReady()
+    if (target === undefined) return unavailable(NODE_WORDS.none)
+    const why = await target.ready()
     if (why !== undefined) return unavailable(why === '' ? NODE_DOWN : why)
     const verdict = await deps.check(files, signal)
     if (verdict !== undefined) return verdict
     const sizes = files.map((file) => file.bytes.length)
     if (tarLength(sizes) > NODE_UPLOAD_CAP_BYTES) return unavailable(TOO_MUCH)
-    const batchId = await batchFor(uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal)
+    const batchId = await batchFor(target, uploadBytes(files.map((file) => ({ path: file.path, size: file.bytes.length }))), signal)
     const paths = files.map((file) => file.path)
     const tar = tarOf(files)
     const content = sizes.reduce((sum, size) => sum + size, 0)
-    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: undefined, node: 'builtin' }, async (stop) => await deps.node.upload({ tar, batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), signal: stop }))
+    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: undefined, node: target.kind }, async (stop) => await target.node.upload({ tar, batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), files, signal: stop }))
     started(job)
     const end = await job.done
     return end.ok ? { verdict: 'ok', reference: end.reference, bytes: end.bytes, files: end.files } : unavailable(FAILED_WORDS[end.because])
@@ -115,9 +130,11 @@ export function createStagedUpload (deps: StagedUploadDeps): StagedUpload {
       const taken = deps.staging.take(call.space, id)
       if (!taken.ok) return taken.why === 'incomplete' ? unavailable(NOT_WHOLE) : refused()
       const signal = AbortSignal.timeout((deps.ceilingMs ?? 900_000) + 120_000)
+      const chosen = deps.chosen?.()
+      const target: StagedTarget | undefined = chosen === undefined || chosen.kind === 'builtin' ? { kind: 'builtin', node: deps.node, ready: deps.nodeReady } : chosen.handle
       let job: UploadJob | undefined
       const entry: Sent = {
-        flow: run(taken.bytes, key, signal, (started) => { job = started }).then(
+        flow: run(target, taken.bytes, key, signal, (started) => { job = started }).then(
           (value) => { entry.settled = { ok: true, value }; entry.settledAt = deps.now(); return value },
           (error: unknown): never => { entry.settled = { ok: false, error }; entry.settledAt = deps.now(); throw error }
         ),

@@ -113,3 +113,37 @@ describe('uploading what a site handed over', () => {
     await expect(flow.status(call(), 'never-sent')).rejects.toMatchObject({ code: 'invalid' })
   })
 })
+
+describe('uploading through the node the person chose', () => {
+  const ownNode = (sent: UploadRequest[], over: { ready?: string } = {}): { kind: 'own', node: NodeApi, ready: () => Promise<string | undefined> } => ({
+    kind: 'own',
+    node: {
+      stamps: async () => ({ ok: true as const, stamps: [stamp()] }),
+      upload: async (request: UploadRequest) => { sent.push(request); return { ok: true as const, reference: REFERENCE } }
+    } as unknown as NodeApi,
+    ready: async () => over.ready
+  })
+
+  it('sends the files to the person\'s node, with the files for the read-back, and nothing to the browser\'s own', async () => {
+    const own: UploadRequest[] = []
+    const { flow, staging, sent } = world({ chosen: () => ({ kind: 'own', handle: ownNode(own) }) })
+    stage(staging)
+    expect(await flow.upload(call(), 'u1')).toMatchObject({ verdict: 'ok', reference: REFERENCE })
+    expect(own).toHaveLength(1)
+    expect(own[0]?.files?.map((file) => file.path)).toEqual(['index.html'])
+    expect(sent).toHaveLength(0)
+  })
+
+  it('never falls back to the browser\'s own node: a chosen node that is not named, or not ready, sends nothing, in words', async () => {
+    const none = world({ chosen: () => ({ kind: 'own', handle: undefined }) })
+    stage(none.staging)
+    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringMatching(/No node of yours is named/) })
+    expect(none.sent).toHaveLength(0)
+    const own: UploadRequest[] = []
+    const notReady = world({ chosen: () => ({ kind: 'own', handle: ownNode(own, { ready: 'Your Swarm node is not ready yet.' }) }) })
+    stage(notReady.staging)
+    await expect(notReady.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: 'Your Swarm node is not ready yet.' })
+    expect(own).toHaveLength(0)
+    expect(notReady.sent).toHaveLength(0)
+  })
+})

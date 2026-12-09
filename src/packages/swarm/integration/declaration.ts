@@ -51,6 +51,8 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
     net: {
       tcp: {
         connect: ['*:*', `localhost:${String(SWARM_API_PORT)}`],
+        // A node of the person's own at any other address on this computer or a home network is asked about at the moment the page dials it, and held for that one address.
+        askConnect: true,
         listen: { local: [`${String(SWARM_API_PORT)}-${String(SWARM_P2P_PORT)}`] }
       },
       udp: { bind: { local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] }, send: ['*:*'] },

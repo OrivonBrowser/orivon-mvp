@@ -9,6 +9,8 @@ import { keySecretOf } from '../node/secret.js'
 import { createApiPort } from './api-port.js'
 import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
+import { createOwnNodeKeeper } from './own-node.js'
+import { overDoors, startOwnNodeRelay } from './own-node-relay.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
@@ -19,6 +21,7 @@ import { createFeedGet, createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
 import { createPin } from './pin.js'
+import { createPageVault } from '../publisher/page-vault.js'
 import { createPublishing } from './publishing.js'
 import { createTcpFetch } from './tcp-fetch.js'
 import { keepReporting, sendUploadReport } from './upload-report.js'
@@ -119,9 +122,25 @@ const staging = new Staging({ now: Date.now })
 const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: Date.now, changed: () => { void sendUploadReport(jobs.view()) } })
 keepReporting(jobs)
+// The node the person named, kept here: its address and choice in this page's storage, its token sealed by this page's `secrets`, its requests sent over the connection the page is lent. The package's page
+// asks about it through the browser (`./own-node-relay.ts`); an upload goes to it only while the person chose it, and never to the browser's own node instead.
+const ownVault = createPageVault({ store, secrets: surface.secrets })
+void ownVault.ready().catch(() => {})
+const OWN_NODE_KEY = 'own-node'
+const keeper = createOwnNodeKeeper({
+  storage: { get: () => window.localStorage.getItem(OWN_NODE_KEY), set: (text) => { window.localStorage.setItem(OWN_NODE_KEY, text) } },
+  vault: ownVault,
+  send: nodeFetch
+})
+startOwnNodeRelay({ keeper, ...overDoors() })
 const flow = createStagedUpload({
   staging,
   node,
+  chosen: () => {
+    const kind = keeper.chosen()
+    const handle = kind === 'own' ? keeper.handle() : undefined
+    return { kind, handle: handle === undefined ? undefined : { kind: 'own', node: handle.node, ready: handle.ready } }
+  },
   nodeReady: async () => await lifecycle.ensure().then(() => undefined, () => NODE_DOWN),
   check: checkStaged,
   jobs,

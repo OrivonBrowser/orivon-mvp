@@ -1,7 +1,7 @@
 // What the Swarm package page knows of the node the person named for publishing to Swarm: the view main last gave, what the last action said, and what has been typed
 // and not sent. Main alone decides whether an address is kept, where the token goes and which node publishes; this part only asks and shows. The token
 // is held here only while it is typed, and is dropped once a check has kept it.
-import type { OwnNodeReply, OwnNodeView } from '../main/publishing/own-node/service.js'
+import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import type { OrivonInternal } from '../../../renderer/pages/shared/bridge.js'
 import type { SettingsPart } from '../../../renderer/pages/settings/settings-parts.js'
 

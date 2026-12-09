@@ -2,10 +2,10 @@
 // and the version of its API, and `/stamps` with the list of its batches (which also shows whether the token, if one is needed, is right). Only the
 // shape of those answers is believed, and only a version made of digits is ever shown.
 
-import { withinTime } from '../../../publisher/own-node/bounded.js'
+import { withinTime } from './bounded.js'
 import { NodeRefused } from './node-fetch.js'
 import type { NodeFetch } from './node-fetch.js'
-import type { CheckOutcome } from '../../../publisher/own-node/words.js'
+import type { CheckOutcome } from './words.js'
 
 export type BeeCheck =
   | { readonly ok: true, readonly apiVersion: string }
