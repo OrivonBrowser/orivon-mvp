@@ -19,7 +19,7 @@ afterAll(async () => {
 })
 
 it('loads an address typed before the verifier host listens', async () => {
-  await runPhase('ipfs-first-load', async (check) => {
+  await runPhase('first-load-before-host', async (check) => {
     const rig = await startRig({
       site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>first load fixture</title><body>first</body>' }
     }, {})
