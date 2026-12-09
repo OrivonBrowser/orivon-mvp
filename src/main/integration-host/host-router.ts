@@ -4,16 +4,16 @@
 // is for is the port asked. No Electron.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { createPortMapper } from '../network/port-mapper.js'
 import type { PortMapper } from '../network/port-mapper.js'
 import { createHostRouter } from '../network/router-ports.js'
 import { standInMapper } from '../network/stand-in-mapper.js'
 import type { HostRouter } from '../network/router-ports.js'
-import { nodesRunThroughTunnel } from '../verifier/node-route.js'
 import { ethTestSeam } from '../verifier/test-seam.js'
 
-/** One mapper, for one port: the person's router, or the suite's stand-in in a test build. */
-export const routerMapper = (): PortMapper => ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.routerMapping) : createPortMapper({ tunnel: nodesRunThroughTunnel })
+/** One mapper, for one port: the person's router, or the suite's stand-in in a test build. `follows` says whether the host follows a tunnel, which asks no router. */
+export const routerMapper = (follows: () => boolean): PortMapper => ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.routerMapping) : createPortMapper({ tunnel: follows })
 
 export interface HostRouterOptions {
   readonly principal: Principal
@@ -21,6 +21,10 @@ export interface HostRouterOptions {
   readonly broker: () => Broker
   /** Whether the integration may run now. */
   readonly runs: () => boolean
+  /** The route the host runs on, when it is an instance on one (`HostSpec.route`): a host that leaves by a route asks no router for a port. */
+  readonly route?: TunnelKind
+  /** Whether the integration is a tunnel (`HostSpec.tunnel`): its host asks no router either. */
+  readonly tunnel?: boolean
   readonly log: (line: string) => void
   readonly makeMapper?: () => PortMapper
 }
@@ -30,7 +34,7 @@ export function createRouterOfHost (options: HostRouterOptions): Pick<HostRouter
   const { principal, broker, log } = options
   const router = createHostRouter({
     patterns: async () => (await broker().app.grants(principal)).find((grant) => grant.capability === 'tcp.router')?.patterns,
-    makeMapper: options.makeMapper ?? routerMapper,
+    makeMapper: options.makeMapper ?? (() => routerMapper(() => options.route !== undefined || options.tunnel === true)),
     runs: options.runs,
     log
   })
