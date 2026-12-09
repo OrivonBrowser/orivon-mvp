@@ -3,7 +3,8 @@
 // not-proven words; a name with no account, a name nothing serves, a wrong checksum, the zero address, the contract of the token being sent and an address of the other coin are each refused in
 // words with Continue off; editing the text or the asset clears an answer; an address in the query never fills the form. Continue opens the payment sheet on the wallet's own tab, asked by
 // Your wallet with the same account, and Cancel ends it with nothing signed. A private window draws one notice and main answers no send request. The report counts the lookups by how they
-// ended and holds neither a name nor an account.
+// ended and holds neither a name nor an account. The Account that pays is the fixture Account of test/apps/integrations/test-account/ and the Ethereum Crypto the fixture Crypto of a site
+// (test/apps/integrations/eth-crypto-fixture/), so the form names the one account that can pay Ethereum and says that no account can pay Bitcoin; the private window cases run on the wallet package's Account.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -19,6 +20,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { BITCOIN, CHECKSUMMED, LOWER, SHOP, USDC_CONTRACT, WRONG_CHECKSUM, ZERO, ask, cardOf, continueOff, lookUp, openSendView, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { FIXTURE_ACCOUNT_LINE, FIXTURE_ADDRESS } from '../integrations/fixture-wallet-support.js'
 import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
@@ -51,7 +53,7 @@ async function reportOf (app: ElectronApplication, chrome: Page): Promise<{ text
 }
 
 it('looks a name or an address up in the Send view and shows the account in full, who answered and whether it is proven before any sheet, refuses what has no account, and Continue opens the payment sheet with the same account', async () => {
-  const sending = await startSendRig(rpc.url)
+  const sending = await startSendRig(rpc.url, {}, { fixtures: true })
   let app: ElectronApplication | undefined
   try {
     // The run that installs the resolver, then the next start on the same profile: the resolver answers `.fixturens`, and Orivon's ENS answers `.eth` from the test build's names.
@@ -60,7 +62,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     const chrome = findChrome(app)
 
     // An address in the query opens an empty form, at the address with no query.
-    const wallet = await openSendView(app, chrome, '/send?to=pay.eth')
+    const wallet = await openSendView(app, chrome, '/send?to=pay.eth', sending.lines)
     expect(await wallet.inputValue('#send-to')).toBe('')
     expect(await wallet.locator('.send-card').count()).toBe(0)
     expect(await continueOff(wallet)).toBe(true)
@@ -74,6 +76,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     // The account it pays from is shown, and so is the unit after the amount.
     const context = await ask(wallet, { type: 'send.context' })
     const from = context['from'] as Record<string, { label: string, address: string }>
+    expect(from['ETH_0_1']).toEqual({ label: FIXTURE_ACCOUNT_LINE, address: FIXTURE_ADDRESS })
     expect(await textOf(wallet, '.send-from')).toContain(from['ETH_0_1']?.address ?? 'no address')
     expect(await textOf(wallet, '.send-from')).toContain(from['ETH_0_1']?.label ?? 'no label')
     expect(await textOf(wallet, '.send-unit')).toBe('ETH')
@@ -105,7 +108,9 @@ it('looks a name or an address up in the Send view and shows the account in full
     await wallet.waitForSelector('.send-card, .send-refusal')
     expect(await cardOf(wallet)).toMatchObject({ name: 'pay.eth', account: BITCOIN, proof: NOT_PROVEN_FIXTURE })
     expect(await textOf(wallet, '.send-unit')).toBe('BTC')
-    expect(await textOf(wallet, '.send-from')).toContain(from['BTC_0_1']?.address ?? 'no address')
+    // No installed Account holds a Bitcoin key and the built-in one holds none: the form says no account can send Bitcoin, and Continue stays off.
+    expect(from['BTC_0_1']).toBeUndefined()
+    expect(await textOf(wallet, '.send-from')).toBe('No account can send Bitcoin yet. Create or import one under Accounts.')
     await wallet.selectOption('#send-asset', 'ETH')
     await wallet.waitForSelector('.send-card, .send-refusal')
     expect((await cardOf(wallet)).account).toBe(CHECKSUMMED)

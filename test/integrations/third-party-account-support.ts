@@ -2,6 +2,7 @@
 // beside it, the install of one of the sites, and the reads of what the Account's host did.
 import type { ElectronApplication, Page } from 'playwright'
 import { hex } from '@scure/base'
+import { expect } from 'vitest'
 import { schnorr } from '@noble/curves/secp256k1'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
@@ -100,6 +101,8 @@ export interface AccountLaunch {
   readonly ethCrypto?: boolean
   /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`). */
   readonly ethNode?: boolean
+  /** The built-in Account holds no account, so an installed Account is the only one that answers a wallet code and no question draws a picker. */
+  readonly noBuildAccount?: boolean
   /** More of the environment the shell starts with. */
   readonly env?: Readonly<Record<string, string>>
   /** Writes more into the new profile before the shell starts: a kept file. */
@@ -116,7 +119,7 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
     ...(options.seed === undefined ? {} : { seed: options.seed }),
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: options.noBuildAccount === true ? '' : PHRASE, ...options.env }
   })
   try {
     for (const [, origin, id] of sites) {
@@ -135,7 +138,7 @@ export async function startAccountSites (bitcoin = false, signMany = false, late
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'ethNode' | 'env' | 'seed'> = {}): Promise<AccountRun> {
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'ethNode' | 'noBuildAccount' | 'env' | 'seed'> = {}): Promise<AccountRun> {
   const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true, options.ethCrypto === true, options.ethNode === true)
   let app: ElectronApplication
   try {
@@ -158,11 +161,20 @@ export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 
 /** The name the fixture Account gives itself. */
 export const FIXTURE_ACCOUNT_NAME = 'Fixture Keys'
 
-/** Answers the question of a wallet code with the installed Account named `name`, picked among those that could answer, and Allow on this site. */
+/**
+ * Answers the question of a wallet code with the installed Account named `name` and Allow on this site: picked among those that could answer when the question draws a picker (two
+ * Accounts could), else the question's one line must name that Account as the one that answers.
+ */
 export async function allowWithAccount (app: ElectronApplication, name = FIXTURE_ACCOUNT_NAME): Promise<void> {
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
-  await question.locator('.q .q-option').filter({ hasText: name }).first().click()
+  const options = question.locator('.q .q-option')
+  if (await options.count() > 0) {
+    await options.filter({ hasText: name }).first().click()
+  } else {
+    const facts = await question.locator('.q .q-fact').allTextContents()
+    expect(facts.some((fact) => fact.includes(`(${name} from `)), `the one Account that answers is ${name}: ${JSON.stringify(facts)}`).toBe(true)
+  }
   await answerQuestion(app, 'Allow on this site')
 }
 

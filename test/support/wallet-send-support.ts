@@ -1,15 +1,22 @@
 // What the specs of the wallet page's Send view share: a rig whose Orivon's ENS answers `pay.eth` and `nobody.eth` from the test build's fixture names and whose installed name resolver answers
 // `shop.fixturens` (installed from a fixture `.eth` name in a run of its own, as the payment-account specs do), the Ethereum fixture chain a payment needs, and the readers of the form and its card.
+// Started with `fixtures`, the rig also serves the fixture Account (test/apps/integrations/test-account/) and the fixture Ethereum Crypto (test/apps/integrations/eth-crypto-fixture/), installs both in
+// the run that installs the resolver, and gives the Account's device key again in every run, so the only account that pays is the fixture Account's and the spec plays its device.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
+import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite, installEthCrypto } from '../integrations/eth-crypto-support.js'
 import { paymentsEnv } from '../integrations/payments-support.js'
+import { giveDeviceKey } from '../integrations/third-party-account-series-support.js'
+import { WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, installFrom } from '../integrations/third-party-account-support.js'
 import { SITE_PUBLISHER, launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from './e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from './question-support.js'
-import { waitFor } from './smoke-helpers.mjs'
+import { findChrome, waitFor } from './smoke-helpers.mjs'
+import { devGrant, grantRequest, manifestOf } from './web3sites-kept-support.js'
 
 /** The `.eth` name the resolver's site is installed from. */
 export const RESOLVER_SITE = 'fixturens-resolver.eth'
@@ -25,6 +32,8 @@ const CLAIM = { by: "Orivon's ENS resolver", proven: false, block: 7 }
 
 export interface SendRig {
   readonly rig: Rig
+  /** The codes whose lines the Send form pays from once the Wallet System has read them: both coins with the build's Account, Ethereum alone with the fixture Account. */
+  readonly lines: readonly string[]
   /** Starts a run that installs the resolver and ends it, keeping the profile for the runs that follow. */
   install: () => Promise<string>
   /** A run on a profile that holds the installed resolver, with the Ethereum fixture chain and the Account's test phrase. */
@@ -32,19 +41,25 @@ export interface SendRig {
   close: () => Promise<void>
 }
 
-/** The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name, and `accounts` adds to (or replaces) the names it answers a payment account for. */
-export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}): Promise<SendRig> {
+/**
+ * The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name, and `accounts` adds to (or replaces) the names it answers a payment account for.
+ * With `fixtures` the shell pays from the fixture Account through the fixture Ethereum Crypto, and the built-in Account holds no account.
+ */
+export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}, options: { readonly fixtures?: boolean } = {}): Promise<SendRig> {
+  const fixtures = options.fixtures === true
   const resolver = await withDeclaredTree(fixturensResolverFiles({
     codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
     claim: CLAIM,
     accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() }, ...accounts }
   }))
-  const rig = await startRig({ resolver }, {})
-  // The resolver's site is controlled by an account, so its install proves who publishes it and its row is kept.
-  const names = { [RESOLVER_SITE]: { contenthash: `ipfs://${rig.gateway.roots['resolver'] ?? ''}`, owner: SITE_PUBLISHER }, 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
-  const env = { ...paymentsEnv(rpcUrl), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names) }
+  const rig = await startRig({ resolver, ...(fixtures ? { keys: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })), ethcrypto: await ethCryptoSite() } : {}) }, {})
+  // The resolver's site is controlled by an account, so its install proves who publishes it and its row is kept; so are the fixture Account's and the fixture Crypto's.
+  const owned = (site: string): { contenthash: string, owner: string } => ({ contenthash: `ipfs://${rig.gateway.roots[site] ?? ''}`, owner: SITE_PUBLISHER })
+  const names = { [RESOLVER_SITE]: owned('resolver'), ...(fixtures ? { [WAIT_SITE]: owned('keys'), [ETH_CRYPTO_SITE]: owned('ethcrypto') } : {}), 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
+  const env = { ...paymentsEnv(rpcUrl), ...(fixtures ? { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '' } : {}), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names) }
   return {
     rig,
+    lines: fixtures ? ['ETH_0_1'] : ['ETH_0_1', 'BTC_0_1'],
     async install () {
       const app = await launchPhase(rig, { names: {}, env })
       await stubNativeDialogs(app)
@@ -56,12 +71,21 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       await asking.waitForSelector('.q:not(.arming)')
       await answerQuestion(app, 'Add to browser')
       expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000)).toBe(true)
+      if (fixtures) {
+        for (const [origin, id] of [[WAIT_ORIGIN, 'keys'], [ETH_CRYPTO_ORIGIN, 'ethcrypto']] as const) await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
+        const account = await installFrom(app, WAIT_ORIGIN, ['keys'])
+        expect(account.outcome, JSON.stringify(account)).toBe('installed')
+        await giveDeviceKey(app, WAIT_PRINCIPAL)
+        await installEthCrypto(app, findChrome(app))
+      }
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       return profile
     },
     async launch (profile, scheme) {
       const app = await launchPhase(rig, { names: {}, reuse: profile, env, ...(scheme === undefined ? {} : { scheme }) })
       await stubNativeDialogs(app)
+      // The host of the fixture Account holds no key of its own: the device's is given again in each run, before the form reads the account it pays from.
+      if (fixtures) await giveDeviceKey(app, WAIT_PRINCIPAL)
       return app
     },
     close: async () => { await rig.close() }
@@ -106,18 +130,18 @@ export async function cardOf (wallet: Page): Promise<{ name: string, account: st
 export const continueOff = async (wallet: Page): Promise<boolean> => await wallet.locator('#send-continue').isDisabled()
 
 /**
- * Opens the wallet page at the Send form once the Wallet System's first reads have given it the lines it pays from. The wallet package's Address lists are described some seconds after a profile's
+ * Opens the wallet page at the Send form once the Wallet System's first reads have given it the lines it pays from, for each of `codes`. The wallet package's Address lists are described some seconds after a profile's
  * first start, and the page keeps the context it read when the view was opened: a form opened earlier says no account can pay yet, or has no line for one chain and so keeps Continue off. The
  * page is therefore asked for the context until both lines are there, and opened again at `path`, which draws the form from them.
  */
-export async function openSendView (app: ElectronApplication, chrome: Page, path = '/send'): Promise<Page> {
+export async function openSendView (app: ElectronApplication, chrome: Page, path = '/send', codes: readonly string[] = ['ETH_0_1', 'BTC_0_1']): Promise<Page> {
   const wallet = await openWallet(app, chrome, path)
   let lines: unknown
   const read = async (): Promise<boolean> => {
     const context = await ask(wallet, { type: 'send.context' })
     lines = context['from']
     const held = lines as Record<string, unknown> | undefined
-    return held?.['ETH_0_1'] !== undefined && held['BTC_0_1'] !== undefined
+    return held !== undefined && codes.every((code) => held[code] !== undefined)
   }
   expect(await waitFor(read, 60_000), `the lines the form pays from: ${JSON.stringify(lines)}`).toBe(true)
   await wallet.goto(`orivon://wallet${path}`)

@@ -14,6 +14,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, visitInNewTab } from '../support/web3site-data-support.js'
 import { bucketFile, bucketOf, listen } from '../web3/score-provider-support.js'
 import { runCode } from './code-support.js'
+import { launchFixtureWallet } from './fixture-wallet-support.js'
 import type { AppServer } from './code-support.js'
 import { closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from './use-support.js'
 
@@ -84,8 +85,11 @@ export interface ConnectRig {
   readonly close: () => Promise<void>
 }
 
-/** Launches the shell of these specs: the score provider rates `LEVEL_4` at Level 4 and `LEVEL_2` at Level 2, developer origins are on, and native dialogs are recorded. */
-export async function launchConnectRig (): Promise<ConnectRig> {
+/**
+ * Launches the shell of these specs: the score provider rates `LEVEL_4` at Level 4 and `LEVEL_2` at Level 2, developer origins are on, and native dialogs are recorded. The Account is the build's own,
+ * holding the published test phrase; with `fixtures` it is the fixture Account and the Ethereum Crypto the fixture Crypto (`launchFixtureWallet`), and the built-in Account holds none.
+ */
+export async function launchConnectRig (options: { readonly fixtures?: boolean } = {}): Promise<ConnectRig> {
   const servers: AppServer[] = []
   /** The origin of the site the tab in front shows. */
   let inFront = ''
@@ -96,15 +100,24 @@ export async function launchConnectRig (): Promise<ConnectRig> {
     if (body === undefined) res.writeHead(404).end()
     else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
   })
-  const launched = await launchShell({
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
-    seedProfile: async (dir: string) => {
-      await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
-    }
-  })
-  const app = launched.app
-  const chrome = launched.chrome
+  const seedProfile = async (dir: string): Promise<void> => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
+  }
+  let endShell: () => Promise<void>
+  let app: ElectronApplication
+  let chrome: Page
+  if (options.fixtures === true) {
+    const run = await launchFixtureWallet({ seed: seedProfile })
+    app = run.app
+    chrome = run.chrome
+    endShell = async () => { await run.close().catch(() => {}) }
+  } else {
+    const launched = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, seedProfile })
+    app = launched.app
+    chrome = launched.chrome
+    endShell = async () => { await closeElectron(launched.app).catch(() => {}) }
+  }
   await stubNativeDialogs(app)
 
   /** A registered Web3site whose served DDOC tree gives it `hash`, opened in the tab in front, or in a tab of its own when it keeps a folder (so Settings lists it to delete). */
@@ -199,7 +212,7 @@ export async function launchConnectRig (): Promise<ConnectRig> {
     withUsesPage,
     clearSiteSettings,
     close: async () => {
-      await closeElectron(app).catch(() => {})
+      await endShell()
       await Promise.all(servers.map(async (server) => { await server.close() }))
       await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
     }
