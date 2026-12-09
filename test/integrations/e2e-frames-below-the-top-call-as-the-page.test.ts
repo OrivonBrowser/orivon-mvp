@@ -54,7 +54,7 @@ let other: AppServer
 let view: Page
 
 beforeAll(async () => {
-  // The page connects to window.ethereum, which needs a node to read the chain from: the Helios package's row is off in a test launch, so the suite stands one.
+  // The page connects to window.ethereum, which needs a node to read the chain from: the suite stands one, a small chain on loopback that the launch is pointed at.
   chain = await startSeriesChain()
   run = await launchAccountRig({ env: { ORIVON_TEST_ETH_RPC: chain.url } })
   app = run.app
