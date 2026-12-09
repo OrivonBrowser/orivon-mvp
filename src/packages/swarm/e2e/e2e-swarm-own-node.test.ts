@@ -193,9 +193,9 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
   expect(existsSync(join(profile, 'swarm-own-node.json'))).toBe(false)
   expect(existsSync(join(profile, 'swarm-own-node-token.json'))).toBe(false)
 
-  // The report counts the checks by how they ended and says which node publishes, and holds no address or token.
+  // The report counts the checks by how they ended (a silent address, and the one the person said No to, twice, are unreachable) and says which node publishes, and holds no address or token.
   const counts = await reading()
-  expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 1, address: 2, token: 2 } })
+  expect(counts.ownNode).toMatchObject({ chosen: 'builtin', lastCheck: 'not-a-node', checks: { ok: 1, 'not-a-node': 2, unreachable: 3, address: 2, token: 2 } })
   expect(JSON.stringify(counts)).not.toMatch(new RegExp(`${OWN_TOKEN}|127\\.0\\.0\\.1|${bee.port}`))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -276,7 +276,6 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   const { site, view } = await newSite('swarm-own-node-lies')
   const folder = await stageFolder(site, view, { 'index.html': '<!doctype html><title>second</title>' })
   const start = await reading()
-  const published = (await openPackagePage(app, chrome, 'orivon.swarm').then(async (page) => await page.locator('#storage-uploads li').allTextContents())).filter((each) => /Published/.test(each)).length
 
   // The node answers with the reference of another folder it really holds: the page reads the folder back, finds the file it sent is not in it, and does not pass the reference on.
   bee.lie = buildSite(GOOD, bee.chunks) as string
@@ -318,7 +317,8 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   const listing = await openPackagePage(app, chrome, 'orivon.swarm')
   await listing.waitForSelector('#storage-uploads li')
   const rows = await listing.locator('#storage-uploads li').allTextContents()
-  expect(rows.filter((each) => /Published/.test(each))).toHaveLength(published)
+  // The two folders of the test before, one through the person's node and one through the browser's, are the only ones listed as published.
+  expect(rows.filter((each) => /Published/.test(each))).toHaveLength(2)
   expect(rows.join('\n')).not.toContain('ee'.repeat(32))
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
