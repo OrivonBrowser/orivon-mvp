@@ -307,6 +307,7 @@
     { "prefix": "test/integrations/nostr-provider-support.ts", "run": ["integrations", "packages/wallet", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/integrations/wallet-connect-support.ts", "run": ["integrations", "packages/wallet", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/ipfs"] },
     { "prefix": "test/library", "run": ["library"] },
+    { "prefix": "test/library/downloads-fixture.ts", "run": ["library", "app-behaviours", "packages/ipfs"] },
     { "prefix": "test/node-runtime", "run": ["node-runtime"] },
     { "prefix": "test/page", "run": ["page"] },
     { "prefix": "test/ported-apps", "run": ["ported-apps"] },
