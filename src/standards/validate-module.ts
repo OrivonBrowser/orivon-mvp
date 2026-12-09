@@ -79,7 +79,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   for (const id of ids) {
     const path = `groups.${id}`
     if (!isGroupId(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
-    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered', 'meter', 'confirmEachCall'], errors)
+    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered', 'meter', 'confirmEachCall', 'lastingKeys'], errors)
     if (group === null) continue
     checkText(group.words, `${path}.words`, 120, errors)
     checkText(group.learns, `${path}.learns`, 200, errors)
@@ -88,6 +88,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
     if (!(SECTIONS as readonly unknown[]).includes(group.section)) errors.push(`${path}.section: must be one of ${SECTIONS.join(', ')}`)
     checkFlag(group.browserOnly, `${path}.browserOnly`, errors)
     checkFlag(group.coreAnswered, `${path}.coreAnswered`, errors)
+    checkFlag(group.lastingKeys, `${path}.lastingKeys`, errors)
     checkMeterShape(group.meter, `${path}.meter`, errors)
     checkConfirmShape(group.confirmEachCall, group, `${path}.confirmEachCall`, errors)
     groups.set(id, group)
@@ -137,7 +138,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
     if (!used.has(id)) errors.push(`groups.${id}: no function uses this group`)
   }
   checkMetering(groups, value as Json, errors)
-  checkConfirmFunctions(groups, value as Json, errors)
+  checkConfirmFunctions(groups, value as Json, errors, module.browserOnly === true)
 }
 
 /**

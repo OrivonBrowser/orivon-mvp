@@ -4,7 +4,7 @@ import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { YesBook } from '../../announce/yes-book.js'
 import { askInTab } from '../../publish-scan/ask-in-tab.js'
-import { checkBeforePublish } from '../../publish-scan/check-before-publish.js'
+import { checkBeforePublish, checkPublishedSource } from '../../publish-scan/check-before-publish.js'
 import type { SubsystemContext } from '../../registry.js'
 import type { StandardsService } from '../standards-service.js'
 import { createConfirmGate } from './confirm-gate.js'
@@ -22,6 +22,7 @@ export function installConfirmEachCall (ctx: SubsystemContext, standards: Standa
   const gate = createConfirmGate({
     yes,
     check: checkBeforePublish,
+    checkSource: checkPublishedSource,
     ask: askInTab,
     // The header names a site; an integration that makes the call for itself is named by what it is installed as.
     originOf: (principal) => {

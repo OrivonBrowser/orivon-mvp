@@ -1,4 +1,5 @@
-// The one place the rest of the browser reaches the check before publishing: `checkBeforePublish(caller, cid)`. The gate itself is built in
+// The one place the rest of the browser reaches the check before publishing: `checkBeforePublish(caller, cid)`, and `checkPublishedSource(caller, published)` for content the integration
+// that answers a call reads out. The gate itself is built in
 // ./gate.ts over what it is given; this file builds the one the process runs, from the verifier requests and the question panel, and keeps
 // it for the callers that come later. Calling it before the gate is installed throws, since a publish that skipped the check would be a bug.
 
@@ -6,9 +7,9 @@ import { exposePublishGateForTests } from '../dev/dev-publish-gate.js'
 import { setPublishScanReader } from '../diagnostics/publish-scan-hook.js'
 import { askInTab } from './ask-in-tab.js'
 import { createPublishGate } from './gate.js'
-import type { GateContext, PublishGate, PublishGateDeps, PublishVerdict } from './gate.js'
+import type { GateContext, PublishedSource, PublishGate, PublishGateDeps, PublishVerdict } from './gate.js'
 
-export type { GateContext, PublishVerdict } from './gate.js'
+export type { GateContext, PublishedSource, PublishVerdict } from './gate.js'
 export type { Finding, FindingKind } from './types.js'
 
 let installed: PublishGate | undefined
@@ -31,4 +32,10 @@ export function forgetScanAnswers (): void {
 export async function checkBeforePublish (caller: string, cid: string, context?: GateContext): Promise<PublishVerdict> {
   if (installed === undefined) throw new Error('the check before publishing has not been installed')
   return await installed.checkBeforePublish(caller, cid, context)
+}
+
+/** Scans what `published.source` reads, as `caller` published it, and says whether the call may go ahead, asking the person when something found blocks. */
+export async function checkPublishedSource (caller: string, published: PublishedSource, context?: GateContext): Promise<PublishVerdict> {
+  if (installed === undefined) throw new Error('the check before publishing has not been installed')
+  return await installed.checkSource(caller, published, context)
 }

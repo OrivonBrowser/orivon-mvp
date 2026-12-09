@@ -79,6 +79,20 @@ export interface MeterSpec {
 export const MAX_CONFIRMED_FUNCTIONS = 8
 
 /**
+ * Where the check before publishing reads what a call publishes, when that is held by whoever answers the call: the argument that names it and two functions of a
+ * browser-only group of the same module, which the browser alone calls. `list` answers what is at a path (`{ kind, entries, more }`) and `read` the bytes of one file,
+ * each given the argument `by` names and a `path`; neither is ever reachable by a site.
+ */
+export interface ScanSourceSpec {
+  /** The name of the argument, of each listed function that takes one by this name, that names what the call publishes (an upload's id, a content id). It is a string. */
+  readonly by: string
+  /** The function that lists the folder at a path of what `by` names. */
+  readonly list: string
+  /** The function that reads one file of what `by` names. */
+  readonly read: string
+}
+
+/**
  * What the browser asks of the person, in the tab, before a call of the listed functions reaches whoever answers it, worded from the group's own `words`, `learns` and
  * `privacy`. The answer No sends the integration nothing. A Yes is kept for the site, the group's standard and the address the call names, for the run of the browser,
  * so the same site naming the same address again is not asked twice; a call that names no address is asked every time.
@@ -88,8 +102,12 @@ export interface ConfirmEachCallSpec {
   readonly functions: readonly string[]
   /** The argument, of each listed function that takes one by this name, that holds the address the call publishes or names: the question shows it and a Yes is kept for it. It is a string. */
   readonly address?: string
-  /** The address names content the calling site keeps on this computer and the call publishes: the browser checks it before publishing, and asks the question only when the check lets it go on. Needs `address`. */
-  readonly scan?: true
+  /**
+   * The browser checks what the call publishes before it asks the question, and asks only when the check lets it go on. `{ by, list, read }` says where the check reads it: through the
+   * integration that will answer the call, which is then the only one asked (a listed function that takes no argument `by` publishes nothing to check). `true` reads content the calling site
+   * keeps on this computer through the browser's own reader, and needs `address`.
+   */
+  readonly scan?: true | ScanSourceSpec
 }
 
 export interface GroupSpec {
@@ -106,6 +124,8 @@ export interface GroupSpec {
   readonly browserOnly?: true
   /** The core answers this group; an integration providing the code implements only its other groups. */
   readonly coreAnswered?: true
+  /** The calls of this group make or list the keys that keep a site's published names and feeds past a clear of cached data: it is the group whose calls the calling site's opaque key scope belongs to, and no other group's. */
+  readonly lastingKeys?: true
   /** Every grant of this group carries a daily budget in `meter.unit`; the browser counts what each call used and refuses past it. */
   readonly meter?: MeterSpec
   /** The person confirms each call of the functions it lists, in the tab, before an integration answers it (`ConfirmEachCallSpec`). A call of a group the core answers itself is confirmed by the core's own answer, which asks once. */

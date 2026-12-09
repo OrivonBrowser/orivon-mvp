@@ -36,6 +36,7 @@ function world (verdict: PublishVerdict | Error, reply: QuestionResult = YES, an
   const sheets: QuestionSpec[] = []
   const gate = createConfirmGate({
     yes,
+    checkSource: async () => { throw new Error('this test reads no source') },
     check: async () => { if (verdict instanceof Error) throw verdict; return verdict },
     ask: async (_sender, spec) => { sheets.push(spec); return reply },
     originOf: (principal) => principal.startsWith('https://') ? principal : undefined,

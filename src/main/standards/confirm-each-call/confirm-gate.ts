@@ -1,4 +1,5 @@
-// What becomes of a call of a function its group marks `confirmEachCall`: the content the call names is checked first when the mark asks for it, then the person is asked
+// What becomes of a call of a function its group marks `confirmEachCall`: the content the call publishes is checked first when the mark asks for it (read through the integration
+// that will answer the call when the mark says where, else as the calling site keeps it), then the person is asked
 // on a sheet in the tab the call came from, and only a yes lets it go on to the integration that answers it. The router waits on `ask`; this is the whole of the
 // decision, with the check, the question panel and the book of yes answers handed in, so a unit test drives it with hand-written ones.
 //
@@ -8,7 +9,7 @@
 // party: another caller, or an AI agent the person's mode answers for, is never handed it, and a call that ended while it was asked answers nothing for a call that waited on it.
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { YesBook, YesNetwork } from '../../announce/yes-book.js'
-import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
+import type { GateContext, PublishedSource, PublishVerdict } from '../../publish-scan/gate.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { ConfirmedCall } from '../../../standards/registry.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'
@@ -20,6 +21,8 @@ export interface ConfirmGateDeps {
   readonly yes: Pick<YesBook, 'has' | 'remember'>
   /** The check before publishing (`../../publish-scan/`): whether the content `address` names, which `caller` keeps, may be published. A check that throws has not scanned it. */
   readonly check: (caller: string, address: string, context: GateContext) => Promise<PublishVerdict>
+  /** The check before publishing over what the integration that answers the call reads out (`ConfirmedCall.source`). A check that throws has not scanned it. */
+  readonly checkSource: (caller: string, published: PublishedSource, context: GateContext) => Promise<PublishVerdict>
   /** Puts the sheet to the person in the tab `sender` names (the tab in front when absent). An abort answers as a way out. */
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
   /** The origin a site principal stands for, which the sheet's header names; undefined for any other principal. */
@@ -58,10 +61,14 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const { confirmed, sender, signal } = request
     const origin = deps.originOf(site)
     // The content is checked before the person is asked: a sheet that said yes to what the check would have held back would be a way past it.
-    if (confirmed.scan && confirmed.address !== undefined) {
+    const { source } = confirmed
+    if (source !== undefined || (confirmed.scan && confirmed.address !== undefined)) {
       let verdict: PublishVerdict
       try {
-        verdict = await deps.check(site, confirmed.address, { sender, origin, signal })
+        // A source the call names but nothing could read through is content nobody read: it is never let through.
+        verdict = source !== undefined
+          ? request.reads === undefined ? { ok: false, answer: 'unscanned', reason: 'unavailable' } : await deps.checkSource(site, { name: `${confirmed.moduleCode}\n${source.group}\n${source.by}`, source: request.reads }, { sender, origin, signal })
+          : await deps.check(site, confirmed.address as string, { sender, origin, signal })
       } catch {
         verdict = { ok: false, answer: 'unscanned', reason: 'unavailable' }
       }
