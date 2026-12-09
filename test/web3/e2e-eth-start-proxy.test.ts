@@ -6,10 +6,11 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-start-proxy.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { launchShellOn, nameFrontAnswer, ORDINARY, proxyEnvironment, reportedMirror, resolved, startLoggingProxy, tunnelsOpened, verifierNames, visitReporting } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 
@@ -18,12 +19,12 @@ const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verifi
 const LINUX = process.platform === 'linux'
 const SETUP_TIMEOUT_MS = 240_000
 
-let gateway: Awaited<ReturnType<typeof startNamedGateway>>
+let rig: Rig
 
-beforeAll(async () => { gateway = await startNamedGateway({ site: SITE }) })
+beforeAll(async () => { rig = await startRig({ site: SITE }, {}) })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -47,7 +48,7 @@ describe('a start that names a proxy of its own', () => {
     computer = await startLoggingProxy()
     computer.serve('ordinary.test:8080', 'ordinary via the computer\'s proxy')
     // A desktop Chromium reads no proxy settings of its own for, so on Linux it reads the environment: the computer's proxy is the second one.
-    running = await launchShellOn(gateway, { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(computer.url) }, undefined, [HERMETIC_RESOLVER, `--proxy-server=127.0.0.1:${String(started.port)}`])
+    running = await launchShellOn(rig.gateway, { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(computer.url) }, undefined, [HERMETIC_RESOLVER, `--proxy-server=127.0.0.1:${String(started.port)}`])
     const { app, chrome } = running
     const front = await nameFrontAnswer(app)
     const ethSessions = await sessionsAnswer(running, 'https://fixture.eth/', front)
