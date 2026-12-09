@@ -69,7 +69,7 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     // An address that holds a line break would run two parts of the book's key together, so it is kept as it is written in a web address.
     const keyed = confirmed.address === undefined ? undefined : { address: encodeURIComponent(confirmed.address), network }
     const say = (ending: Ending): void => { deps.say?.(`[confirm-each-call] ${confirmed.moduleCode} ${confirmed.group}: ${ending}`) }
-    // What a call waits on is the call of the same caller, for the same party, at the same site and address: the mode's answer and the check's detail are for the one who asked.
+    // What a call waits on is the call of the same caller, for the same party, at the same site and address: the mode's answer is for the one who asked.
     const key = keyed === undefined ? undefined : JSON.stringify([site, request.caller, request.onBehalfOf ?? null, network, keyed.address])
     for (;;) {
       if (keyed !== undefined && deps.yes.has(site, keyed.address, retired(site), network)) {

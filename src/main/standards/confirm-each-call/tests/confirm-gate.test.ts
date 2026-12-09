@@ -138,7 +138,7 @@ describe('the yes the person gave', () => {
 
   it('is not kept for a call that names no address, which is asked every time', async () => {
     const { gate, sheets, yes } = world()
-    const bare = { address: undefined, scan: false }
+    const bare = { address: undefined }
     await gate(request({ confirmed: bare }))
     await gate(request({ confirmed: bare }))
     expect(sheets).toHaveLength(2)
