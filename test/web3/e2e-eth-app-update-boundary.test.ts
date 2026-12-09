@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { delay, findChrome, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, delay, findChrome, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { answerAccepting, answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { updateApp } from '../apps/app-update/site.mjs'
@@ -53,7 +53,7 @@ it('keeps the new build out of a link into the app and out of its service worker
       await answerAccepting(app)
       const loaded = await waitForTab(findChrome(app), { title: 'update fixture B' })
       check('build B loads', loaded.ok)
-      shown = (loaded.info as { address: string }).address
+      shown = (await activeTabInfo(findChrome(app))).address as string
       check(`the bar writes the app's name in a form of its own (${shown})`, shown.includes('app.eth') && shown !== `${ORIGIN}/`)
       check('the tab reloaded as the app', await eventually(async () => await runsAsApp(app, `${ORIGIN}/`), 30_000))
       check('build B is pinned', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rig.gateway.roots['b'], 25_000))

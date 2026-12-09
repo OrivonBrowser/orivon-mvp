@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, pressKey, pressCommand } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -103,7 +103,7 @@ for (const kind of KINDS) {
       await clickAddressBarRetrying(chrome, kind.typed())
       const opened = await waitForTab(chrome, { title: kind.title })
       expect(opened.ok).toBe(true)
-      const shown = (opened.info as { address: string }).address
+      const shown = (await activeTabInfo(chrome)).address as string
       expect(kind.shownAs(shown), `the bar shows ${shown}`).toBe(true)
       const part = kind.loaded()
 

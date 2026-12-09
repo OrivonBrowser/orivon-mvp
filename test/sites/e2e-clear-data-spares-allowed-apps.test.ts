@@ -6,7 +6,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
@@ -63,7 +63,7 @@ it('clears the websites\' data without the allowed app\'s, and the allowed app\'
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       const entered = await waitForTab(chrome, { title: 'Spared app' }, 60_000)
-      check('the allowed site is entered', entered.ok && String(entered.info?.address).includes(SITE))
+      check('the allowed site is entered', entered.ok && String((await activeTabInfo(chrome)).address).includes(SITE))
       check('and runs as the app', await waitFor(async () => (await pageAt(running, `${origin}/`))?.hasProcess === true, 60_000))
       check('it set its cookie in the shared session', await waitFor(async () => (await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
       await running.evaluate(async ({ session }) => { await session.defaultSession.cookies.set({ url: 'https://news.example/', name: 'site', value: 'x', secure: true }) })
