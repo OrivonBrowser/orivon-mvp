@@ -163,10 +163,10 @@ describe('the node of the person\'s own on the package page', () => {
 
   it('draws a message under the buttons only while the last action left one, and as an alert when it failed', async () => {
     const { form, targets } = own()
-    form.take(KEPT)
-    expect(targets.state.parentElement?.children.filter((kid) => (kid as unknown as { id?: string }).id === 'own-node-message')).toHaveLength(0)
-    await form.forget()
     const messages = (): FakeNode[] => (targets.state.parentElement as unknown as FakeNode).kids.filter((kid) => (kid as unknown as { id?: string }).id === 'own-node-message')
+    form.take(KEPT)
+    expect(messages()).toHaveLength(0)
+    await form.forget()
     expect(messages()).toHaveLength(1)
     expect(messages()[0]?.classes.has('problem')).toBe(true)
     expect(messages()[0]?.textContent).toMatch(/did not answer/)

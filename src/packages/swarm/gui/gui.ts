@@ -13,6 +13,9 @@ import { NODE_SILENT, OWN_ADDRESS_PLACEHOLDER } from './words.js'
 const WAITS = { look: 2_500, read: 15_000, act: 45_000 }
 /** An upload under way is looked at again this often, so the page says when it has gone from sending to waiting for credit. */
 const UPLOAD_RECHECK_MS = 5_000
+/** The node's page starts with the browser and may not be answering yet when this page opens: the first look is made again this often, this many times, before the page says it did not answer. */
+const LOOK_AGAIN_MS = 3_000
+const LOOK_TRIES = 5
 
 const found = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
 
@@ -61,9 +64,14 @@ function show (view: GuiView): void {
 }
 
 async function look (): Promise<void> {
-  const outcome = await client.view()
-  if (outcome.ok) show(outcome.view)
-  else if (current === null) status.textContent = outcome.reason ?? NODE_SILENT
+  for (let tries = 1; ; tries += 1) {
+    const outcome = await client.view()
+    if (outcome.ok) { show(outcome.view); return }
+    // A page that has shown the node once keeps what it showed; one that has shown nothing asks again a few times before it says so.
+    if (current !== null) return
+    if (tries >= LOOK_TRIES) { status.textContent = outcome.reason ?? NODE_SILENT; return }
+    await new Promise<void>((resolve) => { setTimeout(resolve, LOOK_AGAIN_MS) })
+  }
 }
 
 async function read (): Promise<void> {
@@ -84,5 +92,7 @@ found(own.own).addEventListener('click', () => { void form.choose('own') })
 refresh.addEventListener('click', () => { void read() })
 client.onChanged(show)
 
-// The first look starts nothing; the batches are read once when the node's page has answered, which starts the node when it is asleep.
+// Until the node's page has answered, the page only says it is checking. The first look starts nothing; the batches are read once when the node's page has answered, which starts the node when it is asleep.
+drawNode(nodeLine, null)
+drawOwn()
 void look().then(() => { if (current !== null) void read() })

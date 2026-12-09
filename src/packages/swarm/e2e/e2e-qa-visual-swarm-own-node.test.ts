@@ -11,6 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { GRANTS_NEW, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import { choose, nameNodeAsking, openOwnNodeRow, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
+import { SWARM_GUI_URL } from './swarm-node-page.test-helpers.js'
 import { runCode, openSite, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
@@ -69,7 +70,7 @@ for (const scheme of SCHEMES) {
       expect(await verifierListening(app)).toBe(true)
       await runPhase('visual states of naming a Swarm node and publishing through it', async (check) => {
         const settings = await openOwnNodeRow(app, chrome)
-        const address = async (): Promise<Rect> => await rectIn(app, settings, '#own-node-address', 'orivon://integrations/GUI/')
+        const address = async (): Promise<Rect> => await rectIn(app, settings, '#own-node-address', SWARM_GUI_URL)
 
         await rest(settings)
         check('no node is named and the person is told whose node publishes', /No node of yours is named\. Orivon's own node publishes\./.test((await settings.locator('#own-node-state').textContent()) ?? ''))
