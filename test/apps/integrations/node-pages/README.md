@@ -12,6 +12,8 @@ the browser withdraws it, ask for the score of a site inside the call it is answ
 for a site that never answers), say what it was handed (`nodeState().handed` lists the keys of each context), and refuse with `invalid`. A balance is a hexadecimal quantity, so a word a spec reads from one (what came of a nested request) is sent as the quantity its letters make, and `toldBy` in `test/integrations/channel-support.ts` reads it back. `window.leaveOut(names)` keeps the named functions out of what the page provides from its next start on, as a node built before the standard gained them does. A site built with `declaresWhole` declares `ETH_NET_0_1` (both groups) and gives the read group only. `window.nodeState()` tells what happened to the page:
 the calls it was handed (the calldata and whether it was told to follow lookups), the blocks it was asked for and the lookups it fetched.
 
+Three accounts hold a balance in a form the standard does not allow (a decimal string, a leading zero, an empty `0x`), as `gnosis/` does at the same addresses; `ETH_NODE_ACCOUNTS` in `eth-site.mjs` names them and the right one beside them. The node gives each as it holds it, so a spec watches what the browser does with a provider whose answer is in the wrong form.
+
 `table.js` is the table of calls the page answers with `call`, empty unless a spec fills it (`eth-site.mjs` takes it as `table`): the
 calldata of a call, and what the node answers to it. A call can revert with an offchain lookup. Told to follow nothing, the node answers the
 revert; told to follow, it fetches each address the lookup names, as a node fetches the lookups inside ENSIP-21's batch, and answers the

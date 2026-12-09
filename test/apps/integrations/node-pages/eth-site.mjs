@@ -34,6 +34,14 @@ export const NODE_ADDRESSES = Object.freeze({
   limitSaying: '0x00000000000000000000000000000000000000e2'
 })
 
+/** The accounts eth/node.js holds a balance for that a spec reads as the right one (`held`) and in a form the standard does not allow, and the balance each answers with: the same addresses and forms as gnosis-site.mjs. */
+export const ETH_NODE_ACCOUNTS = Object.freeze({
+  held: { address: '0x00000000000000000000000000000000000000a1', balance: '0x2a' },
+  decimal: { address: '0x00000000000000000000000000000000000000d1', balance: '1000000000000000000' },
+  leadingZero: { address: '0x00000000000000000000000000000000000000d2', balance: '0x0de0b6b3a7640000' },
+  empty: { address: '0x00000000000000000000000000000000000000d3', balance: '0x' }
+})
+
 /** What the node tells the asker when it declines, reaches a limit or fails a write (a site built with `broadcasts`: the second byte of the transaction picks which). */
 export const NODE_REFUSAL_WORDS = 'the explorer rejected the transaction'
 export const NODE_LIMIT_WORDS = 'this address was read too often'
