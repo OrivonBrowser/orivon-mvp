@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import type { Locator } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { describeBuiltIns, entryPath, openIntegrations } from '../support/integrations-page-support.js'
+import { describeBuiltIns, entryPath, openIntegrations, redraw, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { FRESH_ROW_IDS } from '../support/load-order-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -29,6 +29,7 @@ import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, JUDGED_ROW, NEE
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const NO_JUDGEMENT = 'No Web3 Score provider has judged this integration'
+const TURNED_OFF_REASON = 'It sent addresses away.'
 
 const close = async (server: Closable): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
 
@@ -197,8 +198,13 @@ it('draws on the card of each integration in the Health view the mark its provid
     await describeBuiltIns(app, BUILT_INS)
     const page = await openIntegrations(app, chrome, '/health')
     const card = (id: string): Locator => page.locator(`.health-card[data-id="${id}"]`)
+    // The second node is turned off, so its card is the card of a row that stands Off, as the first one's is the card of a row that cannot answer.
+    await turnOff(app, { [OTHER_ID]: TURNED_OFF_REASON })
+    await redraw(page)
     await card(NEEDY_ID).waitFor()
     await card(OTHER_ID).waitFor()
+    expect(await card(OTHER_ID).getAttribute('class'), 'the second card is the card of a turned-off row').toContain('revoked')
+    expect(await card(OTHER_ID).locator('.card-words').textContent()).toBe(`Turned off by Orivon: ${TURNED_OFF_REASON}`)
 
     // Both cards wear the grade the provider gave, and the first node its warning.
     expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card(OTHER_ID))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)

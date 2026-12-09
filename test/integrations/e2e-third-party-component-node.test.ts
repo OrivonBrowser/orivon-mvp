@@ -24,6 +24,8 @@ import { bundleDirectory, outcome, outcomes, rowIds, seam, siteGrants, startInst
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 
 const ORIGIN = `https://${COMPONENT_NODE_SITE}`
+/** The question's origin line: an optional scheme, then exactly the site's name, so a longer or a prefixed name does not pass. */
+const ORIGIN_LINE = new RegExp(`^(?:[a-z][a-z0-9+.-]*://)?${COMPONENT_NODE_SITE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 const CODE = COMPONENT_NODE_CODE
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
 
@@ -59,7 +61,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       })
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question offers the standard and the node together (${asked.title})`, asked.origin.endsWith(COMPONENT_NODE_SITE) && asked.title === `Add 2 integrations from ${asked.origin} to your browser?`)
+      check(`the question offers the standard and the node together (${asked.title})`, ORIGIN_LINE.test(asked.origin) && asked.title === `Add 2 integrations from ${asked.origin} to your browser?`)
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 3 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Integration: Calculator node Not rated'))
       check(`nothing is added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, ORIGIN).length === 0)
