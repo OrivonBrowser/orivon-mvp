@@ -1,6 +1,6 @@
 # `src/packages/helios/main/`: the door
 
-`index.ts` exports `HELIOS_PACKET`, the `PacketListing` that names the package for the build: the site `helios.orivon.eth`, its one declaration (`helios`) and the publisher the first start records for it, and `installHeliosPackage`, which the standards install calls once. Nothing else under `src/packages/helios/` is imported from outside this file.
+`index.ts` exports `HELIOS_PACKET`, the `PacketListing` that names the package for the build: the site `helios.orivon.eth`, its one declaration (`helios`) and the publisher the first start records for it, `lendHeliosSettings`, which core calls once before the standards install (the earlier settings, the choice a process is held to, and the package's section of the bug report), and `carryHeliosSwitch`, which it calls after. Nothing else under `src/packages/helios/` is imported from outside this file.
 
 `carry.ts` carries a profile's earlier settings into the package once. An earlier version kept the servers Ethereum's client asks as three settings (`web3.ethServers`, `web3.ethRpcs`, `web3.ethBeacon`), the same three for Gnosis Chain's (`web3.gnosisServers`, `web3.gnosisRpcs`, `web3.gnosisBeacon`) and the light clients' switches as two more (`web3.lightClient`, `web3.nodeLightClient`); the package keeps its servers in its page's storage and its switch is its row.
 
@@ -12,5 +12,7 @@
 | The report | A carry that was partial, or that the page did not keep, is a note under the area `settings-carry` with a short reason and no address; the log names the counts |
 
 `hold.ts` tells the page which chains' servers this process is held to: a private window held to Nym keeps the earlier settings of both chains at Orivon's and refuses a change to them, so the page, which keeps its servers in its own storage, is lent a text naming those chains as host values (`lendHostValues`, read at each ask) and leaves them to Orivon's servers. A process that holds nothing lends nothing.
+
+`report-section.ts` is the package's section of the bug report (`../../../main/diagnostics/package-sections.ts`), registered under the package's name when core lends the package its settings: `logReads`, how the reads of logs over a range of blocks ended on Ethereum and on Gnosis Chain (answered, checked in pieces, refused in the three words that ask for a smaller range, failed), as counts. The package's page tells this side of each read as it ends (`../integration/log-read-report.ts`, through the door the host is lent with `lendHostReport`), and a test build's stand-in node, which answers in the page's place, notes its reads through the same counter, so a spec reads the same counts either way. A test network's reads are not counted, and nothing a read asked (an address, a topic, a range) is kept.
 
 Nothing is sealed: the offered text holds server addresses that the settings file already keeps in plain text, and the offer is answered only to the host page's own same-origin fetch. The settings stay in the settings schema as long as this carry reads them; `web3.lightClient` stays as long as a core reader gates on it.

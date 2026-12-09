@@ -36,7 +36,7 @@ export interface SwarmNodePageDeps {
   readonly secret?: NodeSecret
   /** The node's wallet address, once its keystore is known: the broadcast gate checks who signed against it. */
   readonly wallet?: () => string | undefined
-  /** Reads the node's own API for its peers; the page's `fetch` by default. */
+  /** Reads the node's own API for its peers, every `pollEveryMs`. None: the node is not watched, and its state is `starting` until it ends. */
   readonly fetcher?: Fetcher
   readonly onState?: (state: LocalNodeState) => void
   /** Every line the node writes, as it writes it. */
@@ -118,13 +118,9 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
   onLine(`compiled the component in ${String(Math.round(loaded.compileMs))} ms`)
 
   let stopped = false
-  const watching = watchReadiness({
-    base: `http://127.0.0.1:${String(port)}`,
-    fetcher: deps.fetcher ?? (async (url, signal) => await fetch(url, { signal })),
-    post,
-    logPeers: () => logPeers,
-    everyMs: deps.pollEveryMs ?? 1_000
-  })
+  const watching = deps.fetcher === undefined
+    ? undefined
+    : watchReadiness({ base: `http://127.0.0.1:${String(port)}`, fetcher: deps.fetcher, post, logPeers: () => logPeers, everyMs: deps.pollEveryMs ?? 1_000 })
   const finished = loaded.run().then(
     (code) => {
       if (!stopped) tell({ state: 'failed', reason: `the node stopped with exit code ${String(code)}${tail.length > 0 ? `: ${tail.slice(-3).join(' | ')}` : ''}` })
@@ -141,7 +137,7 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
     chain,
     stop: async () => {
       stopped = true
-      watching()
+      watching?.()
       chain.stop()
       await sockets.stop()
       await deps.files.flush()

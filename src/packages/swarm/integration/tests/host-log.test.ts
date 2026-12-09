@@ -8,6 +8,14 @@ import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import { SWARM_ENDPOINT } from '../declaration.js'
 import { pageStorage } from '../../reader/tests/page-storage.test-helpers.js'
 
+// The node is reached over a connection the browser lends the page, never by the page's `fetch`: the test serves the connection's answers from the fake node.
+const served = vi.hoisted(() => ({ serve: undefined as undefined | ((url: string, init: { readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>), opened: 0 }))
+vi.mock('../tcp-fetch.js', () => ({
+  createTcpFetch: () => async (url: string, init: never) => {
+    served.opened += 1
+    return await served.serve!(url, init)
+  }
+}))
 vi.mock('../lifecycle.js', () => ({ createNodeLifecycle: () => ({ ensure: async () => undefined, touch: () => {} }) }))
 vi.mock('../node-page.js', () => ({ keptInStorage: () => false, startSwarmNode: async () => { throw new Error('the node is not run here') } }))
 vi.mock('../../node/import-offered.js', () => ({
@@ -36,7 +44,9 @@ describe('the Swarm node page reading for a site', () => {
     const refusal = (reason: string): Error => new Error(reason)
     const surface = { net: {}, secrets: {}, condition: () => {}, refusal, unavailable: refusal, use: async () => null, provide: (code: string, functions: { get: Get }) => { provided.set(code, functions) }, onForget: () => {} }
     vi.stubGlobal('window', { orivonIntegration: surface, localStorage: pageStorage() })
-    vi.stubGlobal('fetch', fakeSwarm(chunks).fetch)
+    served.serve = fakeSwarm(chunks).fetch
+    const pageFetch = vi.fn(async () => { throw new Error('the page\'s own fetch is kept from its node') })
+    vi.stubGlobal('fetch', pageFetch)
     const lines: string[] = []
     vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { lines.push(String(line)) })
 
@@ -47,6 +57,8 @@ describe('the Swarm node page reading for a site', () => {
     const bytes = await get!(context, root, 'big.js')
 
     expect(bytes).toHaveLength(BIG_FILE_BYTES)
+    expect(served.opened).toBeGreaterThan(0)
+    expect(pageFetch).not.toHaveBeenCalled()
     expect(lines.filter((line) => line.startsWith('swarm: a site mounted in '))).toHaveLength(1)
     expect(lines.filter((line) => new RegExp(`^swarm: a file read, ${String(BIG_FILE_BYTES)} bytes in \\d+ ms`).test(line))).toHaveLength(1)
     expect(lines.filter((line) => line.includes(root) || line.includes('space-one') || line.includes(SWARM_ENDPOINT))).toEqual([])
