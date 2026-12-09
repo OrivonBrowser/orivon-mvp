@@ -5,8 +5,8 @@
 // gives after that is neither passed on nor logged as signed, and the same signature given in time is the page's answer. An Account that is slow to
 // answer its first list of accounts is offered in the question a site's first wallet call draws, as soon as the list comes in; so is one whose first
 // list failed, which the browser reads again while the question is open. The Ethereum calls of the dApp go through the fixture Ethereum Crypto of a site
-// (`test/apps/integrations/eth-crypto-fixture/`), installed and made the Ethereum Crypto before any site connects, so the signing of `window.ethereum` is built, read and finished
-// by an installed Crypto and not by the one the build carries.
+// (`test/apps/integrations/eth-crypto-fixture/`) and its Nostr calls through the fixture Nostr Crypto of another (`test/apps/integrations/crypto-fixture/`), each installed and made the
+// Crypto of its code before any site connects, so the signing of `window.ethereum` and of `window.nostr` is built, read and finished by an installed Crypto and not by the one the build carries.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-waits.test.ts
 import { mkdirSync } from 'node:fs'
@@ -26,6 +26,7 @@ import { ethNodeOrigin, installEthNode } from './eth-node-support.js'
 import { allowOnThisSite, refused, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { lifetimeOf } from './lifetime-support.js'
+import { NOSTR_CRYPTO_READ_BY, installNostrCrypto, nostrCryptoState } from './nostr-crypto-support.js'
 import { DECLINED, EVENT, nostr } from './nostr-support.js'
 import type { Where } from './nostr-support.js'
 import { seam } from './channel-support.js'
@@ -47,12 +48,13 @@ let chrome: Page
 
 beforeAll(async () => {
   // The page connects to window.ethereum, which needs a node of Ethereum to read the chain from: the site of one that is a page is installed and put first.
-  run = await launchAccountRig({ late: true, ethCrypto: true, ethNode: true })
+  run = await launchAccountRig({ late: true, ethCrypto: true, ethNode: true, nostrCrypto: true })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
   await installEthNode(app, ethNodeOrigin(run.rig, ETH_NODE_SITE))
   await installEthCrypto(app, chrome)
+  await installNostrCrypto(app, chrome)
 }, 180_000)
 
 afterAll(async () => {
@@ -152,8 +154,11 @@ it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the sign
     if (handle === null) throw new Error('the page was given no handle')
     return await handle['signEvent']?.(given) as { pubkey: string, id: string, sig: string }
   }, 'NOSTR_0_1', ['public-key', 'sign'], event)
+  const finishedBefore = (await nostrCryptoState(app)).calls.finish
   const sheet = await waitConfirm(app)
-  expect((await readConfirm(sheet)).payloadRows.join(' ')).toContain('signed by an Account that takes its time')
+  const shown = await readConfirm(sheet)
+  expect(shown.payloadRows.join(' ')).toContain('signed by an Account that takes its time')
+  expect(shown.readBy, 'the sheet names the installed Crypto that read the event').toMatch(NOSTR_CRYPTO_READ_BY)
   await pressConfirm(sheet)
   expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).asked.length === 1, 30_000), 'the Account was never asked').toBe(true)
   const asked = Date.now()
@@ -170,6 +175,7 @@ it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the sign
   if (!signed.ok) throw new Error(`the page was refused: ${signed.code}`)
   expect(signed.value.pubkey).toBe(key)
   expect(verifies(signed.value.sig, signed.value.id, signed.value.pubkey)).toBe(true)
+  expect((await nostrCryptoState(app)).calls.finish, 'the installed Crypto built the answer the page was given').toBe(finishedBefore + 1)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
   expect(await lifetimeOf(app, KEYS_PRINCIPAL)).not.toHaveProperty('failing')
   expect((await accountState(app, KEYS_PRINCIPAL)).cancelled).toEqual([])
@@ -190,9 +196,11 @@ it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEven
   const askedBefore = await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event')
   const toldBefore = await countOf(KEYS_PRINCIPAL, 'cancelled', 'nostr-event')
   const logged = (await signingLog(app)).length
+  const finishedBefore = (await nostrCryptoState(app)).calls.finish
   const signing = nostr(where, 'signEvent', EVENT)
   await allowWith(KEYS_SITE)
   const sheet = await waitConfirm(app)
+  expect((await readConfirm(sheet)).readBy, 'the sheet names the installed Crypto that read the event').toMatch(NOSTR_CRYPTO_READ_BY)
   await pressConfirm(sheet)
   expect(await waitFor(async () => await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event') === askedBefore + 1, 30_000), 'the Account was never asked').toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
@@ -206,6 +214,7 @@ it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEven
   expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).operations.length === operations + 1, 20_000), 'the Account did not sign after the call was over').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(await loggedSince(logged), 'a signature that came after Cancel was logged as signed').toEqual(['rejected'])
+  expect((await nostrCryptoState(app)).calls.finish, 'the installed Crypto was asked to finish an answer that came after Cancel').toBe(finishedBefore)
   expect(await lifetimeOf(app, KEYS_PRINCIPAL)).not.toHaveProperty('failing')
   expect(await questionGone(app) && await confirmGone(app)).toBe(true)
   await misbehave(app, KEYS_PRINCIPAL, { holdMs: 0 })

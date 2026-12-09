@@ -1,7 +1,8 @@
-// What the specs of `window.nostr` and `orivon.id.requestIdentity` share: a shell launched on the published BIP-39 test phrase, pages on their own origin that record what
-// they find on `window` before their first script, the ordinary code question answered the way a person who wants the site to use the wallet answers it, and the identity
-// handle a page keeps.
+// What the specs of `window.nostr` and `orivon.id.requestIdentity` share: a shell launched on the published BIP-39 test phrase, or on the fixture Account and the fixture Nostr Crypto
+// (`fixtures`), pages on their own origin that record what they find on `window` before their first script, the ordinary code question answered the way a person who wants the site to
+// use the wallet answers it, and the identity handle a page keeps.
 import type { ElectronApplication, Page } from 'playwright'
+import { expect } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, visit } from '../support/qa-helpers.js'
@@ -9,8 +10,10 @@ import { stubNativeDialogs } from '../support/question-support.js'
 import type { readQuestion } from '../support/question-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { allowOnThisSite } from './ethereum-support.js'
+import { installNostrCrypto } from './nostr-crypto-support.js'
 import { nostr } from './nostr-support.js'
 import type { Reply, Where } from './nostr-support.js'
+import { KEYS_ORIGIN, installFrom, launchAccountRig } from './third-party-account-support.js'
 import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -32,6 +35,12 @@ window.__first = {
 }
 `
 
+interface LaunchedShell {
+  readonly app: ElectronApplication
+  readonly chrome: Page
+  readonly close: () => Promise<void>
+}
+
 export interface NostrRig {
   readonly app: ElectronApplication
   readonly chrome: Page
@@ -44,11 +53,14 @@ export interface NostrRig {
   readonly close: () => Promise<void>
 }
 
-/** Launches the shell the specs of `window.nostr` run in: the Account holds the published test phrase, and native dialogs are recorded. */
-export async function launchNostrRig (): Promise<NostrRig> {
-  const launched = await launchShell({ args: [NAMED_HOST_RULES], env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
+/**
+ * Launches the shell the specs of `window.nostr` run in, and native dialogs are recorded. The Account holds the published test phrase and the pages are served under a name; with `fixtures`
+ * the built-in Account holds no account, the only Account is the fixture Account of `test/apps/integrations/test-account/`, the Crypto that answers Nostr is the fixture Crypto of
+ * `test/apps/integrations/crypto-fixture/`, both installed before any site connects, and the pages are served from a loopback address.
+ */
+export async function launchNostrRig (options: { readonly fixtures?: boolean } = {}): Promise<NostrRig> {
+  const launched = options.fixtures === true ? await launchFixtureShell() : await launchBuiltInShell()
   const { app, chrome } = launched
-  await stubNativeDialogs(app)
   const servers: AppServer[] = []
   const dapp = async (id?: string): Promise<Where> => {
     const raw = await startAppServer({
@@ -57,7 +69,7 @@ export async function launchNostrRig (): Promise<NostrRig> {
       '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' }
     })
     servers.push(raw)
-    const server = underName(raw)
+    const server = options.fixtures === true ? raw : underName(raw)
     if (id !== undefined) await registerBareSite(app, server.origin, id)
     return { server, view: await visit(app, chrome, `${server.origin}/`) }
   }
@@ -72,10 +84,32 @@ export async function launchNostrRig (): Promise<NostrRig> {
     connect,
     track: (server) => { servers.push(server) },
     close: async () => {
-      await closeElectron(app).catch(() => {})
+      await launched.close()
       await Promise.all(servers.map(async (server) => { await server.close() }))
     }
   }
+}
+
+/** The shell whose Account holds the published test phrase, and whose pages are served under a name, with native dialogs recorded. */
+async function launchBuiltInShell (): Promise<LaunchedShell> {
+  const launched = await launchShell({ args: [NAMED_HOST_RULES], env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
+  await stubNativeDialogs(launched.app)
+  return { app: launched.app, chrome: launched.chrome, close: async () => { await closeElectron(launched.app).catch(() => {}) } }
+}
+
+/** The shell of the fixture wallet, with native dialogs recorded: the fixture Account and the fixture Nostr Crypto installed, the Crypto made the one that answers Nostr, and no account in the built-in Account. */
+async function launchFixtureShell (): Promise<LaunchedShell> {
+  const run = await launchAccountRig({ nostrCrypto: true, noBuildAccount: true })
+  try {
+    await stubNativeDialogs(run.app)
+    const installed = await installFrom(run.app, KEYS_ORIGIN, ['keys'])
+    expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+    await installNostrCrypto(run.app, run.chrome)
+  } catch (error) {
+    await run.close().catch(() => {})
+    throw error
+  }
+  return { app: run.app, chrome: run.chrome, close: async () => { await run.close().catch(() => {}) } }
 }
 
 /** The page's `orivon.id.requestIdentity`, and what it does afterwards, on a handle it keeps. */
