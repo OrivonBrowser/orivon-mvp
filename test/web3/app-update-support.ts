@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { waitForAddressBarStable, shellWindowCount, shownOnIpfs } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
@@ -50,6 +50,27 @@ export const tunnelNamesOf = (rig: Rig): ReturnType<typeof tunnelGatewayNames> =
 /** What a fixture name resolver answers for a name that opens the page the rig serves at `root`: the owner's default record, which names that content. */
 export const pageAnswer = (root: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${root}` } })
 
+/** The address the bar shows for `url` once a page the rig serves has loaded: the name, under the scheme the rig's content is read by. */
+export const shownOnRig = (url: string): string => shownOnIpfs(url)
+
+/** How many block reads the rig's content store has answered, whoever made them. */
+export const blockReadsOf = (rig: Rig): number => rig.gateway.requests.filter((request) => request.endsWith('?format=raw')).length
+
+/**
+ * What a launch's `env` adds so the reads the shell makes itself, not through a tunnel, reach the content store of `rig`, not the one of the rig the phase is launched on. A spec that tells a tunnelled read from
+ * a direct one starts a second rig for the direct reads and reads its request log: a log that stays empty says no read skipped the tunnel.
+ */
+export const directReadsGoTo = (rig: Rig): Record<string, string> => ipfsGatewayEnv(rig.gateway)
+
+/**
+ * The launch environment of a shell started apart from `launchPhase` (an inspector on its main process, nothing driving its pages): `names` (name -> site of the rig) as the names the verifier answers, the rig's content store as
+ * the one the shell reads, and the rig's DNS answers.
+ */
+export function rigLaunchEnv (rig: Rig, names: Record<string, string>): Record<string, string> {
+  const fixtures = Object.fromEntries(Object.entries(names).map(([name, site]) => [name, `ipfs://${rig.gateway.roots[site]!}`]))
+  return { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query` }
+}
+
 /** Every phase launched against a rig and still running: a spec that fails mid-phase never reaches its own close, and a phase left running fails the next spec's survivor check. */
 const launched = new WeakMap<Rig, ElectronApplication[]>()
 
@@ -68,11 +89,11 @@ async function listen (server: Server): Promise<number> {
  * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
  * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it. `tls` serves the gateway over HTTPS with that certificate,
- * for a spec whose gateway the host reaches by a name.
+ * for a spec whose gateway the host reaches by a name. `paced` makes the content store slow: each block answer waits `blockDelayMs`, or every answer shares a link of `linkBytesPerSecond`.
  */
-export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }, paced: { blockDelayMs?: number, linkBytesPerSecond?: number } = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
-  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
+  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }), ...paced })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
