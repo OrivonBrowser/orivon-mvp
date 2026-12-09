@@ -5,9 +5,6 @@ import { Node, installDocument } from '../../integrations/tests/fake-dom.js'
 import type { Phase, PackageGuiState } from '../state.js'
 import { PackageGuiView } from '../view.js'
 
-// The built-in modules draw sections the package page does not need for its header: the view is read with none mounted.
-vi.mock('../builtin.js', () => ({ drawsPageBeside: () => false, moduleFor: () => undefined, mountModule: () => () => {} }))
-
 beforeEach(() => {
   installDocument()
   vi.stubGlobal('window', { addEventListener: () => {} })

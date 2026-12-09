@@ -56,7 +56,6 @@ import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
-import type { InternalPageId } from './internal-pages.js'
 import { registerSwarmPackage } from '../../packages/swarm/main/index.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -159,8 +158,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
   const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
   const health = ctx.integrationHealth
+  // The Swarm package's browser side: it lends its node's page what it needs and takes what the page reports. The package's own page asks the node's page, not the browser.
+  registerSwarmPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData'), broker: () => ctx.broker, integrations })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
-  const publishToPages = (topic: string, payload: unknown, pages: readonly InternalPageId[]): void => { services.internalPages.publish(topic, payload, pages) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
   const integrationMarks = integrationMarkFacts(startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged), services.scoreMarks.lookup)
   services.scoreMarks.onChange(integrationsChanged)
@@ -386,7 +386,6 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView
     }),
-    ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages, folder: app.getPath('userData'), broker: () => ctx.broker, integrations }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({

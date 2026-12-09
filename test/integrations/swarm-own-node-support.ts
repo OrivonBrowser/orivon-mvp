@@ -10,7 +10,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { keccak_256 as keccak } from '@noble/hashes/sha3.js'
 import { bytesToHex } from 'viem'
 import { buildFeedManifest, buildSite } from '../apps/swarm-gateway/encode.mjs'
-import { openPackagePage } from '../support/package-gui-support.js'
+import { openSwarmPage } from '../../src/packages/swarm/e2e/swarm-node-page.test-helpers.js'
 import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { ListedBatch, Recorded } from './swarm-publish-support.js'
 import { ROOMY } from './swarm-publish-support.js'
@@ -152,9 +152,9 @@ export async function startImpostor (): Promise<Impostor> {
 const ROW_DRAWN_MS = 60_000
 const ROW_TRY_MS = 5_000
 
-/** Opens the Swarm package page and waits until the row of the node the person named is drawn, opening the page again while the Swarm node's page has not reported yet. */
+/** Opens the Swarm package's own page, drawn over its package page, and waits until the row of the node the person named is drawn, opening the page again while the Swarm node's page has not reported yet. */
 export async function openOwnNodeRow (shell: ElectronApplication, chrome: Page): Promise<Page> {
-  const settings = await openPackagePage(shell, chrome, 'orivon.swarm')
+  const settings = await openSwarmPage(shell, chrome)
   for (let waited = 0; ; waited += ROW_TRY_MS) {
     try {
       await settings.waitForSelector('#own-node-state', { timeout: ROW_TRY_MS })

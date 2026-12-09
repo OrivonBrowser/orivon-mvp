@@ -4,9 +4,11 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { launchElectron } from '../../../../test/support/launch-electron.mjs'
+import { openDrawnPackagePage } from '../../../../test/support/package-gui-support.js'
 import { waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { SWARM_API_PORT, SWARM_NODE_ENTRY } from '../integration/declaration.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { SWARM_API_PORT, SWARM_GUI, SWARM_NODE_ENTRY } from '../integration/declaration.js'
 import { SWARM_PACKET } from '../listing.js'
 import { peerCountOf } from '../node/readiness.js'
 
@@ -15,6 +17,14 @@ export const NODE_API = `http://127.0.0.1:${String(SWARM_API_PORT)}`
 
 /** The manifest chunk of a published Swarm site: the chunk the live specs ask the network for, and the address that makes the browser start its node. */
 export const CHUNK = '03b80b08353b288c08b161fcf0e904eff3001c88006bcc7087290929197eb69f'
+
+/** The package's own page, which the Swarm node's declaration draws over the package page of `orivon.swarm`. */
+export const SWARM_GUI_URL = `${originOf(SWARM_PACKET)}/${SWARM_GUI}`
+
+/** Opens the package page of the Swarm package and returns its own page, drawn: the storage, the uploads and the node of the person's own. */
+export async function openSwarmPage (app: ElectronApplication, chrome: Page): Promise<Page> {
+  return await openDrawnPackagePage(app, chrome, 'orivon.swarm', SWARM_GUI_URL)
+}
 
 /** The address the node's page is served at. */
 const NODE_PAGE_URL = `https://${SWARM_PACKET.address}/${SWARM_NODE_ENTRY}`

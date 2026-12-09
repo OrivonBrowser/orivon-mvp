@@ -3,7 +3,8 @@
 import type { PacketContent } from '../../main/shipped-bundle/packet.js'
 import nodeManifest from '../../../resources/swarm-node/swarm-node.json'
 import { SWARM_GUI, SWARM_ICON, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_READER_ENTRY, SWARM_READER_SCRIPT_PATH, swarmManifest } from './integration/declaration.js'
-import { SWARM_GUI_PAGE } from './gui.js'
+import { SWARM_GUI_PAGE } from './gui/page.js'
+import { SWARM_GUI_SCRIPT_PATH } from './gui/paths.js'
 import { SWARM_NODE_PAGE, SWARM_READER_PAGE } from './integration/pages.js'
 import icon from './icon.png?inline'
 
@@ -24,6 +25,6 @@ function nodeFiles (): Record<string, Uint8Array> {
 
 export const packet: PacketContent = {
   get pages () { return { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, [`/${SWARM_READER_ENTRY}`]: SWARM_READER_PAGE, [`/${SWARM_GUI}`]: SWARM_GUI_PAGE, [`/${SWARM_ICON}`]: bytesOfDataUrl(icon), ...nodeFiles() } },
-  scripts: { [SWARM_NODE_SCRIPT_PATH]: 'src/packages/swarm/integration/host.ts', [SWARM_READER_SCRIPT_PATH]: 'src/packages/swarm/reader/host.ts' },
+  scripts: { [SWARM_NODE_SCRIPT_PATH]: 'src/packages/swarm/integration/host.ts', [SWARM_READER_SCRIPT_PATH]: 'src/packages/swarm/reader/host.ts', [SWARM_GUI_SCRIPT_PATH]: 'src/packages/swarm/gui/gui.ts' },
   manifest: swarmManifest
 }

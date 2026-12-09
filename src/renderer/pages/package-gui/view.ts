@@ -1,5 +1,5 @@
-// The package page's surface: a thin header that always names the package and where it comes from, and a body for the one state the package is in: its module (a package the build carries; the one with a page of
-// its own has that page above its module), its own page (an installed package with a GUI), a line that it has none, or the catalogue's cards when it is not installed. The package's own page is not drawn here: main lays it over the body's place, which this reports.
+// The package page's surface: a thin header that always names the package and where it comes from, and a body for the one state the package is in: its own page (an installed package with a GUI), a line that it has
+// none, or the catalogue's cards when it is not installed. The package's own page is not drawn here: main lays it over the body's place, which this reports.
 import type { OrivonInternal } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { badgeCheckIcon } from '../shared/integration-icons.js'
@@ -7,7 +7,6 @@ import { serviceIcon } from '../shared/service-icon.js'
 import { letterTile } from '../shared/letter-tile.js'
 import { isUnpackedCard, markOf, originWords } from '../integrations/package-model.js'
 import type { PackageCandidate, PackageCard } from '../integrations/types.js'
-import { drawsPageBeside, moduleFor, mountModule } from './builtin.js'
 import type { PackageGuiState } from './state.js'
 
 const VERIFIED_WORDS = 'Verified: the name is this site\'s own.'
@@ -19,8 +18,6 @@ export class PackageGuiView {
   private readonly body = h('main', { className: 'gui-body' })
   /** Where the package's own page is drawn: kept across redraws, so main hears of a move and not of a rebuild. */
   private readonly slot = h('div', { className: 'gui-slot', id: 'gui-slot' })
-  private stopModule: (() => void) | undefined
-  private drawnModule: string | undefined
   private watching: ResizeObserver | undefined
 
   constructor (private readonly state: PackageGuiState, private readonly bridge: OrivonInternal) {}
@@ -37,14 +34,6 @@ export class PackageGuiView {
     const card = phase.kind === 'installed' ? phase.card : undefined
     document.title = card === undefined ? this.state.name : `${card.title} · ${this.state.name}`
     replaceChildren(this.head, this.header(card, phase.kind === 'installed' ? phase.icons : {}))
-    const wantsModule = moduleFor(card)
-    if (wantsModule === undefined) this.unmountModule()
-    if (wantsModule !== undefined) {
-      if (this.drawnModule !== wantsModule) this.showModule(wantsModule)
-      // Why the package's own page is not drawn, under the module that has one.
-      if (drawsPageBeside(wantsModule)) this.slot.textContent = this.state.notDrawn ?? ''
-      return
-    }
     this.body.className = 'gui-body'
     if (phase.kind === 'loading') replaceChildren(this.body)
     else if (phase.kind === 'unavailable') replaceChildren(this.body, this.message('The browser cannot read its packages right now.'))
@@ -106,27 +95,6 @@ export class PackageGuiView {
       candidate.installable
         ? h('button', { className: 'btn primary', type: 'button', textContent: state.installing === candidate.address ? 'Installing...' : 'Install', disabled: state.installing !== undefined, onclick: () => { void state.install(candidate) } })
         : h('span', { className: 'gui-card-cannot', textContent: 'Cannot be added from here' }))
-  }
-
-  private showModule (name: string): void {
-    this.unmountModule()
-    const beside = drawsPageBeside(name)
-    this.body.className = beside ? 'gui-body gui-module gui-split' : 'gui-body gui-module'
-    const host = h('div', { className: 'gui-module-host' })
-    // A module whose package has a page of its own as well: the page's place above, the module's sections scrolling under it.
-    if (beside) {
-      this.slot.textContent = this.state.notDrawn ?? ''
-      replaceChildren(this.body, this.slot, host)
-      this.watchSlot()
-    } else replaceChildren(this.body, host)
-    this.drawnModule = name
-    this.stopModule = mountModule(host, this.bridge, name)
-  }
-
-  private unmountModule (): void {
-    this.stopModule?.()
-    this.stopModule = undefined
-    this.drawnModule = undefined
   }
 
   /** The body is the place the package's own page is drawn; its words (why it is not drawn) are in it, under the page. */

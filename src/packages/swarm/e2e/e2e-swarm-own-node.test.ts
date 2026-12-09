@@ -20,14 +20,13 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
 import { findViewShowing, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { World } from '../../../../test/integrations/swarm-publish-support.js'
 import { choose, nameNode, nameNodeAsking, openOwnNodeRow, OWN_BATCH, OWN_TOKEN, startImpostor, startOwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
 import type { Impostor, OwnBee } from '../../../../test/integrations/swarm-own-node-support.js'
-import { inNodePage } from './swarm-node-page.test-helpers.js'
+import { inNodePage, openSwarmPage } from './swarm-node-page.test-helpers.js'
 
 const FEEDS = 'SWARM_0_2'
 const UPLOADS = 'SWARM_0_4'
@@ -240,7 +239,7 @@ it('[app:swarm-own-node-publishes] uploads a staged folder through the node the 
   expect(uploaded.ownNode.readBacks).toMatchObject({ verified: 1 })
 
   // The Swarm package page says it went through their node, with no reference or content id.
-  const listing = await openPackagePage(app, chrome, 'orivon.swarm')
+  const listing = await openSwarmPage(app, chrome)
   await listing.waitForSelector('#storage-uploads li')
   const row = await textOf(listing, '#storage-uploads')
   expect(row).toMatch(/Published to Swarm through your own node/)
@@ -316,7 +315,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   expect(world.node.posts('/bzz')).toHaveLength(1)
 
   // The folder the node got wrong is not listed as published, and no reference of the node's is shown.
-  const listing = await openPackagePage(app, chrome, 'orivon.swarm')
+  const listing = await openSwarmPage(app, chrome)
   await listing.waitForSelector('#storage-uploads li')
   const rows = await listing.locator('#storage-uploads li').allTextContents()
   // The two folders of the test before, one through the person's node and one through the browser's, are the only ones listed as published.

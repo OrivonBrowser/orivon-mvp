@@ -7,7 +7,7 @@ export const SWARM_APP_ID = `orivon.${SWARM_PACKAGE}`
 export const SWARM_APP_NAME = 'Swarm'
 /** The one line the package's card and Info page say of it: the manifest's `package.summary`. */
 export const SWARM_SUMMARY = 'Reads and publishes sites on Swarm, onto storage its node already holds or through a node of your own.'
-/** The package's own page, a file of the packet (`../gui.ts`): the manifest's `package.gui`. */
+/** The package's own page, a file of the packet (`../gui/page.ts`): the manifest's `package.gui`. The node's declaration draws it (`package.guiHost`). */
 export const SWARM_GUI = 'gui.html'
 export const SWARM_VERSION = '1.0.0'
 
@@ -111,7 +111,7 @@ export function swarmManifest (paths: readonly string[]): string {
     entry: SWARM_NODE_ENTRY,
     assets: paths.filter((path) => path !== SWARM_NODE_ENTRY),
     capabilities: {},
-    package: { summary: SWARM_SUMMARY, gui: SWARM_GUI },
+    package: { summary: SWARM_SUMMARY, gui: SWARM_GUI, guiHost: SWARM_NODE_ID },
     integrations: [SWARM_NODE_DECLARATION, SWARM_PROTOCOL_DECLARATION]
   }, null, 2)
 }

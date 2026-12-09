@@ -19,7 +19,7 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { skewFixtureNodeClock } from '../../../../test/support/swarm-fixture.js'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { openSwarmPage } from './swarm-node-page.test-helpers.js'
 import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
@@ -213,7 +213,7 @@ it('[app:swarm-code-upload-outlives-the-call] keeps an upload going while the no
   const release = node.hold()
   const pending = callAnswering(site, view, 'upload', [long.id], 'Allow', UPLOADS)
   expect(await waitFor(() => node.posts('/bzz').length === settled + 2, 15_000)).toBe(true)
-  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
+  const settings = await openSwarmPage(app, chrome)
   await settings.waitForSelector('#storage-uploads li')
   await settings.waitForFunction(() => /Uploading/.test(document.querySelector('#storage-uploads li')?.textContent ?? ''))
   expect(await callOnce(site, view, 'uploadStatus', [long.id], UPLOADS)).toEqual({ ok: true, value: { verdict: 'uploading', state: 'sending' } })

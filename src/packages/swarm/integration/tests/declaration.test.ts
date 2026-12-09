@@ -7,7 +7,7 @@ import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalle
 import { packet } from '../../packet.js'
 import { SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
-import { SWARM_GUI_PAGE } from '../../gui.js'
+import { SWARM_GUI_PAGE } from '../../gui/page.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -24,8 +24,8 @@ describe('the Swarm package\'s declaration', () => {
     if (!read.ok) throw new Error(read.reason)
     expect(read.manifest.id).toBe('orivon.swarm')
     expect(read.manifest.integrations?.map((each) => each.id)).toEqual(['swarm-node', 'swarm'])
-    // The card of the package on the shelf is drawn from this block alone, and the page it names is a file the manifest lists.
-    expect(read.manifest.package).toEqual({ summary: SWARM_SUMMARY, gui: SWARM_GUI })
+    // The card of the package on the shelf is drawn from this block alone, and the page it names is a file the manifest lists, drawn in the session of the node's declaration.
+    expect(read.manifest.package).toEqual({ summary: SWARM_SUMMARY, gui: SWARM_GUI, guiHost: 'swarm-node' })
     expect(read.manifest.assets).toContain(SWARM_GUI)
     expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3', 'SWARM_0_4'] })
     expect(SWARM_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['GNOSIS_NET_0_1'])

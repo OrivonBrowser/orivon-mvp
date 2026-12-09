@@ -19,7 +19,7 @@ import { captureState, checkState, prepareWindow, SCHEMES } from '../../../../te
 import type { Check, Rect, StateSpec } from '../../../../test/support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { openSwarmPage } from './swarm-node-page.test-helpers.js'
 import { skewFixtureNodeClock } from '../../../../test/support/swarm-fixture.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -98,11 +98,11 @@ for (const scheme of SCHEMES) {
 
         // The upload under way, then the same upload waiting for credit, then done.
         const siteTab = (await activeTabInfo(chrome)).activeId as string
-        const settings = await openPackagePage(app, chrome, 'orivon.swarm')
+        const settings = await openSwarmPage(app, chrome)
         await settings.waitForSelector('#storage-uploads li')
         await rest(settings)
         await state(check, app, `swarm-publish-uploading-${scheme}`, {
-          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and the words "From swarm.orivon.eth", and the buttons "Info" and "Integrations" at its right), scrolled so the new row is in the middle of the window. Under "Your storage" and its help, "The Swarm node is running.", "Peers: 8" and a "Check again" button, then one card, "Ready to upload to." in the positive colour above "Holds about 8.3 GB. 0% of its fullest part used. 30 days left."; a row "Publishing to Swarm" follows with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by "A folder" in the muted colour (the page reports no site) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. The row "Publish through a node of your own" follows. Nothing overlaps or is cut off.',
+          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and the words "From swarm.orivon.eth", and the buttons "Info" and "Integrations" at its right), scrolled so the new row is in the middle of the window. Under "Your storage" and its help, "The Swarm node is running." and a "Check again" button, then one card, "Ready to upload to." in the positive colour above "Holds about 8.3 GB. 0% of its fullest part used. 30 days left."; a row "Publishing to Swarm" follows with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by "A folder" in the muted colour (the page reports no site) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. The row "Publish through a node of your own" follows. Nothing overlaps or is cut off.',
           action: 'Pressed Allow on the sheet; the stand-in node holds its answer to the upload; opened the Swarm package page.'
         })
 

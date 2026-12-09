@@ -8,7 +8,6 @@ import { onArmEnded } from '../shared/armed.js'
 import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
 import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
-import { packageRowSections } from './package-rows.js'
 import { pathFor, placeFor, rowFromHash, sectionFor } from './router.js'
 import { renderRow } from './rows.js'
 import { helpOf, searchRows } from './search.js'
@@ -68,7 +67,7 @@ function renderSectionBody (section: Section): HTMLElement {
 }
 
 function renderSearchBody (query: string): HTMLElement {
-  const hits = searchRows([...sections, ...packageRowSections()], query, isShown, state)
+  const hits = searchRows(sections, query, isShown, state)
   if (hits.length === 0) return h('p', { className: 'empty', textContent: `Nothing in Settings matches "${query}".` })
   return h('section', { className: 'section' },
     h('h2', { textContent: `${String(hits.length)} ${hits.length === 1 ? 'result' : 'results'}` }),
