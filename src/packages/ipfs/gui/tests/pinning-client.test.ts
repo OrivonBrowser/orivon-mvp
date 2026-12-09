@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createPinningClient, PINNING_USE_CODE } from '../pinning-client.js'
 import type { PinningAnswer, PinningHandle } from '../pinning-client.js'
-import { PINNING_NOT_ALLOWED, PINNING_SILENT } from '../words.js'
+import { PINNING_NOT_ALLOWED, PINNING_NOT_USED, PINNING_SILENT } from '../words.js'
 
 const VIEW = { set: true, host: 'api.pinata.cloud', persistent: true }
 const NOT_SET = { set: false, persistent: false }
@@ -43,6 +43,16 @@ describe('the package page setting the pinning service up', () => {
       expect(await client.connect('https://a.example/psa', '', 't')).toEqual({ ok: false, field: 'service', reason: PINNING_NOT_ALLOWED })
       expect(await client.forget()).toEqual({ ok: false, field: 'service', reason: PINNING_NOT_ALLOWED })
     }
+  })
+
+  it('says the version of the package does not use pinning when the browser refuses the use as `denied`, apart from a grant the person did not give', async () => {
+    const client = createPinningClient({ use: async () => await Promise.reject(Object.assign(new Error('this code is not one the integration declares'), { code: 'denied' })) })
+    expect(await client.view()).toEqual({ problem: PINNING_NOT_USED })
+    expect(await client.connect('https://a.example/psa', '', 't')).toEqual({ ok: false, field: 'service', reason: PINNING_NOT_USED })
+    expect(await client.forget()).toEqual({ ok: false, field: 'service', reason: PINNING_NOT_USED })
+    expect(PINNING_NOT_USED).not.toBe(PINNING_NOT_ALLOWED)
+    expect(PINNING_NOT_USED).toMatch(/Update the package/)
+    expect(PINNING_NOT_ALLOWED).toMatch(/Allow it/)
   })
 
   it('says the service could not be reached when a call fails, and carries no word of the call\'s own error or of the token', async () => {

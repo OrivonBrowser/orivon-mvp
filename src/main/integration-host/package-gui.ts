@@ -1,7 +1,7 @@
 // The page of an installed package, drawn under the package page's header: the integration's own page from the bundle its site pinned, in the sealed session of one of that site's hosts, as a view laid
 // over the tab that asked. The tab says only where its body is (`reportedRect`) and which package it is, and it is the tab's address that names the package: the page cannot ask for another's. The view is
 // kept inside the tab's area and stacked directly above the tab's page, so the question panel and the sheets, which sit above the pages, stay above it, and it goes off the window while the tab is not in front.
-// It ends when the tab navigates or closes, when the package stops holding that page, and when its own renderer dies. It has no preload and no more than the integration has: its grants are the integration's.
+// It ends when the tab navigates or closes, when the package stops holding that page, and when its own renderer dies. It has no preload unless its package names the declaration that draws it (below), and no more than the integration has: its grants are the integration's.
 // A package that names the declaration drawing its page (`PackageInfo.guiHost`) gives the page that declaration's `use` over a port only the page's preload holds (`package-gui-channel.ts`): the page's calls are the declaration's.
 // A package whose page is one of its dashboard integrations (`packageGuiOf`'s `dashboard`) is no view over the tab: it runs as its site, so the browser opens it as a tab of its own, in the session its
 // dashboard rows have, where it asks and the person answers as in any tab of a site.
@@ -58,6 +58,8 @@ export type PackageGuiReply =
   | { readonly ok: true, readonly view: number }
   /** `in-its-own-tab`: the page is a dashboard integration, which the browser opened as a tab and no view over this one draws. */
   | { readonly ok: false, readonly reason: GuiRefusal | 'failed' | 'stopped' | 'in-its-own-tab' }
+  /** `off`: no host started because the declaration that draws the page is turned off; `detail` is its name, as its manifest gives it, so the tab can say which to turn on. */
+  | { readonly ok: false, readonly reason: 'off', readonly detail: string }
 
 export interface PackageGuiHost {
   /** Shows the page of the package the owner's address names with its body at `rect` (the owner's own pixels), or moves it there. */
@@ -239,10 +241,11 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
         console.error('[orivon][integration-host] the page of a package did not open:', error)
       }
     }
+    const off = entry.live ? entry.page.hosts.find((host) => host.off) : undefined
     const reason = entry.live ? 'failed' : 'stopped'
     // A page that did not open leaves nothing held, so the next place the tab reports tries again.
     end(entry, false)
-    return { ok: false, reason }
+    return off === undefined ? { ok: false, reason } : { ok: false, reason: 'off', detail: off.name }
   }
 
   /** Hands the page the one end of its calling channel once its preload says the surface stands, and only while the page is the document the browser opened. */
@@ -259,7 +262,9 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
         end(entry, true)
       })
       if (connection === undefined) {
+        // The broker or the router is not up yet: the page is ended, so the tab says so and a reopening tries again, where its calls would wait out their longest deadline.
         port2.close()
+        end(entry, true)
         return
       }
       entry.connection = connection

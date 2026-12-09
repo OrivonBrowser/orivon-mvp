@@ -44,19 +44,26 @@ const page = (found: Found): PackageGuiPage => {
 describe('the page of an installed package', () => {
   it('is the file the package names, at the site\'s own origin, with the hosts that can draw it', async () => {
     const found = page(await ask({ rows: seeded(installed(node, 'BTC_NET_0_1')) }, NAME))
-    expect(found).toEqual({ origin: ORIGIN, url: `${ORIGIN}/gui/index.html`, hosts: [{ principal: integrationPrincipal(ORIGIN, 'node'), declarationId: 'node' }], calls: false })
+    expect(found).toEqual({ origin: ORIGIN, url: `${ORIGIN}/gui/index.html`, hosts: [{ principal: integrationPrincipal(ORIGIN, 'node'), declarationId: 'node', name: 'Seed node', off: false }], calls: false })
   })
 
   it('is drawn by the one declaration the package names, and calls what it uses', async () => {
     const rows = seeded(installed(node, 'BTC_NET_0_1'), installed(feed, 'XMR_0_1'))
     const found = page(await ask({ rows, records: [record('gui/index.html', ORIGIN, NAME, 'feed')] }, NAME))
-    expect(found.hosts).toEqual([{ principal: integrationPrincipal(ORIGIN, 'feed'), declarationId: 'feed' }])
+    expect(found.hosts).toEqual([{ principal: integrationPrincipal(ORIGIN, 'feed'), declarationId: 'feed', name: 'Feed', off: false }])
     expect(found.calls).toBe(true)
   })
 
   it('has no host when the declaration the package names is not installed, and does not fall back to another', async () => {
     const rows = seeded(installed(node, 'BTC_NET_0_1'))
     expect(await ask({ rows, records: [record('gui/index.html', ORIGIN, NAME, 'feed')] }, NAME)).toEqual({ refusal: 'no-host' })
+  })
+
+  it('keeps a host the person turned off, saying it is off and by which name it is known, so the tab can ask for it to be turned on', async () => {
+    const rows = seeded(installed(node, 'BTC_NET_0_1'), installed(feed, 'XMR_0_1')).map((row) => row.declaration?.id === 'node' ? { ...row, state: 'off' as const } : row)
+    const named = page(await ask({ rows, records: [record('gui/index.html', ORIGIN, NAME, 'node')] }, NAME))
+    expect(named.hosts).toEqual([{ principal: integrationPrincipal(ORIGIN, 'node'), declarationId: 'node', name: 'Seed node', off: true }])
+    expect(page(await ask({ rows }, NAME)).hosts.map((host) => host.off)).toEqual([true, false])
   })
 
   it('keeps the first host that starts, and no calls, for a package that names none', async () => {

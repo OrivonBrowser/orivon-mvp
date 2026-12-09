@@ -301,8 +301,8 @@ origin. Whether a name is unique across browsers is provisional, until a second 
 `Manifest.package` is `{ summary?, description?, picture?, gui?, guiHost?, homepage? }`, and at least one member when present. `summary` is
 one line of 120 characters at most; `description` is plain text of 4000 characters at most, line breaks allowed; `picture` and `gui`
 are paths in the bundle checked as `entry` is, the picture an image of 512 KiB at most vetted by its content as an integration's
-icon is, the `gui` an HTML page shown at `orivon://integrations/GUI/<name>`; `guiHost` is the `id` of one of the manifest's page integrations (not a dashboard) whose
-session draws the `gui` and whose `uses` the page may call, only beside `gui`; `homepage` is held to what `support.issues` is. A
+icon is, the `gui` an HTML page shown at `orivon://integrations/GUI/<name>`; `guiHost` is the `id` of one of the manifest's page integrations (not a dashboard, not an AI agent) whose
+session draws the `gui` and whose `uses` the page may call, only beside a `gui` that is no dashboard's page; a fresh manifest that names an id it does not declare, or one of a kind that cannot draw, is refused, and a name this build skipped or any name in a manifest an earlier build pinned leaves the member out alone; `homepage` is held to what `support.issues` is. A
 member of the block a build does not know is skipped, and an older Orivon ignores the whole field. A change to the block on an
 update asks nothing again.
 

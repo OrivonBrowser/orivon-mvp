@@ -3,7 +3,7 @@
 // token is in an argument of `connect` and nowhere else, never in the page's storage, a channel of its origin or a field after the call; the integration seals it with its own secret. No DOM: a test gives it a fake `use`.
 import type { PinningView } from '../pinning/pinning-connection.js'
 import type { SetupField, SetupOutcome } from '../pinning/pinning-setup.js'
-import { PINNING_NOT_ALLOWED, PINNING_SILENT } from './words.js'
+import { PINNING_NOT_ALLOWED, PINNING_NOT_USED, PINNING_SILENT } from './words.js'
 
 /** The code the pinning integration answers: its name is the packet's, and the node's declaration `uses` it. */
 export const PINNING_USE_CODE = 'PINNING_0_1'
@@ -33,16 +33,17 @@ export interface PinningClient {
 }
 
 export function createPinningClient (host: UseHost): PinningClient {
-  let held: Promise<PinningHandle | null> | undefined
-  const handle = async (): Promise<PinningHandle | null> => {
-    held ??= host.use(PINNING_USE_CODE).catch(() => null)
+  /** The handle, or the words of why there is none: a `use` the browser refused as `denied` is a code the package's declaration does not hold (its version does not use pinning), and a handle of `null` is a grant the person has not given. */
+  let held: Promise<PinningHandle | string> | undefined
+  const handle = async (): Promise<PinningHandle | string> => {
+    held ??= host.use(PINNING_USE_CODE).then((found) => found ?? PINNING_NOT_ALLOWED, (error: unknown) => (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'denied') ? PINNING_NOT_USED : PINNING_NOT_ALLOWED)
     return await held
   }
   const answered = (answer: PinningAnswer): PinningResult => answer.ok ? { ok: true, view: answer.view } : { ok: false, field: answer.field, reason: answer.reason }
   return {
     view: async () => {
       const found = await handle()
-      if (found === null) return { problem: PINNING_NOT_ALLOWED }
+      if (typeof found === 'string') return { problem: found }
       try {
         return { view: await found.view() }
       } catch {
@@ -51,7 +52,7 @@ export function createPinningClient (host: UseHost): PinningClient {
     },
     connect: async (url, gateway, token) => {
       const found = await handle()
-      if (found === null) return { ok: false, field: 'service', reason: PINNING_NOT_ALLOWED }
+      if (typeof found === 'string') return { ok: false, field: 'service', reason: found }
       try {
         return answered(await found.connect({ url, gateway, token }))
       } catch {
@@ -60,7 +61,7 @@ export function createPinningClient (host: UseHost): PinningClient {
     },
     forget: async () => {
       const found = await handle()
-      if (found === null) return { ok: false, field: 'service', reason: PINNING_NOT_ALLOWED }
+      if (typeof found === 'string') return { ok: false, field: 'service', reason: found }
       try {
         return answered(await found.forget())
       } catch {

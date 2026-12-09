@@ -40,6 +40,7 @@ import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
+import { refreshPinningReading } from './pinning-hook.js'
 import { publishingReading } from './publishing-hook.js'
 import { swarmPublishingReading } from './swarm-publish-hook.js'
 import { swarmNodeReading } from './swarm-node-hook.js'
@@ -106,6 +107,7 @@ function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeo
 
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   await refreshAgentReading()
+  await refreshPinningReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()

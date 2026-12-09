@@ -41,4 +41,5 @@ export const connectedTo = (host: string): string => `Connected to ${host}`
 export const gatewayOf = (host: string): string => `Its gateway, used to check a folder is served: ${host}`
 /** What the page says when the browser did not let it set the pinning service up, and when the service's own page did not answer. */
 export const PINNING_NOT_ALLOWED = 'The browser did not let this page set up the pinning service. Allow it under this package in Integrations, then open this page again.'
+export const PINNING_NOT_USED = 'This version of the package does not use a pinning service, so this page cannot set one up. Update the package in Integrations, then open this page again.'
 export const PINNING_SILENT = 'The pinning service could not be reached just now. Open this page again in a moment.'

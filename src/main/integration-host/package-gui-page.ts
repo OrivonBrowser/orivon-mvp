@@ -18,6 +18,10 @@ import type { PackageNames } from '../integrations/package-names.js'
 export interface GuiHost {
   readonly principal: Principal
   readonly declarationId: string
+  /** The name its manifest gives the declaration, which the person knows it by in Integrations. */
+  readonly name: string
+  /** Every row of the declaration is off: its host does not start while it is. */
+  readonly off: boolean
 }
 
 /** The dashboard integration that is the page itself (`isPackagePage`): it runs as its site, in the session its dashboard rows have, with no host. */
@@ -100,7 +104,7 @@ export function registeredGuiOf (registry: Registry, names: Pick<PackageNames, '
     // the hash the person accepted has no bundle to serve.
     if (parsed?.kind !== 'integration' || parsed.declarationId !== declaration.id || row.type === 'dashboard' || effectiveHosting(declaration) !== 'page' || declaration.entry === undefined) continue
     if (registry.grants.get(principal)?.bundleHash === undefined) continue
-    hosts.push({ principal, declarationId: declaration.id })
+    hosts.push({ principal, declarationId: declaration.id, name: declaration.name, off: registry.entries().filter((other) => other.principal === principal).every((other) => other.state === 'off') })
   }
   // A package that names the declaration drawing its page is drawn by that one and no other: when it is not installed or not running a page, the package has no host.
   const named = info?.guiHost

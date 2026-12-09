@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GUI_IDS, PINNING_IDS } from '../ids.js'
 import { IPFS_GUI_PAGE } from '../page.js'
 import { IPFS_GUI, IPFS_GUI_SCRIPT_PATH } from '../paths.js'
-import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, RELAY_HELP } from '../words.js'
+import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, PINNING_HELP, RELAY_HELP } from '../words.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
 
@@ -55,6 +55,12 @@ describe('the package\'s own page', () => {
     expect(ANNOUNCE_HELP).toContain(LINKABLE)
     expect(ANNOUNCE_LABEL).toBe('Keep published sites announced')
     for (const words of [/keeps its IPFS node running while Orivon runs/, /announces and renews/, /about 180 MiB received a day for one published site/, /hourly refresh of the node's list of peers/, /a few MiB/, /Off, nothing is announced or renewed/, /unreachable and their names lapse within about two days/, /Nothing is deleted, and turning it on again resumes/, /reachable only while Orivon is running/, /no secret store on this computer, a name lasts only until Orivon quits/, /A change applies at once/]) expect(ANNOUNCE_HELP).toMatch(words)
+  })
+
+  it('tells the person, in the pinning section, where the token goes and what must stay on', () => {
+    expect(PINNING_HELP).toMatch(/token, which goes only to the service's own address/)
+    expect(PINNING_HELP).toMatch(/This computer must stay on/)
+    expect(IPFS_GUI_PAGE).toContain(PINNING_HELP.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'))
   })
 
   it('draws every word it shows as text: a label or help with a tag in it would be shown, not run', () => {
