@@ -34,9 +34,10 @@ function install (held: Partial<Record<EarlierKey, string | boolean>> = {}, isPr
   const switched: string[] = []
   installHeliosPackage({
     isPrivate,
-    settings: { get: (key) => values[key], reset: (key) => { resets.push(key); values[key] = DEFAULTS[key] }, set: (key, value) => { sets.push(key); values[key] = value }, loaded: () => loaded },
+    settings: { get: (key) => values[key], reset: (key) => { resets.push(key); values[key] = DEFAULTS[key] }, set: (key, value) => { sets.push(key); values[key] = value }, loaded: () => loaded, onChange: () => {} },
     say: (line) => { said.push(line) },
     refuse: (why) => { refused.push(why) },
+    note: () => {},
     rows: () => rows,
     switchOff: (row) => { switched.push(row.id); return true }
   })
@@ -197,7 +198,7 @@ describe('the earlier switch', () => {
 
   it('records no carry when the registry refuses a row', () => {
     const sets: string[] = []
-    installHeliosPackage({ isPrivate: false, settings: { get: (key) => key === 'web3.lightClient' ? false : DEFAULTS[key], reset: () => {}, set: (key) => { sets.push(key) }, loaded: () => true }, say: () => {}, refuse: () => {}, rows: () => [ROW], switchOff: () => false })
+    installHeliosPackage({ isPrivate: false, settings: { get: (key) => key === 'web3.lightClient' ? false : DEFAULTS[key], reset: () => {}, set: (key) => { sets.push(key) }, loaded: () => true, onChange: () => {} }, say: () => {}, refuse: () => {}, note: () => {}, rows: () => [ROW], switchOff: () => false })
     expect(sets).toEqual([])
   })
 })

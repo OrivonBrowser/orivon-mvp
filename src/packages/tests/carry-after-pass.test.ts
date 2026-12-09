@@ -25,9 +25,10 @@ function boot (held: { loaded?: boolean } = {}) {
   const state = { loaded: held.loaded ?? true }
   const inputs: CarryInputs = {
     isPrivate: false,
-    settings: { get: (key) => values[key], reset: () => {}, set: (key, value) => { values[key] = value }, loaded: () => state.loaded },
+    settings: { get: (key) => values[key], reset: () => {}, set: (key, value) => { values[key] = value }, loaded: () => state.loaded, onChange: () => {} },
     say: () => {},
     refuse: () => {},
+    note: () => {},
     rows: () => rows,
     switchOff: (row) => { switched.push(row.id); return true }
   }

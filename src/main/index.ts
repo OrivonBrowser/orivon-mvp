@@ -64,9 +64,7 @@ import { configureVerifier, verifierCodePartition, ethereumNodesChanged, install
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
-import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
-import { noteSecret } from './diagnostics/secret-scrub.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
@@ -292,7 +290,7 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTabOn(tabs, origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn })?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveEthContent: verifierEthContentCid })
-    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key) }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet added after the start's wait has its rows only then)
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet added after the start's wait has its rows only then)
     const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: ipfsRouterWay, earlierOpenPort: () => shell.settings.get('web3.ipfsOpenPort'), announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading(), replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
@@ -346,8 +344,6 @@ export function boot (runtime: Runtime): void {
     webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
-    // The addresses of the servers the person named for Gnosis Chain, and of the Ethereum servers an earlier version kept in the settings, may hold a key: each is noted for the log and report scrub before anything is printed.
-    const { noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
     const fromTheBuild = preinstalledOrigins()
@@ -383,10 +379,7 @@ export function boot (runtime: Runtime): void {
     const watched = ctx.integrations
     if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
-      // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
-      if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') noteEthServers()
-      else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') noteGnosisServers()
-      else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
+      if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
     const internalPages = startInternalPages(shell, ctx)
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
