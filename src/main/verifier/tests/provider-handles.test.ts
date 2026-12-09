@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { CodeProvider } from '../../standards/standard-router.js'
 import { createProviderHandles, rowOfProvider } from '../provider-handles.js'
 import { PROVIDER_HANDLE_PATTERN } from '../../../protocols/verifier-host/protocol.js'
 
-const CODE = 'READ_0_1'
-
-const provider = (id: string, name: string): CodeProvider => ({ id, name, where: 'this computer', codes: [CODE], call: async () => null })
+const provider = (id: string, name: string): { readonly id: string, readonly name: string } => ({ id, name })
 const LONG_ID = `integration:https://${'a'.repeat(120)}.example#node`
 
-function setup (initial: CodeProvider[], codes: readonly string[] = [CODE]) {
-  let held: CodeProvider[] | undefined = initial
-  const handles = createProviderHandles({ providers: () => held === undefined ? undefined : { providersFor: (code) => code === CODE ? held ?? [] : [] }, codes })
-  return { handles, set: (next: CodeProvider[] | undefined) => { held = next } }
+function setup (initial: Array<{ readonly id: string, readonly name: string }>) {
+  let held = initial
+  const handles = createProviderHandles({ held: () => held })
+  return { handles, set: (next: Array<{ readonly id: string, readonly name: string }>) => { held = next } }
 }
 
 describe('the handle of a provider', () => {
@@ -51,8 +48,15 @@ describe('the registry row behind a handle', () => {
     expect(handles.rowOf(handle)).toEqual({ row: 'a', name: 'A' })
     set([provider('b', 'B')])
     expect(handles.rowOf(handle)).toBeUndefined()
-    set(undefined)
+    set([])
     expect(handles.rowOf(handles.handleOf('b'))).toBeUndefined()
+  })
+
+  it('is the same in a later run, so a handle a pin kept names the provider again', () => {
+    const first = createProviderHandles({ held: () => [provider('a', 'A')] })
+    const kept = first.handleOf('a')
+    const later = createProviderHandles({ held: () => [provider('b', 'B'), provider('a', 'A')] })
+    expect(later.rowOf(kept)).toEqual({ row: 'a', name: 'A' })
   })
 
   it('is none for a handle no provider has', () => {
@@ -62,14 +66,13 @@ describe('the registry row behind a handle', () => {
 
   it('is none for a handle two providers share, so neither can be credited with the other\'s answers', () => {
     const table = [provider('a', 'A'), provider('b', 'B'), provider('c', 'C')]
-    const handles = createProviderHandles({ providers: () => ({ providersFor: () => table }), codes: [CODE], handle: (id) => id === 'c' ? 'nc' : 'nab' })
+    const handles = createProviderHandles({ held: () => table, handle: (id) => id === 'c' ? 'nc' : 'nab' })
     expect(handles.rowOf('nab')).toBeUndefined()
     expect(handles.rowOf('nc')).toEqual({ row: 'c', name: 'C' })
   })
 
-  it('reads a provider that answers more than one of the codes once', () => {
-    const table = [provider('a', 'A')]
-    const handles = createProviderHandles({ providers: () => ({ providersFor: () => table }), codes: [CODE, 'OTHER_0_1'] })
+  it('reads a provider the table lists more than once, as it does when the provider answers several codes, as one', () => {
+    const handles = createProviderHandles({ held: () => [provider('a', 'A'), provider('a', 'A')] })
     expect(handles.rowOf(handles.handleOf('a'))).toEqual({ row: 'a', name: 'A' })
   })
 
@@ -80,21 +83,5 @@ describe('the registry row behind a handle', () => {
     expect(named('b')).toBe('n'.repeat(64))
     expect(named('c')).toBe('Ethereum node')
     expect(named('d')).toBe('Helios (installed node)')
-  })
-})
-
-describe('whether a provider answers the codes', () => {
-  it('is false until the standards exist and while no provider answers a code, and true while one does', () => {
-    const { handles, set } = setup([], [CODE])
-    expect(handles.serving()).toBe(false)
-    set([provider('a', 'A')])
-    expect(handles.serving()).toBe(true)
-    set(undefined)
-    expect(handles.serving()).toBe(false)
-  })
-
-  it('reads only the codes it was given', () => {
-    const { handles } = setup([provider('a', 'A')], ['OTHER_0_1'])
-    expect(handles.serving()).toBe(false)
   })
 })

@@ -80,11 +80,15 @@ describe('isFromHost code-call to an installed name resolver', () => {
 })
 
 describe('isAnsweredBy', () => {
-  it('believes only the light client the host runs to have proved an answer', () => {
-    expect(isAnsweredBy({ id: 'helios', provider: 'Helios', proven: true })).toBe(true)
-    expect(isAnsweredBy({ id: 'a1b2c3', provider: 'dRPC', proven: false })).toBe(true)
+  it('believes no word of a proven answer from the host, which proves nothing, the light client\'s id included', () => {
+    expect(isAnsweredBy({ id: 'helios', provider: 'Helios', proven: true })).toBe(false)
     expect(isAnsweredBy({ id: 'a1b2c3', provider: 'dRPC', proven: true })).toBe(false)
     expect(isAnsweredBy({ id: 'builtin-ethereum', provider: 'Helios', proven: true })).toBe(false)
+  })
+
+  it('takes a node that proved nothing, under a name that does not pass for one of Orivon\'s own sources', () => {
+    expect(isAnsweredBy({ id: 'a1b2c3', provider: 'dRPC', proven: false })).toBe(true)
+    expect(isAnsweredBy({ id: 'a1b2c3', provider: 'Helios', proven: false })).toBe(false)
   })
 })
 

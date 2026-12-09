@@ -141,13 +141,14 @@ describe('what the verifier host asks of an installed name resolver main reaches
     expect(calls[0]?.slice(0, 4)).toEqual(['internal:verifier', 'NAMES_0_1', 'resolve', ['site.fixturens']])
   })
 
-  it('names the providers a resolver\'s reads went through by handles that read their rows, and by none once a provider is gone', async () => {
+  it('names the providers a resolver\'s reads went through by handles that read their rows, whatever code the provider answers, and by none once it is gone', async () => {
     const sent: ToHost[] = []
     const asks = createHostAsks({ send: (message) => { sent.push(message) } })
     const { service, source } = withResolver({ listed: true })
-    const node = { id: 'integration:https://nodes.example#node', name: 'Third node', codes: ['ETH_NET_0_1'] }
+    const node = { id: 'integration:https://nodes.example#node', name: 'Third node', codes: ['OTHER_NET_0_1'] }
     let held = [node]
-    ;(service as unknown as { providers: unknown }).providers = { providersFor: (code: string) => code === 'ETH_NET_0_1' ? held : [] }
+    ;(service as unknown as { providers: unknown }).providers = { providersFor: (code: string) => code === 'OTHER_NET_0_1' ? held : [] }
+    ;(service as unknown as { view: unknown }).view = { groupsFor: () => [], list: () => [{ code: 'NAMES_0_1' }, { code: 'OTHER_NET_0_1' }] }
     ;(service.router as unknown as { callInternal: unknown }).callInternal = async (...args: unknown[]) => {
       ;(args[4] as { readThrough?: (provider: string) => void }).readThrough?.(node.id)
       return { ownerDefault: null, records: [] }

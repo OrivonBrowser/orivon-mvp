@@ -50,7 +50,7 @@ export type ProtocolRowOf = (handle: string, scheme: string, key: CallKey, call?
 export type ChosenProtocolRowOf = (handle: string, scheme: string, chosen: ChosenRow, call?: RowCall) => CallRow | undefined
 
 export interface HostAsksOptions {
-  /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
+  /** Reaches the running host with what main tells it unasked (the answer to a call to a name resolver, a change of the list of name resolvers); says nothing when none runs. */
   readonly send?: (message: ToHost) => void
   /** The name relay's lookup while it runs, read at each ask; none while no relay does, and the host then looks the name up itself. */
   readonly relayLookup?: () => RelayHostLookup | undefined
@@ -65,7 +65,7 @@ export interface HostAsksOptions {
 }
 
 export interface HostAsks {
-  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, the host no longer waits for a call; and the names a record may be credited to. */
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an installed name resolver, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
     repliedReaders: RepliedClaims
@@ -96,9 +96,6 @@ export interface HostAsks {
   hostGone: () => void
 }
 
-/** The codes a name resolver's reads go through: the providers of these are the ones a handle in a reply's `provedBy` stands for. */
-const READ_THROUGH_CODES: readonly string[] = ['ETH_NET_0_1']
-
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
   const { mountSpace, partitionSalt, inFlight } = options
@@ -109,13 +106,16 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let integrations: () => NameRouterSource | undefined = () => undefined
   let listed: () => ListedNames | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
-  const providerHandles = createProviderHandles({ providers: () => standards()?.providers, codes: READ_THROUGH_CODES })
+  // A reply's `provedBy` names a provider of any code a resolver reads through, so a handle is read against every provider the standards hold.
+  const providerHandles = createProviderHandles({ held: () => { const service = standards(); return service === undefined ? [] : service.view.list().flatMap((module) => service.providers.providersFor(module.code)) } })
   const toldRows = new Set<string>()
   const nameResolvers = createNameResolvers({
     // The groups the name router holds, read from the same registry and the same list of resolvers not added, so the host asks the rows in the order the router decided a path from, and a namespace the router keeps closed is closed for the host too.
     groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }, [], (options.pending ?? (() => PENDING_RESOLVERS.packets()))()) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
     standsIn: (id) => ethTestSeam()?.namesInPlaceOf === id,
+    // What the listed resolvers read through moves with the person's order of those providers: the host is told the list again, so it drops the walks and mounts made under the old one.
+    providersOf: (code) => standards()?.providers.providersFor(code).map((provider) => provider.id) ?? [],
     carried: (entry) => isListedOrigin(listed(), entry.origin),
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }

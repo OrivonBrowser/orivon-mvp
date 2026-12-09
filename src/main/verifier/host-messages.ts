@@ -28,6 +28,7 @@ import { isFolder, isPin } from './ipfs-keep-reply-shapes.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
+import { ethTestSeam } from './test-seam.js'
 
 const RECORD_TYPE_SET: ReadonlySet<unknown> = new Set<RecordType>(RECORD_TYPES)
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
@@ -40,21 +41,23 @@ function isRecordType (value: unknown): value is RecordType {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. Only the light client the host runs itself is believed to prove them, or to go by the name of one of Orivon's own sources. */
+/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and only the light client's id may go by the name of one of Orivon's own sources. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
     isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
-    (value['proven'] === false || (value['proven'] === true && value['id'] === HELIOS.id)) &&
+    value['proven'] === false &&
     (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
 }
 
 function isProvenance (value: unknown): value is Provenance {
   if (!isRecord(value)) return false
   switch (value.via) {
-    case 'chain': return typeof value['block'] === 'number' && typeof value['offchain'] === 'boolean' && isAnsweredBy(value['answeredBy'])
+    // The host reads no Ethereum node and runs no light client, so it has no chain record to give: one is refused, however it names the node (pins and offers kept from earlier versions are read from disk, not through here).
+    case 'chain': return false
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
-    case 'fixture': return true
+    // A test build's fixture names, under the switch that seam runs under: no other build believes a host's word of one.
+    case 'fixture': return ethTestSeam() !== undefined
     // A record an installed resolver said, as proven or not as it said, and under a name that does not pass for one of Orivon's own sources.
     case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider']) && (value['provedBy'] === undefined || isNodeHandles(value['provedBy']))
     default: return false

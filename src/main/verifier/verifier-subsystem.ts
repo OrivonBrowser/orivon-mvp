@@ -421,8 +421,8 @@ export const verifierSubsystem: Subsystem = {
     provideVerifierAccess({
       start: () => { startHost() },
       ready: async () => { await listeningGate.whenSettled() },
-      // A `.eth` name is read through the providers a name resolver's reads go through, so one is served while a provider answers them.
-      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || hostAsks.providerHandles.serving()
+      // A name is served while a name resolver that is on, and can be asked, stands for its group above the engine row.
+      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || hostAsks.nameResolvers.serves(name)
     })
     exposeVerifierStart(() => { startHost() }, () => { host.idle() })
     app.on('will-quit', () => {
