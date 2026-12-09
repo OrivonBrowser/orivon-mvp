@@ -34,7 +34,7 @@ const clip = (words: string): string => words.length <= MAX_WORDS ? words : `${w
 const refuse = (message: string): Error => Object.assign(new Error(message), { code: 'invalid' })
 
 export interface RowOptions {
-  /** How the reader reaches the node: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
+  /** How the reader reaches the node: a page gives the connection `orivonIntegration.net` lends it (`../integration/tcp-fetch.ts`), since the browser keeps every page's own `fetch` away from the node's port. Unset, the global `fetch`. */
   readonly fetch?: Fetch
   /** The newest feed index seen of each feed. */
   /** The indexes seen by mounts that have no space of their own. */

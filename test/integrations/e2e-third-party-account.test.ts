@@ -3,12 +3,14 @@
 // answer, the default first, and keeps the one the person picks for that site only; a signature is asked for on the sheet with the
 // Account's own panel drawn in it and is checked against the key the browser was given before the page sees it; a lie about the
 // signature ends the call and the page learns nothing; an Account and a node of one origin share no storage, worker, cache or channel; and removing an Account that keeps no keys here
-// asks for the plain second press, with nothing said of recovery phrases (the wallet package's Account, which keeps them here, says so: e2e-wallet-package-account.test.ts).
+// asks for the plain second press, with nothing said of recovery phrases (an Account that keeps its keys on this computer says they go with it, which another spec reads). The Account that is
+// the default beside the fixture, and the Crypto of Nostr that reads what the fixture signs, are the ones the build carries: the spec names them by what the question, the sheet and the
+// Crypto page say of them, so it holds for any default.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -18,10 +20,10 @@ import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
-import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
+import { DEVICE_ORIGIN, DEVICE_SITE, GREEDY_ORIGIN, KEYS_ORIGIN, KEYS_PANEL, KEYS_PRINCIPAL, KEYS_SITE, PAIR_ACCOUNT, PAIR_NODE, PAIR_ORIGIN, accountState, accountsListed, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { seam } from './channel-support.js'
-import { WALLET_ACCOUNT_LABEL, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_WHERE } from './wallet-package-support.js'
+import { cryptoInUse } from './crypto-in-use-support.js'
 
 const NOSTR = 'NOSTR_0_1'
 const GROUPS = ['public-key', 'sign']
@@ -114,14 +116,28 @@ it('refuses an Account that keeps its keys here and asks for a code, and install
 }, QA_TEST_TIMEOUT_MS)
 
 it('asks a site which Account answers when two could, the default first and preselected, each named with where it is kept; the pick is that site\'s alone', async () => {
+  // The default is the Account the browser had before the fixture was added: Integrations > Accounts lists where each Account comes from, and the question must say the same of the default.
+  const listed = await accountsListed(app, chrome)
   const first = await newSite('accounts-default')
   const kept = await connectAs(first)
-  expect(kept.said.options.map((option) => option.message)).toEqual([`${WALLET_ACCOUNT_LABEL} (default)`, 'Fixture Keys'])
+  const said = JSON.stringify(kept.said)
+  const [own, added] = kept.said.options
+  expect(kept.said.options.length, said).toBe(2)
+  expect(own?.message, said).toMatch(/^.+ \(default\)$/)
+  const label = (own?.message ?? '').replace(/ \(default\)$/, '')
+  expect(added?.message, said).toBe('Fixture Keys')
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
-  expect(kept.said.options[0]?.detail?.startsWith(WALLET_ACCOUNT_WHERE)).toBe(true)
-  expect(kept.said.options[1]?.detail).toMatch(/^keys\.eth/)
+  // The Accounts page names an Account by its integration and does not mark the default, so the default's place is checked against the places it lists for the Accounts other than the fixture's.
+  const places = listed.filter((account) => account.where !== KEYS_SITE).map((account) => account.where)
+  expect(places.length, `Integrations > Accounts lists an Account besides the fixture's: ${JSON.stringify(listed)}`).toBeGreaterThan(0)
+  // The detail reads where the Account is kept, then the address it would give (the place may hold a space: "this computer").
+  const where = (own?.detail ?? '').split(' · ')[0] ?? ''
+  expect(places, `the default Account is kept where an Account of the Accounts page is: ${said}`).toContain(where)
+  expect(own?.detail?.startsWith(`${where} · `), `the question gives the address the default Account would give, after where it is kept: ${said}`).toBe(true)
+  expect(where, 'the default Account is not kept where the fixture is').not.toBe(KEYS_SITE)
+  expect(added?.detail).toMatch(/^keys\.eth/)
   expect(kept.said.note).toContain('The address comes from the account picked above')
-  expect(kept.said.lines.join(' ')).not.toContain(`(${WALLET_ACCOUNT_NAME})`)
+  expect(kept.said.lines.join(' '), 'the question does not name the default Account in brackets').not.toContain(`(${label} from ${where})`)
   const alone = keyOf(await kept.run)
 
   const second = await newSite('accounts-picked')
@@ -137,6 +153,9 @@ it('asks a site which Account answers when two could, the default first and pres
 }, QA_TEST_TIMEOUT_MS)
 
 it('draws the Account\'s own panel in the sheet it signs on, and the page is given a signature that verifies under the key it was given', async () => {
+  // The Crypto the browser has in use for Nostr reads the event, whichever Account signs it: read from the Crypto page before the site connects.
+  const reader = await cryptoInUse(app, chrome, NOSTR)
+  expect(reader.name, 'one Crypto is in use for Nostr').not.toBe('')
   const site = await newSite('accounts-sign')
   const connecting = await connectAs(site, 1)
   const key = keyOf(await connecting.run)
@@ -145,7 +164,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
-  expect(shown.readBy, 'the wallet package\'s Nostr Crypto read the event, whichever Account signs it, and is named as an installed one').toContain('Read by Orivon Nostr (as it names itself)')
+  expect(shown.readBy, 'the Crypto in use for Nostr read the event, whichever Account signs it, and is named as an installed one').toMatch(readByLine(reader.name))
   // The panel is a page of its own and loads after the sheet is drawn.
   expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000)).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)

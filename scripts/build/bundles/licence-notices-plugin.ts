@@ -169,7 +169,7 @@ export function renderNotices (notices: readonly Notice[]): string {
 /**
  * Collects the packages a build loads. With `outFile` (relative to `root`), it also writes the file once the
  * build has ended: give it to the last build of the run only (the renderer's), since the others have added theirs by then.
- * A build that starts another (the page buffer, the chunk check thread) gives that one this plugin without `outFile`.
+ * A build that starts another (the page buffer, the page scripts of the built-in integrations) gives that one this plugin without `outFile`.
  */
 export function licenceNotices (root: string, outFile?: string): Plugin {
   let buildRoot = root

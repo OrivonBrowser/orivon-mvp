@@ -16,7 +16,6 @@ import { createLiveNamePaths } from './live-name-paths.js'
 import { NAME_ROUTER } from '../name-router.js'
 import { createSchemeRows } from './scheme-rows.js'
 import { loopbackAllowed } from './record-source.js'
-import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { fixtureSeamOf, startProtocols } from './protocols.js'
 import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
@@ -114,11 +113,6 @@ export interface HostDeps {
    * host with no such path: a light client whose config names a local server then does not start.
    */
   readonly localFetch?: WebFetch
-  /**
-   * Where a Swarm chunk is checked against its address: a few worker threads, so a site read back from disk does not hold the thread
-   * every protocol is served on (`chunk-check-pool.ts`). Absent in a host with none: each chunk is then checked in the thread that asks.
-   */
-  readonly chunkChecks?: ChunkCheckPool
 }
 
 export interface RunningHost {
@@ -309,7 +303,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
-  server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
+  server.once('close', () => { shell.dispose() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {

@@ -20,9 +20,7 @@ Why some of it is shaped as it is: [`DESIGN.md`](DESIGN.md).
 [`../ipfs/`](../ipfs/), [`../swarm/`](../swarm/), [`../gateways/`](../gateways/) (the fetch types, the block cache, the hedged race and the cooldown record, reused rather than copied), [`../../standards/`](../../standards/) (the identity a record names); from [`../../loader/`](../../loader/) the range parser, the content-type
 map and the redirect rule, and from [`../../broker/policy/`](../../broker/policy/) the address
 classifier, all reused rather than copied; from [`../../integrations/reserved.ts`](../../integrations/reserved.ts) the test of a reserved
-namespace; `@a16z/helios`.
-
-**What it also depends on, for the threads that hash chunks.** `node:worker_threads` and `node:os`: [`chunk-check-pool.ts`](chunk-check-pool.ts) and [`chunk-check-worker.ts`](chunk-check-worker.ts). Nothing here writes the profile.
+namespace; `@a16z/helios`. Nothing here writes the profile.
 
 **What it prints.** Main pipes the host's output into its own log, so a bug report holds it: at most 60 lines a minute, a line it
 prints again and again once with a count ([`../../main/diagnostics/README.md`](../../main/diagnostics/README.md)). `ORIVON_VERIFIER_LOG=1`
@@ -160,25 +158,6 @@ installed app's check is held to the record it came from) and joins a mount alre
 slot, so a page load never waits behind it), and a name that has just failed is not asked again until its retry delay has passed. A re-prove that lands on
 other bytes than the open document came from is answered, and kept apart as `moved`, as `Sites.latest` answers it: it never swaps files under a page that is
 open. A `mount` request without `latest` is `Sites.latest`, which answers from what is kept. The reads that follow a check, which name the root it found, are served from what the check proved (`Sites.held`, `moved` included), so the manifest and the files of the release come from the proof and not from the page's mount.
-
-**Swarm chunks are hashed on a few worker threads, and in the host's own thread when they cannot be.** The hash of a 4 KB chunk is about
-0.7 ms, so the 2,191 chunks of an 8.9 MB page are 1.9 to 2.3 s of work, and on the host's one thread no other protocol is served while
-it runs. [`chunk-check-pool.ts`](chunk-check-pool.ts) answers what `verifyCac` answers on at most `min(3, cores - 1)` threads (at least
-one). A thread starts when a check first waits, another only while every thread already has some, and all end after 30 s with nothing to
-check, so an idle browser holds none. A chunk goes to a thread as a copy that is transferred, and the pool queues what its callers wait
-on, never more and never fewer: it drops no check. Each new thread is first asked about a chunk known to be genuine and the same
-chunk with one byte changed, and a thread's "not genuine" is checked again in the host before a row is deleted or a node blamed. A
-thread that cannot start, dies, answers either known chunk wrongly, refuses a chunk the host finds genuine, sends an answer nobody
-asked for or goes five seconds without answering ends the pool for the run: every check waiting is made in the host's own thread, one to a turn of the event
-loop, as is every later one, and one line says why (never a path or an address). Where the pool is not given (the unit tests,
-another caller of `ChunkSource`) each chunk is checked in the thread that asks. The log says where: a mount's line and a large
-file's carry `checked on N threads`, or `checked in the host`. The pool is **durable**: it takes the thread's starter as an argument and
-imports no Electron. [`chunk-check-worker.ts`](chunk-check-worker.ts) is the thread; `scripts/build/bundles/chunk-check-worker-bundle.ts` builds it
-into one script that loads nothing but `node:worker_threads`, `electron.vite.config.ts` puts it into [`entry.ts`](entry.ts) as a
-string, and `entry.ts` starts each thread with `new Worker(code, { eval: true })`. A string is what a package can always start: it names no file inside `app.asar`, needs no
-unpacked copy beside it, and holds no import of its own to resolve there, and it travels inside `verifier-host.js`, which the asar integrity
-check already covers. (Electron 44's utility process also starts a thread from a file inside the archive, so the string is a choice, not a
-limit.) The script is built from the same source the unit test runs, so a thread that cannot hash fails there before it fails in a package.
 
 **Files an earlier build kept are deleted by main, not here.** An earlier build kept verified Swarm chunks in `<profile>/verifier/swarm-chunks-<id>.db` (`<id>`: 16 hex of sha256 of the salt) and the newest index of every feed in `swarm-feed-indexes.json`, one map for every site, which the reader does not take over. The host opens none: [`swarm-chunk-files.ts`](swarm-chunk-files.ts) names them, and main deletes every one each time the verifier starts (`main/verifier/swarm-chunk-sweep.ts`), so a deleted site leaves no chunk and no followed feed on disk; a file the system will not let go of is tried again at the next start.
 

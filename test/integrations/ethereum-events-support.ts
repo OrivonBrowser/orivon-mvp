@@ -6,6 +6,7 @@ import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { allowOnThisSite, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
+import { allowWithAccount } from './third-party-account-support.js'
 
 export interface Heard {
   readonly name: string
@@ -32,9 +33,10 @@ export async function heardAccounts (where: Dapp, accounts: readonly string[], a
   return await at()
 }
 
-/** Connects the page through the ordinary question, answered as a person who wants the site to use the wallet does. */
-export async function connectDapp (app: ElectronApplication, where: Dapp, address: string): Promise<void> {
+/** Connects the page through the ordinary question, answered as a person who wants the site to use the wallet does: with the Account named `account` when the question offers several. */
+export async function connectDapp (app: ElectronApplication, where: Dapp, address: string, account?: string): Promise<void> {
   const pending = request(where, 'eth_requestAccounts')
-  await allowOnThisSite(app)
+  if (account === undefined) await allowOnThisSite(app)
+  else await allowWithAccount(app, account)
   expect(await pending).toEqual({ ok: true, result: [address] })
 }
