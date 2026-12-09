@@ -109,10 +109,9 @@ describe('the page a package\'s record names, against the bundle the site pinned
 
   it('keeps the hosts whose accepted bundle holds the page and drops the others, and asks of each bundle once', async () => {
     const rows = seeded(installed(node, 'BTC_NET_0_1'), installed(feed, 'XMR_0_1'))
-    const grants = new Map([
-      [integrationPrincipal(ORIGIN, 'node'), grantFor(node, ORIGIN, { bundleHash: 'old' })],
-      [integrationPrincipal(ORIGIN, 'feed'), grantFor(feed, ORIGIN, { bundleHash: HASH })]
-    ])
+    const earlier = grantFor(node, ORIGIN, { bundleHash: 'old' })
+    const current = grantFor(feed, ORIGIN, { bundleHash: HASH })
+    const grants = new Map([[earlier.principal, earlier], [current.principal, current]])
     const asked: string[] = []
     const holds: BundleHolds = async (_origin, bundleHash) => { asked.push(bundleHash); return bundleHash === HASH }
     expect(page(await ask({ rows, grants, holds }, NAME)).hosts.map((host) => host.declarationId)).toEqual(['feed'])
