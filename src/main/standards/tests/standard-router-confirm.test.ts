@@ -67,7 +67,7 @@ describe('a call of a function its group marks confirmEachCall', () => {
     const asked: ConfirmEachCallAsk[] = []
     const router = build([module()], provider(), () => async (ask) => { asked.push(ask); return 'go' })
     await router.call(callOf('announce', ['bafy-one']), never)
-    expect(asked[0]).toMatchObject({ fn: 'announce', caller: SITE, sender: 7, confirmed: { moduleCode: CODE, group: 'publish', address: 'bafy-one', scan: true, title: 'Fixture publishing' } })
+    expect(asked[0]).toMatchObject({ fn: 'announce', caller: SITE, sender: 7, confirmed: { moduleCode: CODE, group: 'publish', address: 'bafy-one', title: 'Fixture publishing' } })
     expect(asked[0]?.root).toBeUndefined()
     expect(asked[0]?.signal.aborted).toBe(false)
   })

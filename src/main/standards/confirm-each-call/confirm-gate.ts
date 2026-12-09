@@ -12,7 +12,7 @@ import type { QuestionResult, QuestionSpec } from '../../shell/question/question
 import type { ConfirmedCall } from '../../../standards/registry.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'
 import { ALLOW, NOT_NOW, confirmSheet, type Asker } from './confirm-sheet.js'
-import { refusalAnswer, type Refused } from './refusal-answer.js'
+import { refusalAnswer } from './refusal-answer.js'
 
 export interface ConfirmGateDeps {
   /** The book the yes answers are kept in, which a Delete of a site and a clear of cached data empty. */
@@ -39,12 +39,10 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   const asking = new Map<string, { readonly answer: Promise<ConfirmVerdict>, readonly signal: AbortSignal }>()
   const retired = (site: string): number => deps.retirementsOf?.(site) ?? 0
 
-  /**
-   * The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal.
-   */
-  function refusedWith (request: ConfirmEachCallAsk, site: string, refused: Refused, plain: 'declined'): ConfirmVerdict {
-    const answer = refusalAnswer(request.confirmed, refused, request.caller === site)
-    return answer === undefined ? plain : { answer }
+  /** The verdict of a call the person did not let through: the refusal as the function's result says it when it can, else the plain refusal. */
+  const declinedFor = (request: ConfirmEachCallAsk): ConfirmVerdict => {
+    const answer = refusalAnswer(request.confirmed)
+    return answer === undefined ? 'declined' : { answer }
   }
 
   /** Whether the person's mode answers the sheet for an AI agent the call serves: the caller, or the party the chain serves. */
@@ -59,7 +57,7 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const named = origin === undefined ? deps.integrationNamed?.(request.caller) : undefined
     const asker: Asker = origin !== undefined ? { origin } : named === undefined ? {} : { integration: named }
     const reply = await deps.ask(sender, confirmSheet(confirmed, asker), signal).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
-    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return [signal.aborted ? 'declined' : refusedWith(request, site, { by: 'person' }, 'declined'), 'declined']
+    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return [signal.aborted ? 'declined' : declinedFor(request), 'declined']
     if (keyed !== undefined) deps.yes.remember(site, keyed.address, retired(site), keyed.network)
     return ['go', 'allowed']
   }
