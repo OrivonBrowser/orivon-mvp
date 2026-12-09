@@ -17,7 +17,9 @@ import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { lendHostReport } from '../../../main/integration-host/host-offer-hook.js'
+import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
+import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
+import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 
@@ -55,6 +57,9 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
   const report = installNodeReport({ settings: () => settings, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
   if (node !== null) lendHostReport(node, report.take)
+  // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
+  const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
+  if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF }))
   // The node's page keeps the person's earlier choice of opening a port once, at its first start: its host is lent the browser's setting until then (`./node-settings/earlier-open-port.ts`).
   lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort, report.values)
   return pinning
