@@ -29,7 +29,7 @@ afterAll(async () => {
 const widgetRows = async (app: ElectronApplication): Promise<Row[]> => await app.evaluate(() =>
   ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.widget !== undefined))
 
-/** The rows a new tab could open: the dashboards, but a widget and a package's own page (the ENS record page a fresh profile holds), which a new tab never opens. */
+/** The rows a new tab could open: the dashboards, but a widget and a package's own page (one a fresh profile holds from its first start), which a new tab never opens. */
 const dashboardRows = async (app: ElectronApplication): Promise<Row[]> => (await app.evaluate(() =>
   ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Row[] } }).__orivonDevIntegrations.entries()).filter((entry) => entry.type === 'dashboard' && entry.widget === undefined))).filter((entry) => isDashboardChoice({ type: 'dashboard', key: entry.key }))
 
