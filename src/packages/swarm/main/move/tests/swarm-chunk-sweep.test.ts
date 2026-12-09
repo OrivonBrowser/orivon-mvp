@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
+import { swarmChunkFile } from '../swarm-chunk-files.js'
 import { removeSwarmChunkFiles } from '../swarm-chunk-sweep.js'
 
 const SALT = 'ab'.repeat(32)

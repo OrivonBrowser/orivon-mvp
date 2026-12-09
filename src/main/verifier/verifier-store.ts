@@ -74,7 +74,7 @@ export class VerifierStore {
   /** Who made an IPNS key in the node: a site's lasting address is not cache, so neither is this, and clearing cached data leaves it. */
   readonly keyedPrincipals: KeyedPrincipals
 
-  /** The directory in the profile everything this keeps is in, which also holds any Swarm chunk files an earlier build kept. */
+  /** The directory in the profile everything this keeps is in. */
   get directory (): string {
     return this.dir
   }

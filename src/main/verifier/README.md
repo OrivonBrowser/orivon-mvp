@@ -22,7 +22,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../diagnostics/load-hook.ts`](../diagnostics/load-hook.ts) and [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) (where the steps of a load go, `load-progress-events.ts`), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (how `load-choices.ts` and `code-partitions.ts` tell orivon://report what they keep unread, in a count and never a site), [`../diagnostics/name-router-hook.ts`](../diagnostics/name-router-hook.ts) (where `name-router-feed.ts` puts the router's table for orivon://report: sets and a count, never a host), [`../../protocols/`](../../protocols/) (`name-router.ts`, `verifier-host/protocol.ts`,
-`verifier-host/swarm-chunk-files.ts`, `servers/endpoint-mask.ts` (the mask every shown address goes through), `servers/server-address.ts` (what a server address may be), `builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`servers/endpoint-mask.ts` (the mask every shown address goes through), `servers/server-address.ts` (what a server address may be), `builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -38,9 +38,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
 runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Some files of the host are
 the exception: `local-rpc-fetch.ts` (how a server on this
-computer is reached, which the host and the main process's own clients of a node share, so that main and the host apply one rule) and
-`swarm-chunk-files.ts` (which files hold the Swarm chunks an earlier build kept, so that main deletes exactly those files
-when the verifier starts; it imports only `node:crypto`). `local-rpc-fetch.ts` imports
+computer is reached, which the host and the main process's own clients of a node share, so that main and the host apply one rule), which imports
 nothing else of the host but `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 

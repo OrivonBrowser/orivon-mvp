@@ -21,6 +21,7 @@ import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
 import { followNodeRow } from './node-follows-row.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
+import { sweepEarlierSwarmFiles } from './move/swarm-chunk-sweep.js'
 import { swarmOwnNodeDomain } from './own-node-domain.js'
 import { sharedOwnNodeRelay } from './own-node-relay.js'
 import { createSwarmSection } from './report-section.js'
@@ -44,7 +45,7 @@ export interface SwarmPackageDeps {
   readonly isPrivate: boolean
   /** Tells the open pages `topic` happened, with `payload`. */
   readonly publish: (topic: string, payload: unknown, pages: readonly InternalPageId[]) => void
-  /** The profile's folder, where an earlier version's node left its wallet and storage; without it nothing is moved. */
+  /** The profile's folder, where an earlier version's node left its wallet and storage and an earlier build its chunk files; without it nothing is moved or deleted. */
   readonly folder: string | undefined
   /** The broker, read at each use: it is published after this is registered, and seals the earlier node's password for the node's page. */
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
@@ -74,6 +75,8 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   }
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
+  // The chunks and the followed feeds an earlier build kept in the profile are deleted, in a private session too: nothing reads them, and a person who deletes a site must not keep them.
+  if (folder !== undefined) sweepEarlierSwarmFiles(folder)
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
   // The rows it switched Off are written down in the profile's folder, so only those go back On.
   followNodeRow(integrations, originOf(SWARM_PACKET), isPrivate || folder === undefined ? memoryHeldRows() : fileHeldRows(folder))

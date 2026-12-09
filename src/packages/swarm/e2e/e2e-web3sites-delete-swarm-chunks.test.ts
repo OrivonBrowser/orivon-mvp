@@ -1,5 +1,5 @@
 // Deleting a Web3site read through the Swarm package: the chunk files an earlier build kept in the verifier's folder are removed when
-// the verifier starts, a site read through the package leaves none, and its Delete drops every kept chunk of that site's space and
+// the browser starts, a site read through the package leaves none, and its Delete drops every kept chunk of that site's space and
 // no other site's.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-web3sites-delete-swarm-chunks.test.ts
@@ -9,7 +9,7 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { appManifest, grantApp } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
-import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
+import { swarmChunkFile } from '../main/move/swarm-chunk-files.js'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../../../../test/support/launch-electron.mjs'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
@@ -24,7 +24,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 const TEST_TIMEOUT_MS = 300_000
 const ARMED = 'Click again to delete'
 
-it('removes the Swarm chunk files an earlier build kept when the verifier starts, and a Delete of a site read through the package leaves none', async () => {
+it('removes the Swarm chunk files an earlier build kept when the browser starts, and a Delete of a site read through the package leaves none', async () => {
   await runPhase('web3sites-delete-swarm-chunks', async (check) => {
     const node = await startSwarmNode()
     const listing = await listSwarmNode()

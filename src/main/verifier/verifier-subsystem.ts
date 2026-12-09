@@ -83,7 +83,6 @@ import { onSystemProxyAppliesChanged, systemProxyAppliesNow } from '../route/sys
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute, nodeServingChanged, nodeRouteDecidedBySystem } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
-import { removeSwarmChunkFiles } from './swarm-chunk-sweep.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
 export { configurePinnedRecord } from './pinned-record.js'
@@ -344,7 +343,6 @@ export const verifierSubsystem: Subsystem = {
     routesOf = () => ctx.routes
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))
-    removeSwarmChunkFiles(verifierStore().directory).catch((error: unknown) => { console.error('[verifier] the Swarm chunk files and the list of followed feeds an earlier version kept could not be deleted:', error) })
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts, { take: takeUncheckedAnswer, restore: noteUncheckedAnswer })
