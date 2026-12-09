@@ -1,7 +1,8 @@
 // A group a standard marks "confirm each call" is put to the person, in the tab the call came from, before any integration is asked: the question is worded
 // from the standard, a No sends the integration nothing, a Yes lets the call go on and is kept for that site, standard and address alone. The standard and the page
 // that answers it are the fixture of test/apps/integrations/confirm-site/ (one group, `publish`, marked for `announce`, which names an address, and for `ping`,
-// which names none; `listed` is in the group and not marked); each caller is a bare site of its own, granted the group.
+// which names none; `listed` is in the group and not marked); each caller is a bare site of its own, granted the group. A second standard, SCAN_0_1@scans.eth, has its check read what an
+// upload holds through the integration that answers (test/apps/integrations/node-pages/scan/).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-each-call.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -9,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerAndRead, noNativeDialogs, questionGone } from '../support/question-support.js'
 import { delay } from '../support/smoke-helpers.mjs'
-import { callConfirm, launchConfirm } from './confirm-support.js'
+import { callConfirm, callScan, launchConfirm, SCAN_CODE } from './confirm-support.js'
 import type { ConfirmRun } from './confirm-support.js'
 
 let run: ConfirmRun
@@ -86,4 +87,55 @@ it('[app:confirm-each-call-yes-is-kept-per-site-address] a yes is kept for the s
     expect(await pinged).toEqual({ ok: true, value: true })
   }
   expect(await run.asked(), 'every call the person let through, the kept yes included, reached the integration').toEqual(['announce folder-three', 'announce folder-three', 'announce folder-four', 'announce folder-three', 'ping', 'ping'])
+}, QA_TEST_TIMEOUT_MS)
+
+const SCAN_GRANTS = [{ code: SCAN_CODE, groups: ['publish'] }]
+const EXCLUDE = 'Exclude these files'
+
+it('[app:confirm-each-call-scans-through-the-answering-integration] the check reads what the call publishes through the integration that answers it, before anyone is asked, and the call then goes to it alone', async () => {
+  await run.resetScan()
+  const caller = await run.site('scan-asker', SCAN_GRANTS)
+
+  const clean = callScan(caller.site, caller.view, 'publish', ['clean'])
+  const said = await answerAndRead(run.app, 'Allow')
+  expect(said.message).toContain('Publish an upload to the fixture network')
+  expect(said.facts, 'an upload names no address').toEqual(['Standard: Scanned publishing', 'What the integration learns: the files the site publishes'])
+  expect(await clean).toEqual({ ok: true, value: true })
+  expect(await run.scanAsked(), 'the integration was read from for the check, as the call\'s own, and heard the call only after it').toEqual(['listing clean ', 'reading clean index.html', 'publish clean'])
+
+  await run.resetScan()
+  const leaky = callScan(caller.site, caller.view, 'publish', ['leaky'])
+  const found = await answerAndRead(run.app, EXCLUDE)
+  expect(found.title).toBe('Check before publishing')
+  expect(found.detail, 'what the integration holds was checked: the secret is named by its file and never shown').toContain('src/config.js')
+  expect(await leaky).toEqual(DENIED)
+  expect(await run.scanAsked(), 'the integration was read from and never sent the call').toEqual(['listing leaky ', 'reading leaky index.html', 'reading leaky src/config.js'])
+  expect(await questionGone(run.app)).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:confirm-each-call-scans-through-the-answering-integration] content the integration cannot give is never passed: the check names what it could not read, and the call is not sent', async () => {
+  await run.resetScan()
+  const caller = await run.site('scan-unreadable', SCAN_GRANTS)
+
+  const missing = callScan(caller.site, caller.view, 'publish', ['not-held'])
+  const said = await answerAndRead(run.app, EXCLUDE)
+  expect(said.detail).toContain('could not be read')
+  expect(await missing).toEqual(DENIED)
+
+  await run.loseFile('clean', 'index.html')
+  const lost = callScan(caller.site, caller.view, 'publish', ['clean'])
+  expect((await answerAndRead(run.app, EXCLUDE)).detail).toContain('index.html')
+  expect(await lost).toEqual(DENIED)
+  expect((await run.scanAsked()).filter((asked) => asked.startsWith('publish')), 'no call was sent to the integration').toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:confirm-each-call-scans-through-the-answering-integration] a site cannot read an upload through the browser-only group: the functions are not its to call and the integration is asked nothing', async () => {
+  await run.resetScan()
+  const caller = await run.site('scan-prober', SCAN_GRANTS)
+  for (const fn of ['listing', 'reading']) {
+    const outcome = await callScan(caller.site, caller.view, fn, ['clean', ''])
+    expect(outcome.ok, `${fn} is refused`).toBe(false)
+  }
+  expect(await run.scanAsked()).toEqual([])
+  expect(await noNativeDialogs(run.app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

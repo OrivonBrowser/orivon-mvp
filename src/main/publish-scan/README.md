@@ -7,8 +7,8 @@ answer is kept for that caller and that content id. The scan is the browser's: a
 
 | File | What it is |
 |---|---|
-| `check-before-publish.ts` | The one file the rest of the browser imports: `checkBeforePublish(caller, cid, context?)`, and `installPublishGate`, which builds the process's gate over the verifier requests, the question of whether the caller keeps the content id (asked of the store group, as the caller would ask it) and the question panel |
-| `gate.ts` | `createPublishGate`: ties a scan, the sheet and the answers kept together, and returns a `PublishVerdict` |
+| `check-before-publish.ts` | The one file the rest of the browser imports: `checkBeforePublish(caller, cid, context?)`, `checkPublishedSource(caller, published, context?)` for content the integration that answers a call reads out, and `installPublishGate`, which builds the process's gate over the verifier requests, the question of whether the caller keeps the content id (asked of the store group, as the caller would ask it) and the question panel |
+| `gate.ts` | `createPublishGate`: ties a scan, the sheet and the answers kept together, and returns a `PublishVerdict`; `checkBeforePublish` reads a content id from the caller's space, `checkSource` scans whatever a `ScanSource` reads and keeps an answer for what was found under a name, never for the name alone |
 | `walk.ts` | The scan of one content id: folders listed, files read, each handed to the rules, inside the bounds; what it could not read or stopped short of is a finding |
 | `host-source.ts` | How a scan reads a content id: the verifier host's folder and file reads in the caller's partition, every block checked |
 | `secrets.ts` | The secret rules (below) |
@@ -85,7 +85,7 @@ announce sheet of IPFS and the upload sheet of Swarm each follow it and are aske
 the agent's own part. For an AI agent the person put in Auto no sheet is drawn: `answeredByMode` answers Ask the agent, never Publish anyway, since publishing what was found cannot be
 taken back and nobody was asked. That answer is kept nowhere, so the same folder asks in Manual and the sheet's answers above do not count it.
 
-A content id the caller does not keep in its own space is never scanned for that caller (`not-kept`), so the gate cannot be used to read
+The same sheet and answers serve content read through the integration that answers a call (`checkSource`): a source that cannot give a file is a finding, one that cannot list the content at all blocks, and an answer is kept for the same name holding the same findings. A content id the caller does not keep in its own space is never scanned for that caller (`not-kept`), so the gate cannot be used to read
 anyone else's content, and an unreachable node, a malformed content id and a caller that left are each their own refusal to publish.
 
 ## The report

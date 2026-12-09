@@ -81,6 +81,14 @@ pages from a node's port, Settings' line for the node and the verifier host's re
 the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The page provides `IPFS_0_1` as a node that holds nothing, so the install's tests of the code pass. `window.probeHeld()` says whether the page holds the port
 and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet. `ipfsPortSiteFiles(port, { reader })` also takes the files and declaration of a second integration, the build's IPFS reader, so a spec that reads through the node or reads its row in Settings has the reader and the node in one packet, of one origin, as the IPFS package has them (`listFixtureIpfsNode(port, { reader: true })`).
 
+## `scan/`: a node page whose uploads the browser reads before it asks
+
+`scan/` is the node page of `SCAN_0_1@scans.eth` (`standards/scan-0-1.json`): the group `publish` is marked for `publish(uploadId)` with the check before publishing reading what the upload holds
+through the browser-only group `scan` (`listing`, `reading`), the page's own `node.js`. It holds two uploads, `clean` (one page) and `leaky` (a page and a file with a secret in it), and no other;
+`window.scanState()` lists every function it was asked with the id and path it was given, so a spec tells the reads the browser made from the call it sent afterwards, and `window.loseFile(id, path)`
+makes a read fail as a node that lost the file does. `scan-site.mjs` returns the files (under `scan/`) and the declarations of the standard and the node, for a site that serves them beside its own:
+`confirm-site/` does.
+
 **What it depends on.** Nothing at runtime beyond the pages' own files; `btc/` is pointed at `test/support/esplora-fixture.ts`, the
 explorer it reads, and `ipfs-port/` reads `btc/probe.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
