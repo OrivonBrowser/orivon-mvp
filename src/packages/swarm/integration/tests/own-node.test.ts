@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.js'
 import type { OwnNodeKeeperDeps } from '../own-node.js'
 import { KEEP_WORDS, STATE_WORDS } from '../../publisher/own-node/words.js'
+import { createPageVault } from '../../publisher/page-vault.js'
+import type { SecretsApi } from '../../node/secret.js'
+import { createMemoryStore } from '../page-store.js'
 
 const ADDRESS = 'http://127.0.0.1:41633'
 const TOKEN = 'tok-9f2c7a1e0001'
@@ -27,7 +30,8 @@ function world (options: { token?: string, health?: unknown } = {}): { deps: Own
       get: async (id) => secrets.get(id),
       remove: async (id) => { secrets.delete(id) },
       has: (id) => secrets.has(id),
-      persistent: async () => true
+      persistent: async () => true,
+      ready: async () => {}
     },
     send
   }
@@ -157,5 +161,117 @@ describe('the node the person named, kept by the page', () => {
     await keeper.uncarry()
     expect(await keeper.view()).toMatchObject({ named: false, tokenKept: false, chosen: 'builtin' })
     expect(secrets.size).toBe(0)
+  })
+
+  describe('a token goes only to the address it was typed for', () => {
+    const OTHER = 'http://127.0.0.1:41634'
+    const OTHER_TOKEN = 'tok-9f2c7a1e0002'
+
+    it('does not send the token typed for another node to a node an upload began on: an upload to A, a check of B with a token, and no request to A carries B\'s', async () => {
+      const { deps, seen } = world()
+      const keeper = createOwnNodeKeeper(deps)
+      await keeper.check({ url: ADDRESS, token: TOKEN })
+      await keeper.choose('own')
+      const upload = keeper.handle()
+      expect(upload).toBeDefined()
+      // While A is the node kept, a request of the upload carries A's token.
+      seen.length = 0
+      await upload?.node.stamps(new AbortController().signal)
+      expect(seen.map((each) => each.authorization)).toEqual([`Bearer ${TOKEN}`])
+      // The person checks B, with its own token, while the upload runs.
+      expect((await keeper.check({ url: OTHER, token: OTHER_TOKEN })).ok).toBe(true)
+      seen.length = 0
+      expect(await upload?.ready()).toBeUndefined()
+      await upload?.node.stamps(new AbortController().signal)
+      const toA = seen.filter((each) => each.url.startsWith(ADDRESS))
+      expect(toA.length).toBeGreaterThan(0)
+      expect(toA.map((each) => each.authorization)).toEqual(toA.map(() => null))
+      expect(seen.filter((each) => each.authorization === `Bearer ${OTHER_TOKEN}`)).toEqual([])
+    })
+
+    it('does not send the token a change of address keeps in the middle of a request that began before it', async () => {
+      const { deps, seen, secrets } = world()
+      const gate: { open?: () => void } = {}
+      let armed = false
+      const gated = { ...deps, vault: { ...deps.vault, get: async (id: string) => { if (armed) await new Promise<void>((resolve) => { gate.open = resolve }); return secrets.get(id) } } }
+      const keeper = createOwnNodeKeeper(gated)
+      await keeper.check({ url: ADDRESS, token: TOKEN })
+      await keeper.choose('own')
+      const upload = keeper.handle()
+      seen.length = 0
+      armed = true
+      const asking = upload?.node.stamps(new AbortController().signal)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(gate.open).toBeDefined()
+      armed = false
+      // B is kept, with its token, while A's request waits on the vault; the vault then answers with what it holds now.
+      expect((await keeper.check({ url: OTHER, token: OTHER_TOKEN })).ok).toBe(true)
+      expect(secrets.get(TOKEN_ID)).toBe(OTHER_TOKEN)
+      gate.open?.()
+      await asking
+      expect(seen.filter((each) => each.url.startsWith(ADDRESS)).map((each) => each.authorization)).toEqual([null])
+      expect(seen.filter((each) => each.authorization === `Bearer ${OTHER_TOKEN}` && each.url.startsWith(ADDRESS))).toEqual([])
+    })
+
+    it('finds the token of the node before and drops it when a change of address is made in the first instant of the page, before the vault has read its store', async () => {
+      const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
+      const sealing: SecretsApi = { available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }
+      const store = createMemoryStore()
+      // A run before this one kept the token of A, sealed in the page's store, and the address of A.
+      const before = createPageVault({ store, secrets: sealing })
+      await before.ready()
+      expect(await before.put(TOKEN_ID, TOKEN)).toBe(true)
+      const { deps, seen } = world()
+      const vault = createPageVault({ store, secrets: sealing })
+      const keeper = createOwnNodeKeeper({ ...deps, storage: { get: () => JSON.stringify({ version: 1, chosen: 'own', url: ADDRESS }), set: () => {}, remove: () => {} }, vault })
+      // No `ready()` before the check: the keeper waits for the vault itself.
+      expect((await keeper.check({ url: OTHER })).ok).toBe(true)
+      await vault.ready()
+      expect(vault.has(TOKEN_ID)).toBe(false)
+      expect(await store.keys()).toEqual([])
+      expect(seen.filter((each) => each.authorization !== null)).toEqual([])
+    })
+  })
+
+  describe('what the page writes to its log', () => {
+    const logged: string[] = []
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('holds nothing of the token: not a check, not an upload through the node, and not a failure of either, whatever words the transport failed with', async () => {
+      for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+        vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+          logged.push(args.map((arg) => arg instanceof Error ? `${arg.name}: ${arg.message}\n${arg.stack ?? ''}` : typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' '))
+        })
+      }
+      const POSTED = '5c'.repeat(32)
+      let failing = false
+      const { deps } = world({ token: TOKEN })
+      const send = async (url: string, init?: RequestInit): Promise<Response> => {
+        const authorization = new Headers(init?.headers).get('authorization')
+        // A transport that fails with the request's own header in its words, as some stacks do.
+        if (failing) throw new Error(`could not connect to ${url} with ${authorization ?? 'no header'}`)
+        if (authorization !== `Bearer ${TOKEN}`) return new Response('no', { status: 401 })
+        if (url.endsWith('/health')) return new Response(JSON.stringify({ status: 'ok', version: '2.4.0-abc', apiVersion: '7.2.0' }), { status: 200 })
+        if (url.endsWith('/bzz')) return new Response(JSON.stringify({ reference: POSTED }), { status: 201 })
+        return new Response(JSON.stringify({ stamps: [] }), { status: 200 })
+      }
+      const keeper = createOwnNodeKeeper({ ...deps, send })
+      const replies: unknown[] = []
+      replies.push(await keeper.check({ url: ADDRESS }))
+      replies.push(await keeper.check({ url: ADDRESS, token: TOKEN }))
+      replies.push(await keeper.choose('own'))
+      const handle = keeper.handle()
+      replies.push(await handle?.ready())
+      replies.push(await handle?.node.upload({ tar: new Uint8Array([1, 2, 3]), batchId: 'ab'.repeat(32), index: true, error: false, signal: new AbortController().signal }))
+      failing = true
+      replies.push(await handle?.ready())
+      replies.push(await handle?.node.upload({ tar: new Uint8Array([1, 2, 3]), batchId: 'ab'.repeat(32), index: true, error: false, signal: new AbortController().signal }))
+      replies.push(await handle?.node.stamps(new AbortController().signal))
+      replies.push(await keeper.check({ url: ADDRESS, token: TOKEN }))
+      replies.push(await keeper.view())
+      expect(JSON.stringify(replies)).not.toContain(TOKEN)
+      expect(replies).toContainEqual({ ok: true, reference: POSTED })
+      expect(logged.join('\n')).not.toContain(TOKEN)
+    })
   })
 })

@@ -38,7 +38,7 @@ export const NO_NODE: OwnNodeSetting = { chosen: 'builtin', url: undefined }
 export interface OwnNodeKeeperDeps {
   /** Where the setting is kept as text, between starts. */
   readonly storage: { readonly get: () => string | null, readonly set: (text: string) => void, readonly remove: () => void }
-  readonly vault: Pick<PageVault, 'put' | 'get' | 'remove' | 'has' | 'persistent'>
+  readonly vault: Pick<PageVault, 'put' | 'get' | 'remove' | 'has' | 'persistent' | 'ready'>
   /** One request over the page's own connection; the broker judges the dial. */
   readonly send: NodeFetch
   readonly readBack?: (outcome: ReadBack) => void
@@ -121,18 +121,32 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
     setting = next
     return true
   }
-  /** One change at a time: a check, a choice and a forgetting do not interleave. */
+  /**
+   * One change at a time: a check, a choice and a forgetting do not interleave. Each starts once the vault has read which secrets the store holds: before that a change of address would not find the
+   * token of the node before, and would leave it in the store for the address of another. A vault that could not be read lists none, so it opens none.
+   */
   const serial = async <T>(work: () => Promise<T>): Promise<T> => {
-    const next = queue.then(work, work)
+    const run = async (): Promise<T> => {
+      await vault.ready().catch(() => {})
+      return await work()
+    }
+    const next = queue.then(run, run)
     queue = next.catch(() => undefined)
     return await next
   }
   const fetchFor = (address: Kept, deadlineMs: number, tokenOf: () => Promise<string | undefined> = token): NodeFetch => createNodeFetch({ origin: address.url, send: deps.send, token: tokenOf, deadlineMs })
 
   function build (address: Kept): OwnNodeHandle {
-    const ordinary = fetchFor(address, REQUEST_MS)
+    // The token belongs to the address it was typed for: a request of an upload that began on this node reads it only while this node is the one kept, so a check of another node, with its own token, while
+    // the upload runs never sends that token here. The address is looked at again once the vault has answered, since a change of address may have kept another token in the meantime.
+    const own = async (): Promise<string | undefined> => {
+      if (kept()?.url !== address.url) return undefined
+      const held = await token()
+      return kept()?.url === address.url ? held : undefined
+    }
+    const ordinary = fetchFor(address, REQUEST_MS, own)
     return {
-      node: createNodeApi({ endpoint: () => address.url, fetch: ordinary, uploadFetch: fetchFor(address, UPLOAD_MS), ...(deps.readBack === undefined ? {} : { readBack: { counted: deps.readBack } }) }),
+      node: createNodeApi({ endpoint: () => address.url, fetch: ordinary, uploadFetch: fetchFor(address, UPLOAD_MS, own), ...(deps.readBack === undefined ? {} : { readBack: { counted: deps.readBack } }) }),
       ready: async () => await readiness(ordinary, address.url),
       shown: address.display
     }

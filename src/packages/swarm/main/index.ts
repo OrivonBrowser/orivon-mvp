@@ -18,6 +18,7 @@ import type { JobView } from '../publisher/uploads.js'
 import { lendPreviousNode } from './move/install-move.js'
 import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
 import { followNodeRow } from './node-follows-row.js'
+import { fileOwnNodeMemory, memoryOwnNodeMemory } from './own-node-memory.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
 import { swarmOwnNodeDomain } from './own-node-domain.js'
@@ -58,6 +59,9 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
   // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report.
   const relay = sharedOwnNodeRelay()
+  // Where that node is, and whether the person chose it, are remembered from the last run: the gate that keeps pages away from it is armed now, not when the node's page has loaded, and the older codes' feeds
+  // never read a restart as the browser's node. A private session remembers nothing and has no node of its own to name.
+  relay.remember(isPrivate || folder === undefined ? memoryOwnNodeMemory() : fileOwnNodeMemory(folder))
   if (node !== null) {
     lendHostValues(node, () => relay.lent())
     lendHostReport(node, (report) => {

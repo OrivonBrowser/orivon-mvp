@@ -82,6 +82,8 @@ const earlier = carryEarlierNode({
   secrets: surface.secrets,
   // The node the person named, which an earlier version kept in the profile, is kept by this page now: carried once beside the earlier node, and shown to the package's page as soon as it is held.
   own: { keep: async (setting, token) => { const kept = await keeper.carry(setting, token); void relay.tell(); return kept }, undo: async () => { await keeper.uncarry(); void relay.tell() } },
+  // The node the person named could not be kept: the earlier node is carried all the same, and the browser offers the person's node again at the next start. A line of the page's log says so, never an address or a token.
+  onOwnHeld: () => { console.warn('[orivon][swarm-node] the node the person named was not carried in; the browser keeps it and offers it again at the next start') },
   keep: (name, value) => { window.localStorage.setItem(name, value) },
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },

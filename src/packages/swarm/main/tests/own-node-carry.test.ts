@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
-import { clearHostOffers, hostOfferOf } from '../../../../main/integration-host/host-offer-hook.js'
+import { nodeMayStart } from '../../../../integrations/offer-wait.js'
+import { clearHostOffers, hostOfferOf, lendHostOffer } from '../../../../main/integration-host/host-offer-hook.js'
 import { lendCarries } from '../../../../main/integration-host/install-carries.js'
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
@@ -128,7 +129,10 @@ describe('the node the person named, carried from the profile into the node\'s p
     const { make, offer } = await offerOf(folder)
     const refusing = createMemoryStore()
     const failing = page({ ...refusing, put: async () => { throw new Error('the page\'s storage is full') } })
-    expect(await importOffered(failing.deps(offer))).toBe('failed')
+    // The node the person named is the only thing owed: the browser's node is not kept down for it, the page says it took nothing, and the browser keeps what it lent.
+    const end = await importOffered(failing.deps(offer))
+    expect(end).toBe('none')
+    expect(nodeMayStart(end)).toBe(true)
     expect(failing.kept.text).toBeNull()
     expect(await failing.keeper.view()).toMatchObject({ named: false, tokenKept: false })
     expect(readFileSync(join(folder, OWN_NODE_FILE), 'utf8')).toContain(ADDRESS)
@@ -142,12 +146,51 @@ describe('the node the person named, carried from the profile into the node\'s p
     expect(existsSync(join(folder, OWN_NODE_FILE))).toBe(false)
   })
 
+  it('carries the earlier node all the same when only the node the person named cannot be kept, reports only the earlier files as held, and lends the person\'s node again', async () => {
+    const folder = await earlierProfile()
+    // The earlier node's offer, lent beside the carry of the node the person named, as the package lends both to the node's page.
+    const earlierSaid: unknown[] = []
+    let earlierDone = false
+    lendHostOffer(principal, async () => earlierDone
+      ? undefined
+      : {
+          offered: { files: [{ path: 'postage/b.bin', size: 3 }], values: {} },
+          read: async () => new Blob(['xyz']).stream(),
+          imported: async (said) => { earlierSaid.push(said); earlierDone = true }
+        })
+    const { make, offer } = await offerOf(folder)
+    expect(offer.offered.files.map((file) => file.path).sort()).toEqual(['postage/b.bin', OWN_NODE_FILE])
+    const refusing = createMemoryStore()
+    const failing = page({ ...refusing, put: async () => { throw new Error('the page\'s storage is full') } })
+    const nodeStore = createMemoryStore()
+    const held: number[] = []
+    const end = await importOffered({ ...failing.deps(offer), store: nodeStore, onOwnHeld: () => { held.push(1) } })
+    // The earlier node is carried and the browser's node may start.
+    expect(end).toBe('imported')
+    expect(nodeMayStart(end)).toBe(true)
+    expect(held).toEqual([1])
+    expect(earlierSaid).toEqual([{ ok: true, files: [{ path: 'postage/b.bin', size: 3 }] }])
+    expect(new TextDecoder().decode(await nodeStore.get('postage/b.bin'))).toBe('xyz')
+    // The person's node was kept nowhere, and the browser still holds its setting file and its token.
+    expect(failing.kept.text).toBeNull()
+    expect(await failing.keeper.view()).toMatchObject({ named: false, tokenKept: false })
+    expect(readFileSync(join(folder, OWN_NODE_FILE), 'utf8')).toContain(ADDRESS)
+    expect(existsSync(join(folder, TOKEN_FILE))).toBe(true)
+    // The next start lends only the person's node again, and a page that can keep it takes it.
+    const again = await make()
+    expect(again.offered.files.map((file) => file.path)).toEqual([OWN_NODE_FILE])
+    const taking = page()
+    expect(await importOffered({ ...taking.deps(again), store: createMemoryStore() })).toBe('imported')
+    expect(await taking.keeper.view()).toMatchObject({ named: true, url: ADDRESS, tokenKept: true })
+    expect(existsSync(join(folder, OWN_NODE_FILE))).toBe(false)
+  })
+
   it('keeps the earlier files when a token cannot be opened by the page, and carries nothing', async () => {
     const folder = await earlierProfile()
     const { offer } = await offerOf(folder)
     const taking = page()
     const sealedOtherwise = { ...taking.deps(offer), secrets: { ...pageSecrets, decrypt: async () => { throw new Error('not sealed for this page') } } }
-    expect(await importOffered(sealedOtherwise)).toBe('failed')
+    expect(await importOffered(sealedOtherwise)).toBe('none')
     expect(taking.kept.text).toBeNull()
     expect(existsSync(join(folder, OWN_NODE_FILE))).toBe(true)
     expect(existsSync(join(folder, TOKEN_FILE))).toBe(true)
