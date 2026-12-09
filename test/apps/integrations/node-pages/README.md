@@ -81,16 +81,20 @@ a node refuse: any string is an address to it, and any range of logs is one it w
 refusal of each, so the install turns it away. `bad-eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a
 network node.
 
-## `ipfs-port/`: an IPFS node whose page holds its declared port and relays it to a stand-in
+## `node-port/`: a node whose page holds its declared port and relays it to a stand-in
 
-`ipfs-port/` is the bundle of a site whose page, `node.js`, takes the loopback port its `network-node` integration lists in `tcp.listen.local` through
-`orivonIntegration.net.listen` (`ipfsPortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`), as a node page does, so the browser calls the node ready. Given a `standIn` port,
+`node-port/` is the bundle of a site whose page, `node.js`, takes the loopback port its `network-node` integration lists in `tcp.listen.local` through
+`orivonIntegration.net.listen` (`nodePortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`), as a node page does, so the browser calls the node ready. Given a `standIn` port,
 the declaration also lists that one loopback port in `tcp.connect` and the page relays each connection it accepts there: a spec starts a stand-in server on another port, so the gate that keeps
 pages from a node's port and the verifier host's read of it are tried against a node that is installed and ready, and anything that got through its port reaches
-the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The page provides `IPFS_0_1` as a node that holds nothing, so the install's tests of the code pass. `window.probeHeld()` says whether the page holds the port
-and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet. A spec that holds the browser's rule for any node's port (the gate on a page's request, the broker's refusal of a declared port) lists it through `test/integrations/node-port-listing.ts` (`listFixtureNode`: the node alone, no reader) and reads nothing of what the node stands for. `ipfsPortSiteFiles(port, { reader })` also takes the files and declaration of a second integration, the build's IPFS reader, so a spec that reads through the node or reads its row in Settings has the reader and the node in one packet, of one origin, as the IPFS package has them (`listFixtureIpfsNode(port, { reader: true })`).
+the stand-in. `hold: false` declares the port and never takes it, for a spec that asks only about the broker's refusal of a declared port. The node's identity is neutral: it is named `PORT_NODE_NAME`, and
+`provides.js` makes its page answer `PORT_NODE_CODE`, a code no row of the browser's own packages asks for, as a node that holds nothing (the file of `local-node/node.js`), so the install's tests of the code pass.
+`window.probeHeld()` says whether the page holds the port and which one; the page also carries the probes of `btc/probe.js`. `test/integrations/node-port-listing.ts` lists it as the build's only packet
+(`listFixtureNode`: the node alone, no reader) and reads nothing of what the node stands for: a spec that holds the browser's rule for any node's port (the gate on a page's request, the broker's refusal of a
+declared port) goes through it. A spec of one package's own node hands in what that package's node answers (`node`: the code, the script that provides it, the name) and, as the package holds both in one
+packet, the integration it brings beside the node (`companion`: its files and declaration, so the two are of one origin); the IPFS package's specs do (`src/packages/ipfs/e2e/ipfs-node-reader-support.ts`).
 
 **What it depends on.** Nothing at runtime beyond the pages' own files; `local-node/` is served with `../fixture-protocol/` and `../icon-site/` (its icon); `btc/` is pointed at `test/support/esplora-fixture.ts`, the
-explorer it reads, and `ipfs-port/` reads `btc/probe.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
+explorer it reads, and `node-port/` reads `btc/probe.js` and `local-node/node.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.

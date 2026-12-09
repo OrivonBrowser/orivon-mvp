@@ -83,7 +83,7 @@ import {
   shellWindowCount
 } from '../support/e2e-helpers.js'
 import { clearFixtureAsPageScript, setFixtureAsPageScript, AS_PAGE_SCRIPT_URL } from './fixture-as-page.js'
-import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureNode } from '../integrations/node-port-listing.js'
 import { HOST, ECHO_PORT, STATIC_PORT } from '../apps/fixture/config.mjs'
 import { parseManifest } from '../../src/loader/manifest/manifest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -577,7 +577,7 @@ it('Phase 3: a site granted every loopback port is refused the port an installed
     // The packet the launch lists declares one loopback port its page listens on and takes none (`hold: false`): the broker refuses that port to every principal but the declaring one, by what the
     // declaration says and not by whether anything listens, so the refusal is a `denied` and a port with no listener behind it would otherwise answer `unreachable`. The specs that hold the port with
     // the declaring page (`e2e-local-node-port-gate`, `e2e-local-node-port-every-spelling`) show the same refusal with a listener behind it.
-    const listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { hold: false })
+    const listing = await listFixtureNode(FIXTURE_NODE_PORT, { hold: false })
     try {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       try {

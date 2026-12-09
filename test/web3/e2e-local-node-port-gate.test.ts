@@ -2,7 +2,9 @@
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
 // is the one its declaration lists, and the install grants the node that listener: a fixture node is listed whose page holds the port its declaration lists and relays each connection to a
 // stand-in server on another port, the install's grant serves the node's host that port and refuses it the next one, and a page in a tab asks the node's port, and asks a control server
-// beside it. Only the control answers; the stand-in, which anything that got through the node's port would reach, never sees the page. The same page, granted `tcp.connect` to every loopback port,
+// beside it. Only the control answers; the stand-in, which anything that got through the node's port would reach, never sees the page. The gate is the port's, so it holds whatever the method and
+// the path: the routes a node serves for writing (an upload, a record signed by a key, a feed) are asked with POST, by address and by `localhost`, and the browser's network log says each was cancelled
+// before it connected, where a request to a port nothing holds ends in a refused connection. The same page, granted `tcp.connect` to every loopback port,
 // asks through `orivon.net` as well: the broker holds the node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -10,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, freeLoopbackPort, grantLoopbackReach, listFixtureNode, probeFixtureGrants } from '../integrations/node-port-listing.js'
 
 /** Where the page's own server returns the script `asPage` hands it. */
 const AS_PAGE_SCRIPT = '__as-page-script.js'
@@ -74,18 +76,44 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
       const view = findViewShowing(app, chrome, `http://127.0.0.1:${String(pagePort)}/`)
       if (view === undefined) throw new Error('no view shows the fixture page')
 
-      const attempt = async (url: string): Promise<'answered' | 'failed'> => await view.evaluate(async (target: string) => {
+      // Why a request failed is read from the network log: a request the browser cancelled before it connected ends ERR_BLOCKED_BY_CLIENT, one that reached a port nothing holds ends in a refused connection.
+      const cdp = await view.context().newCDPSession(view)
+      await cdp.send('Network.enable')
+      const urls = new Map<string, string>()
+      const failures = new Map<string, string>()
+      cdp.on('Network.requestWillBeSent', (event: { requestId: string, request: { url: string } }) => { urls.set(event.requestId, event.request.url) })
+      cdp.on('Network.loadingFailed', (event: { requestId: string, errorText: string }) => { failures.set(urls.get(event.requestId) ?? event.requestId, event.errorText) })
+      const attempt = async (url: string, method = 'GET'): Promise<'answered' | 'failed'> => await view.evaluate(async ([target, verb]: [string, string]) => {
         try {
-          await fetch(target, { mode: 'no-cors', cache: 'no-store' })
+          await fetch(target, { method: verb, mode: 'no-cors', cache: 'no-store', ...(verb === 'POST' ? { body: 'x' } : {}) })
           return 'answered'
         } catch {
           return 'failed'
         }
-      }, url)
+      }, [url, method])
       const toControl = await attempt(`http://127.0.0.1:${String(controlPort)}/page`)
       const toNode = await attempt(`http://127.0.0.1:${String(nodePort)}/health`)
       const toNodeByName = await attempt(`http://localhost:${String(nodePort)}/health`)
       check(`the page reached the control server (${toControl}) and not the node's port (${toNode}, ${toNodeByName})`, toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed')
+
+      // The routes a node serves for writing are on the same port: each asked with POST, by address and by name, is cancelled before it connects, and a port nothing holds is refused by the network instead.
+      const owner = 'ab'.repeat(20)
+      const id = 'cd'.repeat(32)
+      const routeUrls = {
+        upload: `http://127.0.0.1:${String(nodePort)}/publish`,
+        record: `http://127.0.0.1:${String(nodePort)}/records/${owner}/${id}?sig=${'00'.repeat(65)}`,
+        feed: `http://127.0.0.1:${String(nodePort)}/feeds/${owner}/${id}?type=sequence`,
+        byName: `http://localhost:${String(nodePort)}/publish`
+      }
+      const idleUrl = `http://127.0.0.1:${String(await freeLoopbackPort())}/publish`
+      const routes = { upload: await attempt(routeUrls.upload, 'POST'), record: await attempt(routeUrls.record, 'POST'), feed: await attempt(routeUrls.feed, 'POST'), byName: await attempt(routeUrls.byName, 'POST') }
+      const toIdle = await attempt(idleUrl, 'POST')
+      await waitFor(() => [...Object.values(routeUrls), idleUrl].every((url) => failures.has(url)), 8_000)
+      await cdp.detach()
+      const cancelled = (url: string): boolean => /ERR_BLOCKED_BY_CLIENT/.test(failures.get(url) ?? '')
+      check(`no route of the node's port answered a POST (${JSON.stringify(routes)})`, Object.values(routes).every((answer) => answer === 'failed'))
+      check(`every request to the node's port was cancelled by the browser before it connected (${JSON.stringify([...failures])})`, Object.values(routeUrls).every(cancelled))
+      check(`a request to a port nothing holds is refused by the network and not cancelled (${toIdle}, ${failures.get(idleUrl) ?? 'no failure'}), so the check tells the two apart`, toIdle === 'failed' && failures.has(idleUrl) && !cancelled(idleUrl))
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in saw nothing from the page (${JSON.stringify(standInSeen)}), and the control saw the page (${JSON.stringify(controlSeen)})`, standInSeen.length === 0 && controlSeen.length > 0)
 
@@ -101,7 +129,7 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
         viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok)
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
-      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
+      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && Object.values(routes).every((answer) => answer === 'failed') && Object.values(routeUrls).every(cancelled) && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       listing?.dispose()
