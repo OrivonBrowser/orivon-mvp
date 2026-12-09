@@ -168,11 +168,12 @@ export function answerGui (deps: GuiAnswerDeps): GuiAnswerer {
   deps.channel.addEventListener('message', (event) => {
     const ask = askOf(event.data)
     if (ask === undefined) return
-    void answerTo(ask).catch((): GuiAnswer => ({ id: ask.id, ok: false, reason: NOT_ANSWERED })).then((answer) => {
+    void (async () => {
+      const answer = await answerTo(ask).catch((): GuiAnswer => ({ id: ask.id, ok: false, reason: NOT_ANSWERED }))
       deps.channel.postMessage(answer)
       // A page that asked for a change is told by its answer; every other page, by the view the change made.
       if (ask.type === 'check' || ask.type === 'choose' || ask.type === 'forget') tell()
-    })
+    })().catch((error: unknown) => { console.error('[swarm page] an answer to the package page was not sent:', error) })
   })
 
   return { changed: tell }
