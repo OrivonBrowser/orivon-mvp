@@ -71,6 +71,18 @@ describe('a server the person named as remote', () => {
     expect(dialed).toEqual([{ host: 'rpc.example', port: 443, addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }])
   })
 
+  it('resolves the name at every dial, so one that answered a public address and is then pointed at this computer is refused at the next dial, and only the first reached a socket', async () => {
+    const answers = [['93.184.216.34'], ['127.0.0.1'], ['93.184.216.34', '192.168.1.20']]
+    const resolve = vi.fn(async () => answers.shift() ?? [])
+    const { instance, dialed } = await granted(resolve)
+
+    await instance.connectSecure(APP, { host: 'moves.example', port: 443 })
+    for (let again = 0; again < 2; again += 1) expect((await rejection(instance.connectSecure(APP, { host: 'moves.example', port: 443 }))).code).toBe('denied')
+
+    expect(resolve).toHaveBeenCalledTimes(3)
+    expect(dialed).toEqual([{ host: 'moves.example', port: 443, addresses: ['93.184.216.34'] }])
+  })
+
   it('is refused when the name answers nothing', async () => {
     const { instance, dialed } = await granted(resolvesTo([]))
 
