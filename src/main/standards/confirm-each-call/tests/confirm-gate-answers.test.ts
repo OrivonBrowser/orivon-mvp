@@ -48,7 +48,7 @@ const CLEAN: PublishVerdict = { ok: true, via: 'clean', warnings: [] }
 
 describe('a refusal a function says as a verdict', () => {
   it('answers a check that named paths to leave out with the paths', async () => {
-    const { gate, sheets } = world({ ok: false, answer: 'exclude', exclude: ['.env', 'a/b.key'] })
+    const { gate, sheets } = world({ ok: false, answer: 'exclude', findings: [], exclude: ['.env', 'a/b.key'] })
     await expect(gate(request())).resolves.toEqual({ answer: { verdict: 'exclude', paths: ['.env', 'a/b.key'] } })
     expect(sheets).toHaveLength(0)
   })
@@ -66,22 +66,23 @@ describe('a refusal a function says as a verdict', () => {
 
   it('answers content that could not be read as unscanned, with the reason when the standard has it, and a check that throws as unavailable', async () => {
     await expect(world({ ok: false, answer: 'unscanned', reason: 'not-kept' }).gate(request())).resolves.toEqual({ answer: { verdict: 'unscanned', reason: 'not-kept' } })
-    await expect(world({ ok: false, answer: 'unscanned', reason: 'a reason no standard knows' }).gate(request())).resolves.toEqual({ answer: { verdict: 'unscanned', reason: 'unavailable' } })
+    await expect(world({ ok: false, answer: 'unscanned', reason: 'a reason no standard knows' as never }).gate(request())).resolves.toEqual({ answer: { verdict: 'unscanned', reason: 'unavailable' } })
     await expect(world(new Error('node gone')).gate(request())).resolves.toEqual({ answer: { verdict: 'unscanned', reason: 'unavailable' } })
   })
 
   it('keeps the paths within what a standard declares', () => {
     const many = Array.from({ length: MAX_VERDICT_PATHS + 20 }, (_item, index) => `p${String(index)}`)
-    const answer = refusalAnswer(CONFIRMED, { by: 'check', verdict: { ok: false, answer: 'exclude', exclude: ['x'.repeat(MAX_VERDICT_PATH + 1), ...many] } })
+    const answer = refusalAnswer(CONFIRMED, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['x'.repeat(MAX_VERDICT_PATH + 1), ...many] } })
     expect((answer?.['paths'] as string[]).length).toBe(MAX_VERDICT_PATHS)
     expect((answer?.['paths'] as string[]).every((path) => path.length <= MAX_VERDICT_PATH)).toBe(true)
   })
 
   it('leaves the detail out of a result that has no field for it, and refuses as an error where the result has no such verdict', () => {
     const narrow = { ...CONFIRMED, refusal: { verdicts: ['declined', 'exclude'], fields: ['verdict'], reasons: [] } }
-    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'exclude', exclude: ['.env'] } })).toEqual({ verdict: 'exclude' })
-    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'dismissed', findings: [] } as PublishVerdict })).toBeUndefined()
-    expect(refusalAnswer({ ...CONFIRMED, refusal: undefined }, { by: 'person' })).toBeUndefined()
+    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'exclude', findings: [], exclude: ['.env'] } })).toEqual({ verdict: 'exclude' })
+    expect(refusalAnswer(narrow, { by: 'check', verdict: { ok: false, answer: 'dismissed', findings: [] } })).toBeUndefined()
+    const { refusal: _none, ...plain } = CONFIRMED
+    expect(refusalAnswer(plain, { by: 'person' })).toBeUndefined()
   })
 
   it('never answers a yes as a refusal, and keeps the yes as before', async () => {
@@ -99,7 +100,7 @@ describe('the person\'s mode answering the sheet for an AI agent', () => {
     expect(seen).toEqual([`${AGENT} confirmed-call`])
     expect(sheets).toHaveLength(0)
     expect(yes.size).toBe(0)
-    const held = world({ ok: false, answer: 'exclude', exclude: ['.env'] }, YES, () => true)
+    const held = world({ ok: false, answer: 'exclude', findings: [], exclude: ['.env'] }, YES, () => true)
     await expect(held.gate(request({ caller: AGENT }))).resolves.toEqual({ answer: { verdict: 'exclude', paths: ['.env'] } })
   })
 
