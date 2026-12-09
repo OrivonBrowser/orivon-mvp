@@ -14,14 +14,14 @@
   `orivon-ipfs-node` repository's branch `parity-node-6` at `e82ad6f`: reading, add, pin and CAR import (whole or in parts), publishing with sealed keys for a lifetime a caller names, hole punching, and,
   on every start, the key routes and the routes that put and keep a record somebody else signed and say who provides a content id
   (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
-- [`gnosis-light-client/`](gnosis-light-client/): Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
+- `gnosis-light-client/`: Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
   module, `index.js` and `index_bg.wasm`, and the licence), carried by the Helios package's packet as the files of its page, which runs it when
-  something reads Gnosis Chain ([`src/packages/helios/`](../src/packages/helios/)).
+  something reads Gnosis Chain. Its pin file is the package's ([`src/packages/helios/gnosis-light-client.json`](../src/packages/helios/gnosis-light-client.json)); only the fetched files are here.
 - [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the built-in tunnel for installed apps. Built
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
-A node's, the tunnel's or the light client's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
-and sha256) in git. `scripts/build/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
+A node's or the tunnel's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
+and sha256) in git; a build a package carries (the light client) has that manifest in the package's folder and none here. `scripts/build/fetch-local-nodes.mjs` fetches the files a manifest pins into this folder, which git ignores,
 and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`, `ORIVON_GNOSIS_LIGHT_CLIENT_DIR`) names a local directory to
 copy them from instead. A fetch that no gateway answers leaves `.fetch-failed.json` in the folder, which holds the next
 fetches back for six hours (`docs/development/setup.md` section The local nodes' files).

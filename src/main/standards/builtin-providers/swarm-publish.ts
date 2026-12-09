@@ -1,18 +1,18 @@
-// SWARM_0_2's and SWARM_0_3's publish group answered by the browser itself, for the site that asked: a folder it keeps, uploaded from this computer to the Swarm
-// node after the check before publishing and the person's yes, and the feeds that give it a lasting address, signed by a key only this browser holds.
-// It is registered as a core provider, so the router asks it and no installed integration, whichever integrations declare SWARM_0_2 or SWARM_0_3: the order of
-// those checks is the browser's own business (`../../../packages/swarm/main/publishing/`), and a provider that skipped them would upload what the person never saw.
+// SWARM_0_2's and SWARM_0_3's publish group answered by the browser itself, for the site that asked: the feeds that give a folder a lasting address, signed by a key only this
+// browser holds, and the batches of the browser's own node. Their `upload` takes no content id and answers `unavailable` in the package's words, which name SWARM_0_4: its
+// upload is the Swarm node's page's, behind the standard's gate. It is registered as a core provider, so the router asks it and no installed integration, whichever
+// integrations declare SWARM_0_2 or SWARM_0_3: the order of the feed's checks is the browser's own business (`../../../packages/swarm/main/publishing/`), and a provider that
+// skipped them would point a feed at what the person never saw.
 
 import { fail } from '../../../broker/errors.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { OLD_UPLOAD_WORDS } from '../../../packages/swarm/main/index.js'
 import type { SwarmPublisher } from '../../../packages/swarm/main/index.js'
 import { failedSaying } from '../failure-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment } from './environment.js'
 
 export const SWARM_PUBLISH_PROVIDER_ID = 'builtin-swarm-publish'
-/** What this code's `upload` answers: the folder is handed over as files by the newer code. */
-export const OLD_UPLOAD_WORDS = 'Swarm takes the files themselves now: use SWARM_0_4 uploadBegin, uploadChunk, upload.'
 
 export function createSwarmPublishProvider (publisher: SwarmPublisher, env: BuiltinEnvironment): CodeProvider {
   return {

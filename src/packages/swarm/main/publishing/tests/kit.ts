@@ -1,5 +1,5 @@
-// A publisher over fakes: a node that records what it is sent, a kept folder, a check and a sheet the test answers, and a real feed-key store over a
-// fake keyring. Each test builds its own, so nothing is shared between them.
+// A publisher over fakes: a node that records what it is sent, a sheet the test answers, and a real feed-key store over a fake keyring. Each test builds its own, so
+// nothing is shared between them.
 
 import { expect, vi } from 'vitest'
 import type { AnsweredByMode } from '../../../../../standards/agent-modes.js'
@@ -8,8 +8,6 @@ import type { SignedUpdate } from '../../../../../protocols/swarm/feed-update.js
 import type { Stamp } from '../../../../../protocols/swarm-node/storage-plan.js'
 import { YesBook } from '../../../../../main/announce/yes-book.js'
 import { createFakeKeyring } from '../../../../../main/passwords/dev-password-storage.js'
-import type { PublishVerdict } from '../../../../../main/publish-scan/gate.js'
-import type { FileAnswer, FolderAnswer, ScanSource } from '../../../../../main/publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../../../../../main/shell/question/question-spec.js'
 import { createFeedKeys } from '../../../publisher/feed-keys.js'
 import type { FeedKeys, FeedVault } from '../../../publisher/feed-keys.js'
@@ -17,7 +15,6 @@ import type { NodeApi, Posted, PostedReference, UploadRequest } from '../../../p
 import type { NodeKind, PublishCall, PublisherDeps } from '../../../publisher/ports.js'
 import { createSwarmPublisher } from '../../../publisher/publisher.js'
 import { SwarmPublishStats } from '../../../publisher/stats.js'
-import { UploadJobs } from '../../../publisher/uploads.js'
 import { createConfirm } from '../confirm.js'
 import { createNotifier } from '../notifier.js'
 import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
@@ -30,7 +27,6 @@ useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (wor
 export const BATCH = 'ab'.repeat(32)
 export const REFERENCE = 'ef'.repeat(32)
 export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-export const OTHER_CID = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
 export const SITE = 'code:https://garden.example'
 export const DAY = 86_400
 /** How the node the person named is shown on the sheet. */
@@ -39,30 +35,6 @@ export const OWN_SHOWN = 'http://192.168.1.20:1633'
 export const stamp = (over: Partial<Stamp> = {}): Stamp => ({ batchId: BATCH, usable: true, propagating: false, exists: true, depth: 20, bucketDepth: 16, utilization: 0, ttlSeconds: 41 * DAY, ...over })
 
 export const call = (over: Partial<PublishCall> = {}): PublishCall => ({ caller: SITE, origin: 'garden.example', sender: 1, ms: 60_000, signal: new AbortController().signal, ...over })
-
-export type Tree = Readonly<Record<string, ReadonlyArray<{ name: string, kind: 'file' | 'folder', size: number }> | Uint8Array>>
-
-export const SITE_TREE: Tree = {
-  '': [{ name: 'index.html', kind: 'file', size: 11 }, { name: 'css', kind: 'folder', size: 0 }],
-  css: [{ name: 'site.css', kind: 'file', size: 6 }],
-  'index.html': new TextEncoder().encode('<h1>hi</h1>\n').subarray(0, 11),
-  'css/site.css': new TextEncoder().encode('body{}\n').subarray(0, 6)
-}
-
-export function treeSource (tree: Tree, hooks: { readonly onFile?: (path: string) => FileAnswer | undefined } = {}): ScanSource {
-  return {
-    async folder (path): Promise<FolderAnswer> {
-      const found = tree[path]
-      return found === undefined || found instanceof Uint8Array ? { ok: false, failure: 'not-found' } : { ok: true, kind: 'folder', entries: found, more: false }
-    },
-    async file (path): Promise<FileAnswer> {
-      const forced = hooks.onFile?.(path)
-      if (forced !== undefined) return forced
-      const found = tree[path]
-      return found instanceof Uint8Array ? { ok: true, bytes: found } : { ok: false, failure: 'not-found' }
-    }
-  }
-}
 
 export interface FakeNode extends NodeApi {
   readonly uploads: UploadRequest[]
@@ -122,24 +94,16 @@ export interface Kit {
   readonly feeds: FeedKeys
   readonly vault: FeedVault
   readonly yes: YesBook
-  readonly jobs: UploadJobs
   readonly stats: SwarmPublishStats
   readonly asked: QuestionSpec[]
-  readonly checked: string[]
   readonly clock: { now: number }
   /** What the next sheet is answered with: Publish by default. */
   answer: number
-  /** What the check answers. */
-  verdict: PublishVerdict
-  checkThrows: boolean
-  kept: Set<string>
-  tree: Tree
   nodeWords: string | undefined
   chosen: NodeKind
   ownNamed: boolean
   ownWords: string | undefined
   retirements: number
-  askBefore: boolean
   /** What the person's mode answers in the person's place: nothing by default. */
   answeredBy: AnsweredByMode | undefined
   /** Runs when a sheet is put to the person, before it is answered. */
@@ -163,21 +127,15 @@ export function kit (options: KitOptions = {}): Kit {
   const yes = options.yes ?? new YesBook()
   const clock = { now: 1_700_000_000_000 }
   const stats = new SwarmPublishStats(() => {}, () => state.chosen)
-  const jobs = new UploadJobs({ now: () => clock.now })
   const state: Kit = {
     publisher: undefined as unknown as Kit['publisher'],
-    node, ownNode, feeds, vault, yes, jobs, stats, asked: [], checked: [], clock,
+    node, ownNode, feeds, vault, yes, stats, asked: [], clock,
     answer: PUBLISH,
-    verdict: { ok: true, via: 'clean', warnings: [] } as PublishVerdict,
-    checkThrows: false,
-    kept: new Set([CID]),
-    tree: SITE_TREE,
     nodeWords: undefined,
     chosen: 'builtin',
     ownNamed: true,
     ownWords: undefined,
     retirements: 0,
-    askBefore: true,
     answeredBy: undefined,
     onAsk: undefined,
     askFails: false
@@ -190,13 +148,7 @@ export function kit (options: KitOptions = {}): Kit {
   }
   const now = (): number => clock.now
   const confirm = createConfirm({
-    check: async (_caller, cid) => {
-      state.checked.push(cid)
-      if (state.checkThrows) throw new Error('scan failed')
-      return state.verdict
-    },
     ask, yes, stats,
-    get askBeforeUpload () { return state.askBefore },
     answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false,
     retirementsOf: () => state.retirements
   })
@@ -205,11 +157,9 @@ export function kit (options: KitOptions = {}): Kit {
     nodeReady: async () => state.nodeWords,
     chosen: () => state.chosen,
     own: () => state.ownNamed ? { node: ownNode, ready: async () => state.ownWords, shown: OWN_SHOWN } : undefined,
-    keeps: async (_call, cid) => state.kept.has(cid),
-    sourceOf: () => treeSource(state.tree),
     ...confirm,
     notify: createNotifier({ ask, now, stats }),
-    feeds, jobs, stats,
+    feeds, stats,
     now
   }
   ;(state as { publisher: Kit['publisher'] }).publisher = createSwarmPublisher(deps)

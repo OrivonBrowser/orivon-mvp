@@ -1,6 +1,7 @@
 // Puts the person's pinning service into this process as the browser's side of it: the three acts and the setup the package's GUI asks, each a call of PINNING_0_1, which the package's pinning integration
-// answers. Nothing of the connection, the token or the request to the service is here: they are the integration's. Durable: it takes the router's door, the log and a clock.
-import { setPinningReader } from '../../../../main/diagnostics/pinning-hook.js'
+// answers. Nothing of the connection, the token or the request to the service is here: they are the integration's. The report's word on whether a service is set follows the service as it stands: every
+// answer the acts get that tells it is told on, and a report that is built starts one ask and does not wait for it. Durable: it takes the router's door, the log and a clock.
+import { setPinningReader, setPinningRefresh } from '../../../../main/diagnostics/pinning-hook.js'
 import type { PinningService } from '../../../../main/announce/pin-port.js'
 import type { StandardRouter } from '../../../../main/standards/standard-router.js'
 import { PINNING_CODE } from '../../pinning/declaration.js'
@@ -31,9 +32,16 @@ export function installPinning ({ callInternal, log = (line) => { console.log(li
     if (door === undefined) throw new Error('the standards have not started')
     return await door(CALLER, PINNING_CODE, fn, args, { background: true, ...(signal !== undefined && { signal }) })
   }
-  const { service, setup } = createPinningClient({ ask, stats, refresh: (view) => { pinningSet = view.set } })
-  // The report's reading is synchronous and the integration is asked once; until it has answered, no service is set.
-  void setup.view().then((view) => { pinningSet = view.set }) // orivon:floating-ok -- `view` catches every failure of the ask and answers that no service is set
+  const { service, setup, refresh } = createPinningClient({ ask, stats, standing: (set) => { pinningSet = set } })
+  // The report's reading is synchronous: it holds the last answer the integration gave, and until it has answered, no service is set. Each report that is built starts an ask, one at a time: while one is out
+  // another is not made, so a report built over and over asks the integration once, and no report waits for the answer.
+  let asking: Promise<void> | undefined
+  const standing = async (): Promise<void> => {
+    asking ??= refresh().finally(() => { asking = undefined })
+    await asking
+  }
+  void standing() // orivon:floating-ok -- `refresh` catches every failure of the ask
+  setPinningRefresh(standing)
   setPinningReader(() => stats.reading())
   return { service, setup, stats }
 }

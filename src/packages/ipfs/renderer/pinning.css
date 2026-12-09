@@ -1,6 +1,0 @@
-/* The IPFS package's page: the form that names a pinning service and the line that says which one is connected, over the rows and controls of the page's kit. */
-.pinning-form, .pinning-connected { display: grid; gap: 12px; width: 100%; max-width: 560px; justify-items: start; }
-.pinning-form .field { width: 100%; }
-.pinning-actions { display: flex; align-items: center; gap: 12px; }
-.pinning-host { margin: 0; color: var(--wink); font-weight: 500; }
-.pinning-connected > .muted, .pinning-connected > .problem { margin: 0; text-align: left; }

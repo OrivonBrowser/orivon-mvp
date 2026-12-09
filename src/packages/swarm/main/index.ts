@@ -10,7 +10,6 @@ import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import type { FeedKeys } from '../publisher/feed-keys.js'
 import type { SwarmPublisher } from '../publisher/ports.js'
 import type { SwarmPublishStats } from '../publisher/stats.js'
-import type { UploadJobs } from '../publisher/uploads.js'
 import { configureSwarmStorage, swarmBatchReading, swarmPlainKeyLeft, swarmPublishNode, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { SWARM_NODE_ID } from '../integration/declaration.js'
@@ -19,6 +18,7 @@ import type { JobView } from '../publisher/uploads.js'
 import { lendPreviousNode } from './move/install-move.js'
 import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
 import { followNodeRow } from './node-follows-row.js'
+import { fileOwnNodeMemory, memoryOwnNodeMemory } from './own-node-memory.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
 import { sweepEarlierSwarmFiles } from './move/swarm-chunk-sweep.js'
@@ -28,11 +28,12 @@ import { createSwarmSection } from './report-section.js'
 import { peersOf, swarmStorageDomain, withNodeFacts } from './swarm-storage-domain.js'
 
 export { SWARM_PACKET }
-// What core builds and reads of today's publisher, until the Swarm package's node page answers the publish group: the publisher's installation, the registry that holds it, and its types.
+// What core builds and reads of the publisher that still answers the older codes' feeds, until the Swarm package's node page does: its installation, the registry that holds it, and its types.
 export { installSwarmPublisher } from './publishing/install-publisher.js'
 export type { PublisherInputs } from './publishing/install-publisher.js'
 export { installedPublisher } from './publishing/installed.js'
-export type { FeedKeys, SwarmPublisher, SwarmPublishStats, UploadJobs }
+export { OLD_UPLOAD_WORDS } from './publishing/old-codes.js'
+export type { FeedKeys, SwarmPublisher, SwarmPublishStats }
 
 /** The package's section of the bug report: the plain key and the batch are read here, and the node's page tells the key's state and the counts of its chain (`./report-section.ts`). Kept for the process, so a private window's registration does not forget them. */
 const reportSection = createSwarmSection({ plainLeft: swarmPlainKeyLeft, batch: swarmBatchReading })
@@ -65,6 +66,9 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   const node = integrationPrincipal(originOf(SWARM_PACKET), SWARM_NODE_ID)
   // The page keeps the node the person named: the browser lends it the person's requests and takes back what it holds in the same report.
   const relay = sharedOwnNodeRelay()
+  // Where that node is, and whether the person chose it, are remembered from the last run: the gate that keeps pages away from it is armed now, not when the node's page has loaded, and the older codes' feeds
+  // never read a restart as the browser's node. A private session remembers nothing and has no node of its own to name.
+  relay.remember(isPrivate || folder === undefined ? memoryOwnNodeMemory() : fileOwnNodeMemory(folder))
   if (node !== null) {
     lendHostValues(node, () => relay.lent())
     lendHostReport(node, (report) => {

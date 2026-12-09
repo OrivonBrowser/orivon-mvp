@@ -18,7 +18,7 @@ import { OFFER_INDEX, OFFER_REPORT, OFFER_VALUES } from '../../../integrations/h
 import { HELIOS_PACKET } from '../main/index.js'
 import { GNOSIS_FRAME } from '../integration/light-client/clock.js'
 import { logReadOfReport } from '../integration/log-read-counts.js'
-import pins from '../../../../resources/gnosis-light-client/gnosis-light-client.json'
+import pins from '../gnosis-light-client.json'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const decoder = new TextDecoder()

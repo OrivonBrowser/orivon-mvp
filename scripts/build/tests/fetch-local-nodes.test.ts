@@ -430,35 +430,67 @@ describe('exitCodeFor', () => {
 
 describe('fetchLocalNodes', () => {
   let resources: string
+  let packages: string
   const GLUE_B = Buffer.from('the second node glue')
+  const GLUE_C = Buffer.from('the glue of a build a package pins')
   beforeEach(async () => {
     resources = await mkdtemp(join(tmpdir(), 'fetch-local-nodes-'))
-    for (const folder of ['swarm-node', 'other-node', 'lookup-relay-node', 'nym-tunnel', 'gnosis-light-client', 'not-a-node-folder', 'tunnel-not', 'client-not', 'default-profile']) await mkdir(join(resources, folder))
+    packages = await mkdtemp(join(tmpdir(), 'fetch-local-packages-'))
+    for (const folder of ['swarm-node', 'other-node', 'lookup-relay-node', 'nym-tunnel', 'not-a-node-folder', 'tunnel-not', 'client-not', 'default-profile']) await mkdir(join(resources, folder))
+    for (const folder of ['helios', 'plain', 'tests']) await mkdir(join(packages, folder))
     await writeFile(join(resources, 'swarm-node', 'swarm-node.json'), MANIFEST('bafyexample'))
     await writeFile(join(resources, 'other-node', 'other-node.json'), JSON.stringify({ cid: 'bafyother', name: 'other-node', files: [{ name: 'other-node.js', bytes: GLUE_B.length, sha256: digest(GLUE_B) }] }))
     await writeFile(join(resources, 'lookup-relay-node', 'lookup-relay-node.json'), JSON.stringify({ cid: 'bafylookup', name: 'lookup-relay-node', files: [] }))
     await writeFile(join(resources, 'nym-tunnel', 'nym-tunnel.json'), JSON.stringify({ cid: 'bafynym', name: 'nym-tunnel', files: [] }))
-    await writeFile(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), JSON.stringify({ cid: 'bafygnosis', name: 'gnosis-light-client', files: [] }))
+    await writeFile(join(packages, 'helios', 'gnosis-light-client.json'), JSON.stringify({ cid: 'bafygnosis', name: 'gnosis-light-client', files: [{ name: 'index.js', bytes: GLUE_C.length, sha256: digest(GLUE_C) }] }))
+    // Files of a package that are not pin files: a name the folder rule refuses, and a folder that is not a package's file.
+    await writeFile(join(packages, 'helios', 'hoodi-checkpoint.json'), '{}')
+    await writeFile(join(packages, 'helios', 'client-not.json'), '{}')
+    await mkdir(join(packages, 'plain', 'deeper-client.json'))
     await writeFile(join(resources, 'not-a-node-folder', 'not-a-node-folder.json'), '{}')
     await writeFile(join(resources, 'tunnel-not', 'tunnel-not.json'), '{}')
     await writeFile(join(resources, 'client-not', 'client-not.json'), '{}')
   })
-  afterEach(async () => { await rm(resources, { recursive: true, force: true }) })
+  afterEach(async () => {
+    await rm(resources, { recursive: true, force: true })
+    await rm(packages, { recursive: true, force: true })
+  })
 
-  it('finds every folder named <name>-node, <name>-tunnel or <name>-client that holds its manifest, a name of several words included', () => {
-    expect(localNodeNames(resources)).toEqual(['gnosis-light-client', 'lookup-relay-node', 'nym-tunnel', 'other-node', 'swarm-node'])
+  it('finds every folder named <name>-node, <name>-tunnel or <name>-client that holds its manifest, and every pin file of that name a package carries, a name of several words included', () => {
+    expect(localNodeNames(resources, packages)).toEqual(['gnosis-light-client', 'lookup-relay-node', 'nym-tunnel', 'other-node', 'swarm-node'])
   })
 
   it('fetches the files of each node into its own folder', async () => {
-    const fetchImpl = gateways((url) => url.endsWith('other-node.js') ? GLUE_B : served(url))
-    expect(await fetchLocalNodes({ resources, gateways: GATEWAYS, fetchImpl, local: '' })).toEqual([])
+    const fetchImpl = gateways((url) => url.endsWith('other-node.js') ? GLUE_B : url.endsWith('/index.js') ? GLUE_C : served(url))
+    expect(await fetchLocalNodes({ resources, packages, gateways: GATEWAYS, fetchImpl, local: '' })).toEqual([])
     expect(await readFile(join(resources, 'other-node', 'other-node.js'))).toEqual(GLUE_B)
     expect(await readFile(join(resources, 'swarm-node', 'swarm-node.js'))).toEqual(GLUE)
     expect(fetchImpl).toHaveBeenCalledWith('https://one.example/ipfs/bafyother/other-node.js', expect.anything())
   })
 
+  it('puts the files a package pins into the folder of resources that bears the build\'s name, and keeps no pin file there', async () => {
+    const fetchImpl = gateways((url) => url.endsWith('other-node.js') ? GLUE_B : url.endsWith('/index.js') ? GLUE_C : served(url))
+    expect(await fetchLocalNodes({ resources, packages, gateways: GATEWAYS, fetchImpl, local: '' })).toEqual([])
+    expect(await readFile(join(resources, 'gnosis-light-client', 'index.js'))).toEqual(GLUE_C)
+    expect(await readdir(join(resources, 'gnosis-light-client'))).toEqual(['index.js'])
+    expect(fetchImpl).toHaveBeenCalledWith('https://one.example/ipfs/bafygnosis/index.js', expect.anything())
+  })
+
+  it('names a package\'s build in a failure as it names any other, and goes on to the others', async () => {
+    const failures = await fetchLocalNodes({ resources, packages, gateways: GATEWAYS, fetchImpl: gateways((url) => url.endsWith('other-node.js') ? GLUE_B : url.endsWith('/index.js') ? 503 : served(url)), local: '' })
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatch(/^gnosis-light-client: could not get index\.js/)
+    expect(await readFile(join(resources, 'swarm-node', 'swarm-node.js'))).toEqual(GLUE)
+  })
+
+  it('refuses a name pinned in two places, as two pin files would fill one folder', async () => {
+    await mkdir(join(resources, 'gnosis-light-client'))
+    await writeFile(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), JSON.stringify({ cid: 'bafyagain', name: 'gnosis-light-client', files: [] }))
+    expect(() => localNodeNames(resources, packages)).toThrow(/gnosis-light-client is pinned twice/)
+  })
+
   it('names the node a failure belongs to, and goes on to the others', async () => {
-    const failures = await fetchLocalNodes({ resources, gateways: GATEWAYS, fetchImpl: gateways((url) => url.endsWith('other-node.js') ? 503 : served(url)), local: '' })
+    const failures = await fetchLocalNodes({ resources, packages, gateways: GATEWAYS, fetchImpl: gateways((url) => url.endsWith('other-node.js') ? 503 : url.endsWith('/index.js') ? GLUE_C : served(url)), local: '' })
     expect(failures).toHaveLength(1)
     expect(failures.every((failure) => failure.startsWith('other-node: could not get other-node.js'))).toBe(true)
     expect(await readFile(join(resources, 'swarm-node', 'swarm-node.js'))).toEqual(GLUE)
@@ -493,14 +525,14 @@ describe('the Nym tunnel\'s manifest', () => {
   })
 })
 
-describe('the Gnosis Chain light client\'s manifest', () => {
-  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'resources')
-  const manifest = JSON.parse(readFileSync(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), 'utf8')) as { cid: string, name: string, files: Array<{ name: string, bytes: number, sha256: string }> }
+describe('the Gnosis Chain light client\'s manifest, which the Helios package carries', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+  const manifest = JSON.parse(readFileSync(join(root, 'src', 'packages', 'helios', 'gnosis-light-client.json'), 'utf8')) as { cid: string, name: string, files: Array<{ name: string, bytes: number, sha256: string }> }
 
   it('is found by the fetch script, in a folder the rule accepts', () => {
     expect(NODE_FOLDER.test('gnosis-light-client')).toBe(true)
     expect(NODE_FOLDER.test('gnosis-light-clients')).toBe(false)
-    expect(localNodeNames(resources)).toContain('gnosis-light-client')
+    expect(localNodeNames(join(root, 'resources'), join(root, 'src', 'packages'))).toContain('gnosis-light-client')
   })
 
   it('names itself like its folder, pins a published CIDv1 directory and pins each file the build runs by size and sha256', () => {

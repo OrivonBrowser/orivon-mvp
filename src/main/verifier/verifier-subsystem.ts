@@ -41,7 +41,6 @@ import { createIpfsSettingChanges } from './ipfs-setting-changes.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { createLightClientSwitches } from './light-client-switches.js'
 import { createVerifierView, hostConditionWords } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
@@ -50,7 +49,6 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
-import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
@@ -110,9 +108,6 @@ const hostAsks = createHostAsks({
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
 const { followFound, ...addressInputs } = followAddressFeeds((message) => { supervisor?.send(message) })
 
-/** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
-export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
-
 /** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
 export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
@@ -149,8 +144,8 @@ export function tunnelDefaultChanged (): void {
   changed()
 }
 
-/** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+/** Gives the verifier the places it reads the person's choices from. */
+export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean, settings?: Pick<SettingsStore, 'get' | 'onChange'>, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.presentTargetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
@@ -168,7 +163,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.routerHeld !== undefined && { routerHeld: options.routerHeld }), readFromNode: nodeRowUsed, gatewaysOn: () => ipfsGatewaysOn(loadOrderChoice(), protocolRowsChoice()) })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { portHolder: options.portHolder.of }) })
-  lightClientSwitches.enableBy(options.lightClientEnabled)
   options.portHolder?.onChange(() => { if ([ipfsNode.refresh(), swarmNode.refresh()].includes(true)) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
@@ -216,10 +210,6 @@ export async function forgetNodeData (): Promise<void> {
   await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, saltReplaced: () => { forgetEvents.saltReplaced() }, sleepHost: () => { idleHost({ forgetting: true }) }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
-/** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
-const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() } })
-export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient } = lightClientSwitches
-
 function changed (): void { for (const listener of listeners) listener() }
 
 /** What the person chose for each site about where it loads from. Exists from the moment the shell is ready; kept in memory only in a private session. */
@@ -244,7 +234,7 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
-  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.ethereumNodes.rowOf } })
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.providerHandles.rowOf } })
   askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
@@ -273,17 +263,16 @@ const hostConfigInputs: HostConfigInputs = {
   installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
-  ethProviders: () => hostAsks.ethereumNodes.entries(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   ...addressInputs,
   store: verifierStore,
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.providerHandles.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
-/** The registry row of the node a handle of the host's node list stands for, with the name the person reads it by (what a proving node named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
-export const { ethereumNodes: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
+/** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
+export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks
 
 const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
@@ -351,7 +340,6 @@ export const verifierSubsystem: Subsystem = {
     hostAsks.standardsFrom(() => ctx.standards)
     installSwarmNodeKey(ctx.privateSession)
     hostAsks.integrationsFrom(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
-    hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
@@ -430,8 +418,8 @@ export const verifierSubsystem: Subsystem = {
     provideVerifierAccess({
       start: () => { startHost() },
       ready: async () => { await listeningGate.whenSettled() },
-      // A `.eth` name is read through the Ethereum nodes of the person's order, so one is served while a node is in it.
-      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || (hostConfigInputs.ethProviders()?.length ?? 0) > 0
+      // A name is served while a name resolver that is on, and can be asked, stands for its group above the engine row.
+      servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || hostAsks.nameResolvers.serves(name)
     })
     exposeVerifierStart(() => { startHost() }, () => { host.idle() })
     app.on('will-quit', () => {

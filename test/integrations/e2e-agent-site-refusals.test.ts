@@ -135,17 +135,17 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
       check(`the model read that the person declined (${afterNotNow.slice(afterNotNow.indexOf('<untrusted-tool-result')).slice(0, 240)})`, afterNotNow.startsWith('UNTRUSTED DATA.') && afterNotNow.includes('{"verdict":"declined"}'))
       check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
 
-      // ---- 4. Not now on the browser's own question for Swarm ----
+      // ---- 4. the old upload by a content id: Swarm takes no content id, so after the agent's sheet the call fails and no question for Swarm is put ----
       const notUploaded = await sendTask(journey, panel, [
         planOf('p4', [{ code: 'SWARM_0_2', function: 'upload', why: SWARM_WHY }]),
         callStep('s1', 'SWARM_0_2__upload', { cid: kept.cid }, 'Uploading it to Swarm.'),
-        finalStep('You said not now to Swarm, so nothing was uploaded.')
-      ], 'Upload it to Swarm', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Not now' }])
+        finalStep('The upload to Swarm by a content id could not be made, so nothing was uploaded.')
+      ], 'Upload it to Swarm', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }])
       const afterSwarm = await lastRequestOf(journey, 3)
-      check(`the question for Swarm came after the sheet (${titleOf(notUploaded.sheets[2])}), the model read that the person declined, and the agent said what it could not do (${afterSwarm.slice(afterSwarm.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
-        titleOf(notUploaded.sheets[2]) === 'Publish this site to Swarm?' && afterSwarm.includes('{"verdict":"declined"}') && (notUploaded.card?.steps.at(-1)?.text ?? '').startsWith('You said not now'))
-      check(`and the upload is shown as declined, not done (${JSON.stringify([callsOf(notUploaded.card), notUploaded.card?.heading])})`,
-        callsOf(notUploaded.card)[1] === 'SWARM_0_2 upload: declined refused: the person did not allow it' && notUploaded.card?.heading === 'Nothing done after 3 steps: you said no')
+      check(`the sheet of the agent's call is the last: no question for Swarm came, the model read that nothing could answer the call, and the agent said what it could not do (${afterSwarm.slice(afterSwarm.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
+        notUploaded.sheets.length === 2 && afterSwarm.includes('The call failed: nothing could answer it just now') && (notUploaded.card?.steps.at(-1)?.text ?? '').startsWith('The upload to Swarm by a content id could not be made'))
+      check(`and the upload is shown as failed, not done and not declined (${JSON.stringify([callsOf(notUploaded.card), notUploaded.card?.heading])})`,
+        callsOf(notUploaded.card)[1] === 'SWARM_0_2 upload: failed failed: nothing could answer' && notUploaded.card?.state === 'done' && notUploaded.card.heading === 'Done in 3 steps')
       check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
 
       // ---- 5. the change of the name: no sheet of the wallet, the call fails and the model reads that nothing could answer it ----
@@ -163,9 +163,9 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
 
       // ---- 6. the report counts the refusals by how the calls ended, and says nothing of what they were ----
       const counted = (await reportedAgent(app, run.chrome)).builtIn
-      check(`the report counts the plans the person allowed and the one they did not, the calls they rejected or refused outside a plan as refused (the announce, and the first and the part of a folder the tool tried to keep), the calls they said no to at the browser's question as declined and the change of the name as failed, none of them as ok (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2'], counted?.codes?.calls['SWARM_0_2'], counted?.codes?.calls['NAMES_0_2']])})`,
+      check(`the report counts the plans the person allowed and the one they did not, the calls they rejected or refused outside a plan as refused (the announce, and the first and the part of a folder the tool tried to keep), the calls they said no to at the browser's question as declined, the change of the name and the old upload to Swarm by a content id as failed, none of them as ok (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2'], counted?.codes?.calls['SWARM_0_2'], counted?.codes?.calls['NAMES_0_2']])})`,
         JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 7, declined: 1, failed: 0 }) && JSON.stringify(counted?.codes?.calls['IPFS_0_2']) === JSON.stringify({ ok: 5, invalid: 0, denied: 3, failed: 0, declined: 1 }) &&
-        JSON.stringify(counted?.codes?.calls['SWARM_0_2']) === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 0, declined: 1 }) && JSON.stringify(counted?.codes?.calls['NAMES_0_2']) === JSON.stringify({ ok: 0, invalid: 0, denied: 1, failed: 1, declined: 0 }))
+        JSON.stringify(counted?.codes?.calls['SWARM_0_2']) === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 1, declined: 0 }) && JSON.stringify(counted?.codes?.calls['NAMES_0_2']) === JSON.stringify({ ok: 0, invalid: 0, denied: 1, failed: 1, declined: 0 }))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await journey?.close()

@@ -24,11 +24,15 @@ import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.m
 import { activeTabId, closeSiteTab, deleteButton } from '../../../../test/support/web3site-data-support.js'
 import { openWeb3site } from '../../../../test/support/web3sites-support.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
-import { openPackagePage } from '../../../../test/support/package-gui-support.js'
+import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { bytesOf, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { IPFS_GUI } from '../gui/paths.js'
+import { IPFS_PACKET } from '../listing.js'
 
 const CODE = 'IPFS_0_2'
+const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const ARMED = 'Click again to delete'
@@ -81,12 +85,21 @@ async function leaveSettings (): Promise<void> {
   await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://settings')
 }
 
+/** The package's own page, drawn in the node declaration's session: its pinning section is the form, once the pinning integration has answered what is kept. */
+async function openSection (): Promise<Page> {
+  await openPackagePage(app, chrome, 'orivon.ipfs')
+  expect(await waitFor(() => drawnPage(app, IPFS_GUI_URL) !== undefined, 60_000)).toBe(true)
+  const page = drawnPage(app, IPFS_GUI_URL) as Page
+  await page.waitForSelector('#pinning-form, #pinning-connected', { state: 'attached' })
+  return page
+}
+
 /**
  * Connects the service on the IPFS package's page, as the person would, with its own address as the gateway. The service is on this computer, which the pinning
  * integration may reach only at the person's own word for that one address: the first connect asks, naming the address, and the service is asked nothing until the yes.
  */
 async function connectService (): Promise<void> {
-  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
+  const page = await openSection()
   // The form is drawn once the pinning integration has answered what is kept; it starts when the page first asks.
   await page.waitForSelector('#pinning-connect', { state: 'visible' })
   await page.fill('#pinning-url', service.url)
@@ -98,15 +111,16 @@ async function connectService (): Promise<void> {
   expect(asked.detail).toContain('Pinning service')
   expect(service.requests).toEqual([])
   await answerQuestion(app, 'Allow')
-  expect(await waitFor(async () => (await page.locator('#pinning-host').count()) === 1)).toBe(true)
+  expect(await waitFor(async () => await page.locator('#pinning-connected').isVisible())).toBe(true)
   expect(await questionGone(app)).toBe(true)
   await leavePackagePage()
 }
 
 async function forgetService (): Promise<void> {
-  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
+  const page = await openSection()
+  await page.waitForSelector('#pinning-forget', { state: 'visible' })
   await page.click('#pinning-forget')
-  expect(await waitFor(async () => (await page.locator('#pinning-url').count()) === 1)).toBe(true)
+  expect(await waitFor(async () => await page.locator('#pinning-form').isVisible())).toBe(true)
   await leavePackagePage()
 }
 

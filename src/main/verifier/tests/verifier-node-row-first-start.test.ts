@@ -59,7 +59,7 @@ async function launch () {
   vi.setSystemTime(FRESH_AT_MS)
   const subsystem = await import('../verifier-subsystem.js')
   await subsystem.verifierSubsystem.afterReady?.({} as never)
-  subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false })
+  subsystem.configureVerifier({ windows: () => [], servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
   if (gate === undefined) throw new Error('the listening gate was not registered')
   return { ...subsystem, request: async () => await gate({ url: 'https://vitalik.eth/' }, {}) }
@@ -86,7 +86,7 @@ describe('the IPFS node on the first start after an update', () => {
 
   async function launchWith (order: () => readonly LoadRow[], sources: () => readonly SchemeRowSource[]) {
     const launched = await launch()
-    launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, loadOrder: order, protocolRows: sources })
+    launched.configureVerifier({ windows: () => [], servedFromCache: () => false, loadOrder: order, protocolRows: sources })
     const { ipfsNodeState } = await import('../ipfs-node.js')
     void launched.request()
     await vi.advanceTimersByTimeAsync(0)

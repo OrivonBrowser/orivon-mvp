@@ -9,7 +9,7 @@ import { LINK_PAYMENT_CODE } from '../../integrations/dependency-graph.js'
 import type { InPlaceLinks } from '../scheme-routing/in-place-links.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { paymentsTestNetwork } from '../verifier/test-seam.js'
-import { lightClientSwitchedOff, verifierNameForget } from '../verifier/verifier-subsystem.js'
+import { verifierNameForget } from '../verifier/verifier-subsystem.js'
 import { installWalletCodes } from '../wallet/install-wallet-codes.js'
 import { shellPlaces } from '../wallet/shell-places.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -18,6 +18,7 @@ import { installPay } from './install-pay.js'
 import { createShellPaymentSheet } from './install-payment-sheet.js'
 import { createLinkPayer, createPaymentLinks } from './pay-link.js'
 import { providePaymentsEnvironment } from './payments-subsystem.js'
+import { receiptsProvableFrom } from './receipts-provable.js'
 
 /** The caller of a link's read: the browser's own, which names no page. */
 const LINK_CALLER = 'internal:browser'
@@ -38,7 +39,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   providePaymentsEnvironment({
     tabIsLive: (sender, origin) => { const contents = paying.contentsById(sender); return typeof contents === 'object' && contents !== null && paying.stillOnContents(contents, origin) },
     testNetworks: () => shell.settings.get('developer.ethTestnets'),
-    receiptsProvable: () => !lightClientSwitchedOff()
+    receiptsProvable: () => receiptsProvableFrom(ctx.integrations?.entries() ?? [], ctx.integrationHealth)
   })
   // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.
   const places = shellPlaces(shell.windows)

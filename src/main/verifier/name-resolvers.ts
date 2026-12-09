@@ -5,11 +5,14 @@
 
 import { createHash } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { moduleCodeOf } from '../../broker/policy/standard-code.js'
+import { entryUses } from '../../integrations/dependency-graph.js'
 import { opensConnection } from '../integrations/reach-tables.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
+import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
 import { MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
 import type { NameChainEntry, NamesCode } from '../../protocols/verifier-host/protocol.js'
 import { outcomeFits } from './name-outcome-check.js'
@@ -31,6 +34,8 @@ export interface NameResolversDeps {
   readonly standsIn?: (id: string) => boolean
   /** Whether the registry row is of a package the build itself carries (the build's own list pairs its origin with a package: `isListedOrigin`). Absent: none is. */
   readonly carried?: (entry: IntegrationEntry) => boolean
+  /** The ids of the providers that answer the module code `code` now, in the person's order: what a resolver's reads go through when its declaration uses the code. Absent: none do. */
+  readonly providersOf?: (code: string) => readonly string[]
   /** Tells the running host the new list; says nothing when none runs, whose next start is given the list in its config. */
   readonly send: (resolvers: readonly NameChainEntry[]) => void
   readonly log?: (message: string) => void
@@ -45,7 +50,7 @@ export interface NameRow {
 export interface NameResolvers {
   /** The list a host started now is given. */
   readonly entries: () => readonly NameChainEntry[]
-  /** The registry changed: the host is told when the list is not the one it holds. */
+  /** The registry changed: the host is told when the list is not the one it holds, or when the providers the listed resolvers read through (the codes their declarations use) are not the ones it was told under, so a walk or a mount made under the old order is dropped. */
   readonly changed: () => void
   /** The provider, namespace and code behind a handle of the list last handed out. */
   readonly routeOf: (handle: string) => NamesRoute | undefined
@@ -61,6 +66,8 @@ export interface NameResolvers {
   readonly hasGroup: (namespace: string) => boolean
   /** Whether the outcome the host gave for `host` is one the list last handed out allows (`outcomeFits`). */
   readonly admits: (host: string, outcome: NameOutcome) => boolean
+  /** Whether a name resolver stands for `name`'s group as the groups hold it now: a row of the group the router decides the name by (the group of its domain, or of `*` when its domain has none) that is on, can be asked, and sits above the engine row. Read from the registry at each call, so it answers before the host has been handed a list. */
+  readonly serves: (name: string) => boolean
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
@@ -78,8 +85,27 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   let shown = new Set<string>()
   let named: ReadonlyMap<string, NameRow> = new Map()
   let entriesOf: ReadonlyMap<string, IntegrationEntry> = new Map()
+  let through = ''
 
-  function read (): { readonly list: readonly NameChainEntry[], readonly map: ReadonlyMap<string, NamesRoute>, readonly names: ReadonlySet<string>, readonly rows: ReadonlyMap<string, NameRow>, readonly entries: ReadonlyMap<string, IntegrationEntry> } {
+  interface Read {
+    readonly list: readonly NameChainEntry[]
+    readonly map: ReadonlyMap<string, NamesRoute>
+    readonly names: ReadonlySet<string>
+    readonly rows: ReadonlyMap<string, NameRow>
+    readonly entries: ReadonlyMap<string, IntegrationEntry>
+    /** Which providers answer the codes the listed resolvers' declarations use, in order; empty when none uses a code. */
+    readonly through: string
+  }
+
+  /** The providers of every code a listed resolver uses, as one string: it differs when one moves, turns off, is removed or is added. */
+  function throughOf (entries: ReadonlyMap<string, IntegrationEntry>): string {
+    if (deps.providersOf === undefined) return ''
+    const codes = new Set<string>()
+    for (const entry of entries.values()) for (const use of entryUses(entry)) { const code = moduleCodeOf(use.code); if (code !== undefined) codes.add(code) }
+    return codes.size === 0 ? '' : JSON.stringify([...codes].sort().map((code) => [code, deps.providersOf?.(code) ?? []]))
+  }
+
+  function read (): Read {
     const map = new Map<string, NamesRoute>()
     const names = new Set<string>()
     const rows = new Map<string, NameRow>()
@@ -89,7 +115,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
       for (const row of group.rows) {
         if (list.length >= MAX_NAME_RESOLVERS) {
           said('[verifier] more name resolvers than the verifier host is told of; the last are not asked')
-          return { list, map, names, rows, entries }
+          return { list, map, names, rows, entries, through: throughOf(entries) }
         }
         if (row.kind === 'engine') {
           list.push({ namespace: group.key, kind: 'engine', state: row.closed !== undefined || row.state === 'off' ? 'off' : 'on', ...(row.closed === undefined ? {} : { closed: row.closed, ...row.waits === true ? { waits: true as const } : {} }) })
@@ -121,11 +147,12 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
         })
       }
     }
-    return { list, map, names, rows, entries }
+    return { list, map, names, rows, entries, through: throughOf(entries) }
   }
 
-  function keep (found: ReturnType<typeof read>): void {
+  function keep (found: Read): void {
     handed = found.list
+    through = found.through
     shown = new Set(found.names)
     named = found.rows
     entriesOf = found.entries
@@ -144,7 +171,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     },
     changed () {
       const found = read()
-      if (JSON.stringify(found.list) === JSON.stringify(handed ?? [])) return
+      if (JSON.stringify(found.list) === JSON.stringify(handed ?? []) && found.through === through) return
       keep(found)
       deps.send(found.list)
     },
@@ -162,6 +189,18 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     },
     names: () => shown,
     hasGroup: (namespace) => (handed ?? []).some((entry) => entry.namespace === namespace),
-    admits: (host, outcome) => outcomeFits(host, outcome, handed ?? [])
+    admits: (host, outcome) => outcomeFits(host, outcome, handed ?? []),
+    serves (name) {
+      const spelled = spellHost(name)
+      if (spelled.kind !== 'name') return false
+      const { list } = read()
+      const namespace = list.some((entry) => entry.namespace === spelled.namespace) ? spelled.namespace : '*'
+      for (const entry of list) {
+        if (entry.namespace !== namespace) continue
+        if ('kind' in entry) { if (entry.state !== 'off') return false; continue }
+        if (entry.unaskable !== true && (entry.state === undefined || entry.state === 'on')) return true
+      }
+      return false
+    }
   }
 }

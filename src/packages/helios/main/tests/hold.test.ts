@@ -21,9 +21,10 @@ afterEach(() => {
 function lend (heldKeys: readonly EarlierKey[] | undefined, isPrivate: boolean): void {
   const inputs: HeliosInputs = {
     isPrivate,
-    settings: { get: () => '', reset: () => {}, set: () => {}, loaded: () => true, ...(heldKeys === undefined ? {} : { held: (key: EarlierKey) => heldKeys.includes(key) }) },
+    settings: { get: () => '', reset: () => {}, set: () => {}, loaded: () => true, onChange: () => {}, ...(heldKeys === undefined ? {} : { held: (key: EarlierKey) => heldKeys.includes(key) }) },
     say: () => {},
     refuse: () => {},
+    note: () => {},
     rows: () => [],
     switchOff: () => true
   }

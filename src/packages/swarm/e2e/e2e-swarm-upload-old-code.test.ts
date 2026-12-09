@@ -1,5 +1,5 @@
-// The two older Swarm codes no longer upload an IPFS content id: a site that still calls `upload(cid)` on SWARM_0_2 or SWARM_0_3 is told in words to hand the files over through SWARM_0_4,
-// text that is no content id is refused as before, no question is raised, and the stand-in node hears nothing. The keep group of SWARM_0_4 says in words that the node keeps no files.
+// The two older Swarm codes take no IPFS content id: a site that calls `upload(cid)` on SWARM_0_2 or SWARM_0_3 is told in words to hand the files over through SWARM_0_4,
+// text that is no content id is refused as invalid, no question is raised, and the stand-in node hears nothing. The keep group of SWARM_0_4 says in words that the node keeps no files.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-upload-old-code.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'

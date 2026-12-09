@@ -1,12 +1,10 @@
-// What the publisher needs from what runs it, as plain functions, so it is unit tested with no window, no node and no host: the folder a caller keeps, the
-// node, and what is said to the person before something is sent. Plain TypeScript for a Chromium page: the process's own installation builds these from the real ones.
+// What the publisher needs from what runs it, as plain functions, so it is unit tested with no window, no node and no host: the node, the keys of the feeds, and what is said
+// to the person before a feed is pointed at something. Plain TypeScript for a Chromium page: the process's own installation builds these from the real ones.
 
 import type { FeedKeys } from './feed-keys.js'
-import type { KeptSource } from './kept-folder.js'
 import type { Notify } from './batch-pick.js'
 import type { NodeApi } from './node-api.js'
 import type { SwarmPublishStats } from './stats.js'
-import type { UploadJobs } from './uploads.js'
 
 /** One call of the publish group: whose it is, where it came from, how long it has, and when it ends. */
 export interface PublishCall {
@@ -45,26 +43,6 @@ export interface NodeTarget {
   readonly shown: string | undefined
 }
 
-/** What an upload is, once the folder is listed and a batch is picked: all a sheet or a check before sending needs to say. */
-export interface UploadPlan {
-  readonly cid: string
-  readonly origin: string | undefined
-  readonly files: number
-  readonly batchId: string
-  readonly bytes: number
-  readonly roomBytes: number
-  readonly secondsLeft: number
-  /** The node the person named, as it may be shown; absent for the browser's own. */
-  readonly ownNode?: string
-}
-
-/**
- * What stands between the plan and the sending: whatever must say yes before storage is spent. What builds the publisher hands in the function that checks the folder and
- * asks the person, or one that never holds anything back when something else asks first. Resolves to what the caller is told when the upload must not go on, and to
- * undefined when it may.
- */
-export type ConfirmUpload = (call: PublishCall, plan: UploadPlan, target: NodeTarget) => Promise<NotUploaded | undefined>
-
 /** Whether the feed of `owner` may be pointed at `reference`, which the caller did not upload here. */
 export type ConfirmTarget = (call: PublishCall, owner: string, reference: string, target: NodeTarget) => Promise<boolean>
 
@@ -77,18 +55,11 @@ export interface PublisherDeps {
   readonly chosen?: () => NodeKind
   /** The node the person named, once they have; none until then. */
   readonly own?: () => OwnNodeHandle | undefined
-  /** Whether `cid` is a root `call.caller` keeps in its own space. A store that cannot say rejects: that is `unavailable`, never "not kept". */
-  readonly keeps: (call: PublishCall, cid: string) => Promise<boolean>
-  /** How the folder `cid` that `call.caller` keeps is listed and read. */
-  readonly sourceOf: (call: PublishCall, cid: string) => KeptSource
-  /** What must say yes before an upload is sent. */
-  readonly confirmUpload: ConfirmUpload
   /** What decides whether a feed may be pointed at a reference its caller did not upload here. */
   readonly confirmTarget: ConfirmTarget
   /** Shows the person why nothing was sent, where something can; the words go back to the caller either way. */
   readonly notify?: Notify
   readonly feeds: FeedKeys
-  readonly jobs: UploadJobs
   readonly stats: SwarmPublishStats
   readonly now: () => number
 }
@@ -111,7 +82,6 @@ export interface FeedUpdated { readonly owner: string, readonly index: number }
 export interface BatchListed { readonly state: string, readonly holds: number, readonly used: number, readonly secondsLeft: number }
 
 export interface SwarmPublisher {
-  upload: (call: PublishCall, cid: string) => Promise<Uploaded>
   feedCreate: (call: PublishCall, label: string) => Promise<FeedMade>
   feedUpdate: (call: PublishCall, label: string, reference: string) => Promise<FeedUpdated>
   batches: (call: PublishCall) => Promise<readonly BatchListed[]>

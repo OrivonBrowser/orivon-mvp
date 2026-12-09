@@ -3,6 +3,7 @@ import { tarOf } from '../../../../protocols/swarm-node/site-tar.js'
 import type { Stamp } from '../../../../protocols/swarm-node/storage-plan.js'
 import type { NodeApi, PostedReference, UploadRequest } from '../node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE } from '../page-words.js'
+import { OWN_NODE_BATCH_WORDS, OWN_NODE_PAGE_WORDS } from '../own-node-page-words.js'
 import { Staging } from '../staged.js'
 import { createStagedUpload } from '../staged-upload.js'
 import type { StagedUploadDeps } from '../staged-upload.js'
@@ -87,7 +88,7 @@ describe('uploading what a site handed over', () => {
     hold.stampsOk = false
     await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ message: NOT_LISTED })
     expect(sent).toHaveLength(0)
-    for (const words of [...Object.values(BATCH_WORDS), ...Object.values(FAILED_WORDS), NODE_DOWN, NOT_LISTED, NOT_WHOLE]) expect(words.length).toBeLessThanOrEqual(80)
+    for (const words of [...Object.values(BATCH_WORDS), ...Object.values(FAILED_WORDS), ...Object.values(OWN_NODE_PAGE_WORDS), ...Object.values(OWN_NODE_BATCH_WORDS), NODE_DOWN, NOT_LISTED, NOT_WHOLE]) expect(words.length).toBeLessThanOrEqual(80)
   })
 
   it('answers uploading while the node takes its time, and a rejoin gets the reference once it is done', async () => {
@@ -137,7 +138,7 @@ describe('uploading through the node the person chose', () => {
   it('never falls back to the browser\'s own node: a chosen node that is not named, or not ready, sends nothing, in words', async () => {
     const none = world({ chosen: () => ({ kind: 'own', handle: undefined }) })
     stage(none.staging)
-    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: expect.stringMatching(/No node of yours is named/) })
+    await expect(none.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.none })
     expect(none.sent).toHaveLength(0)
     const own: UploadRequest[] = []
     const notReady = world({ chosen: () => ({ kind: 'own', handle: ownNode(own, { ready: 'Your Swarm node is not ready yet.' }) }) })
@@ -145,6 +146,48 @@ describe('uploading through the node the person chose', () => {
     await expect(notReady.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: 'Your Swarm node is not ready yet.' })
     expect(own).toHaveLength(0)
     expect(notReady.sent).toHaveLength(0)
+  })
+
+  it('answers in words about their node when it has no batch, and never sends the person to the Swarm package to buy storage', async () => {
+    const own: UploadRequest[] = []
+    const handle = ownNode(own)
+    Object.assign(handle.node, { stamps: async () => ({ ok: true as const, stamps: [] }) })
+    const { flow, staging } = world({ chosen: () => ({ kind: 'own', handle }) })
+    stage(staging)
+    const refused = await flow.upload(call(), 'u1').catch((error: unknown) => error as Error)
+    expect(refused).toMatchObject({ code: 'unavailable', message: OWN_NODE_BATCH_WORDS['no-batch'] })
+    expect((refused as Error).message).not.toContain('Swarm package')
+    expect(own).toHaveLength(0)
+  })
+
+  it('says to give a token when their node refuses the listing of batches, and that it lists none when it only fails', async () => {
+    const own: UploadRequest[] = []
+    const handle = ownNode(own)
+    let because: 'unauthorized' | undefined = 'unauthorized'
+    Object.assign(handle.node, { stamps: async () => ({ ok: false as const, ...(because === undefined ? {} : { because }) }) })
+    const { flow, staging } = world({ chosen: () => ({ kind: 'own', handle }) })
+    stage(staging)
+    await expect(flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.token })
+    because = undefined
+    stage(staging, 'site', 'u2')
+    await expect(flow.upload(call(), 'u2')).rejects.toMatchObject({ code: 'unavailable', message: OWN_NODE_PAGE_WORDS.noStorage })
+    expect(own).toHaveLength(0)
+  })
+
+  it('finishes an upload on the node it began on, though the person changes their choice while it runs', async () => {
+    const own: UploadRequest[] = []
+    let finish: (posted: PostedReference) => void = () => {}
+    const handle = ownNode(own)
+    Object.assign(handle.node, { upload: async (request: UploadRequest) => { own.push(request); return await new Promise<PostedReference>((resolve) => { finish = resolve }) } })
+    let kind: 'own' | 'builtin' = 'own'
+    const { flow, staging, sent } = world({ chosen: () => kind === 'own' ? { kind: 'own', handle } : { kind: 'builtin', handle: undefined } })
+    stage(staging)
+    expect(await flow.upload(call('site', 5_020), 'u1')).toEqual({ verdict: 'uploading', state: 'sending' })
+    kind = 'builtin'
+    finish({ ok: true, reference: REFERENCE })
+    expect(await flow.status(call(), 'u1')).toMatchObject({ verdict: 'ok', reference: REFERENCE })
+    expect(own).toHaveLength(1)
+    expect(sent).toHaveLength(0)
   })
 
   it('counts how each upload ended and through which node, once, and counts a refusal before anything was sent', async () => {
@@ -163,6 +206,31 @@ describe('uploading through the node the person chose', () => {
     const blocked = world({ check: async () => ({ verdict: 'exclude', paths: ['index.html'] }), counted: (outcome, node) => { counted.push(`${node}:${outcome}`) } })
     stage(blocked.staging)
     await blocked.flow.upload(call(), 'u1')
-    expect(counted).toEqual(['own:done', 'own:unavailable', 'builtin:failed', 'builtin:gate-refused'])
+    expect(counted).toEqual(['own:done', 'own:unavailable', 'builtin:failed', 'builtin:check-refused'])
+  })
+
+  it('counts what the check found as a kind of its own, once for each upload that reached it, and an upload with no room for it apart from one that could not be asked', async () => {
+    const found: string[] = []
+    const counted: string[] = []
+    const watch = { verdicted: (verdict: string) => { found.push(verdict) }, counted: (outcome: string) => { counted.push(outcome) } } as Partial<StagedUploadDeps>
+    const clean = world(watch)
+    stage(clean.staging)
+    await clean.flow.upload(call(), 'u1')
+    const blocked = world({ ...watch, check: async () => ({ verdict: 'ask-agent', kinds: ['secret'] }) })
+    stage(blocked.staging)
+    await blocked.flow.upload(call(), 'u1')
+    const unread = world({ ...watch, check: async () => ({ verdict: 'unscanned', reason: 'unavailable' }) })
+    stage(unread.staging)
+    await unread.flow.upload(call(), 'u1')
+    const full = world(watch)
+    full.hold.stamps = []
+    stage(full.staging)
+    await expect(full.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
+    const silent = world(watch)
+    silent.hold.stampsOk = false
+    stage(silent.staging)
+    await expect(silent.flow.upload(call(), 'u1')).rejects.toMatchObject({ code: 'unavailable' })
+    expect(found).toEqual(['ok', 'ask-agent', 'unscanned', 'ok', 'ok'])
+    expect(counted).toEqual(['done', 'check-refused', 'check-refused', 'no-batch', 'unavailable'])
   })
 })

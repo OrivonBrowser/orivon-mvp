@@ -1,7 +1,6 @@
 /* The rows, cards and controls of the built-in modules are Settings' own, so the module reads the same here as it did there. */
 @import '../settings/style.css';
 /* What each built-in package draws beyond them is its own. */
-@import '../../../packages/ipfs/renderer/pinning.css';
 @import '../../../packages/swarm/renderer/swarm.css';
 
 /* One window-tall column: a thin header, then a body that takes the rest. The package's own page is laid over the body by the browser, so the body does not scroll then. */

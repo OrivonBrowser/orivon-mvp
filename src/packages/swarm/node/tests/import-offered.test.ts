@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
-import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS, nodeMayStart } from '../../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../../integration/declaration.js'
 import { createMemoryStore } from '../../integration/page-store.js'
@@ -235,13 +235,59 @@ describe('importing what the browser offers', () => {
       expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual(['keys/swarm.key', 'postage/b.bin', OWN_NODE_FILE])
     })
 
-    it('leaves nothing of the earlier node and says it holds nothing, when the node the person named cannot be kept', async () => {
+    it('carries the earlier node all the same when the node the person named cannot be kept, and says it holds only the earlier files, so the browser keeps the person\'s file and token', async () => {
       const { store, kept, deps } = page()
       const lent = await lentBoth()
+      let held = 0
       const own = { keep: async () => 'failed' as const, undo: async () => { throw new Error('nothing was carried, so nothing is undone') } }
-      expect(await importOffered(deps(lent, { own }))).toBe('failed')
+      expect(await importOffered(deps(lent, { own, onOwnHeld: () => { held += 1 } }))).toBe('imported')
+      expect(held).toBe(1)
+      expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+      expect([...kept.keys()]).toEqual([KEY_SECRET_NAME])
+      expect(lent.words).toHaveLength(1)
+      expect((lent.words[0] as unknown as { ok: boolean, files: Array<{ path: string }> }).ok).toBe(true)
+      expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    })
+
+    it('treats a keeper that throws as a node it could not keep, and still carries the earlier node', async () => {
+      const { store, deps } = page()
+      const lent = await lentBoth()
+      const own = { keep: async () => { throw new Error('the page\'s storage is gone') }, undo: async () => {} }
+      expect(await importOffered(deps(lent, { own }))).toBe('imported')
+      expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+      expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path)).not.toContain(OWN_NODE_FILE)
+    })
+
+    it('does not keep the browser\'s node down for a node of the person\'s own that cannot be kept when no earlier node is owed: the page took nothing, says so, and the node may start', async () => {
+      const { store, kept, deps } = page()
+      const lent: Lent = { offered: { files: [{ path: OWN_NODE_FILE, size: OWN.length }], values: { [OWN_NODE_TOKEN_SECRET]: SEALED_TOKEN } }, files: { [OWN_NODE_FILE]: text(OWN) }, words: [] }
+      const own = { keep: async () => 'failed' as const, undo: async () => { throw new Error('nothing was carried, so nothing is undone') } }
+      const end = await importOffered(deps(lent, { own }))
+      expect(end).toBe('none')
+      expect(nodeMayStart(end as 'none' | 'imported')).toBe(true)
       expect(await store.keys()).toEqual([])
       expect(kept.size).toBe(0)
+      expect(lent.words).toEqual([{ ok: false }])
+    })
+
+    it('lets a token that was offered with no setting go with the move: it names no node, so the earlier node is carried and nothing is kept for it', async () => {
+      const { store, deps } = page()
+      const lent = await lentWithKey()
+      ;(lent.offered as { values: Record<string, string> }).values[OWN_NODE_TOKEN_SECRET] = SEALED_TOKEN
+      const taken: unknown[] = []
+      const own = { keep: async (...given: unknown[]) => { taken.push(given); return 'carried' as const }, undo: async () => {} }
+      expect(await importOffered(deps(lent, { own }))).toBe('imported')
+      expect(taken).toEqual([])
+      expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    })
+
+    it('still ends as failed when the earlier node itself cannot be carried, whatever the node the person named would have done', async () => {
+      const { store, deps } = page()
+      const lent = await lentBoth()
+      const own = { keep: async () => 'failed' as const, undo: async () => {} }
+      const broken = { ...deps(lent, { own }), fetch: async (input: string, init?: { readonly method?: string, readonly body?: string }) => input.includes('postage') ? new Response(null, { status: 500 }) : await fetchOf(lent)(input, init) }
+      expect(await importOffered(broken)).toBe('failed')
+      expect(await store.keys()).toEqual([])
       expect(lent.words).toEqual([{ ok: false }])
     })
 
@@ -256,12 +302,12 @@ describe('importing what the browser offers', () => {
       expect(await store.keys()).toEqual([])
     })
 
-    it('takes no offer that holds the node the person named when the page has nothing to keep it with', async () => {
+    it('carries the earlier node and keeps nothing of the person\'s when the page has nothing to keep it with', async () => {
       const { store, deps } = page()
       const lent = await lentBoth()
-      expect(await importOffered(deps(lent))).toBe('failed')
-      expect(await store.keys()).toEqual([])
-      expect(lent.words).toEqual([{ ok: false }])
+      expect(await importOffered(deps(lent))).toBe('imported')
+      expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+      expect((lent.words[0] as unknown as { files: Array<{ path: string }> }).files.map((file) => file.path).sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
     })
   })
 })

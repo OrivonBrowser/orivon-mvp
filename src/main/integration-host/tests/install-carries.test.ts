@@ -104,6 +104,28 @@ describe('lending what a packet says its page takes over', () => {
     expect(await make()).toMatchObject({ offered: { files: [{ path: 'earlier-data/blocks.db', size: 6 }, { path: 'settings/one.json', size: 7 }] } })
   })
 
+  it('keeps a part the page left to the next start when its word lists the files of another part lent beside it, and refuses a word that lists some of a part\'s files and not all', async () => {
+    const dir = profile()
+    writeFileSync(join(dir, 'earlier-data', 'second.db'), 'two')
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    lendCarries({ folder: dir, isPrivate: false, broker: () => live, packets: [PACKET] })
+    const make = hostOfferOf(principal)!
+    const { existsSync } = await import('node:fs')
+    type Said = { ok: true, files: Array<{ path: string, size: number }> }
+    const offer = await make() as unknown as { offered: { files: Array<{ path: string, size: number }> }, imported: (said: Said) => Promise<void> }
+    // The page took the settings part and left the folder part: the folder part is taken as the page's "not now", no error, and the settings part is let go as moved.
+    await offer.imported({ ok: true, files: offer.offered.files.filter((file) => file.path.startsWith('settings/')) })
+    expect(existsSync(join(dir, 'settings', 'one.json'))).toBe(false)
+    expect(existsSync(join(dir, 'earlier-data', 'blocks.db'))).toBe(true)
+    expect(noted).toEqual([{ area: CARRY_AREA, code: 'page-did-not-import', summary: HELD_WORDS }])
+    // The next start lends the folder part again, and a word that lists only some of its files is the page holding other files than were lent.
+    const again = await make() as unknown as { offered: { files: Array<{ path: string, size: number }> }, imported: (said: Said) => Promise<void> }
+    expect(again.offered.files.map((file) => file.path).sort()).toEqual(['earlier-data/blocks.db', 'earlier-data/second.db'])
+    await expect(again.imported({ ok: true, files: again.offered.files.slice(0, 1) })).rejects.toThrow()
+    expect(existsSync(join(dir, 'earlier-data', 'blocks.db'))).toBe(true)
+  })
+
   it('removes the folder, the file and the vault entry only after the page says it holds every file, and records the move in the state the listing named', async () => {
     const dir = profile()
     const vault = createCredentialVault({ path: join(dir, VAULT), storage: createFakeKeyring() })

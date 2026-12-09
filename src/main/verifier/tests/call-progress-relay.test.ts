@@ -8,7 +8,6 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext } from '../../standards/standard-router.js'
-import { ETH_READONLY_CODE } from '../../../protocols/verifier-host/protocol.js'
 
 const RESOLVER = 'integration:https://fixture.example#names'
 const ROW = 'https://arweave.example#arw-source'
@@ -39,7 +38,6 @@ describe('the lines of an installed name resolver, sent to the host that asked f
     const lines: CallProgressMessage[] = []
     const answerer = createCodeCallAnswerer({
       router: () => held.router as never,
-      providerOf: () => undefined,
       resolverOf: (handle) => handle === 'r1' ? { provider: RESOLVER, namespace: '.fixturens', code: 'NAMES_0_1' as const } : undefined,
       handleOf: () => 'n0',
       hasGroup: () => false,
@@ -122,13 +120,14 @@ describe('the lines of an installed source, sent to the host that asked for them
 
 describe('the lines of a provider that answers a call made inside the call the host asked the lines of', () => {
   const ETH = 'ETH_NET_0_1'
-  /** A chain of providers through the real router: each answers a `blockNumber` after making the same call inside its own, to the next. */
+  const NAMES = 'NAMES_0_1'
+  /** A chain of providers through the real router: the first resolves the name the host asks of it after reading `blockNumber` of the next inside its call, and each of those answers a `blockNumber` after making the same call inside its own, to the next. */
   function chain (names: readonly string[]) {
     const contexts: Record<string, ProviderContext> = {}
     let release: () => void = () => {}
     const held = new Promise<void>((resolve) => { release = resolve })
     const providers: CodeProvider[] = names.map((name, depth) => ({
-      id: name, name, where: 'this computer', codes: [ETH],
+      id: name, name, where: 'this computer', codes: depth === 0 ? [NAMES, ETH] : [ETH],
       async call (_code, _fn, _args, context) {
         contexts[name] = context
         const next = names[depth + 1]
@@ -139,11 +138,11 @@ describe('the lines of a provider that answers a call made inside the call the h
     }))
     const router = createStandardRouter({ registry: createStandardRegistry(OFFICIAL_MODULES).asView(), providers: { providersFor: () => providers, coreFor: () => [] }, now: Date.now })
     const lines: CallProgressMessage[] = []
-    const answerer = createCodeCallAnswerer({ router: () => router, providerOf: (handle) => handle === 'n1' ? names[0] : undefined, resolverOf: () => undefined, handleOf: () => 'n0', hasGroup: () => false, reply: () => {}, line: (message) => { lines.push(message) } })
+    const answerer = createCodeCallAnswerer({ router: () => router, resolverOf: (handle) => handle === 'r1' ? { provider: names[0] as string, namespace: '.eth', code: NAMES } : undefined, handleOf: () => 'n0', hasGroup: () => false, reply: () => {}, line: (message) => { lines.push(message) } })
     const say = (name: string, detail: string, fraction?: number): void => { router.partiesOf(contexts[name] as ProviderContext)?.progress?.(detail, fraction) }
     return { answerer, lines, say, release: () => { release() } }
   }
-  const quiet = { id: 3, code: ETH_READONLY_CODE, fn: 'blockNumber', args: [], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'n1' } as const
+  const quiet = { id: 3, code: NAMES, fn: 'resolve', args: ['bisq.eth'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'r1' } as const
   const read = { ...quiet, progress: true } as const
 
   it('relays them as call-progress of that call under the nested provider\'s own name, never the outer one\'s', async () => {
@@ -181,7 +180,7 @@ describe('the lines of a provider that answers a call made inside the call the h
 
 describe('the host\'s call messages that ask for the lines', () => {
   const KEY = 'k'.repeat(43)
-  const codeCall = { type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'a1b2c3' }
+  const codeCall = { type: 'code-call', id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['vitalik.eth'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'r1' }
   const gatherCall = { type: 'gather-call', id: 4, row: 'https://source.example#arw', onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY } }
 
   it('are accepted with progress: true and refused with any other value', () => {

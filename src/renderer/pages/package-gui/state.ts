@@ -21,7 +21,7 @@ export interface Place {
 }
 
 /** `view` names the tab's page, which a `packageGui.stopped` event names too. */
-type PlaceReply = { readonly ok: true, readonly view: number } | { readonly ok: false, readonly reason: string }
+type PlaceReply = { readonly ok: true, readonly view: number } | { readonly ok: false, readonly reason: string, readonly detail?: string }
 type InstallReply =
   | { readonly ok: true, readonly installed?: string }
   | { readonly ok: false, readonly reason: string, readonly detail?: string }
@@ -33,6 +33,7 @@ const NOT_DRAWN: Readonly<Record<string, string>> = {
   failed: 'The page of this package did not open.',
   stopped: 'The page of this package stopped.',
   'in-its-own-tab': 'The page of this package is open in a tab of its own.',
+  off: 'Turn on the integration that draws this page in Integrations to open it.',
   'not-installed': 'This package is not installed.',
   'no-gui': 'This package has no GUI.',
   unavailable: 'The page of this package cannot be drawn right now.'
@@ -129,7 +130,7 @@ export class PackageGuiState {
     }
     // A refused place is asked for again the next time the page moves.
     this.placed = undefined
-    const words = NOT_DRAWN[reply?.ok === false ? reply.reason : 'unavailable'] ?? NOT_DRAWN['failed']
+    const words = reply?.ok === false && reply.reason === 'off' && typeof reply.detail === 'string' ? `Turn on ${reply.detail} in Integrations to open this page.` : NOT_DRAWN[reply?.ok === false ? reply.reason : 'unavailable'] ?? NOT_DRAWN['failed']
     if (words !== this.notDrawn) { this.notDrawn = words; this.notify() }
   }
 

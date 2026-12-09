@@ -11,9 +11,9 @@ const REFERENCE = 'cd'.repeat(32)
 const context = (ms = 15_000): IntegrationCallContext => ({ depth: 1, deadlineAt: Date.now() + ms, signal: new AbortController().signal } as unknown as IntegrationCallContext)
 const BATCH = { batchId: 'ab'.repeat(32), usable: true, propagating: false, exists: true, depth: 22, bucketDepth: 16, utilization: 0, ttlSeconds: 30 * 86_400 }
 
-function publishing (over: { stamps?: NodeApi['stamps'], ensure?: () => Promise<unknown> } = {}): ReturnType<typeof createPublishing> {
+function publishing (over: { stamps?: NodeApi['stamps'], ensure?: () => Promise<unknown>, chosen?: PublishingDeps['chosen'] } = {}): ReturnType<typeof createPublishing> {
   const node = { stamps: over.stamps ?? (async () => ({ ok: true, stamps: [BATCH] })) } as unknown as NodeApi
-  return createPublishing({ staging: {} as PublishingDeps['staging'], flow: {} as PublishingDeps['flow'], node, ensure: over.ensure ?? (async () => {}), touch: () => {}, now: Date.now })
+  return createPublishing({ staging: {} as PublishingDeps['staging'], flow: {} as PublishingDeps['flow'], node, ...(over.chosen === undefined ? {} : { chosen: over.chosen }), ensure: over.ensure ?? (async () => {}), touch: () => {}, now: Date.now })
 }
 
 describe('the feeds of SWARM_0_4 while the page answers none', () => {
@@ -55,5 +55,44 @@ describe('the batches the node lists', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('the batches follow the node the person chose', () => {
+  const OWN_BATCH = { ...BATCH, batchId: 'ef'.repeat(32), utilization: 1, ttlSeconds: 7 * 86_400 }
+  const own = (stamps: NodeApi['stamps']): PublishingDeps['chosen'] => () => ({ kind: 'own', handle: { kind: 'own', node: { stamps } as unknown as NodeApi, ready: async () => undefined } })
+
+  it('lists the stamps of the node of their own, and neither wakes nor asks the browser\'s node', async () => {
+    const browser = vi.fn(async () => ({ ok: true as const, stamps: [BATCH] }))
+    const ensure = vi.fn(async () => {})
+    const page = publishing({ stamps: browser, ensure, chosen: own(async () => ({ ok: true, stamps: [OWN_BATCH] })) })
+    const listed = await page.batches(context()) as Array<{ secondsLeft: number }>
+    expect(listed).toHaveLength(1)
+    expect(listed[0]?.secondsLeft).toBe(7 * 86_400)
+    expect(ensure).not.toHaveBeenCalled()
+    expect(browser).not.toHaveBeenCalled()
+  })
+
+  it('answers none while they name no node, and never falls back to the browser\'s node for the list', async () => {
+    const browser = vi.fn(async () => ({ ok: true as const, stamps: [BATCH] }))
+    const ensure = vi.fn(async () => {})
+    const page = publishing({ stamps: browser, ensure, chosen: () => ({ kind: 'own', handle: undefined }) })
+    expect(await page.batches(context())).toEqual([])
+    expect(ensure).not.toHaveBeenCalled()
+    expect(browser).not.toHaveBeenCalled()
+  })
+
+  it('answers none when their node cannot be asked, still without the browser\'s node', async () => {
+    const browser = vi.fn(async () => ({ ok: true as const, stamps: [BATCH] }))
+    const page = publishing({ stamps: browser, chosen: own(async () => ({ ok: false, because: 'unauthorized' })) })
+    expect(await page.batches(context())).toEqual([])
+    expect(browser).not.toHaveBeenCalled()
+  })
+
+  it('lists the browser\'s node when they chose it', async () => {
+    const ensure = vi.fn(async () => {})
+    const page = publishing({ ensure, chosen: () => ({ kind: 'builtin', handle: undefined }) })
+    expect(await page.batches(context())).toEqual([{ state: 'usable', holds: expect.any(Number), used: 0, secondsLeft: 30 * 86_400 }])
+    expect(ensure).toHaveBeenCalledTimes(1)
   })
 })

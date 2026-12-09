@@ -59,7 +59,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const verdicts = new Map<string, ReadonlySet<string> | null>()
   let nextId = 1
   let closed = false
-  const takeToken = createTokenBucket(now, REQUEST_BUCKET, opened)
+  const takeToken = deps.takeToken ?? createTokenBucket(now, REQUEST_BUCKET, opened)
 
   const send = (message: ToIntegration): boolean => {
     if (closed) return false

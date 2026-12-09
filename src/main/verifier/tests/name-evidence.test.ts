@@ -319,7 +319,7 @@ describe('pinnedNameEvidence', () => {
     expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'Names' })
     expect(unproven).not.toHaveProperty('provedBy')
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'installed-row', provider: 'Names', proven: true } }, false, undefined, heldRowOf).rows[1]?.value).toBe('Names said, proven when it was kept offline')
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false, undefined, heldRowOf).provedBy).toEqual([{ row: 'node:nunheld', name: 'an Ethereum node this browser no longer holds' }])
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true, resolver: { row: 'ens-row', provider: 'Names', proven: true, provedBy: ['nunheld'] } }, false, undefined, heldRowOf).provedBy).toEqual([{ row: 'node:nunheld', name: 'a provider this browser no longer holds' }])
   })
 
   it('says what an installed app came from and how its name was proven', () => {

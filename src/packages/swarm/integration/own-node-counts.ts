@@ -4,8 +4,8 @@
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import { CHECK_OUTCOMES } from '../publisher/own-node/words.js'
 import type { CheckOutcome } from '../publisher/own-node/words.js'
-import { READ_BACKS, UPLOAD_OUTCOMES } from '../publisher/stats.js'
-import type { UploadOutcome } from '../publisher/stats.js'
+import { READ_BACKS, UPLOAD_OUTCOMES, VERDICT_KINDS } from '../publisher/stats.js'
+import type { SwarmVerdict, UploadOutcome } from '../publisher/stats.js'
 import type { NodeKind } from '../publisher/ports.js'
 
 /** `never` until a check was made. */
@@ -19,12 +19,15 @@ export interface OwnNodeCountsReading {
   /** The uploads that went through the node the person named. */
   readonly ownUploads: Readonly<Record<UploadOutcome, number>>
   readonly readBacks: Readonly<Record<ReadBack, number>>
+  /** What the package's own check of the files found, for the uploads that reached it. */
+  readonly verdicts: Readonly<Record<SwarmVerdict, number>>
 }
 
 export interface OwnNodeCounts {
   checked: (outcome: CheckOutcome) => void
   readBack: (outcome: ReadBack) => void
   uploaded: (outcome: UploadOutcome, node: NodeKind) => void
+  verdicted: (verdict: SwarmVerdict) => void
   reading: () => OwnNodeCountsReading
 }
 
@@ -36,6 +39,7 @@ export function createOwnNodeCounts (changed: () => void = () => {}): OwnNodeCou
   const uploads = zero(UPLOAD_OUTCOMES)
   const ownUploads = zero(UPLOAD_OUTCOMES)
   const readBacks = zero(READ_BACKS)
+  const verdicts = zero(VERDICT_KINDS)
   let lastCheck: LastCheck = 'never'
   return {
     checked (outcome) { checks[outcome] += 1; lastCheck = outcome; changed() },
@@ -45,6 +49,7 @@ export function createOwnNodeCounts (changed: () => void = () => {}): OwnNodeCou
       if (node === 'own') ownUploads[outcome] += 1
       changed()
     },
-    reading: () => ({ lastCheck, checks: { ...checks }, uploads: { ...uploads }, ownUploads: { ...ownUploads }, readBacks: { ...readBacks } })
+    verdicted (verdict) { verdicts[verdict] += 1; changed() },
+    reading: () => ({ lastCheck, checks: { ...checks }, uploads: { ...uploads }, ownUploads: { ...ownUploads }, readBacks: { ...readBacks }, verdicts: { ...verdicts } })
   }
 }

@@ -12,8 +12,8 @@ import type { LocalNodeState } from '../local-node/protocol.js'
 import type { NameOutcome } from '../name-outcome.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
-import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
-import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage } from './code-call-protocol.js'
+import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, NamesCode, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
 import type { TunnelRoute } from './tunnel-routes.js'
@@ -27,7 +27,7 @@ import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.
 import type { ReaderWordAnswer, ReaderWordAsk } from './reader-word-protocol.js'
 
 export * from './gather-protocol.js'
-export * from './eth-node-protocol.js'
+export * from './code-call-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
 export * from './scheme-claim-protocol.js'
@@ -223,8 +223,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true
-  /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
-  readonly ethProviders?: readonly EthProviderEntry[]
   /**
    * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
    * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
@@ -370,7 +368,6 @@ export type ToHost =
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
   | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
-  | EthProvidersMessage
   | NameResolversMessage
   | NamePathsMessage
   | RequestsCarriedMessage
@@ -407,9 +404,9 @@ export type FromHost =
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
   /**
    * A resolution began (`start`) or stopped (`end`) waiting on a standard code, so the shell shows it among the calls waiting now. `id` pairs the two;
-   * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
+   * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only a names code is one the host waits on.
    */
-  | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  | { readonly type: 'code-wait', readonly id: number, readonly code: NamesCode, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
   | CodeCallMessage
   | CodeCancelMessage
   /**

@@ -40,14 +40,19 @@ describe('isFromHost source-held for a page of a claimed scheme', () => {
 })
 
 describe('isFromHost code-wait', () => {
-  const wait = { type: 'code-wait', id: 3, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' }
+  const wait = { type: 'code-wait', id: 3, code: 'NAMES_0_1', onBehalfOf: 'load of bisq.eth', state: 'start' }
 
   it.each(['start', 'end'])('accepts a %s', (state) => {
     expect(isFromHost({ ...wait, state })).toBe(true)
   })
 
+  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('accepts a wait on the names code %s', (code) => {
+    expect(isFromHost({ ...wait, code })).toBe(true)
+  })
+
   it.each([
     ['a code the host does not wait on', { code: 'IPFS_0_1' }],
+    ['the Ethereum read-only code, which is not a code the host waits on', { code: 'ETH_NET_0_1_READONLY' }],
     ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
     ['a fetch for a host with a capital or a slash', { onBehalfOf: 'fetch for Evil.example/x' }],
     ['a fetch for no host', { onBehalfOf: 'fetch for ' }],
@@ -66,12 +71,18 @@ describe('isFromHost code-wait', () => {
 })
 
 describe('isFromHost code-call, for the lane a call serves', () => {
-  const call = { type: 'code-call', id: 3, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'a1b2c3' }
+  const call = { type: 'code-call', id: 3, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'a1b2c3' }
 
   it('accepts a call with no lane, as it always was, and a call in the page lane', () => {
     expect(isFromHost(call)).toBe(true)
     expect(isFromHost({ ...call, lane: 'page' })).toBe(true)
-    expect(isFromHost({ ...call, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], onBehalfOf: 'load of site.fixturens', lane: 'page', deadlineMs: 5_000 })).toBe(true)
+  })
+
+  it('refuses a call over the Ethereum read-only code, with the handle of a node or of a resolver, in the page lane or out of it', () => {
+    const read = { ...call, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth' }
+    expect(isFromHost(read)).toBe(false)
+    expect(isFromHost({ ...read, lane: 'page' })).toBe(false)
+    expect(isFromHost({ ...read, provider: 'r1' })).toBe(false)
   })
 
   it.each([
@@ -188,9 +199,9 @@ describe('isHostReplyValue, for a served-from the host clamped', () => {
 
 describe('isHostReplyValue, for the widened record model', () => {
   const base = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
-  const onChain = { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+  const onAddress = { via: 'address' }
   const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
-  const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onChain, ...extra })
+  const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onAddress, ...extra })
 
   it.each([
     { kind: 'url', scheme: 'https', url: 'https://example.com/site' },
@@ -345,7 +356,7 @@ describe('isHostReplyValue, for the widened record model', () => {
 })
 
 describe('isNameRecord', () => {
-  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
 
   it('accepts a record with and without a key', () => {
     expect(isNameRecord(record)).toBe(true)
@@ -364,21 +375,23 @@ describe('isNameRecord', () => {
     expect(isNameRecord({ ...record, key: 'k'.repeat(65) })).toBe(false)
   })
 
-  it('accepts a node that cannot prove its answers, named as the person sees it', () => {
-    expect(isNameRecord({ ...record, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } })).toBe(true)
+  it.each([
+    ['the light client that proved the answer', { id: 'helios', provider: 'Helios', proven: true }],
+    ['a node that proved nothing', { id: 'drpc', provider: 'dRPC', proven: false }],
+    ['a node with no name', { id: 'drpc', provider: '', proven: true }],
+    ['a node name past 64 characters', { id: 'drpc', provider: 'n'.repeat(65), proven: true }],
+    ['a node name with a zero-width character', { id: 'drpc', provider: 'dR\u200bPC', proven: true }],
+    ['a node name with a bidi override', { id: 'drpc', provider: 'dRPC\u202e', proven: true }],
+    ['a node with no id', { provider: 'dRPC', proven: true }],
+    ['a node name with a control character', { id: 'drpc', provider: 'dRPC\n', proven: true }],
+    ['a node whose level is not a boolean', { id: 'drpc', provider: 'dRPC', proven: 'yes' }],
+    ['no node', undefined]
+  ])('refuses a chain record with %s: the host reads no Ethereum node, so it has none to give', (_what, answeredBy) => {
+    expect(isNameRecord({ ...record, provenance: { via: 'chain', block: 5, offchain: false, ...(answeredBy === undefined ? {} : { answeredBy }) } })).toBe(false)
   })
 
-  it.each([
-    ['no node', { via: 'chain', block: 5, offchain: false }],
-    ['a node with no name', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: '', proven: true } }],
-    ['a node name past 64 characters', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'n'.repeat(65), proven: true } }],
-    ['a node name with a zero-width character', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dR\u200bPC', proven: true } }],
-    ['a node name with a bidi override', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC\u202e', proven: true } }],
-    ['a node with no id', { via: 'chain', block: 5, offchain: false, answeredBy: { provider: 'dRPC', proven: true } }],
-    ['a node name with a control character', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC\n', proven: true } }],
-    ['a node whose level is not a boolean', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: 'yes' } }]
-  ])('refuses a chain record with %s', (_what, provenance) => {
-    expect(isNameRecord({ ...record, provenance })).toBe(false)
+  it('refuses a fixture record in a build that runs no test seam, where no host has fixture names to give', () => {
+    expect(isNameRecord({ ...record, provenance: { via: 'fixture' } })).toBe(false)
   })
 
   it.each([{ type: 'torrent' }, { key: 5 }, { pointer: { kind: 'nothing' } }, { provenance: { via: 'rumour' } }])('refuses %j', (fields) => {
@@ -517,20 +530,16 @@ describe('isNameRecord, for a record an installed resolver said', () => {
   })
 })
 
-describe('isNameRecord, for a record read from an Ethereum node', () => {
+describe('isNameRecord, for a record the host says it read from an Ethereum node', () => {
   const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
 
-  it('accepts the light client under its own id and a node under its own name', () => {
-    expect(isNameRecord(read({ id: 'helios', provider: 'Helios', proven: true }))).toBe(true)
-    expect(isNameRecord(read({ id: 'n0123456789ab', provider: 'dRPC', proven: false }))).toBe(true)
-  })
-
   it.each([
-    ['the light client', 'Helios'],
-    ['a spaced spelling of the light client', 'H e l i o s'],
-    ['Orivon', 'Orivon']
-  ])('refuses a node that does not prove its answers under the name of %s', (_what, provider) => {
-    expect(isNameRecord(read({ id: 'n0123456789ab', provider, proven: false }))).toBe(false)
+    ['the light client under its own id, as having proved it', { id: 'helios', provider: 'Helios', proven: true }],
+    ['a node under its own name', { id: 'n0123456789ab', provider: 'dRPC', proven: false }],
+    ['a node that does not prove its answers under the name of the light client', { id: 'n0123456789ab', provider: 'Helios', proven: false }],
+    ['a node that does not prove its answers under the name of Orivon', { id: 'n0123456789ab', provider: 'Orivon', proven: false }]
+  ])('refuses it, naming %s', (_what, answeredBy) => {
+    expect(isNameRecord(read(answeredBy))).toBe(false)
   })
 })
 

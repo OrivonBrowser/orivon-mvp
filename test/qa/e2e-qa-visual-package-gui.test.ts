@@ -14,6 +14,11 @@ import { captureState, checkState, prepareWindow, type Check, type StateSpec } f
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase, ownedByPublisher } from '../web3/app-update-support.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { IPFS_GUI } from '../../src/packages/ipfs/gui/paths.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
+
+const IPFS_GUI_URL = `${originOf(IPFS_PACKET)}/${IPFS_GUI}`
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -35,7 +40,9 @@ for (const scheme of SCHEMES) {
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue, scheme })
+      app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue, scheme,
+        // The IPFS package's page is drawn by its node's declaration, which a test build leaves off unless a stand-in node is named: the rig's gateway, which holds the sites the run adds.
+        env: { ORIVON_TEST_IPFS_NODE: rig.gateway.url } })
       const running = app
       await stubNativeDialogs(running)
       const chrome = findChrome(running)
@@ -43,10 +50,10 @@ for (const scheme of SCHEMES) {
         check('the first site is added', await addSite(running, ORIGIN_GUI, 1))
         check('the second site is added', await addSite(running, ORIGIN_PLAIN, 2))
 
-        const ipfs = await openPackagePage(running, chrome, 'orivon.ipfs')
-        await ipfs.waitForSelector('#row-pinning-service .pinning-form')
+        await openPackagePage(running, chrome, 'orivon.ipfs')
+        check('the IPFS package\'s own page is drawn with its pinning section', await waitFor(async () => (await drawnPage(running, IPFS_GUI_URL)?.locator('#pinning-form').count()) === 1, 60_000))
         await state(check, running, `package-gui-built-in-${scheme}`, {
-          expected: `${TAB_NOTE} The header, on a panel-coloured band with a thin line under it, has a round-cornered tile with the IPFS mark at its left, then the bold title "IPFS", under it the name "orivon.ipfs" in a monospace face and the grey words "From ipfs.orivon.eth" with its verified mark, and at the right end two small buttons, "Info" and "Integrations". Under the header the top of the body is the own page of the package, laid over it, with the heading "Your IPFS node" (its heading, a grey sentence that the settings are kept by this package, and three rows in a card: the lookup service switch, the relay text box and the keep-announced switch) and, under that page the section "Pinning service" as Settings draws it, scrolling by itself: its heading, its grey explanation and its form, in a column no wider than a reading column and starting at the left, with nothing cut and nothing over the header.`,
+          expected: `${TAB_NOTE} The header, on a panel-coloured band with a thin line under it, has a round-cornered tile with the IPFS mark at its left, then the bold title "IPFS", under it the name "orivon.ipfs" in a monospace face and the grey words "From ipfs.orivon.eth" with its verified mark, and at the right end two small buttons, "Info" and "Integrations". Under the header the top of the body is the own page of the package, laid over it, with the heading "Your IPFS node" (its heading, a grey sentence that the settings are kept by this package, and three rows in a card: the lookup service switch, the relay text box and the keep-announced switch) and the page goes on below the part in view, as the scrollbar at the right edge of the body shows: its section "Pinning service" follows the card, out of sight until the page scrolls. The page scrolls by itself under the header, in a column no wider than a reading column and starting at the left, with nothing cut and nothing over the header.`,
           action: 'Opened orivon://integrations/GUI/orivon.ipfs from the shell.'
         })
 

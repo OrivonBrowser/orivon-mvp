@@ -5,7 +5,8 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { kit } from '../../../packages/swarm/main/publishing/tests/kit.js'
 import type { SwarmPublisher } from '../../../packages/swarm/publisher/ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
-import { createSwarmPublishProvider, OLD_UPLOAD_WORDS, SWARM_PUBLISH_PROVIDER_ID } from '../builtin-providers/swarm-publish.js'
+import { OLD_UPLOAD_WORDS } from '../../../packages/swarm/main/index.js'
+import { createSwarmPublishProvider, SWARM_PUBLISH_PROVIDER_ID } from '../builtin-providers/swarm-publish.js'
 import { wordsSaid } from '../failure-words.js'
 import type { ProviderContext } from '../standard-router.js'
 
@@ -19,7 +20,6 @@ const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => contex
 
 function publisherOf (): { [K in keyof SwarmPublisher]: ReturnType<typeof vi.fn> } {
   return {
-    upload: vi.fn(async () => ({ verdict: 'declined' })),
     feedCreate: vi.fn(async () => ({ owner: 'a'.repeat(40), topic: 'b'.repeat(64), manifest: REFERENCE, sealed: true })),
     feedUpdate: vi.fn(async () => ({ owner: 'a'.repeat(40), index: 0 })),
     batches: vi.fn(async () => [])
@@ -52,7 +52,7 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
     // It says where to go in words the router tells the asker, never in the router's one wording of the code; text that is no content id is refused as before.
     expect(wordsSaid(await provider.call('SWARM_0_3', 'upload', [CID], ctx).catch((error: unknown) => error))).toBe(OLD_UPLOAD_WORDS)
     expect(await failure(provider.call('SWARM_0_2', 'upload', ['not a content id'], ctx))).toBe('invalid')
-    expect(publisher['upload']).not.toHaveBeenCalled()
+    for (const fn of Object.values(publisher)) expect(fn).not.toHaveBeenCalled()
     await provider.call('SWARM_0_2', 'feedCreate', ['site'], ctx)
     expect(publisher['feedCreate']).toHaveBeenCalledWith(call, 'site')
     await provider.call('SWARM_0_2', 'feedUpdate', ['site', REFERENCE], ctx)

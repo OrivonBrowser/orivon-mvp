@@ -26,7 +26,7 @@ const resolver = (id: string, namespace: string, origin = 'https://one.example',
 
 interface Registry { entries: readonly IntegrationEntry[], groups?: readonly NameGroup[], state?: (entry: IntegrationEntry) => 'revoked' | 'stopped' | undefined }
 
-function service (registry: Registry, extra: { log?: (message: string) => void, standsIn?: (id: string) => boolean, carried?: (entry: IntegrationEntry) => boolean } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
+function service (registry: Registry, extra: { log?: (message: string) => void, standsIn?: (id: string) => boolean, carried?: (entry: IntegrationEntry) => boolean, providersOf?: (code: string) => readonly string[] } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
   const sent: Array<readonly unknown[]> = []
   const source = (): Parameters<typeof nameGroupsOf>[0] => ({
     entries: () => registry.entries,
@@ -41,7 +41,8 @@ function service (registry: Registry, extra: { log?: (message: string) => void, 
     send: (list) => sent.push(list),
     ...(extra.log === undefined ? {} : { log: extra.log }),
     ...(extra.standsIn === undefined ? {} : { standsIn: extra.standsIn }),
-    ...(extra.carried === undefined ? {} : { carried: extra.carried })
+    ...(extra.carried === undefined ? {} : { carried: extra.carried }),
+    ...(extra.providersOf === undefined ? {} : { providersOf: extra.providersOf })
   })
   return { sent, registry, resolvers }
 }
@@ -258,6 +259,36 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect(sent[2]).toEqual([])
   })
 
+  it('tells the host the list again when the providers a listed resolver reads through move, turn off or go, so what it walked or mounted under the old order is dropped, and says nothing for any other provider', () => {
+    const state: Registry = { entries: seeded(installed({ ...resolverDeclaration('a', ['.a']), uses: [{ code: 'READ_NET_0_1_READONLY', why: 'it reads names' }] } as Integration, '.a', 'https://one.example')) }
+    let providers: Record<string, readonly string[]> = { READ_NET_0_1: ['first', 'second'], OTHER_NET_0_1: ['x'] }
+    const { resolvers, sent } = service(state, { providersOf: (code) => providers[code] ?? [] })
+    resolvers.entries()
+    resolvers.changed()
+    expect(sent).toHaveLength(0)
+    providers = { ...providers, READ_NET_0_1: ['second', 'first'] }
+    resolvers.changed()
+    resolvers.changed()
+    expect(sent).toHaveLength(1)
+    providers = { ...providers, READ_NET_0_1: ['second'] }
+    resolvers.changed()
+    expect(sent).toHaveLength(2)
+    providers = { ...providers, OTHER_NET_0_1: ['y', 'x'] }
+    resolvers.changed()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual(resolvers.entries())
+  })
+
+  it('does not tell the host again for a move of providers when no listed resolver uses a code', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    let providers: readonly string[] = ['one']
+    const { resolvers, sent } = service(state, { providersOf: () => providers })
+    resolvers.entries()
+    providers = ['two']
+    resolvers.changed()
+    expect(sent).toHaveLength(0)
+  })
+
   it('maps the handles of a list the host was last told, and none of one it was not', () => {
     const state: Registry = { entries: seeded(resolver('a', '.orv')) }
     const { resolvers } = service(state)
@@ -265,6 +296,63 @@ describe('the rows of the groups handed to the verifier host', () => {
     state.entries = []
     resolvers.changed()
     expect(resolvers.routeOf(first)).toBeUndefined()
+  })
+})
+
+describe('whether a name resolver stands for a name', () => {
+  const rowOfGroup = (entries: readonly IntegrationEntry[], name: string, key: string): IntegrationEntry => ({ ...rowNamed(entries, name), key })
+
+  it('is true for a name of a group that has a resolver on, which can be asked, above the engine row, and false for a name of a group that has none', () => {
+    const { resolvers } = service({ entries: seeded(resolver('a', '.orv')) })
+    expect(resolvers.serves('site.orv')).toBe(true)
+    expect(resolvers.serves('site.sol')).toBe(false)
+    expect(resolvers.serves('127.0.0.1')).toBe(false)
+  })
+
+  it('is read from the registry as it is now, before the host was handed any list', () => {
+    const state: Registry = { entries: [] }
+    const { resolvers } = service(state)
+    expect(resolvers.serves('site.orv')).toBe(false)
+    state.entries = seeded(resolver('a', '.orv'))
+    expect(resolvers.serves('site.orv')).toBe(true)
+  })
+
+  it.each([
+    ['off', undefined],
+    ['stopped', 'stopped' as const],
+    ['revoked', 'revoked' as const]
+  ])('is false while the only resolver of the group is %s', (what, held) => {
+    const entries = seeded(resolver('a', '.orv'))
+    const off = what === 'off'
+    const { resolvers } = service({ entries: off ? entries.map((entry) => entry.engine === true ? entry : { ...entry, state: 'off' }) : entries, state: () => held })
+    expect(resolvers.serves('site.orv')).toBe(false)
+  })
+
+  it('is false while the engine row stands above every resolver of the group, and true when it is off or below one', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const row = rowNamed(entries, 'A')
+    const groupOf = (rows: NameGroup['rows']): NameGroup[] => [{ key: '.orv', rows }]
+    const engine = (state: 'on' | 'off') => ({ kind: 'engine' as const, id: 'engine', state })
+    const integration = { kind: 'integration' as const, id: row.id, state: 'on' as const }
+    expect(service({ entries, groups: groupOf([engine('on'), integration]) }).resolvers.serves('site.orv')).toBe(false)
+    expect(service({ entries, groups: groupOf([engine('off'), integration]) }).resolvers.serves('site.orv')).toBe(true)
+    expect(service({ entries, groups: groupOf([integration, engine('on')]) }).resolvers.serves('site.orv')).toBe(true)
+  })
+
+  it('reads the group of `*` for a name whose domain has no group of its own, and never for one that has', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('w', '.x', 'https://two.example'))
+    const wild = rowOfGroup(entries, 'W', '*')
+    const orv = rowNamed(entries, 'A')
+    const groups: NameGroup[] = [{ key: '.orv', rows: [{ kind: 'integration', id: orv.id, state: 'off' }] }, { key: '*', rows: [{ kind: 'integration', id: wild.id, state: 'on' }] }]
+    const { resolvers } = service({ entries: [orv, wild], groups })
+    expect(resolvers.serves('site.sol')).toBe(true)
+    expect(resolvers.serves('site.orv')).toBe(false)
+  })
+
+  it('is false for a row that cannot be asked, which ends the chain in its place', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const { resolvers } = service({ entries: [], groups: [{ key: '.orv', rows: [{ kind: 'integration', id: rowNamed(entries, 'A').id, state: 'on' }] }] }, { log: () => {} })
+    expect(resolvers.serves('site.orv')).toBe(false)
   })
 })
 

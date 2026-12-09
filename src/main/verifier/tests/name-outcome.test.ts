@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ADDRESS_RECORDS } from '../../../protocols/verifier-host/address-records.js'
 import { mountCeilingMs } from '../../../protocols/verifier-host/pace.js'
-import { MAX_ETH_PROVIDERS } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_PROVIDER_HANDLES } from '../../../protocols/verifier-host/protocol.js'
 import type { FromHost, TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../../route/site-partition.js'
 import type { HostSupervisor } from '../host-supervisor.js'
@@ -214,7 +214,7 @@ describe('the reply to a question of what becomes of a host', () => {
     ['proving providers that are not a list', { kind: 'address', addresses: ['93.184.216.34'], provedBy: 'n0123456789ab' }],
     ['a proving provider that is not in the form main names one', { kind: 'address', addresses: ['93.184.216.34'], provedBy: ['Not A Handle'] }],
     ['a proving provider that is not text', { kind: 'address', addresses: ['93.184.216.34'], provedBy: [7] }],
-    ['more proving providers than a list holds', { kind: 'address', addresses: ['93.184.216.34'], provedBy: Array.from({ length: MAX_ETH_PROVIDERS + 1 }, (_, index) => `n${String(index)}`) }]
+    ['more proving providers than a list holds', { kind: 'address', addresses: ['93.184.216.34'], provedBy: Array.from({ length: MAX_PROVIDER_HANDLES + 1 }, (_, index) => `n${String(index)}`) }]
   ])('is refused for %s', (_what, value) => {
     expect(isNameOutcome(value)).toBe(false)
     expect(isHostReplyValue('name-outcome', value)).toBe(false)

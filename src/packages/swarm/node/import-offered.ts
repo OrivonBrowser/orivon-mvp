@@ -5,7 +5,8 @@
 // finish leaves nothing behind. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
 // the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. A carry that
 // failed leaves the node down for the same reason: only an earlier node carried in, or none, lets it start (`nodeMayStart`), and the next start asks the browser again, which still
-// lends the earlier files. Plain TypeScript for a Chromium page.
+// lends the earlier files. The node the person named is carried beside it but never decides it: when it cannot be kept, the earlier node is carried all the same, only the earlier files are
+// said to be held, and the browser keeps the person's setting file and token and offers them again. Plain TypeScript for a Chromium page.
 
 import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
@@ -42,6 +43,8 @@ export interface ImportDeps {
   readonly forget: (name: string) => void
   /** Told why one attempt failed, a closed code, just before it answers `failed`. */
   readonly onFailure?: (why: CarryFailure) => void
+  /** Told when the node the person named was offered and could not be kept here: the browser keeps its file and token and offers them again, and the earlier node is carried all the same. */
+  readonly onOwnHeld?: () => void
 }
 
 /** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told (when it answered), or the browser itself refused the carry. `waiting`: the browser cannot offer yet. */
@@ -76,16 +79,20 @@ function offeredOf (body: unknown): Offered | undefined {
 }
 
 /** The node the person named in an offer, apart from the earlier node's files and texts: its setting file and its sealed token. */
-function splitOwn (offered: Offered): { readonly earlier: Offered, readonly file: OfferedFile | undefined, readonly sealed: string | undefined, readonly any: boolean } {
+function splitOwn (offered: Offered): { readonly earlier: Offered, readonly file: OfferedFile | undefined, readonly sealed: string | undefined } {
   const file = offered.files.find((each) => each.path === OWN_NODE_FILE)
   const sealed = offered.values[OWN_NODE_TOKEN_SECRET]
   const values = Object.fromEntries(Object.entries(offered.values).filter(([name]) => name !== OWN_NODE_TOKEN_SECRET))
-  return { earlier: { files: offered.files.filter((each) => each.path !== OWN_NODE_FILE), values }, file, sealed, any: file !== undefined || sealed !== undefined }
+  return { earlier: { files: offered.files.filter((each) => each.path !== OWN_NODE_FILE), values }, file, sealed }
 }
 
-/** Keeps the node the person named from what was offered. A token that cannot be opened here, or a setting that cannot be read, keeps nothing. */
+/**
+ * Keeps the node the person named from what was offered. A token that cannot be opened here, or a setting that cannot be read, keeps nothing (`failed`). A token offered with no setting file names no
+ * node and could never be sent to one, so there is nothing to keep it for: it is let go with the rest of the move, as `none`.
+ */
 async function keepOwn (deps: ImportDeps, own: ReturnType<typeof splitOwn>): Promise<'carried' | 'already' | 'failed' | 'none'> {
-  if (own.file === undefined || deps.own === undefined) return own.any ? 'failed' : 'none'
+  if (own.file === undefined) return 'none'
+  if (deps.own === undefined) return 'failed'
   const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(own.file.path)}`)
   if (!response.ok) return 'failed'
   const text = new TextDecoder().decode(new Uint8Array(await response.arrayBuffer()))
@@ -181,14 +188,21 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
       if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')
       why = 'copy-failed'
     }
-    // The node the person named is the page's own setting and token, kept apart from the node's store. Everything is held or nothing is: a failure here undoes the rest, so the browser keeps every earlier copy.
-    const kept = await keepOwn(deps, own)
-    if (kept === 'failed') throw new Error('the node the person named could not be kept here')
+    // The node the person named is the page's own setting and token, kept apart from the node's store. It is all or nothing for that node alone: when it cannot be kept the earlier node is carried all
+    // the same, and only the earlier files are said to be held, so the browser keeps the setting file and the token and offers them again at the next start. An optional setting never keeps the node down.
+    const kept = await keepOwn(deps, own).catch((): 'failed' => 'failed')
+    const ownHeld = kept === 'failed'
+    if (ownHeld) deps.onOwnHeld?.()
     ownWrote = kept === 'carried'
     const here: OfferedFile[] = []
     for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
-    if (own.file !== undefined) here.push({ path: own.file.path, size: own.file.size })
+    if (own.file !== undefined && !ownHeld) here.push({ path: own.file.path, size: own.file.size })
     if (hasEarlier) await deps.store.delete(IMPORTING_MARK)
+    if (ownHeld && !hasEarlier) {
+      // Nothing of the browser's node is owed: the page took nothing and says so, the browser keeps what it lent, and the node starts.
+      await say(deps, { ok: false })
+      return 'none'
+    }
     if (await say(deps, { ok: true, files: here })) return 'imported'
     await undo(deps, sealed)
     if (ownWrote) await deps.own?.undo()

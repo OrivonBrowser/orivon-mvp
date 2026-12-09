@@ -2,12 +2,8 @@
 // the address or the token, because an address may hold a key.
 
 /** How a check of the node ended, in the fixed words a report counts. */
-export const CHECK_OUTCOMES = ['ok', 'unreachable', 'not-a-node', 'token', 'address', 'inside', 'unjudged'] as const
+export const CHECK_OUTCOMES = ['ok', 'unreachable', 'not-a-node', 'token', 'address'] as const
 export type CheckOutcome = typeof CHECK_OUTCOMES[number]
-
-/** Why a request by a name was not made or its answer not read, for where the name connects: a fixed word, never an address. */
-export const CANCEL_KINDS = ['connected-inside', 'unobserved', 'proxy'] as const
-export type CancelKind = typeof CANCEL_KINDS[number]
 
 export const HOME_HINT = 'To use a node on this computer or your home network, type its address as numbers, like http://127.0.0.1:1633 or http://192.168.1.20:1633.'
 
@@ -28,9 +24,7 @@ export const CHECK_WORDS: Readonly<Record<Exclude<CheckOutcome, 'ok'>, string>> 
   unreachable: 'Nothing answered at that address. Check that your node is running and that the address and port are right.',
   'not-a-node': 'Something answered, but not as a Swarm node, so Orivon kept nothing. The address of a Bee node ends at its port, like http://127.0.0.1:1633.',
   token: 'Your node answered but asked for a token it did not get, or refused the one given. Paste the token of a node in restricted mode, or leave the box empty for a node that is not.',
-  address: 'That address cannot be used. Check what it starts with.',
-  inside: 'That name leads to an address on this computer or a home network, which a name is never trusted to do. Type the address as numbers instead.',
-  unjudged: 'Orivon could not tell where the connection to that name went, so it threw the answer away and kept nothing. Try again in a moment.'
+  address: 'That address cannot be used. Check what it starts with.'
 }
 
 /** What a request to the node that was in use says when it cannot be made. */
@@ -39,10 +33,6 @@ export const NODE_WORDS = {
   unreachable: 'Orivon could not reach your Swarm node. Check that it is running and that its address on the Swarm package page is right. Nothing was sent to any other node.',
   token: 'Your Swarm node refused the token, or asks for one. Paste a token on the Swarm package page. Nothing was sent to any other node.',
   notReady: 'Your Swarm node is not ready yet: it is still finding peers or syncing. Try again in a moment. Nothing was sent to any other node.',
-  inside: 'The name of your Swarm node now leads to an address on this computer or a home network, so nothing was sent. Type its address as numbers on the Swarm package page.',
-  connectedInside: 'The name of your Swarm node connected to an address on this computer or a home network, so its answer was thrown away unread. Type the node\'s address as numbers on the Swarm package page.',
-  unobserved: 'Orivon could not tell where the connection to the name of your Swarm node went, so its answer was thrown away unread. Try again in a moment.',
-  proxy: 'The proxy your system uses for the name of your Swarm node is on this computer or a home network, so nothing was sent. Type the node\'s address as numbers on the Swarm package page.',
   browserNodeOnly: 'This call goes through Orivon\'s own Swarm node for now, and you chose a node of your own, so nothing was sent. Choose Orivon\'s own node on the Swarm package page to make it. An upload made with the newest Swarm code does go through your node.',
   noStorage: 'Your Swarm node did not list its storage. Check that it is running and that the token is right, then try again.',
   noBatch: 'Your Swarm node has no usable postage batch for this. Buy one on your node (for example with swarm-cli stamp buy), wait for it to be usable, then publish again. Orivon does not pay for your node\'s storage.',

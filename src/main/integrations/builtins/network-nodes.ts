@@ -1,5 +1,5 @@
 // The switch of the network nodes core lists as rows: none now (Gnosis Chain's light client is the Helios package's, which carries the person's earlier choice of
-// this switch into its own rows), so the rows this file follows are an empty list and the setting it names stays for the package's carry and for `nodeSwitchRuns`.
+// this switch into its own rows), so the rows this file follows are an empty list and the setting it names stays for the package's carry.
 import { setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { findEntry } from '../../../integrations/registry-model.js'
@@ -63,12 +63,4 @@ export function nodeSwitchOf (settings: NodeSwitchSettings): NodeSwitch {
     earlierOff: () => earlierOffIn(settings),
     carried: () => { settings.set(NODE_CARRIED_SETTING, true) }
   }
-}
-
-/**
- * Whether the nodes this file lists may run: their setting is on and no earlier "off" waits for the row to take it. Whatever starts a client, or says whether it runs, reads this and not the
- * setting alone, so an earlier "off" holds at a start where the mirror of the rows never ran (the setting then still holds its default, on).
- */
-export function nodeSwitchRuns (settings: Pick<NodeSwitchSettings, 'get'>): boolean {
-  return settings.get(NODE_SWITCH_SETTING) === true && !earlierOffIn(settings)
 }

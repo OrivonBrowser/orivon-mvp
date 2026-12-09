@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NodeCallFailed, createNodeAsker } from '../node-asker.js'
 import type { FromHost } from '../protocol.js'
-import { MAX_CODE_CALL_MS } from '../protocol.js'
+import { MAX_NAMES_CALL_MS } from '../protocol.js'
 import { USE_LIMITS } from '../../../contracts/index.js'
 
 type CodeCall = Extract<FromHost, { type: 'code-call' }>
@@ -13,45 +13,33 @@ function setup () {
   return { asker, posted, calls }
 }
 
-const ask = { fn: 'getBlock', args: ['latest'], provider: 'n1', onBehalfOf: 'load of bisq.eth', deadlineMs: 5_000 }
+const ask = { code: 'NAMES_0_1' as const, fn: 'resolve', args: ['bisq.eth'], provider: 'r1', onBehalfOf: 'load of bisq.eth', deadlineMs: 5_000 }
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-describe('the host\'s asker of an Ethereum node main reaches', () => {
-  it('posts the call for the read-only code with its own id, and resolves with the value main answers', async () => {
+describe('the host\'s asker of a name resolver main reaches', () => {
+  it('posts the call for the code it names with its own id, and resolves with the value main answers', async () => {
     const { asker, calls } = setup()
     const pending = asker.ask(ask)
-    expect(calls()).toEqual([{ type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 5_000, onBehalfOf: 'load of bisq.eth', provider: 'n1' }])
+    expect(calls()).toEqual([{ type: 'code-call', id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['bisq.eth'], deadlineMs: 5_000, onBehalfOf: 'load of bisq.eth', provider: 'r1' }])
     asker.reply({ type: 'code-reply', id: 1, ok: true, value: { number: 7 } })
     await expect(pending).resolves.toEqual({ number: 7 })
   })
 
-  it('tells the call what the node said of its answer, before the call resolves, and tells it nothing for a reply that says nothing', async () => {
+  it('tells the call the nodes the resolver it asked read through, before the call resolves, and nothing of them when main named none or the reader breaks', async () => {
     const { asker } = setup()
-    const said: Array<{ proven: boolean, block?: number }> = []
+    const said: Array<{ provedBy?: readonly string[] }> = []
     const first = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
     const second = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
     const third = asker.ask({ ...ask, proof: () => { throw new Error('a reader that breaks') } })
-    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 1, proven: true, block: 12 })
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 1, provedBy: ['na', 'nb'] })
     asker.reply({ type: 'code-reply', id: 2, ok: true, value: 2 })
-    asker.reply({ type: 'code-reply', id: 3, ok: true, value: 3, proven: true })
+    asker.reply({ type: 'code-reply', id: 3, ok: true, value: 3, provedBy: ['nc'] })
     await expect(first).resolves.toBe(1)
     await expect(second).resolves.toBe(2)
     await expect(third).resolves.toBe(3)
-    expect(said).toEqual([{ proven: true, block: 12 }, { proven: false }])
-  })
-
-  it('tells the call the nodes the resolver it asked read through, beside what it said of its proof, and nothing of them when main named none', async () => {
-    const { asker } = setup()
-    const said: Array<{ proven: boolean, block?: number, provedBy?: readonly string[] }> = []
-    const first = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
-    const second = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
-    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 1, provedBy: ['na', 'nb'] })
-    asker.reply({ type: 'code-reply', id: 2, ok: true, value: 2, proven: true, block: 3 })
-    await first
-    await second
-    expect(said).toEqual([{ proven: false, provedBy: ['na', 'nb'] }, { proven: true, block: 3 }])
+    expect(said).toEqual([{ provedBy: ['na', 'nb'] }, {}])
   })
 
   it('numbers every call, and pairs each reply with its call alone', async () => {
@@ -117,8 +105,8 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
     asker.ask({ ...ask, deadlineMs: 0.2 }).catch(() => {})
     asker.ask({ ...ask, deadlineMs: -5 }).catch(() => {})
     asker.ask({ ...ask, deadlineMs: 1_234.9 }).catch(() => {})
-    asker.ask({ ...ask, deadlineMs: 10 * MAX_CODE_CALL_MS }).catch(() => {})
-    expect(calls().map((call) => call.deadlineMs)).toEqual([1, 1, 1_234, MAX_CODE_CALL_MS])
+    asker.ask({ ...ask, deadlineMs: 10 * MAX_NAMES_CALL_MS }).catch(() => {})
+    expect(calls().map((call) => call.deadlineMs)).toEqual([1, 1, 1_234, MAX_NAMES_CALL_MS])
   })
 
   it('keeps no more calls open with main than a code may have in flight, and posts the rest in order as replies come', async () => {
@@ -170,15 +158,15 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
   })
 })
 
-describe('the same asker, for a call to an installed name resolver', () => {
+describe('the same asker, for a call over another names code', () => {
   const resolve = { code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens', deadlineMs: 5_000 } as const
 
-  it('posts the call for the names code, and numbers it among the calls to a node', async () => {
+  it('posts the call for the names code it names, and numbers it among the calls before it', async () => {
     const { asker, calls } = setup()
-    const node = asker.ask(ask)
+    const node = asker.ask({ ...ask, code: 'NAMES_0_3' })
     const name = asker.ask(resolve)
     expect(calls()).toEqual([
-      expect.objectContaining({ id: 1, code: 'ETH_NET_0_1_READONLY' }),
+      expect.objectContaining({ id: 1, code: 'NAMES_0_3' }),
       { type: 'code-call', id: 2, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'r1' }
     ])
     asker.reply({ type: 'code-reply', id: 2, ok: true, value: { ownerDefault: null, records: [] } })

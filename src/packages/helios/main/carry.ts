@@ -4,11 +4,12 @@
 // on a home network) is not offered: it is named in the offer by its masked form, so the page can say so, and a choice left with no server to ask waits for the person (`pending`) and never falls
 // back to Orivon's. The switch is carried as a row that is added off. No Electron: the settings, the log and the report are given. Nothing is sealed: these are server addresses the settings
 // file already holds in plain text, and the offer is answered only to the host page's own same-origin fetch, so no browser secret is needed and the offer is never "not ready".
+// Until the page confirms, and after a carry that failed, the addresses stay in the settings file, so each one with a key in it is noted for the log and report scrub (`noteEarlierServers`) before anything prints it.
 import { importedAll } from '../../../integrations/host-offer-wire.js'
 import { lendHostOffer } from '../../../main/integration-host/host-offer-hook.js'
 import type { HostOffer, OfferMaker } from '../../../main/integration-host/host-offer.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { displayEndpoint } from '../../../protocols/servers/endpoint-mask.js'
+import { displayEndpoint, isWholeAddress, MASK, secretParts } from '../../../protocols/servers/endpoint-mask.js'
 import { GNOSIS_VALUE, SETTINGS_VALUE } from '../integration/carry.js'
 import { HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { isReached, linesOf } from '../integration/server-checks.js'
@@ -27,7 +28,12 @@ export interface EarlierSettings {
   readonly loaded: () => boolean
   /** Whether this process is held to the value of a setting for its whole life, as a private window held to Nym is held to Orivon's servers. A process that holds nothing leaves it out. */
   readonly held?: (key: EarlierKey) => boolean
+  /** Tells `listener` the key of each setting that changes from now on, whichever it is. */
+  readonly onChange: (listener: (key: string) => void) => void
 }
+
+/** Tells the log and report scrub a string that would give away a key, and what shows in its place. */
+export type NoteSecret = (secret: string, shown: string) => void
 
 export interface CarryDeps {
   readonly settings: EarlierSettings
@@ -37,6 +43,8 @@ export interface CarryDeps {
   readonly say: (line: string) => void
   /** A carry that did not finish cleanly, for the report: a short reason in `why` (lowercase letters, digits and hyphens). */
   readonly refuse: (why: string) => void
+  /** Notes an address's secret parts for the log and report scrub, as the person's earlier servers are read. */
+  readonly note: NoteSecret
 }
 
 /** The six servers settings of an earlier version, forgotten together. */
@@ -47,6 +55,36 @@ export const KEYS_OF = {
   ethereum: ['web3.ethServers', 'web3.ethRpcs', 'web3.ethBeacon'],
   gnosis: ['web3.gnosisServers', 'web3.gnosisRpcs', 'web3.gnosisBeacon']
 } as const
+
+/**
+ * Notes, for the log and report scrub, every string of the addresses one chain's earlier settings hold that would give a key away, with what shows in its place: the address becomes its masked form, any other
+ * part `••••`. Read whatever the choice is, so an address typed before the person went back to Orivon's servers stays out of the log too. A trailing slash was never part of a beacon address: the light client
+ * appends its paths.
+ */
+function noteChain (settings: Pick<EarlierSettings, 'get'>, chain: keyof typeof KEYS_OF, note: NoteSecret): void {
+  const [, rpcsKey, beaconKey] = KEYS_OF[chain]
+  const rpcs = settings.get(rpcsKey)
+  const beacon = settings.get(beaconKey)
+  if (typeof rpcs !== 'string' || typeof beacon !== 'string') return
+  const single = beacon.trim().replace(/\/+$/, '')
+  for (const url of [...linesOf(rpcs), ...(single === '' ? [] : [single])]) {
+    for (const part of secretParts(url)) note(part, isWholeAddress(part, url) ? displayEndpoint(url) : MASK)
+  }
+}
+
+/** Notes the secrets of the servers both chains' earlier settings hold, as they stand now. Noting again is harmless: a secret is remembered for the run. */
+export function noteEarlierServers (settings: Pick<EarlierSettings, 'get'>, note: NoteSecret): void {
+  for (const chain of Object.keys(KEYS_OF) as Array<keyof typeof KEYS_OF>) noteChain(settings, chain, note)
+}
+
+/** Notes the earlier servers now and again at each change of one of the six settings, so a key is out of the log from the moment it is read until the run ends, whatever the carry did. */
+export function watchEarlierServers (settings: Pick<EarlierSettings, 'get' | 'onChange'>, note: NoteSecret): void {
+  noteEarlierServers(settings, note)
+  settings.onChange((key) => {
+    // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
+    if ((SERVER_KEYS as readonly string[]).includes(key)) noteEarlierServers(settings, note)
+  })
+}
 
 export interface Classified {
   /** The addresses the declaration reaches, one a line. */
@@ -96,6 +134,8 @@ const textOf = ({ choice, found }: { readonly choice: 'orivon' | 'custom', reado
 export function earlierSettingsOffer (deps: CarryDeps): OfferMaker {
   const { settings } = deps
   return async () => {
+    // Whatever the offer is made of is noted first: a key never reaches a line the page or the host prints.
+    noteEarlierServers(settings, deps.note)
     const ethereum = earlierChoice(deps, 'ethereum')
     const gnosis = earlierChoice(deps, 'gnosis')
     if (ethereum === undefined && gnosis === undefined) return undefined

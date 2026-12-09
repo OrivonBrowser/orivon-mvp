@@ -45,6 +45,6 @@ export function rigOver (options: { readonly stats: PinningStats, readonly cache
     if (call === undefined) throw new Error(`no function ${fn}`)
     return await call({ signal: signal ?? new AbortController().signal } as IntegrationCallContext, ...args)
   }
-  const { service, setup } = createPinningClient({ ask, stats: options.stats, refresh: () => undefined })
+  const { service, setup } = createPinningClient({ ask, stats: options.stats, standing: () => undefined })
   return { connection, store, service, setup, asked }
 }

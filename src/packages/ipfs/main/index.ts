@@ -1,18 +1,14 @@
-// The one door core uses to reach the IPFS package's main side: it starts the package's pinning service when the standards install, gives core the
-// internal domain the package's page asks, and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
+// The one door core uses to reach the IPFS package's main side: it starts the package's pinning service when the standards install and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
 // outside it but that listing, which the build's list of packets reads in plain Node. Tied to Electron through the service it starts.
 import { setServiceRelease } from '../../../main/announce/release-hook.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
-import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
-import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import { publishPinning } from '../../../main/registry-pinning.js'
 import type { SubsystemContext } from '../../../main/registry.js'
 import { IPFS_PACKET } from '../listing.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
-import { pinningDomain } from './pinning/pinning-domain.js'
 import { stillHeldWords } from '../pinning/pinning-service.js'
-import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
+import { publishInstalledPinning } from './pinning-slot.js'
 import { followIpfsRows } from './node-follows-row.js'
 import { lendEarlierOpenPort } from './node-settings/earlier-open-port.js'
 import { installNodeReport } from './node-report/take-node-report.js'
@@ -26,9 +22,6 @@ import { installNodeSettings } from './node-settings/install-node-settings.js'
 export { IPFS_PACKET }
 export { keepsRootThrough } from './kept-root.js'
 export type { KeepAsk, KeepsRoot } from './kept-root.js'
-
-/** The pages that draw the package: its GUI is the package page. */
-const PAGES: readonly InternalPageId[] = ['package-gui']
 
 export interface IpfsPackageInputs extends PinningInputs {
   /** The profile's folder, where the package keeps its own files; without it, and in a private session, they last for the run. */
@@ -63,16 +56,4 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // The node's page keeps the person's earlier choice of opening a port once, at its first start: its host is lent the browser's setting until then (`./node-settings/earlier-open-port.ts`).
   lendEarlierOpenPort(originOf(IPFS_PACKET), inputs.earlierOpenPort, report.values)
   return pinning
-}
-
-export interface IpfsPackageDeps {
-  /** Tells the open pages `topic` happened, with `payload`. */
-  readonly publish: (topic: string, payload: unknown, pages: readonly InternalPageId[]) => void
-}
-
-/** The internal domains the package answers, by the name the page asks them under. */
-export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain } {
-  return {
-    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } })
-  }
 }

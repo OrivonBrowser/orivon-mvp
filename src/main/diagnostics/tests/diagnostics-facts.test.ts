@@ -191,7 +191,7 @@ describe('buildDiagnostics', () => {
     const autoAnswers = { 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'swarm-feed': 1, 'scan-to-agent': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
     const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, autoAnswers } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
-    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'swarm-feed': 1, 'scan-to-agent': 3 })
+    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'ipfs-publish': 1, 'swarm-feed': 1, 'scan-to-agent': 3 })
     expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|ask-the-person/)
     const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'ipfs-publish': 0, 'swarm-feed': -1 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.autoAnswers).toEqual({})
@@ -429,7 +429,7 @@ describe('buildDiagnostics', () => {
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
     const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const, punch: { state: 'ready' as const, relaysKnown: 7, relaysHeld: 2, punched: 3, failed: 1 } }
     const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const, via: 'none' as const, fellBack: 'none' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, puts: { done: 2, pending: 1 }, kept: { names: 3, sites: 2 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const, via: 'none' as const, fellBack: 'none' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, puts: { done: 2, pending: 1 }, kept: { names: 3, sites: 2 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 } } }
     const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' }, punch: { ...keeping.punch, relay: '/ip4/93.184.216.35/tcp/443/p2p/12D3KooX', address: '/ip4/10.0.0.2/udp/4821' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
@@ -462,25 +462,25 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
-    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 }, cancelled: { 'connected-inside': 2, unobserved: 1 } }
+    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 } }
     const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 }, ownNode: own }
     const wider = {
       ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN },
-      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN }, cancelled: { ...own.cancelled, broken: Number.NaN } }
+      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN }, readBacks: { ...own.readBacks, broken: Number.NaN } }
     }
     const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes', 'ownNode'])
-    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks', 'cancelled'])
+    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks'])
     expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3|192\.168|tok-9f2c/)
   })
 
   it('states what the pinning service did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { serviceSet: true, keeps: { asked: 2, funds: 1 }, releases: { released: 1, 'nothing-held': 1 }, checks: { pinned: 3, queued: 1, failed: 1 }, setups: { kept: 1, 'not-kept': 1 } }
+    const reading = { serviceSet: true, keeps: { asked: 2, funds: 1 }, releases: { released: 1, 'nothing-held': 1 }, checks: { pinned: 3, queued: 1, failed: 1 } }
     const wider = { ...reading, lastCid: 'bafy', address: 'https://pins.example.com/psa', token: 'tk_live_8f3a91c2d7e04b65a1f0', keeps: { ...reading.keeps, broken: Number.NaN } }
     const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, pinning: wider } }).publishing.pinning
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks', 'setups'])
+    expect(Object.keys(stated)).toEqual(['serviceSet', 'keeps', 'releases', 'checks'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|pins\.example|tk_live/)
   })
 
