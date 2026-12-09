@@ -76,7 +76,7 @@ it('[app:published-website-popup-keeps-opener] a site published with no manifest
       await clickAddressBarRetrying(chrome, `${OPENER_ORIGIN}/`)
       const opened = await waitForTab(chrome, { title: 'opener fixture' })
       check('the opening site loads', opened.ok)
-      check(`the bar shows the whole name and nothing else (${String(opened.info.address)})`, SHOWN_AS('opener.eth').test(opened.info.address ?? ''))
+      check(`the bar shows the whole name and nothing else (${String(opened.info?.address)})`, SHOWN_AS('opener.eth').test(opened.info?.address ?? ''))
       const page = findViewShowing(app, chrome, `${OPENER_ORIGIN}/`)
       if (page === undefined) throw new Error('no view shows the opening site')
       await page.evaluate((target: string) => { (document.getElementById('open') as HTMLElement).dataset['target'] = target }, `${RECEIVER_ORIGIN}/`)
