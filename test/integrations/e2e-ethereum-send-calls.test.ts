@@ -208,6 +208,8 @@ it('[app:ethereum-send-calls-runs-as-a-series] asks once and shows one sheet for
   // The Account is asked once for the three transactions, as one call, and signs nothing before it is.
   expect(await deviceSignsNext(asked)).toEqual(['eth-transaction', 'eth-transaction', 'eth-transaction'])
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
+  // Once as one call for the three, and never a request for each transaction.
+  expect(await askedOf(), 'the Account was asked once for the series, not once for each transaction').toEqual({ many: asked.many + 1, one: asked.one })
 
   const { id } = await sending
   expect(id).toMatch(/^0x[0-9a-f]+$/)

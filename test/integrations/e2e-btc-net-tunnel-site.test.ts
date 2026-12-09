@@ -16,6 +16,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
 import { serverIdentity } from '../support/integration-servers.js'
+import { defaultRowsOff } from '../support/launch-env.mjs'
 import type { EsploraFixture } from '../support/esplora-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { visit } from '../support/qa-helpers.js'
@@ -35,6 +36,8 @@ const READONLY = 'BTC_NET_0_1_READONLY'
 const NODE_SITE = 'btcnodetunnel.eth'
 const NODE_ORIGIN = `https://${NODE_SITE}`
 const EXPLORER = 'esplora.tunnel-site.test'
+/** The rows a run starts off, and the nodes package's: its own Bitcoin node answers the same code first and reaches explorers by the names it ships, which no fixture here serves, so the node page is the one BTC_NET_0_1 row. */
+const ROWS_OFF = `${defaultRowsOff(process.env)},orivon.nodes`
 
 let app: ElectronApplication
 let chrome: Page
@@ -65,7 +68,7 @@ beforeAll(async () => {
   rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: `https://${EXPLORER}`, capabilities })) }, {})
   const names = { [NODE_SITE]: 'v1' }
   const owners = ownedByPublisher(NODE_SITE)
-  const installing = await launchPhase(rig, { names, owners })
+  const installing = await launchPhase(rig, { names, owners, env: { ORIVON_TEST_ROWS_OFF: ROWS_OFF } })
   await devGrant(installing, grantRequest(NODE_ORIGIN, manifestOf('app.orivon.integrations.btc-tunnel', 'Node page site')))
   const installed = await seam<{ outcome: string }>(installing, 'install', `${NODE_ORIGIN}/`, ['node'])
   if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
@@ -75,7 +78,7 @@ beforeAll(async () => {
   const held = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }
   writeFileSync(file, JSON.stringify({ ...held, values: { ...held.values, 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
 
-  app = await launchPhase(rig, { names, owners, reuse: profile, args: [NAMED_HOST_RULES], env: identity.env({ [`${EXPLORER}:443`]: direct.port }) })
+  app = await launchPhase(rig, { names, owners, reuse: profile, args: [NAMED_HOST_RULES], env: { ...identity.env({ [`${EXPLORER}:443`]: direct.port }), ORIVON_TEST_ROWS_OFF: ROWS_OFF } })
   chrome = findChrome(app)
 }, 240_000)
 
@@ -124,5 +127,8 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] a site in an ordinary tab is a
   expect(reached.length, 'the tunnel was asked for the explorer').toBeGreaterThan(0)
   expect(reached.every((request) => request.port === 443 && request.addressType === 'domain' && request.command === 'connect'), 'by name, unresolved, over https').toBe(true)
   expect(viaTunnel.requests.some((request) => request.url === '/blocks/tip/height'), 'and the explorer behind it answered the tip').toBe(true)
+  // With the nodes package's own Bitcoin node off, the node page is the only one that answers: the tunnel was asked for the explorer and for the two sites, and for nothing else.
+  const siteHosts = [ordinary, tunnelled].map((site) => new URL(site.origin).hostname)
+  expect(socks.requests.map((request) => request.destination).filter((name) => name !== EXPLORER && !siteHosts.includes(name)), 'and for no other name').toEqual([])
   expect(direct.requests.length, 'while nothing of the site on the tunnel left by the direct route').toBe(asked)
 }, 120_000)

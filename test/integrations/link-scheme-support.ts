@@ -125,6 +125,19 @@ export async function linkChoiceOf (page: Page, scheme: string): Promise<{ curre
   return choice === undefined ? undefined : { current: choice.current, openers: choice.openers.map((opener) => ({ id: opener.id, name: list.rows.find((row) => row.id === opener.id)?.name ?? '' })) }
 }
 
+/** The Link schemes page after a load of its own, drawn again from what main holds. */
+export async function reloaded (page: Page): Promise<void> {
+  await page.reload()
+  await page.waitForLoadState('load')
+  await page.waitForSelector('#scheme-detail')
+}
+
+/** Every line of the page's list of schemes as the person reads it, the scheme and its choice in words (`magnet: Ask each time`), sorted. */
+export async function schemeLines (page: Page): Promise<string[]> {
+  const lines = await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))
+  return lines.sort()
+}
+
 /** The words of the PATH strip over the Link schemes page: what is clicked, the choice, and what happens. */
 export async function pathWords (page: Page): Promise<string[]> {
   return (await page.locator('.path-strip .path-word').allTextContents()).map((words) => words.trim())

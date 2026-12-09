@@ -9,7 +9,7 @@ import { openIntegrations } from '../../../../test/support/integrations-page-sup
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { choiceInUse, linkChoiceOf, showScheme } from '../../../../test/integrations/link-scheme-support.js'
+import { choiceInUse, linkChoiceOf, reloaded, schemeLines, showScheme } from '../../../../test/integrations/link-scheme-support.js'
 import { LINKS_NAME } from '../integration/declaration.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -24,9 +24,14 @@ it('the bitcoin: scheme starts as Open through Orivon, opened by the wallet pack
         const choice = await linkChoiceOf(page, 'bitcoin')
         return choice?.current === 'orivon' && choice.openers.some((opener) => opener.name === LINKS_NAME)
       }), JSON.stringify(await linkChoiceOf(page, 'bitcoin')))
-      const lines = await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))
-      check('the page lists the scheme with its choice in words', lines.includes('bitcoin: Open through Orivon'), JSON.stringify(lines))
+      const listed = async (): Promise<boolean> => (await schemeLines(page)).includes('bitcoin: Open through Orivon')
+      check('the page lists the scheme with its choice in words', await waitFor(listed), JSON.stringify(await schemeLines(page)))
       check('and marks Open through Orivon as the one in use', await choiceInUse(await showScheme(page, 'bitcoin')) === 'Open through Orivon')
+      // The choice is the build's own, held by main: a page drawn again from it reads the same.
+      await reloaded(page)
+      check('after a reload the page lists the scheme with its choice still', await waitFor(listed), JSON.stringify(await schemeLines(page)))
+      check('and main still holds Open through Orivon for it, opened by the same row', (await linkChoiceOf(page, 'bitcoin'))?.current === 'orivon' && ((await linkChoiceOf(page, 'bitcoin'))?.openers.some((opener) => opener.name === LINKS_NAME) ?? false))
+      check('and the choice in use is still Open through Orivon', await choiceInUse(await showScheme(page, 'bitcoin')) === 'Open through Orivon')
     })
   } finally {
     await closeElectron(app)

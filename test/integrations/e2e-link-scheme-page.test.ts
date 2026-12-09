@@ -10,12 +10,15 @@ import { appManifest, grantApp, startAppServer, type AppServer } from '../app-be
 import { runPhase } from '../support/e2e-helpers.js'
 import { entryPath, installedRow, installRow, openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { isPacketRow } from '../support/preinstalled-packets.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { choiceInUse, choiceRadio, LINK_APP_ID, LINK_APP_NAME, linkAppRoutes, linkChoiceOf, pathWords, showScheme } from './link-scheme-support.js'
+import { choiceInUse, choiceRadio, LINK_APP_ID, LINK_APP_NAME, linkAppRoutes, linkChoiceOf, pathWords, reloaded, schemeLines, showScheme } from './link-scheme-support.js'
 
-/** The schemes this spec decides the choice of: the page lists the others its build adds a row for, which another spec proves. */
+/** The schemes this spec decides the choice of: the page lists the others a row the build adds declares, which this spec reads from the list main sends and holds as they were, and another spec proves. */
 const OWN = ['magnet', 'nostr', 'mailto']
+const isOwn = (line: string): boolean => OWN.some((scheme) => line.startsWith(`${scheme}:`))
+const nameOf = (line: string): string => line.slice(0, line.indexOf(' '))
 const LINK_APP: Integration = { type: 'link-scheme', id: LINK_APP_ID, name: LINK_APP_NAME, schemes: ['magnet'] }
 
 let linkApp: AppServer
@@ -27,11 +30,11 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The page after a load of its own, drawn again from what main holds. */
-async function reloaded (page: Page): Promise<void> {
-  await page.reload()
-  await page.waitForLoadState('load')
-  await page.waitForSelector('#scheme-detail')
+/** The schemes a link-scheme row the build adds at a profile's first start declares, each once and but the ones this spec decides, read from the list main sends the page, so a row added to the build is expected with no change here. */
+async function packetSchemes (page: Page): Promise<string[]> {
+  const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as { rows: Array<{ id: string, key: string, type: string, builtIn: boolean }> }
+  const declared = list.rows.filter((row) => row.type === 'link-scheme' && !row.builtIn && isPacketRow(row)).map((row) => row.key)
+  return [...new Set(declared)].filter((scheme) => !OWN.includes(scheme)).sort()
 }
 
 it('the Link schemes page lists every scheme with its choice, makes each choice from the page, and holds it after a reload', async () => {
@@ -44,9 +47,19 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await page.waitForSelector('#scheme-detail')
 
       // ---- the list of schemes: one line each, with the choice its links have now ----
-      const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).filter((line) => OWN.some((scheme) => line.startsWith(`${scheme}:`))).sort()
+      const lines = async (): Promise<string[]> => (await schemeLines(page)).filter(isOwn)
+      const others = async (): Promise<string[]> => (await schemeLines(page)).filter((line) => !isOwn(line))
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
       check('every scheme is listed with its choice in words: each asks each time until an integration is chosen to open it', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time')), JSON.stringify(await lines()))
+      // The lines of every other scheme: exactly one for each scheme a row the build adds declares, and each reads the same after every load of the page, as this spec chooses nothing for them.
+      const declared = (await packetSchemes(page)).map((scheme) => `${scheme}:`).sort()
+      const sameNames = async (): Promise<boolean> => JSON.stringify((await others()).map(nameOf).sort()) === JSON.stringify(declared)
+      check('no scheme is listed but the ones this spec decides and one for each scheme a row the build adds declares', await waitFor(sameNames), `${JSON.stringify(await others())} against ${JSON.stringify(declared)}`)
+      const startedWith = await others()
+      const reload = async (): Promise<void> => {
+        await reloaded(page)
+        check('the lines of the other schemes read as they did before the load', await waitFor(async () => JSON.stringify(await others()) === JSON.stringify(startedWith)), `${JSON.stringify(await others())} against ${JSON.stringify(startedWith)}`)
+      }
       check('the first scheme is the one chosen, and it is the one the address names once another is pressed', await page.locator('.ls-line[aria-current="true"] .ls-name').textContent() === 'magnet:')
       check('the PATH strip reads the chosen scheme: what is clicked, the choice and what happens', JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Ask each time', 'asks you where to open it']), JSON.stringify(await pathWords(page)))
 
@@ -70,7 +83,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       magnet = await showScheme(page, 'magnet')
       const own = await magnet.locator('.ls-ix-name').getAttribute('href')
       check('the integration is a link to its own page', own?.endsWith(entryPath(row?.id ?? '')) === true, String(own))
-      await reloaded(page)
+      await reload()
       check('after a reload the address still names magnet:', page.url().includes('scheme=magnet'), page.url())
       check('the choice read back after the reload is Open through Orivon', await choiceInUse(await showScheme(page, 'magnet')) === 'Open through Orivon' && (await linkChoiceOf(page, 'magnet'))?.current === 'orivon')
       check('and the list says it', (await lines()).includes('magnet: Open through Orivon'), JSON.stringify(await lines()))
@@ -80,14 +93,14 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await choiceRadio(magnet, 'magnet', 'Don\'t open through Orivon').click()
       check('main holds the system choice', await waitFor(async () => (await linkChoiceOf(page, 'magnet'))?.current === 'system'))
       check('the PATH strip says the link opens in the system\'s app', await waitFor(async () => JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Don\'t open through Orivon', 'opens in your system\'s app'])), JSON.stringify(await pathWords(page)))
-      await reloaded(page)
+      await reload()
       check('after a reload Don\'t open through Orivon is the choice in use', await choiceInUse(await showScheme(page, 'magnet')) === 'Don\'t open through Orivon' && (await linkChoiceOf(page, 'magnet'))?.current === 'system')
 
       // ---- Ask each time ----
       magnet = await showScheme(page, 'magnet')
       await choiceRadio(magnet, 'magnet', 'Ask each time').click()
       check('main holds Ask each time again', await waitFor(async () => (await linkChoiceOf(page, 'magnet'))?.current === 'ask'))
-      await reloaded(page)
+      await reload()
       check('after a reload Ask each time is the choice in use, and the PATH strip says the browser asks', await choiceInUse(await showScheme(page, 'magnet')) === 'Ask each time' && JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Ask each time', 'asks you where to open it']))
 
       // ---- the arrow keys move the choice, as they move a radio group ----
@@ -106,8 +119,9 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await choiceRadio(mail, 'mailto', 'Ask each time').focus()
       await page.keyboard.press('ArrowDown')
       check('from Ask each time the arrow goes past the disabled choice to Don\'t open through Orivon', await waitFor(async () => (await linkChoiceOf(page, 'mailto'))?.current === 'system'), JSON.stringify(await linkChoiceOf(page, 'mailto')))
-      await reloaded(page)
+      await reload()
       check('and the list reads each scheme\'s own choice after the reload', JSON.stringify(await lines()) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon'), JSON.stringify(await lines()))
+      check('and every line of the list is the one of the scheme\'s own choice, or the one it started with', JSON.stringify(await schemeLines(page)) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon', ...startedWith), JSON.stringify(await schemeLines(page)))
     })
   } finally {
     await closeElectron(app)
