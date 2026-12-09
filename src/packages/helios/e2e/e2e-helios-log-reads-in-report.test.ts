@@ -30,7 +30,9 @@ let chrome: Page
 const sites: AppServer[] = []
 
 beforeAll(async () => {
-  const launched = await launchShell({ args: [HERMETIC_RESOLVER] })
+  // The Helios row starts off in a test launch unless asked for; the seam's empty map refuses every server name its sockets dial, so no
+  // read leaves this machine: the wide ranges are refused before any client is asked.
+  const launched = await launchShell({ args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_SERVERS: '{}' } })
   app = launched.app
   chrome = launched.chrome
 }, 120_000)
