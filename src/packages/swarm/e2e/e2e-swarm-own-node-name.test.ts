@@ -82,7 +82,9 @@ it('[app:swarm-own-node-name-judged-where-it-leads] keeps no node named by a pub
   // through, so the refusal of the name was the browser's judgment and not the network's.
   const connecting = pageConnects('127.0.0.1', bee.port)
   const said = await readQuestion(await waitQuestion(app))
-  expect(JSON.stringify(said)).toContain(`127.0.0.1:${String(bee.port)}`)
+  // The sheet names the listener's own address, never the name that was mapped to it.
+  expect(said.message).toBe('⚠ Connect to 127.0.0.1')
+  expect(JSON.stringify(said)).not.toContain(HOST_REBIND)
   await answerQuestion(app, 'Allow')
   expect(await connecting).toBe('connected')
 

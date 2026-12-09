@@ -290,21 +290,23 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   expect(after.ownNode.uploads['failed']).toBe((start.ownNode.uploads['failed'] ?? 0) + 1)
   expect(after.ownNode.readBacks['mismatch']).toBe((start.ownNode.readBacks['mismatch'] ?? 0) + 1)
 
-  // A node that is not ready is not sent anything.
+  // A node that is not ready is not sent anything. A staged folder is one upload and an id that began is never begun again, so each leg stages a folder of its own, and the gate asks the person for each call.
+  const waiting = await stageFolder(site, view, { 'index.html': '<!doctype html><title>third</title>' })
   bee.ready = false
   const sentBefore = bee.posts('/bzz').length
   try {
-    expect(await callOnce(site, view, 'upload', [folder.id])).toMatchObject({ ok: false, code: 'timeout' })
+    expect(await uploadAllowed(site, view, waiting.id)).toMatchObject({ ok: false, code: 'timeout' })
   } finally {
     bee.ready = true
   }
   expect(bee.posts('/bzz')).toHaveLength(sentBefore)
 
   // With a token the node does not accept the page is told so in words about the token, and nothing else is tried.
+  const sealed = await stageFolder(site, view, { 'index.html': '<!doctype html><title>fourth</title>' })
   const token = bee.token
   bee.token = 'a-token-the-browser-was-not-given'
   try {
-    const refused = await callOnce(site, view, 'upload', [folder.id])
+    const refused = await uploadAllowed(site, view, sealed.id)
     expect(refused).toMatchObject({ ok: false, code: 'timeout' })
     expect(refusedWords(refused)).toMatch(/token/i)
   } finally {
