@@ -15,14 +15,16 @@ import { namehash } from 'viem'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SET_CONTENT, SIGNATURES, SIGNATURES_WITH_CONTENT } from '../../src/main/integrations/tests/name-call-world.js'
 import { MAYBE_INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
+import { providerNameShown } from '../../src/trust/provider-name.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { stubNativeDialogs } from '../support/question-support.js'
@@ -123,6 +125,13 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 }, 60_000)
 
+/** The name the installed Crypto that builds and reads the requests of ETH_0_1 gives itself: the integration that reads a call no declaration describes. */
+const ethereumCryptoName = (): string => {
+  const row = readInstalledEntries(profileDirOf(app) ?? '').find((entry) => entry.declaration?.type === 'crypto' && entry.declaration.codes.includes('ETH_0_1'))
+  if (row?.declaration === undefined) throw new Error('no installed Crypto answers ETH_0_1')
+  return row.declaration.name
+}
+
 const rig = (): SheetRig => ({ app, chrome, servers, providers: [first, second] })
 const sheetOf = async (id: string, to: string, data: string, value?: string): Promise<CallSheet> => await readSheet(rig(), id, to, data, value)
 const lines = (): string[] => linesOf(app)
@@ -136,7 +145,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(rowOf(claim, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
   expect(claim.chips).toEqual(['This name already belongs to another address'])
   expect(claim.readBy, 'the browser read a call it confirmed, so the sheet names the browser as its reader and no Crypto').toContain('Read by Orivon')
-  expect(claim.readBy).not.toContain('Orivon Ethereum')
+  expect(claim.readBy).not.toContain(ethereumCryptoName())
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`])
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.map((call) => String((call.params[0] as { data?: string }).data))).toEqual([`0x${HOLDER_SELECTOR}${labelOf('alice').slice(2)}`])
@@ -151,7 +160,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
-  expect(plain.readBy, 'a call no declaration describes is read by the wallet package\'s Ethereum Crypto, named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
+  expect(plain.readBy, 'a call no declaration describes is read by the installed Crypto of Ethereum, named as an installed one draws its name').toContain(`Read by ${providerNameShown(ethereumCryptoName(), [])}`)
   expect([claim.risk, claim.confirm, claim.operation]).toEqual([plain.risk, plain.confirm, plain.operation])
 }, QA_TEST_TIMEOUT_MS * 3)
 
