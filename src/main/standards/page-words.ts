@@ -3,8 +3,14 @@
 // failed or why; these are the few it passes on, because a page can act on them: by asking for fewer blocks, by trying again once the person has answered, or by sending the transaction again with
 // what the refusal says was wrong. The words of an `unavailable` are no part of this set: the provider that failed says them (`failure-words.ts`).
 
-import type { SendRefusalReason } from '../../protocols/verifier-host/light-client/send-refusal.js'
-import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
+/** The widest span of blocks a log query may cover. */
+export const MAX_LOG_BLOCKS = 1024
+/** The wording of the refusals of a log query that a caller may act on: a node's refusal says one of these, and `logRefusalWords` turns it into the words a page reads. */
+export const LOG_RANGE_TOO_WIDE = 'the range is wider than'
+/** A range inside the span limit whose logs cannot all be checked in the call's time, and one whose logs are more than an answer holds; both end in what a caller does about them. */
+export const LOG_RANGE_TOO_SLOW = 'the logs of this range cannot be checked in time'
+export const LOG_RANGE_TOO_LARGE = 'the logs of this range are more than one answer can hold'
+export const ASK_SMALLER_RANGE = 'ask a smaller range of blocks'
 
 /** A range of more blocks than a query may span. */
 export const LOG_RANGE_WORDS = `a log query may span at most ${MAX_LOG_BLOCKS} blocks: ${ASK_SMALLER_RANGE}`
@@ -36,10 +42,10 @@ export function pageLimitWords (error: unknown): string | undefined {
 export const NOT_YET_WORDS = 'the transaction is not in a block this browser has checked yet'
 
 /**
- * What a page is told of a signed transaction a server refused, one sentence per reason `send-refusal.ts` names: what was wrong, in words that quote nothing of what the server said. They follow
+ * What a page is told of a signed transaction a server refused, one sentence per reason the provider that reads the refusal names (the package's `send-refusal.ts`; the type of its reason must be a key here, which the provider's own use of the table checks): what was wrong, in words that quote nothing of what the server said. They follow
  * "Transaction rejected:" in the page's error, so each begins with a lower-case word.
  */
-export const SEND_REFUSAL_WORDS: Readonly<Record<SendRefusalReason, string>> = {
+export const SEND_REFUSAL_WORDS = {
   underpriced: 'its fee is below what the server takes now',
   'fee-below-base': 'its fee cap is below the base fee of the current block',
   'fee-too-high': 'its fee is more than the server lets one transaction cost',
@@ -53,7 +59,7 @@ export const SEND_REFUSAL_WORDS: Readonly<Record<SendRefusalReason, string>> = {
   'tx-type': 'the server does not take this type of transaction',
   'rate-limited': 'the server is too busy to take it now',
   other: 'the server refused it'
-}
+} as const satisfies Readonly<Record<string, string>>
 
 const INVALID_WORDS: ReadonlySet<string> = new Set(Object.values(SEND_REFUSAL_WORDS))
 

@@ -11,7 +11,7 @@ import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
 import { packageRowSections } from './package-rows.js'
 import { pathFor, placeFor, rowFromHash, sectionFor } from './router.js'
 import { renderRow } from './rows.js'
-import { searchRows } from './search.js'
+import { helpOf, searchRows } from './search.js'
 import { sectionsFor } from './sections/index.js'
 import { mountSidebarResize } from './sidebar-resize.js'
 import { SettingsState } from './state.js'
@@ -68,7 +68,7 @@ function renderSectionBody (section: Section): HTMLElement {
 }
 
 function renderSearchBody (query: string): HTMLElement {
-  const hits = searchRows([...sections, ...packageRowSections()], query, isShown)
+  const hits = searchRows([...sections, ...packageRowSections()], query, isShown, state)
   if (hits.length === 0) return h('p', { className: 'empty', textContent: `Nothing in Settings matches "${query}".` })
   return h('section', { className: 'section' },
     h('h2', { textContent: `${String(hits.length)} ${hits.length === 1 ? 'result' : 'results'}` }),
@@ -79,7 +79,7 @@ function renderSearchBody (query: string): HTMLElement {
     },
     h('div', { className: 'hit-body' },
       h('span', { className: 'hit-label', textContent: row.label }),
-      row.help === undefined ? null : h('span', { className: 'hit-help', textContent: row.help })),
+      helpOf(row, state) === '' ? null : h('span', { className: 'hit-help', textContent: helpOf(row, state) })),
     h('span', { className: 'hit-section', textContent: section.title })))))
 }
 

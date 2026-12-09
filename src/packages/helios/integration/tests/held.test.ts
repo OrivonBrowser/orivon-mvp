@@ -3,7 +3,7 @@ import { OFFER_VALUES } from '../../../../integrations/host-offer-wire.js'
 import { HELD_KEY, HELD_VALUE, HELD_WORDS, choiceUnder, chainsOfText, heldChains, heldText, keepHeld, readHeld } from '../held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, effectiveServers } from '../servers.js'
 import type { ServerSettings } from '../servers.js'
-import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { ETHEREUM_ENDPOINTS } from '../endpoints.js'
 
 const answering = (status: number, body?: unknown) => async (path: string): Promise<Pick<Response, 'status' | 'json'>> => {
   expect(path).toBe(OFFER_VALUES)
@@ -49,18 +49,18 @@ describe('the servers a client is started on', () => {
   const own: ServerSettings = { choice: 'custom', rpcs: 'https://rpc.example.com/KEY', beacon: 'https://beacon.example.com/KEY', pending: [] }
 
   it('asks the person\'s servers for a chain nothing holds', () => {
-    expect(effectiveServers(choiceUnder(new Set(), 'ethereum', own), DEFAULT_ENDPOINTS).executionRpcs).toEqual(['https://rpc.example.com/KEY'])
+    expect(effectiveServers(choiceUnder(new Set(), 'ethereum', own), ETHEREUM_ENDPOINTS).executionRpcs).toEqual(['https://rpc.example.com/KEY'])
   })
 
   it('asks Orivon\'s for a chain the browser holds, whatever the storage holds, and leaves the other chain alone', () => {
     const held = new Set(['gnosis' as const])
-    expect(effectiveServers(choiceUnder(held, 'gnosis', own), DEFAULT_ENDPOINTS)).toMatchObject({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, own: { execution: false, consensus: false } })
+    expect(effectiveServers(choiceUnder(held, 'gnosis', own), ETHEREUM_ENDPOINTS)).toMatchObject({ executionRpcs: ETHEREUM_ENDPOINTS.executionRpcs, consensusRpc: ETHEREUM_ENDPOINTS.consensusRpc, own: { execution: false, consensus: false } })
     expect(choiceUnder(held, 'ethereum', own)).toBe(own)
   })
 
   it('does not wait on an earlier choice that could not be carried when the browser holds the chain', () => {
     const waiting: ServerSettings = { choice: 'custom', rpcs: '', beacon: '', pending: ['execution'] }
-    expect(() => effectiveServers(choiceUnder(new Set(['ethereum' as const]), 'ethereum', waiting), DEFAULT_ENDPOINTS)).not.toThrow()
+    expect(() => effectiveServers(choiceUnder(new Set(['ethereum' as const]), 'ethereum', waiting), ETHEREUM_ENDPOINTS)).not.toThrow()
   })
 })
 

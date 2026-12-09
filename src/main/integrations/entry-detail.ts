@@ -26,6 +26,7 @@ import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { capabilityRowsOf } from './planned-grants.js'
+import type { RowActionLookup } from './row-actions.js'
 import { siteOf } from './page-rows.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import { groupRowsOf } from './use-groups.js'
@@ -47,7 +48,7 @@ export interface LevelFact {
 
 /** What the browser knows that the registry's rows do not say. */
 export interface DetailFacts {
-  /** The module title of a code ("Ethereum network"), or undefined for one nothing here describes. */
+  /** The module title of a code ("Alpha network"), or undefined for one nothing here describes. */
   readonly titleOf: (code: string) => string | undefined
   /** The icon a code's rows are drawn with, as the site-info popup draws a site's rows of it; the network's when this is not given. */
   readonly iconOf?: (code: string) => CodeIcon
@@ -71,9 +72,9 @@ export interface DetailFacts {
   /** Whether the provider that answers for a row is switched off now (`CodeProvider.switchedOff`), the fact the consent sheet reads to skip it. */
   readonly switchedOff?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
-  readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  readonly restarts: RowActionLookup
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
-  readonly clears?: ReadonlyMap<string, () => Promise<void>>
+  readonly clears?: RowActionLookup
   /** What the modules of the browser-only codes a network node provides say it learns, one line for each; undefined for a declaration that provides none. Absent, the grant shows its words alone. */
   readonly browserCallsDetail?: (declaration: Integration) => string | undefined
   /** The names of the USB devices the person approved for an installed Account. */
@@ -114,17 +115,17 @@ export interface DetailGrant {
 export type DetailOption = UseOption
 
 export interface DetailUseGroup extends UseGroupRow {
-  /** The row's words as the site-info popup words a site's row of the same group: the module's title and the group, "Ethereum network (read)". */
+  /** The row's words as the site-info popup words a site's row of the same group: the module's title and the group, "Alpha network (read)". */
   readonly rowWords: string
 }
 
 export interface DetailUse {
   readonly code: string
-  /** The module's title ("Ethereum network"), or the code itself when no module describes it. */
+  /** The module's title ("Alpha network"), or the code itself when no module describes it. */
   readonly title: string
   /** The glyph of the code's rows. */
   readonly icon: CodeIcon
-  /** "Ethereum network (read)": the module's title and the groups the person granted. */
+  /** "Alpha network (read)": the module's title and the groups the person granted. */
   readonly words: string
   readonly optional: boolean
   readonly why?: string

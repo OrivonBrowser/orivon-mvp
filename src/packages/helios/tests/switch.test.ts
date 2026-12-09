@@ -4,7 +4,7 @@ import { providesOf } from '../../../integrations/dependency-graph.js'
 import { BUILTIN_SOURCES } from '../../../main/integrations/builtins/index.js'
 import { networkNodesSource } from '../../../main/integrations/builtins/network-nodes.js'
 import { BUILTIN_PACKAGES, builtinPackageNamed } from '../../../main/integrations/builtins/packages.js'
-import { createEthNetProvider } from '../../../main/standards/builtin-providers/eth-net.js'
+import { createChainStandIn } from '../main/fixture-node.js'
 import { PREINSTALLED_PACKETS } from '../../preinstalled.js'
 import { HELIOS_DECLARATION } from '../integration/declaration.js'
 import { HELIOS_PACKET } from '../main/index.js'
@@ -35,7 +35,7 @@ describe('the Ethereum and Gnosis Chain light clients are a package', () => {
   })
 
   it('leaves the browser no provider of its own for these codes: only the test-build stand-in keeps the functions', () => {
-    const stand = createEthNetProvider({ verifierEthRpc: async () => { throw new Error('not asked') } }, {} as never)
+    const stand = createChainStandIn(async () => { throw new Error('not asked') }, {} as never)
     expect(stand.id).not.toBe('builtin-ethereum')
     expect(stand.name).not.toMatch(/helios/i)
   })

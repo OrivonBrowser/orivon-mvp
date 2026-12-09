@@ -25,7 +25,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
 `add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
-announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
 branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
@@ -79,8 +79,8 @@ announces and renews them again.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
 publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](../../packages/ipfs/node/config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
-listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. It reaches [`../local-node/node-net.ts`](../local-node/node-net.ts), which honours
-it as the source port of a dial and as nothing else; `nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
+listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. A page's net names no source port, so a dial leaves from a port the system picks whatever the node is told;
+`nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
@@ -109,7 +109,7 @@ tunnel like the node's other streams.
 **A provider behind a relay.** A provider whose only address is `<relay address>/p2p/<relay id>/p2p-circuit/p2p/<peer>`
 can be fetched from: the node ranks it after every provider with a direct address, and reaches it through a circuit relay
 v2. The relay is whichever one the provider's record names, so the node's dial to it goes through the same `connect` rule
-as any peer's ([`../local-node/node-net.ts`](../local-node/node-net.ts)): a public address, by TCP, through the tunnel when
+as any peer's (the `connect` grant of the node's declaration): a public address, by TCP, through the tunnel when
 the node follows it. To read, the node only dials through a relay: it holds no reservation on one. A node that publishes with a relay named
 by the person holds a reservation on that one, and is reached through it (above). The relay sees this computer's address and the provider's, and how much is
 sent, but not the content: the node and the provider encrypt the connection end to end, and every block is checked
@@ -132,12 +132,12 @@ to count, so there is nothing to wait for beyond that.
 
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
 one TCP listener on its loopback address, and while it publishes through the router's port a second one on every interface, on that port alone
-([`../local-node/node-net.ts`](../local-node/node-net.ts) refuses any other), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
+(no other port is granted), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
 `-journal` file (SQLite, the block store capped inside the node: 8 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it keeps keys. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
-are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite locks the database with a directory
+are what bounds all of them together. The limits of [`../local-node/node-net-policy.ts`](../local-node/node-net-policy.ts) suffice as they are. SQLite locks the database with a directory
 `blocks.db.lock` beside it, which the node holds for its whole run, so a node that ends without closing its store always leaves it;
 `prepareDataDir` takes it away at each start ([`DESIGN.md`](DESIGN.md)).
 

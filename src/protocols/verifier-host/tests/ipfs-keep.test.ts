@@ -58,7 +58,6 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     fetch: out,
     post: reader.post((message) => { posted.push(message) }),
     resolveHost: async () => ['93.184.216.34'],
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

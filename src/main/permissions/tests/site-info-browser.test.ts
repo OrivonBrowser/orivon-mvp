@@ -25,6 +25,12 @@ describe('the tunnel of the whole browser, as the Browser-wide panel shows it', 
     expect(browserTunnel(facts({ everywhere: true, route: 'down' })).route).toBe('down')
   })
 
+  it('carries the names of the nodes that run here as they were given: none while no network node runs, an empty list while some run and none says it runs here', () => {
+    expect(browserTunnel(facts())).not.toHaveProperty('nodeNames')
+    expect(browserTunnel(facts({ nodeNames: [] }))).toMatchObject({ nodeNames: [] })
+    expect(browserTunnel(facts({ nodeNames: ['Alpha', 'Beta'] }))).toMatchObject({ nodeNames: ['Alpha', 'Beta'] })
+  })
+
   it('has no tabs and no settings of its own when nothing was injected', () => {
     expect(NO_BROWSER.tabs()).toEqual([])
     expect(NO_BROWSER.nodes()).toBe(false)

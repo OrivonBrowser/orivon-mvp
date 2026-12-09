@@ -2,7 +2,7 @@
 
 **What lives here.** `upload`, `feedCreate`, `feedUpdate` and `batches` of `SWARM_0_2`'s `publish` group, as plain TypeScript for a Chromium page: the Swarm package's node
 page will answer the group once the standard no longer marks it as one the core answers itself; until then the browser's own code builds this publisher and answers
-(`../main/publishing/README.md`). A folder a site kept on this computer is uploaded to the Swarm node under the storage the person bought, and a feed whose key only the
+(`../main/publishing/README.md`). A folder a site kept on this computer is uploaded to the Swarm node under storage bought on it before, and a feed whose key only the
 browser holds gives it a lasting address. An upload cannot be taken back and spends storage, so the order of the checks is the design, and a step that says no ends the
 call with nothing sent. Everything the publisher needs of what runs it is handed in (`ports.ts`): the node, the folder a site keeps (`sourceOf`), what
 must say yes before an upload (`confirmUpload`) and before a feed is pointed at a reference not uploaded here (`confirmTarget`), the secrets' vault, and what makes the

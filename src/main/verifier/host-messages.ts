@@ -3,12 +3,12 @@
 // this app has (the light client's WebAssembly, CCIP-Read answers, IPNS
 // protobuf, dag-pb, DNS-over-HTTPS JSON), so a bug in one of them must not
 // let a malformed or hostile message be treated as a trusted `FromHost` --
-// or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
+// or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
-import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
@@ -172,48 +172,6 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
 export function creditsUnknownResolver (kind: HostRequest['kind'], value: unknown, known: ReadonlySet<string>): boolean {
   if ((kind !== 'provenance' && kind !== 'mount') || !isRecord(value) || !Array.isArray(value['pointers'])) return false
   return value['pointers'].some((step) => isRecord(step) && isRecord(step['provenance']) && step['provenance']['via'] === 'integration' && !known.has(step['provenance']['provider'] as string))
-}
-
-function isLightClientState (value: unknown): value is LightClientState {
-  if (!isRecord(value)) return false
-  switch (value.state) {
-    case 'off': return true
-    case 'starting': return true
-    case 'syncing': return typeof value['since'] === 'number'
-    case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && (value['clockLeadMs'] === undefined || (typeof value['clockLeadMs'] === 'number' && Number.isFinite(value['clockLeadMs'])))
-    case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true) && (value['ownServersFailed'] === undefined || value['ownServersFailed'] === true)
-    default: return false
-  }
-}
-
-const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined'])
-const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
-/** The most hex digits of revert data a reply may carry: a call's answer is bounded by what the light client holds, and this by a megabyte. */
-const MAX_REVERT_HEX = 2 * 1024 * 1024
-
-/** Whether `value` is plain JSON within the bounds a reply may have; `budget` counts the nodes left. */
-function isBoundedJson (value: unknown, budget: { nodes: number }, depth = 0): boolean {
-  if (++budget.nodes > MAX_ETH_RESULT_NODES || depth > MAX_ETH_RESULT_DEPTH) return false
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
-  if (typeof value === 'number') return Number.isFinite(value)
-  if (Array.isArray(value)) return value.every((item) => isBoundedJson(item, budget, depth + 1))
-  return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isBoundedJson(item, budget, depth + 1))
-}
-
-function isEthRpcReply (value: unknown): value is EthRpcReply {
-  if (!isRecord(value)) return false
-  if (value['ok'] === false) {
-    return ETH_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE &&
-      (value['data'] === undefined || (typeof value['data'] === 'string' && value['data'].length <= MAX_REVERT_HEX && HEX_DATA.test(value['data'])))
-  }
-  if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
-  const by = value['answeredBy']
-  if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
-  if (by['network'] !== undefined && by['network'] !== 'gnosis' && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
-  if (by['pieces'] !== undefined && !isCount(by['pieces'])) return false
-  const lookup = value['offchainLookup']
-  if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
-  return isBoundedJson(value['result'], { nodes: 0 })
 }
 
 const CODE_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'not-found', 'limit'])
@@ -387,7 +345,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
   switch (kind) {
     case 'provenance': return value === null || isSiteProvenance(value)
     case 'mount': return isSiteProvenance(value)
-    case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
@@ -414,8 +371,6 @@ export function isFromHost (message: unknown): message is FromHost {
   switch (message.type) {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
-    case 'status': return isLightClientState(message['status'])
-    case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
     case 'names-kept': return isCount(message['count'])

@@ -4,14 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOAD_ORDER_PLACE, setMode } from '../../../protocols/resolution/load-order.js'
-import shippedCheckpoint from '../mainnet-checkpoint.json'
-import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import type { EndpointSource } from '../../../protocols/verifier-host/protocol.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 
-const FRESH_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 60 * 60 * 1000
+/** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
+const FRESH_AT_MS = Date.UTC(2026, 10, 1) + 24 * 60 * 60 * 1000
 
 class FakeProcess extends EventEmitter {
   readonly sent: unknown[] = []

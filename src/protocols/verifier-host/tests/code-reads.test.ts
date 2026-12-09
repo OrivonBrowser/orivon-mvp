@@ -57,7 +57,6 @@ function world (extra: Partial<HostDeps> = {}) {
     },
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

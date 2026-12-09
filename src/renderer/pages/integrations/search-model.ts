@@ -29,7 +29,7 @@ export const CUSTOM_HELP = 'It must start with https:// and have %s where your w
 
 export const MODES: readonly SearchMode[] = ['web3', 'web2']
 export const MODE_NAME: Readonly<Record<SearchMode, string>> = { web3: 'Web3', web2: 'Web2' }
-const SUB: Readonly<Record<SearchMode, string>> = { web3: 'Sites on IPFS with ENS names.', web2: 'Ordinary search engines.' }
+const SUB: Readonly<Record<SearchMode, string>> = { web3: 'Sites with Web3 names.', web2: 'Ordinary search engines.' }
 
 /** The mode the address bar searches in: Web3 unless the setting says Web2, as main reads it. */
 export const modeOf = (values: Pick<SearchValues, 'mode'>): SearchMode => values.mode === 'web2' ? 'web2' : 'web3'

@@ -7,12 +7,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
-import shippedCheckpoint from '../mainnet-checkpoint.json'
-import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
-const FRESH_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 60 * 60 * 1000
+/** The instant the test's clock starts at: a fixed day, so the run does not depend on when it is made. */
+const FRESH_AT_MS = Date.UTC(2026, 10, 1) + 24 * 60 * 60 * 1000
 
 class FakeProcess extends EventEmitter {
   readonly sent: unknown[] = []

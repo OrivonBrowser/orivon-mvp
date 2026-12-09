@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { checkBind } from '../../../../broker/policy/bind.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
-import { SWARM_API_PORT, SWARM_ICON, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, swarmManifest } from '../declaration.js'
+import { SWARM_API_PORT, SWARM_ICON, SWARM_P2P_PORT, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
 
@@ -47,5 +48,23 @@ describe('the Swarm package\'s declaration', () => {
     const built = await assemblePacket(SWARM_PACKET, packet, { [SWARM_NODE_SCRIPT_PATH]: '// the page script, bundled by the build\n' })
     expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/icon.png', '/node.html', '/node.js', '/reader.html', '/swarm-node.LICENSE.txt', '/swarm-node.core.wasm', '/swarm-node.core2.wasm', '/swarm-node.core3.wasm', '/swarm-node.core4.wasm', '/swarm-node.js'])
     expect(built.site.ids).toEqual(['swarm-node', 'swarm'])
+  })
+})
+
+describe('the Swarm package\'s sockets', () => {
+  const net = SWARM_NODE_DECLARATION.capabilities?.net
+
+  it('asks to listen on loopback, on its API port and its peers\' port, and on no network port', () => {
+    expect(net?.tcp?.listen).toEqual({ local: [`${String(SWARM_API_PORT)}-${String(SWARM_P2P_PORT)}`] })
+    const local = net?.tcp?.listen?.local ?? []
+    for (const port of [SWARM_API_PORT, SWARM_P2P_PORT]) expect(checkBind(local, port).allowed, String(port)).toBe(true)
+    for (const port of [22, 80, 8080, SWARM_API_PORT - 1, SWARM_P2P_PORT + 1]) expect(checkBind(local, port).allowed, String(port)).toBe(false)
+  })
+
+  it('binds datagram sockets only in the range its resolver replies are given in, never a fixed well-known port', () => {
+    expect(net?.udp?.bind).toEqual({ local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] })
+    const ranges = net?.udp?.bind?.network ?? []
+    for (const port of [53, 123, 5353, 8080, 49_151]) expect(checkBind(ranges, port).allowed, String(port)).toBe(false)
+    expect(checkBind(ranges, 49_152).allowed).toBe(true)
   })
 })

@@ -143,7 +143,6 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
       if (message.call.fn === 'read' && byRow[message.row]?.hangs === true && message.partition === partitionStoreKey(SALT, PARTITION)) return
       queueMicrotask(() => { host?.gatherReply({ type: 'gather-reply', id: message.id, ok: true, value: answer(message) }) })
     }),
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

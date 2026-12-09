@@ -1,5 +1,5 @@
 // A page's read of Gnosis Chain in the real shell, over servers that replay answers recorded once from the chain (test/fixtures/gnosis-chain, made by
-// test/web3/record-gnosis-answers.test.ts). Every Gnosis server name Orivon asks is dialled, through the seam of the integrations' own sockets
+// src/packages/helios/e2e/record-gnosis-answers.test.ts). Every Gnosis server name Orivon asks is dialled, through the seam of the integrations' own sockets
 // (ORIVON_TEST_INTEGRATION_SERVERS), at one HTTPS listener on loopback whose certificate the shell's sockets trust, so the Helios package's page, its light client's own build, its
 // own fetch and the shell's own routing and handshake run as they do on the internet; only the answers are the recording's. The unchanged
 // recording gives a page every function of GNOSIS_NET_0_1 with the values the chain gave. Then a server lies, one field of one answer at a time (a balance, a
@@ -21,9 +21,9 @@ import { GnosisReplay, loadAnswers, serveReplay } from '../../../../test/support
 import type { RecordedAnswers, ReplayServer } from '../../../../test/support/gnosis-replay-support.js'
 import { TAMPER_VECTORS, readRequest, tamper } from '../../../../test/support/gnosis-tamper-vectors.js'
 import type { ReadName } from '../../../../test/support/gnosis-tamper-vectors.js'
-import { GNOSIS_ENDPOINTS } from '../../../main/verifier/endpoints.js'
-import { FIRST_PIECE_BLOCKS } from '../../../protocols/verifier-host/log-reads.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import { GNOSIS_ENDPOINTS } from '../integration/endpoints.js'
+import { FIRST_PIECE_BLOCKS } from '../integration/log-reads.js'
+import type { EthRpcReply } from '../integration/eth-rpc.js'
 import { LOG_RANGE_WORDS } from '../../../main/standards/page-words.js'
 import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'

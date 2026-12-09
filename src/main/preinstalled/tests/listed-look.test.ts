@@ -6,12 +6,12 @@ import { builtPackets, carriedPackets } from '../../../../scripts/build/bundles/
 import type { BuiltPacket } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { Integration } from '../../../contracts/index.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
-import { MARK_IDS } from '../../integrations/builtins/marks.js'
 import { shippedMarkWords } from '../../integrations/icon-vetting.js'
 import type { ShippedLook } from '../../integrations/icon-vetting.js'
 import { createInstalledIcons } from '../../integrations/installed-icons.js'
 import { builtIn, installed, seeded, ORIGIN } from '../../integrations/tests/support.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
+import { shippedMarkIds, shippedMarkedRows } from '../../integrations/tests/marked-rows.js'
 import { manifestOf } from '../../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { listSites, readListed } from '../listed.js'
@@ -110,7 +110,7 @@ describe('the words an installed integration\'s name may not hold beside an icon
   const BEFORE = ['bitcoin', 'boltz', 'ens', 'ethereum', 'helios', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
 
   it('are those of the build before its services left core that a bundled mark stands for, and no others: renaming a listed name turns this red, never silently drops a word', () => {
-    const words = new Set([...MARK_IDS, ...shippedMarkWords(look.names), ...look.words ?? []])
+    const words = new Set([...shippedMarkIds(), ...shippedMarkWords(look.names), ...look.words ?? []])
     expect([...words].sort()).toEqual([...BEFORE].sort())
   })
 
@@ -132,7 +132,7 @@ describe('an icon against the real look of the build', () => {
       readFile: async () => own,
       readFetched: async () => own
     }, undefined, async () => look)
-    return (await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(declaration(name), 'search', ORIGIN)))).size === 1
+    return (await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), installed(declaration(name), 'search', ORIGIN)))).size === 1
   }
 
   it('draws no icon beside "Ledger Live" or a name that holds it when the wallet package\'s files are missing, even for a near-copy of the Ledger mark', async () => {
@@ -142,7 +142,7 @@ describe('an icon against the real look of the build', () => {
     const copy = new Uint8Array([...readFileSync(new URL('../../../renderer/assets/integrations/ledger.png', import.meta.url)), 0])
     const icons = createInstalledIcons({ pinnedHash: async () => 'tree-1', readFile: async () => copy, readFetched: async () => copy }, undefined, async () => damaged)
     for (const name of ['Ledger Live', 'Ledger Live Pro', 'L\u0435dger Live']) {
-      expect((await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed({ type: 'search', id: 'a', name, url: 'https://search.example/?q=%s', icon: 'icon.png' }, 'search', ORIGIN)))).size, name).toBe(0)
+      expect((await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), installed({ type: 'search', id: 'a', name, url: 'https://search.example/?q=%s', icon: 'icon.png' }, 'search', ORIGIN)))).size, name).toBe(0)
     }
   }, BUILD_TIMEOUT_MS)
 

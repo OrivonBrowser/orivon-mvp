@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { digestOf } from '../icon-vetting.js'
-import { createInstalledIcons } from '../installed-icons.js'
+import { createInstalledIcons, withBuiltInRows } from '../installed-icons.js'
 import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
 import type { PackageNames } from '../package-names.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
@@ -11,6 +11,7 @@ import { listSites, pairedNamesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../install-entry-points.js'
 import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, seeded, installed } from './support.js'
+import { shippedMarkedRows } from './marked-rows.js'
 
 type Files = Record<string, Uint8Array>
 
@@ -35,7 +36,8 @@ const GOOD = pngOf(32, 32)
 const fetched = {} as FetchedBundle
 
 describe('createInstalledIcons.urlsFor', () => {
-  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
+  /** The build's own rows beside Helios's: the marks they name are the words an installed integration's name may not hold beside an icon of its own. */
+  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), ...declarations.map((declaration) => installed(declaration, 'search')))
 
   it('gives an installed integration the data URL of its good icon, once for each id', async () => {
     const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
@@ -136,6 +138,24 @@ describe('createInstalledIcons.urlsFor', () => {
   })
 })
 
+describe('the icons of some rows, asked beside the built-in rows', () => {
+  const all = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), installed(withIcon('a', 'Nym Search', 'icon.png'), 'search'), installed(withIcon('b', 'Uniswap Router', 'icon.png'), 'search'), installed(withIcon('c', 'Acme', 'icon.png'), 'search'))
+  const own = all.filter((row) => !row.builtIn)
+
+  it('hands the rows asked for and the built-in rows, each once', () => {
+    const given = withBuiltInRows(own, all)
+    expect(given.map((row) => row.id)).toEqual([...own.map((row) => row.id), ...all.filter((row) => row.builtIn).map((row) => row.id)])
+    expect(withBuiltInRows(all, all)).toEqual(all)
+    expect(withBuiltInRows([], [])).toEqual([])
+  })
+
+  it('draws no icon beside the name of a service a built-in row shows a mark for, whichever rows the caller asks for, while a caller that hands in no built-in row is told nothing of them', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
+    expect([...(await icons.urlsFor(withBuiltInRows(own, all))).keys()]).toEqual([`${ORIGIN}#c`])
+    expect((await icons.urlsFor(own)).size, 'a caller that hands in no built-in rows').toBe(3)
+  })
+})
+
 describe('createInstalledIcons.fromFetched', () => {
   const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
 
@@ -213,7 +233,7 @@ describe('the icon of a package the build lists', () => {
 
   it('is kept at the origin the list pairs it with, whether it is a built-in\'s mark or beside a name core keeps, and refused from any other origin', async () => {
     const icons = createInstalledIcons(bundlesOver(files), names({ [LISTED]: NAME, [ORIGIN]: 'example.site', [OTHER_ORIGIN]: NAME }))
-    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'),
+    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', LISTED), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', LISTED),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', ORIGIN), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', ORIGIN),
       installed(withIcon('a', 'Feed', 'mark.png'), 'search', OTHER_ORIGIN))

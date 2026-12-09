@@ -2,10 +2,8 @@
 // integration that made it: the host is told the root caller's origin, and a root that is a routed app is not answered.
 
 import { describe, expect, it, vi } from 'vitest'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
-import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 
@@ -14,17 +12,15 @@ const RESOLVER = 'integration:https://resolver.example#res'
 const APP = 'https://app.example'
 const NOW = 1_000_000
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const ADDRESS = '0x00000000000000000000000000000000000000aa'
 const TXID = 'A'.repeat(43)
 const ctx: ProviderContext = { depth: 2, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
 
 const envFor = (parties: ServedParties, routed: (origin: string) => boolean = () => false): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === ctx ? parties : undefined, routedApp: routed })
 
 function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
-  const ethOk: EthRpcReply = { ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }
   const bytes = { ok: true as const, bytes: new Uint8Array([1]) }
   return {
-    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes),
+    verifierIpfsGet: vi.fn(async () => bytes),
     verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
@@ -44,8 +40,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment): Array<{ name: string, run: () => Promise<unknown>, host: ReturnType<typeof vi.fn>, origin: (call: unknown[]) => unknown }> {
   const at = (index: number) => (call: unknown[]): unknown => call[index]
   return [
-    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
-    { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) }
   ]
 }
 

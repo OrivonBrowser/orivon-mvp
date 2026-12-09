@@ -1,0 +1,62 @@
+// What a light client is started with, what it reports, and the bounds that belong to it: the config, the state, the form a checkpoint root must take, and the report that
+// carries a newer checkpoint. Core's verifier host knows none of it: the client runs in the package's page.
+import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
+import type { LightClientNetwork } from '../chain-params.js'
+
+/** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
+export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
+
+/**
+ * What the config holds for a chain that ships no checkpoint (Gnosis Chain's): a root that passes the form and names no block. The client never starts from
+ * it (`light-client.ts` fails the attempt when the renewal gives nothing); it starts from the root its runner fetches each time it starts.
+ */
+export const NO_CHECKPOINT = `0x${'00'.repeat(32)}`
+
+/** How long Gnosis Chain's light client keeps running after the last read of the chain: the Helios package's page stops it then. */
+export const GNOSIS_IDLE_MS = 5 * 60_000
+
+export interface LightClientConfig {
+  /** Asked in order: a request that fails or errors goes to the next. */
+  readonly executionRpcs: readonly string[]
+  readonly consensusRpc: string
+  /** A finalized beacon block root, chosen by the shell. */
+  readonly checkpoint: string
+  /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
+  readonly network?: LightClientNetwork
+  /**
+   * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
+   * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
+   * checks each is such a literal and refuses to start the client if one is not, or if a local address above is missing from here.
+   */
+  readonly localEndpoints?: readonly string[]
+  /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
+  readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
+}
+
+export type LightClientState =
+  | { readonly state: 'off' }
+  | { readonly state: 'starting' }
+  | { readonly state: 'syncing', readonly since: number }
+  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
+  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
+  /**
+   * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
+   * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
+   * beacon server did not give the bootstrap, or, for a chain that ships no checkpoint, a checkpoint. Absent when the clock, or one of Orivon's servers, may be the cause.
+   */
+  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
+
+/** What a light client says of itself to whoever runs it: its state, and a newer finalized checkpoint it verified, for the runner to store. */
+export type LightClientReport =
+  | { readonly type: 'status', readonly status: LightClientState }
+  | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
+
+export interface LightClient {
+  /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
+  readonly provider: Eip1193Provider
+  /** Logs and transactions of history older than `provider` proves, asked of the same servers through the same route and failover, unproven. */
+  readonly serverReads: Eip1193Provider
+  status: () => LightClientState
+  /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
+  readonly stop?: () => Promise<void>
+}

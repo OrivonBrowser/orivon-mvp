@@ -6,7 +6,7 @@ lists, in the load order of Loading and the list of Models, beside a built-in
 extension that is taken away, and on the cards of the Available networks popup. The marks belong to their owners; none is changed beyond scaling and, where
 the table says so, drawing on a plate.
 
-A built-in names its mark by the id of the file, without its extension (`src/main/integrations/builtins/marks.ts` lists them);
+A built-in names its mark by the id of the file, without its extension, in the row that describes it;
 `pages/shared/service-icon.ts` maps each id to its file and draws the letter tile for a row that names none. An installed
 integration names no mark: the icon its declaration names is vetted in main and never takes the place of one of these, which
 `src/main/integrations/builtins/mark-digests.ts` guarantees by holding the digest of every file here and in
@@ -19,9 +19,7 @@ A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.pn
 | File | What it is and where it came from | Licence or terms |
 |---|---|---|
 | `anthropic.png` | The Anthropic mark: `https://www.anthropic.com/images/icons/apple-touch-icon.png`, the app icon of the company's own site, scaled to 64 px | The site states no terms; shown only to name Anthropic, the service of an API key |
-| `arweave.png` | The Arweave "a": `https://www.arweave.org/favicon-183x183.png`, the icon of the project's own site, scaled to 64 px | The site states no terms; shown only to name Arweave, on the stand-in of its record type |
 | `bitcoin.png` | The Bitcoin logo: `img/icons/logo_ios.png` in `https://github.com/bitcoin-dot-org/bitcoin.org`, read at `1adece70c56e5e9f793ccff699b260bbe5c7090a`, scaled to 64 px | The repository is MIT (`LICENSE`); the file states no further terms |
-| `bittorrent.png` | The BitTorrent "B": `https://cdn-assets.bittorrent.com/knowledge-panel/BitTorrent_Logo_Black_Block.png`, the logo the project's own site (`https://www.bittorrent.com`) names for search engines to show beside it, drawn on white and scaled to 64 px | The site states no terms; shown only to name BitTorrent, on the stand-in of its record type |
 | `boltz.svg` | Boltz's icon: `public/boltz-icon.svg` in `https://github.com/BoltzExchange/boltz-web-app`, read at `9cc7b2ab368148f9a74f4a90db97bdd426c39751` | The code is AGPL-3.0 (`LICENSE`); the mark belongs to Boltz |
 | `claude.png` | The Claude mark: `https://claude.ai/apple-touch-icon.png`, the app icon of the service's own site, scaled to 64 px | The site states no terms; shown only to name the Claude Code of the person's own computer |
 | `ens.svg` | The ENS symbol in blue: `https://ens.domains/assets/brand/mark/ens-mark-Blue.svg`, from `https://ens.domains/brand` | ENS's trademark guidelines (`https://ens.domains/legal/trademark-guidelines`) let anyone use the name and logos without asking in an app that works with ENS, to refer to the real ENS, and forbid implying that ENS endorses it |
@@ -44,13 +42,14 @@ A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.pn
 Ollama marks are not confirmed here (Ecosia's press page does not serve its download, and OpenAI's and xAI's sites refuse a fetch
 by program, so theirs come from Commons). A published permission for this use settles each.
 
-**Who names what.** A built-in row names its mark in `src/main/integrations/builtins/marks.ts`. Two tables beside it name a mark
-for something that is no installable row: the stand-ins of the load order (`arweave.png`, `bittorrent.png`), which hold the
-place of a record type no source gathers yet, and the kinds of connection of the Models page (`MODEL_KIND_MARKS` in
-`src/main/standards/models-view.ts`: OpenAI and the ChatGPT plan, Anthropic, Claude Code, Gemini, xAI, OpenRouter, Ollama). The
-marks of those two are not among the names an installed integration may not hold beside an icon of its own
-(`src/main/integrations/icon-vetting.ts`), so a source of Arweave's or BitTorrent's type, installed later, keeps its own icon and
-takes the place of its stand-in.
+**Who names what.** A built-in row names its mark in the literal that describes it (`NewBuiltIn.icon`); a row of a family Orivon
+makes with no table to list it (one for each standard, two for each link scheme) is given Orivon's mark by
+`src/main/integrations/builtins/marks.ts`. The stand-ins of the load order, which hold the place of a record type no source
+gathers yet, show Orivon's mark too, so an installed source of that type keeps its own icon and its name. Another table names a
+mark for something that is no installable row: the kinds of connection of the Models page (`MODEL_KIND_MARKS` in
+`src/main/standards/models-view.ts`: OpenAI and the ChatGPT plan, Anthropic, Claude Code, Gemini, xAI, OpenRouter, Ollama); those
+marks are not among the names an installed integration may not hold beside an icon of its own
+(`src/main/integrations/icon-vetting.ts`) unless a built-in row of the person's names one.
 
 **Rows with no file.** A feature of Orivon's own shows `orivon.png`, never a third party's mark, so a standard shows it whatever
 service its name carries. A server the person runs, whatever program it is, names no service and draws the first letter of its

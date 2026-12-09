@@ -5,8 +5,7 @@
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
-import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -14,14 +13,11 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
 }
 
 /** A transaction the Swarm node would send, given as hex, put through the node's chain answerer as the node's own call is: its answer is `ok`, or the failure that ended it (`denied` when the broadcast gate refused it). */
 export type NodeBroadcast = (rawHex: string) => Promise<{ readonly ok: boolean, readonly failure?: string }>
-
-/** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
-export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
 
 /** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
 export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
@@ -50,14 +46,12 @@ export interface EthTestSeam {
   readonly routerMapping?: 'mapped' | 'none' | 'not-public'
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
   readonly recordUrlsOnLoopback?: true
-  /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
-  readonly ethRpc?: string
   /** The nodes the router asks first among the rows, for the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
-  /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
-  readonly swarmStorage?: { readonly node: string, readonly rpc: string, readonly address: string }
+  /** A fixture standing in for the Swarm node's storage: the node's API, on this computer, and the wallet's address. */
+  readonly swarmStorage?: { readonly node: string, readonly address: string }
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -70,26 +64,6 @@ function isFixtureEntry (entry: unknown): boolean {
 }
 
 const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/
-
-/**
- * `ORIVON_TEST_ETH_RPC`: loopback origins separated by commas, each bare (mainnet's node) or `network=origin`. Only mainnet's answers a read of this host; a test network's
- * entry is the router's (`test/support/fixture-nodes-env.mjs` turns it into the node of that network's code). Throws on an entry that is not a loopback origin, names a network
- * twice, or names one that is not read.
- */
-function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string } {
-  const named = new Map<EthNetwork, string>()
-  for (const entry of raw?.split(',').map((item) => item.trim()).filter((item) => item !== '') ?? []) {
-    const prefixed = /^([a-z]+)=(.*)$/.exec(entry)
-    const network = prefixed?.[1] ?? 'mainnet'
-    const origin = (prefixed?.[2] ?? entry).trim()
-    if (!(ETH_NETWORKS as readonly string[]).includes(network)) throw new Error(`ORIVON_TEST_ETH_RPC names ${network}, which is not one of ${ETH_NETWORKS.join(', ')}`)
-    if (!LOOPBACK_ORIGIN.test(origin)) throw new Error('ORIVON_TEST_ETH_RPC must be a loopback http://127.0.0.1:<port> origin, bare for mainnet or as <network>=<origin>')
-    if (named.has(network as EthNetwork)) throw new Error(`ORIVON_TEST_ETH_RPC names ${network} twice`)
-    named.set(network as EthNetwork, origin)
-  }
-  const mainnet = named.get('mainnet')
-  return mainnet === undefined ? {} : { ethRpc: mainnet }
-}
 
 /**
  * `ORIVON_TEST_NODE_RPC`: a JSON object of module codes, each with the loopback origin of the node that answers it, bare or as `{ "endpoint", "provenBlock" }`. Throws on a code that is
@@ -113,16 +87,16 @@ export function parseFixtureNodes (raw: string | undefined): FixtureNodes | unde
   return Object.keys(nodes).length === 0 ? undefined : nodes
 }
 
-/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin, the chain's origin (both loopback) and the wallet's address. Throws on anything else. */
+/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin (loopback) and the wallet's address. Throws on anything else. */
 function parseSwarmStorage (raw: string | undefined): EthTestSeam['swarmStorage'] {
   if (raw === undefined || raw.trim() === '') return undefined
   const parsed: unknown = JSON.parse(raw)
   const fields = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
-  const { node, rpc, address } = fields
-  if (typeof node !== 'string' || typeof rpc !== 'string' || !LOOPBACK_ORIGIN.test(node) || !LOOPBACK_ORIGIN.test(rpc) || typeof address !== 'string' || !/^0x[0-9a-f]{40}$/.test(address)) {
-    throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>", "rpc": "http://127.0.0.1:<port>", "address": "0x<40 lowercase hex>"}')
+  const { node, address } = fields
+  if (typeof node !== 'string' || !LOOPBACK_ORIGIN.test(node) || typeof address !== 'string' || !/^0x[0-9a-f]{40}$/.test(address)) {
+    throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>", "address": "0x<40 lowercase hex>"}')
   }
-  return { node: node.replace(/\/$/, ''), rpc: rpc.replace(/\/$/, ''), address }
+  return { node: node.replace(/\/$/, ''), address }
 }
 
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
@@ -138,10 +112,9 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
   const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }), ...(env['ORIVON_TEST_IPFS_STARTS'] === '1' && { starts: true as const }) }
-  const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(routerMapping !== undefined && { routerMapping }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }) }
 }
 
 /**
@@ -167,14 +140,12 @@ export function ethTestSeam (): EthTestSeam | undefined {
 
 /**
  * Test builds only: lets a suite start the verifier host before it opens an address, since an ordinary launch starts it only when something needs it,
- * put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten, and ask it for a read of any network (`ethRpc`) as the wallet will,
- * since a page has no way to name a test network.
+ * put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten.
  */
-export function exposeVerifierStart (start: () => void, idle: () => void, ethRpc: EthRpcAsker): void {
+export function exposeVerifierStart (start: () => void, idle: () => void): void {
   if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
   globalThis.__orivonDevEthFixtures.start = start
   globalThis.__orivonDevEthFixtures.idle = idle
-  globalThis.__orivonDevEthFixtures.ethRpc = ethRpc
 }
 
 /** Test builds only, and only with the storage fixture: lets a suite put a signed transaction through the gate the way the node's broadcast goes, since the fixture node has no process to send one. */
@@ -293,29 +264,3 @@ export function paymentsTestNetwork (): 'regtest' | undefined {
   return SEAM_ENABLED && process.env['ORIVON_TEST_BITCOIN_NETWORK']?.trim() === 'regtest' ? 'regtest' : undefined
 }
 
-const WHOLE_NUMBER = /^[0-9]{1,15}$/
-/** The only reads of the fixture node a suite may make provable: the ones a contract's code and its implementation slot are read with. */
-const PROVABLE_BY_FIXTURE: ReadonlySet<string> = new Set(['eth_getCode', 'eth_getStorageAt'])
-
-/** `ORIVON_TEST_ETH_PROVEN_BLOCK`: a whole number of blocks, or undefined for anything else. */
-export function parseProvenBlock (env: Readonly<Record<string, string | undefined>>): number | undefined {
-  const raw = env['ORIVON_TEST_ETH_PROVEN_BLOCK']?.trim()
-  return raw !== undefined && WHOLE_NUMBER.test(raw) ? Number(raw) : undefined
-}
-
-/** `reply` with the fixture node's answer to a read of code or of storage on mainnet marked as proven at `block`; any other reply, and any answer a light client gave, as it is. */
-export function provenAt (method: string, reply: EthRpcReply, block: number): EthRpcReply {
-  if (!reply.ok || reply.answeredBy.provider !== 'fixture' || reply.answeredBy.network !== undefined || !PROVABLE_BY_FIXTURE.has(method)) return reply
-  return { ...reply, answeredBy: { ...reply.answeredBy, proven: true, block } }
-}
-
-/**
- * Test builds only: lets a suite read a contract's code and storage through the fixture node as the light client would prove them, so the lookup
- * of a copy by its code can be driven end to end. An ordinary build returns every reply as it came, and carries neither the variable's name nor this
- * marking (scripts/guards/dev-grant-absent.mjs looks for the name).
- */
-export function fixtureProvenReply (method: string, reply: EthRpcReply): EthRpcReply {
-  if (!SEAM_ENABLED) return reply
-  const block = parseProvenBlock(process.env)
-  return block === undefined ? reply : provenAt(method, reply, block)
-}

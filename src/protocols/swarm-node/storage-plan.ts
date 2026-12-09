@@ -1,12 +1,11 @@
-// What a person chooses and reads when buying storage on Swarm, as plain values and words: the sizes and durations offered, what a batch of a depth
-// holds, what the node's quote and its list of batches say, and the fixed state a batch is in. Pure: the node's JSON in, values and words out.
+// What a person reads of the storage on a Swarm node, as plain values and words: what a batch of a depth holds, what the node's list of batches says, and the
+// fixed state a batch is in. Pure: the node's JSON in, values and words out.
 import { POSTAGE_BUCKET_DEPTH } from './postage.js'
 
 export const CHUNK_BYTES = 4096
-/** A batch's depth must exceed its bucket depth (the node refuses less). 24 is 64 GiB before any bucket fills, past what a site needs. */
+/** A batch's depth must exceed its bucket depth (the node refuses less). */
 export const MIN_DEPTH = POSTAGE_BUCKET_DEPTH + 1
-export const MAX_DEPTH = 24
-/** The deepest batch listed: past it the count of what a batch holds would take longer than it is worth, and no plan here buys one. */
+/** The deepest batch listed: past it the count of what a batch holds would take longer than it is worth. */
 export const MAX_LISTED_DEPTH = 32
 const SECONDS_PER_DAY = 86_400
 const BUCKETS = 2 ** POSTAGE_BUCKET_DEPTH
@@ -14,16 +13,6 @@ const BUCKETS = 2 ** POSTAGE_BUCKET_DEPTH
 const NO_OVERFLOW_CHANCE = 0.95
 export const NEARLY_FULL_AT = 0.8
 export const NEARLY_EXPIRED_SECONDS = 3 * SECONDS_PER_DAY
-
-/** The sizes offered, each a depth: what it holds is `effectiveBytes(depth)`, shown to the person as such. */
-export interface SizeChoice { readonly id: string, readonly label: string, readonly depth: number }
-export const SIZES: readonly SizeChoice[] = [
-  { id: 'small', label: 'A small site', depth: 17 },
-  { id: 'medium', label: 'A site with images', depth: 18 },
-  { id: 'large', label: 'A site with video', depth: 20 },
-  { id: 'huge', label: 'A large collection', depth: 22 }
-]
-export const DURATIONS: readonly number[] = [7, 30, 90, 180, 365]
 
 /** The chance that none of the 65,536 buckets passes `capacity` chunks when `lambda` chunks land in each on average (Poisson). */
 function noOverflow (lambda: number, capacity: number): number {
@@ -65,21 +54,6 @@ export function sizeWords (bytes: number): string {
   return `${String(shown)} ${UNITS[unit] as string}`
 }
 
-/** `amount` with `decimals` decimals as a number of at most four decimals, `less than 0.0001` for a tiny one. */
-export function amountWords (amount: bigint, decimals: number, symbol: string): string {
-  if (amount === 0n) return `0 ${symbol}`
-  const scale = 10n ** BigInt(decimals)
-  const hundredth = scale / 10_000n
-  if (amount < hundredth) return `less than 0.0001 ${symbol}`
-  const rounded = (amount + hundredth / 2n) / hundredth
-  const whole = rounded / 10_000n
-  const fraction = (rounded % 10_000n).toString().padStart(4, '0').replace(/0+$/, '')
-  return `${whole.toString()}${fraction === '' ? '' : `.${fraction}`} ${symbol}`
-}
-
-export const bzzWords = (plur: bigint): string => amountWords(plur, 16, 'xBZZ')
-export const xdaiWords = (wei: bigint): string => amountWords(wei, 18, 'xDAI')
-
 /** How long a batch lasts, in words: `-1` is a price of nothing, which never runs out. */
 export function daysLeftWords (seconds: number): string {
   if (seconds < 0) return 'no end in sight'
@@ -88,57 +62,7 @@ export function daysLeftWords (seconds: number): string {
   return `${String(days)} day${days === 1 ? '' : 's'} left`
 }
 
-export interface Quote {
-  readonly depth: number
-  readonly days: number
-  readonly amountPerChunk: bigint
-  readonly planCostPlur: bigint
-  /** The chequebook deposit the node would buy along with the plan: nothing while it manages no chequebook, which is how this build runs it. */
-  readonly settlementDepositPlur: bigint
-  /** The wallet the node would pay from, `0x` and lowercase hex. */
-  readonly walletAddress: string
-  readonly walletBzzPlur: bigint | null
-  readonly walletXdaiWei: bigint | null
-  /** The xBZZ the wallet lacks for the plan: more than zero means the node would swap xDAI for it, which this build does not allow. */
-  readonly bzzToAcquirePlur: bigint
-  /** The xDAI the node keeps aside for the fees of the transactions. */
-  readonly gasReserveWei: bigint
-  readonly sufficientFunds: boolean
-}
-
-const text = (value: unknown): bigint | undefined => {
-  if (typeof value !== 'string' || !/^[0-9]{1,40}$/.test(value)) return undefined
-  return BigInt(value)
-}
-const nullable = (value: unknown): bigint | null | undefined => value === null ? null : text(value)
 const whole = (value: unknown, min: number, max: number): number | undefined => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
-
-/** What the node's `/v0/storage/quote` answered, or undefined when it is not an answer of that shape. */
-export function parseQuote (body: unknown): Quote | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const q = body as Record<string, unknown>
-  const depth = whole(q['depth'], MIN_DEPTH, MAX_DEPTH)
-  const days = whole(q['days'], 1, 100_000)
-  const [amountPerChunk, planCostPlur, bzzToAcquirePlur, gasReserveWei, settlementDepositPlur] = [text(q['amountPerChunk']), text(q['planCostPlur']), text(q['bzzToAcquirePlur']), text(q['gasReserveWei']), text(q['settlementDepositPlur'])]
-  const walletAddress = typeof q['walletAddress'] === 'string' && /^0x[0-9a-fA-F]{40}$/.test(q['walletAddress']) ? q['walletAddress'].toLowerCase() : undefined
-  const [walletBzzPlur, walletXdaiWei] = [nullable(q['walletBzzPlur']), nullable(q['walletXdaiWei'])]
-  if (depth === undefined || days === undefined || amountPerChunk === undefined || planCostPlur === undefined || bzzToAcquirePlur === undefined || gasReserveWei === undefined || settlementDepositPlur === undefined || walletAddress === undefined) return undefined
-  if (walletBzzPlur === undefined || walletXdaiWei === undefined || typeof q['sufficientFunds'] !== 'boolean') return undefined
-  return { depth, days, amountPerChunk, planCostPlur, settlementDepositPlur, walletAddress, walletBzzPlur, walletXdaiWei, bzzToAcquirePlur, gasReserveWei, sufficientFunds: q['sufficientFunds'] }
-}
-
-/** What a person is told is missing before they can buy, or undefined when nothing is. A balance the node could not read is no reason to stop. */
-export function shortfallWords (quote: Quote): string | undefined {
-  const missing: string[] = []
-  if (quote.walletBzzPlur !== null && quote.walletBzzPlur < quote.planCostPlur) missing.push(bzzWords(quote.planCostPlur - quote.walletBzzPlur))
-  if (quote.walletXdaiWei !== null && quote.walletXdaiWei < quote.gasReserveWei) missing.push(`${xdaiWords(quote.gasReserveWei - quote.walletXdaiWei)} for fees`)
-  return missing.length === 0 ? undefined : `The wallet needs ${missing.join(' and ')} more.`
-}
-
-/** What the plan holds and costs, in one sentence the quote shows. */
-export function planWords (quote: Quote): string {
-  return `${sizeWords(effectiveBytes(quote.depth))} for ${String(quote.days)} days costs ${bzzWords(quote.planCostPlur)}, and up to ${xdaiWords(quote.gasReserveWei)} in fees.`
-}
 
 export interface Stamp {
   readonly batchId: string
@@ -188,8 +112,8 @@ export function batchStateOf (stamp: Stamp): BatchState {
 }
 
 const STATE_WORDS: Readonly<Record<BatchState, string>> = {
-  none: 'No storage bought yet.',
-  waiting: 'Bought. The network needs a minute to know the batch before an upload can use it.',
+  none: 'No storage.',
+  waiting: 'Not usable yet. The network needs a moment to know the batch before an upload can use it.',
   usable: 'Ready to upload to.',
   'nearly-full': 'Nearly full. A larger batch is needed for more.',
   'nearly-expired': 'Nearly expired. What it holds stops being kept soon.',
@@ -198,9 +122,3 @@ const STATE_WORDS: Readonly<Record<BatchState, string>> = {
   rejected: 'The network does not accept this batch.'
 }
 export const stateWords = (state: BatchState): string => STATE_WORDS[state]
-
-/** The seconds still to wait for a batch to become usable, from the moment its purchase ended. The node's own wait is 70 seconds (`ant-p2p` behaviour.rs 4706). */
-export const PROPAGATION_SECONDS = 70
-export function waitLeftSeconds (boughtAtMs: number, nowMs: number): number {
-  return Math.max(0, Math.ceil(PROPAGATION_SECONDS - (nowMs - boughtAtMs) / 1000))
-}

@@ -146,7 +146,7 @@ export async function startWorld (): Promise<World> {
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin, rpc: node.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin, address: NODE_ADDRESS }),
       ORIVON_TEST_PASSWORD_KEYRING: '1'
     },
     close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]) }

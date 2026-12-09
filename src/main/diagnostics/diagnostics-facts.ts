@@ -209,8 +209,8 @@ export interface SwarmNodeReading {
   readonly chainCalls: Readonly<Record<string, Readonly<Record<string, number>>>>
   /** The transactions the node tried to broadcast in this run: how many passed the gate, and how many it refused for each fixed reason. Never a transaction, an address or an amount. */
   readonly broadcasts: { readonly allowed: number, readonly refused: Readonly<Record<string, number>> }
-  /** The purchases of storage in this run by how each ended (fixed words), and the state, in fixed words, of the best batch the node lists. Never an amount, a batch or an address. */
-  readonly storage: { readonly purchases: Readonly<Record<string, number>>, readonly batch: string }
+  /** The state, in fixed words, of the best batch the node lists. Never an amount, a batch or an address. */
+  readonly storage: { readonly batch: string }
 }
 
 /** One step of a load of a name, as a report tells it: how it ended and how long it took, never what it said. */
@@ -474,7 +474,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
-    swarmNode: { key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
+    swarmNode: { key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { batch: facts.swarmNode.storage.batch } },
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     startup: facts.startup,
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),

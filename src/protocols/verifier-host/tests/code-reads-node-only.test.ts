@@ -33,7 +33,6 @@ async function started (order: readonly LoadRow[]) {
     routedFetch: () => async () => { throw new Error('the host reads nothing itself in this test') },
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: reader.post((_message: FromHost) => {}),
-    startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },

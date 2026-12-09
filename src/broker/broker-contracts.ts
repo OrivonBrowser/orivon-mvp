@@ -77,8 +77,7 @@ export interface DialedSocket extends Omit<TcpSocket, keyof Handle> {
  * `HandleTable.run`'s own note, in ./handles/handles.ts, to whoever writes this path.
  *
  * `localPort` is the port to dial from, on the IPv4 wildcard address. The broker's `net.connect` passes it only for a holder whose `tcp.router`
- * pattern covers it (`ConnectOptions.localPort`); a caller of its own that has checked its own rule for it may pass it too, as the local
- * node's net does (../protocols/local-node/node-net.ts) for the one port the browser chose while a site is published.
+ * pattern covers it (`ConnectOptions.localPort`); a caller of its own that has checked its own rule for it may pass it too.
  */
 export type Dial = (addresses: readonly string[], port: number, signal: AbortSignal, localPort?: number) => Promise<DialedSocket>
 

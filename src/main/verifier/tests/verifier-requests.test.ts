@@ -143,45 +143,6 @@ describe('verifierContentAddress', () => {
   })
 })
 
-describe('verifierEthRpc', () => {
-  it('asks the host for the read on the route of the origin, once the host is up', async () => {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
-    const profileOf = vi.fn((origin: string): Profile | undefined => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-    const asked = requests.verifierEthRpc('https://tunnelled.eth', 'eth_getBalance', ['0xa1'], 12_000)
-    expect(profileOf).not.toHaveBeenCalled()
-    gate.listening()
-    expect(await asked).toMatchObject({ ok: true, result: '0x1' })
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym', deadlineMs: 12_000 }, 12_000, undefined)
-  })
-
-  it('names no route for a direct origin, and passes on a call told not to follow an offchain lookup', async () => {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true, result: null, answeredBy: { provider: 'helios', proven: true } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-    await requests.verifierEthRpc('https://example.eth', 'eth_call', [{ to: '0xa1' }], 5_000, false)
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false, deadlineMs: 5_000 }, 5_000, undefined)
-    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], deadlineMs: 5_000 }, 5_000, undefined)
-  })
-
-  it('names the network of a test network\'s read, and leaves mainnet unnamed so its request is as it was', async () => {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => 'nym', throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'sepolia')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', network: 'sepolia', deadlineMs: 5_000 }, 5_000, undefined)
-    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'mainnet')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', deadlineMs: 5_000 }, 5_000, undefined)
-  })
-})
-
 describe('verifierNameRecords', () => {
   it('asks the host for the name on the route of the origin, once the host is up, and hands the cancel signal on', async () => {
     const gate = new ListeningGate(10_000)
@@ -462,7 +423,7 @@ describe('the partition of a principal\'s code, and the record of what it asked 
 })
 
 describe('a request nobody waits for any more', () => {
-  it('gives the host\'s supervisor the signal of the call, for every request a principal\'s code makes and for a read of Ethereum', async () => {
+  it('gives the host\'s supervisor the signal of the call, for every request a principal\'s code makes and for a read of a name\'s records', async () => {
     const gate = new ListeningGate(10_000)
     gate.starting()
     gate.listening()
@@ -470,7 +431,7 @@ describe('a request nobody waits for any more', () => {
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     const left = new AbortController()
     const lastSignal = (): unknown => request.mock.calls.at(-1)?.at(2)
-    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 1_000, undefined, left.signal)
+    await requests.verifierNameRecords('https://example.eth', 'vitalik.eth', 1_000, left.signal)
     expect(lastSignal()).toBe(left.signal)
     await requests.verifierIpfsGet('app.example', 'bafy', undefined, 10, 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)
@@ -522,7 +483,6 @@ describe('a read the browser put the host to sleep under', () => {
     const outcome = { kind: 'stop', reason: 'no-record' }
     const calls: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>, unknown]> = [
       ['mount', async (r) => await r.verifierContentAddress('https://vitalik.eth'), new Error('stop here')],
-      ['eth-rpc', async (r) => await r.verifierEthRpc('https://x.example', 'eth_call', [], 5_000), { ok: true }],
       ['name-records', async (r) => await r.verifierNameRecords('https://x.example', 'a.eth', 5_000), { ok: true }],
       ['dnslink-values', async (r) => await r.verifierDnslinkValues('https://x.example', 'a.example', 5_000), { ok: true }],
       ['name-outcome', async (r) => await r.askOutcome('a.eth', undefined), outcome],
@@ -565,15 +525,13 @@ describe('a read the browser put the host to sleep under', () => {
     expect(messageOf(mounts.request, 2)).toMatchObject({ kind: 'mount', loadFrom: 'swarm-node', crossCheck: true })
   })
 
-  it('is never asked again when it writes: a publish, an unpin, a forget of a name and a broadcast fail with the sleep', async () => {
+  it('is never asked again when it writes: a publish, an unpin and a forget of a name fail with the sleep', async () => {
     const writes: ReadonlyArray<readonly [string, (r: ReturnType<typeof createVerifierRequests>) => Promise<unknown>]> = [
       ['provide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'provide', cid: 'bafy' }, 5_000)],
       ['unprovide', async (r) => await r.verifierIpfsPublish('app.example', { op: 'unprovide', cid: 'bafy' }, 5_000)],
       ['key-create', async (r) => await r.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 5_000)],
       ['unpin', async (r) => await r.verifierIpfsUnpinIn('app.example', undefined, 'bafy', 5_000)],
-      ['name-forget', async (r) => await r.verifierNameForget('a.eth', 5_000)],
-      ['eth_sendRawTransaction', async (r) => await r.verifierEthRpc('https://x.example', 'eth_sendRawTransaction', ['0x02'], 5_000)],
-      ['a method nobody listed', async (r) => await r.verifierEthRpc('https://x.example', 'eth_sendTransaction', [{}], 5_000)]
+      ['name-forget', async (r) => await r.verifierNameForget('a.eth', 5_000)]
     ]
     for (const [what, ask] of writes) {
       const { request, requests } = scripted(() => asleep())
@@ -607,10 +565,9 @@ describe('a read the browser put the host to sleep under', () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
     const { request, requests } = scripted(() => { vi.setSystemTime(Date.now() + 3_000); return asleep() })
-    await expect(requests.verifierEthRpc('https://x.example', 'eth_call', [], 5_000)).rejects.toBeInstanceOf(HostIdleError)
+    await expect(requests.verifierNameRecords('https://x.example', 'a.eth', 5_000)).rejects.toBeInstanceOf(HostIdleError)
     // 5 000 ms for the first try; 3 000 ms passed, so 2 000 ms for the second; 6 000 ms passed, and the deadline is over.
     expect(request).toHaveBeenCalledTimes(2)
     expect(request.mock.calls.map((call) => call[1])).toEqual([5_000, 2_000])
-    expect(request.mock.calls.map((call) => (call[0] as { deadlineMs: number }).deadlineMs)).toEqual([5_000, 2_000])
   })
 })

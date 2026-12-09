@@ -38,7 +38,7 @@ export function updateLines (update: EntryDetail['update']): readonly string[] {
 export const heldBackWords = (update: EntryDetail['update']): string | undefined =>
   update.heldBack === undefined ? undefined : `A newer version of the site is not applied. ${update.heldBack}`
 
-/** "Site's Web3 Score L3 · Attila": the score of the site that offered the integration, which is not the integration's own mark. */
+/** "Site's Web3 Score L3 · Alpha": the score of the site that offered the integration, which is not the integration's own mark. */
 export const scoreWords = (score: LevelFact): string => `Site's Web3 Score L${String(score.level)} · ${score.by}`
 
 /** Who answers a code for the integration, as the meta line of its rows says it: the provider's name, 'Orivon' when the browser itself does, or that nothing does. */

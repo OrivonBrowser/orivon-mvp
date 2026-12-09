@@ -80,7 +80,7 @@ beforeAll(async () => {
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
-      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin, rpc: swarm.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: swarm.origin, address: NODE_ADDRESS }),
       ORIVON_TEST_PASSWORD_KEYRING: '1'
     }
   })

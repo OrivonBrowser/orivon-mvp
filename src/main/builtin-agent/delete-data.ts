@@ -1,7 +1,9 @@
 // Deleting what the built-in agent keeps. Its conversations live in the session of its host, so ending the host with the storage cleared takes
 // them and everything else that session holds; the person's answers about what it may use are theirs and stay. Tied to Electron through the host service.
+import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import type { SubsystemContext } from '../registry.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
+import { rowActionsOf } from '../integrations/row-actions.js'
 import { AGENT_PRINCIPAL } from './host-spec.js'
 
 let told: () => void = () => {}
@@ -17,4 +19,9 @@ export async function clearBuiltinAgentData (ctx: Pick<SubsystemContext, 'integr
   closePanelsOf(AGENT_PRINCIPAL)
   await ctx.integrationHost.end(AGENT_PRINCIPAL)
   told()
+}
+
+/** Gives the agent's row its Clear data button. Returns the removal. */
+export function registerAgentClear (ctx: SubsystemContext): () => void {
+  return rowActionsOf(ctx).register({ matches: (entry) => entry.id === AGENT_ROW_ID, clear: async () => { await clearBuiltinAgentData(ctx) } })
 }

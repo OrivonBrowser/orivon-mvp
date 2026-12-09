@@ -9,7 +9,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { EthProviderEntry, FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { ETH_READONLY_CODE, NAMES_RESOLVE_FN } from '../protocol.js'
 import { startHost } from '../service.js'
-import type { HostDeps, LightClient, RunningHost } from '../service.js'
+import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { IpfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
@@ -34,22 +34,20 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
   return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, nameResolvers: [ENS_ROW], gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, tunnelSitesReadIntegrations: { nym: true, socks5: true, integration: true }, ...overrides }
 }
 
-function deps (reader: IpfsWorld): HostDeps & { posted: FromHost[], lightClients: number } {
+function deps (reader: IpfsWorld): HostDeps & { posted: FromHost[] } {
   const posted: FromHost[] = []
   const gw = fakeGateways(dag.blocks)
   const made = {
     posted,
-    lightClients: 0,
     fetch: async (url: string, init?: RequestInit) => await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }),
     resolveHost: async () => ['93.184.216.34'],
     post: reader.post((message: FromHost) => { posted.push(message) }),
-    startLightClient: (): LightClient => { made.lightClients++; throw new Error('the host runs no light client of its own for a name') },
     fixturesAllowed: false,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async (url: string, init?: RequestInit) => await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
-  } satisfies HostDeps & { posted: FromHost[], lightClients: number }
+  } satisfies HostDeps & { posted: FromHost[] }
   return made
 }
 
@@ -104,7 +102,6 @@ describe('the host reading a .eth name through its row', () => {
     expect(calls[0]).toMatchObject({ provider: 'ens', code: 'NAMES_0_1', fn: NAMES_RESOLVE_FN, args: ['named.eth'], onBehalfOf: 'load of named.eth' })
     expect(calls[0]?.route).toBeUndefined()
     expect(calls.some((call) => call.code === ETH_READONLY_CODE)).toBe(false)
-    expect(made.lightClients).toBe(0)
   })
 
   it('says of the proof only what the row\'s reply says: unproven when it says nothing, proven at its block when it says so', async () => {
@@ -150,7 +147,6 @@ describe('the host reading a .eth name through its row', () => {
       const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
       expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
       expect(codeCalls(made.posted).map((call) => call.route)).toEqual(['nym'])
-      expect(made.lightClients).toBe(0)
     })
 
     // A tunnelled website's name is asked on its tunnel's route, never by this computer's own (`tunnel-route.test.ts` holds the same claim with the light client in the host).
@@ -160,7 +156,6 @@ describe('the host reading a .eth name through its row', () => {
           const { host, made } = await started({ ethProviders: [NODE, HELIOS], ...(front === undefined ? {} : { front }) })
           expect((await get(host, 'named.eth', tunnel)).status, `${tunnel} ${String(front !== undefined)}`).toBe(200)
           expect(codeCalls(made.posted).map((call) => call.route), `${tunnel} ${String(front !== undefined)}`).toEqual([tunnel])
-          expect(made.lightClients).toBe(0)
         }
       }
     })

@@ -1,9 +1,9 @@
 // Gnosis Chain's light client as the page loads it: Orivon's own build of Helios (a `wasm-bindgen` module), served beside the page from the package's files. The files are part of the packet, so
 // the browser has checked them against the packet's hash before it serves them, and the page imports the glue and compiles the WebAssembly from exactly those files. The glue is served from a folder
 // named for its frames (`GNOSIS_FOLDER`), which is how the clock lend (`clock.ts`) tells this build's reads of the time from the page's own. Nothing here names a Node module.
-import type { ClientFactory, Helios } from '../../../protocols/verifier-host/light-client/client-factories.js'
-import { glueOf, startGnosisClient } from '../../../protocols/verifier-host/light-client/gnosis-build.js'
-import type { Glue } from '../../../protocols/verifier-host/light-client/gnosis-build.js'
+import type { ClientFactory, Helios } from './light-client/client-factories.js'
+import { glueOf, startGnosisClient } from './light-client/gnosis-build.js'
+import type { Glue } from './light-client/gnosis-build.js'
 import { GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH } from './declaration.js'
 
 /** What a test replaces: how the glue is imported, how the WebAssembly is read and compiled. */

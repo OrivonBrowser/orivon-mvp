@@ -5,7 +5,6 @@
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { MARK_IDS } from './builtins/marks.js'
 import { type BuiltInNames, builtInNamesOf, shippedMarkWords, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
 import type { IconVerdict, ShippedLook } from './icon-vetting.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
@@ -19,6 +18,15 @@ export interface PackagePicture {
   readonly origin: string
   readonly title: string
   readonly path: string
+}
+
+/**
+ * `rows` and the built-in rows among `all`, once each. The marks and names the built-in rows hold are the words an icon is vetted against, so a caller that asks for the
+ * icons of some rows hands those in beside them, whatever it asks for.
+ */
+export const withBuiltInRows = (rows: readonly IntegrationEntry[], all: readonly IntegrationEntry[]): readonly IntegrationEntry[] => {
+  const shown = new Set(rows.map((row) => row.id))
+  return [...rows, ...all.filter((row) => row.builtIn && !shown.has(row.id))]
 }
 
 export interface InstalledIcons {
@@ -63,7 +71,10 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
 
   const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => {
     const look = await shipped?.()
-    return builtInNamesOf(entries.filter((entry) => entry.builtIn), [...MARK_IDS, ...shippedMarkWords(look?.names ?? []), ...look?.words ?? []], look)
+    const builtIns = entries.filter((entry) => entry.builtIn)
+    // The services and features whose marks the built-in rows show are words no installed integration may hold beside an icon of its own: each mark a row names stands for one. A library is a copy of a program the browser keeps, not a service the person reads a name for, so its mark is no word.
+    const marked = builtIns.flatMap((entry) => entry.icon === undefined || entry.type === 'library' ? [] : [entry.icon])
+    return builtInNamesOf(builtIns, [...new Set(marked), ...shippedMarkWords(look?.names ?? []), ...look?.words ?? []], look)
   }
   const listed = (origin: string, packageName: string | undefined): boolean => packageName !== undefined && names?.paired(packageName, origin) === true
   const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames, kept: boolean): string | undefined =>

@@ -1,7 +1,8 @@
 // A built-in package is not core, and core reaches it through one file for each side: `main/index.ts` and `renderer/index.ts` of the package. This reads every file of
 // src/ that is not a package's own, and every file of a package, and fails on an import that names more than that door, in either direction of the rule: core going
 // into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it. One file of src/packages/ is no
-// package: the list of the packets the build pre-installs, which core imports and which imports every packet's door, or its listing where the door is tied to Electron.
+// package: the list of the packets the build pre-installs, which core imports and which imports every packet's door, or its listing where the door is tied to Electron;
+// the other is the list of the apps Orivon Featured offers, which core imports and which imports nothing.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -27,9 +28,12 @@ function sourcesIn (dir: string): string[] {
  * each package once, by its door, so that no file of core does. Core reads it as core, so what it imports is held to the door rule too, and a package may not import it.
  */
 const PACKET_LIST = 'preinstalled.js'
+/** The other file of `src/packages/` that is no package: the apps Orivon Featured offers, plain data that core reads and that imports nothing. */
+const FEATURED_LIST = 'featured-apps.js'
+const FEATURED_LIST_FILE = join(PACKAGES, 'featured-apps.ts')
 const PACKET_LIST_FILE = join(PACKAGES, 'preinstalled.ts')
 const isCore = (file: string): boolean => insidePackage(file) === undefined || file === PACKET_LIST_FILE
-const isPacketList = (each: { name: string, rest: string }): boolean => each.name === PACKET_LIST && each.rest === ''
+const isListFile = (each: { name: string, rest: string }): boolean => (each.name === PACKET_LIST || each.name === FEATURED_LIST) && each.rest === ''
 /** The second file the list of packets may import of a package: its listing, kept apart from a door tied to Electron. */
 const LISTING = 'listing.js'
 
@@ -109,7 +113,7 @@ describe('the boundary of the built-in packages', () => {
 
   it('is reached by core through the main and renderer entry of a package and through nothing else of it', () => {
     const core = sourcesIn(SRC).filter(isCore)
-    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isPacketList(each) && !(file === PACKET_LIST_FILE && each.rest === LISTING)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isListFile(each) && !(file === PACKET_LIST_FILE && each.rest === LISTING)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(deep).toEqual([])
   }, WALK_TIMEOUT_MS)
 
@@ -134,14 +138,21 @@ describe('the boundary of the built-in packages', () => {
 
   it('names, in core, no package that does not exist', () => {
     const core = sourcesIn(SRC).filter(isCore)
-    const unknown = core.flatMap((file) => packageImports(file).filter((each) => !packages.includes(each.name) && !isPacketList(each)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const unknown = core.flatMap((file) => packageImports(file).filter((each) => !packages.includes(each.name) && !isListFile(each)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(unknown).toEqual([])
   }, WALK_TIMEOUT_MS)
 
-  it('has the list of packets as the one file of src/packages/ that is no package, and no package folder of that name', () => {
+  it('has the list of packets and the list of Featured apps as the only files of src/packages/ that are no package, and no package folder of those names', () => {
     expect(statSync(PACKET_LIST_FILE).isFile()).toBe(true)
+    expect(statSync(FEATURED_LIST_FILE).isFile()).toBe(true)
     expect(packages).not.toContain(PACKET_LIST.replace(/\.js$/, ''))
-    expect(readdirSync(PACKAGES, { withFileTypes: true }).filter((entry) => entry.isFile() && /\.(?:ts|tsx|mts)$/.test(entry.name)).map((entry) => entry.name)).toEqual(['preinstalled.ts'])
+    expect(packages).not.toContain(FEATURED_LIST.replace(/\.js$/, ''))
+    expect(readdirSync(PACKAGES, { withFileTypes: true }).filter((entry) => entry.isFile() && /\.(?:ts|tsx|mts)$/.test(entry.name)).map((entry) => entry.name).sort()).toEqual(['featured-apps.ts', 'preinstalled.ts'])
+  })
+
+  it('keeps the list of Featured apps plain data: it imports nothing', () => {
+    expect(valueImports(FEATURED_LIST_FILE)).toEqual([])
+    expect(packageImports(FEATURED_LIST_FILE)).toEqual([])
   })
 
   it('keeps one package out of another: each depends on core and on itself', () => {

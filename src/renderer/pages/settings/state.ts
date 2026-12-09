@@ -7,6 +7,7 @@ import type { OrivonInternal } from '../shared/bridge.js'
 import { DownloadsState } from './downloads-state.js'
 import { EnginesState } from './engines-state.js'
 import { PrivacyState } from './privacy-state.js'
+import { ProfileState } from './profile-words.js'
 import { ShortcutsState } from './shortcuts-state.js'
 import { UpdatesState } from './updates-state.js'
 import { UsageState } from './usage-state.js'
@@ -50,6 +51,8 @@ export class SettingsState {
   readonly usage: UsageState
   readonly updates: UpdatesState
   readonly web3: Web3State
+  /** The names of the rows this profile holds, which the rows of Settings that name a service read. */
+  readonly profile: ProfileState
   /** This profile and the others, and whether this window is private. */
   profiles: { readonly profiles: ReadonlyArray<{ readonly id: string, readonly name: string, readonly current: boolean }>, readonly isPrivate: boolean, readonly tunnel?: 'nym' } | null = null
   private readonly listeners = new Set<() => void>()
@@ -65,6 +68,7 @@ export class SettingsState {
     this.usage = new UsageState(bridge, () => { this.notify() })
     this.updates = new UpdatesState(bridge, () => { this.notify() })
     this.web3 = new Web3State(bridge)
+    this.profile = new ProfileState(bridge, () => { this.notify() })
     for (const def of partDefs) this.parts.set(def.name, def.create(bridge, () => { this.notify() }, (section, rest) => { this.showSection(section, rest) }))
     // A rename made close together with a colour change, or several profile
     // windows starting at once, can each fire `profiles.changed` -- coalesced
@@ -89,6 +93,8 @@ export class SettingsState {
     for (const part of this.parts.values()) await part.load?.()
     this.profiles = await this.bridge.request('profiles', { type: 'list' }) as SettingsState['profiles']
     this.bridge.onEvent((topic, payload) => {
+      // The names of the rows the page holds follow the registry; the event still goes on to whoever takes it.
+      if (topic === 'integrations.changed') void this.profile.read()
       if (this.shortcuts.handle(topic, payload)) return
       if (this.web3.handle(topic, payload)) { this.notify(); return }
       this.downloads.handle(topic, payload)
@@ -103,6 +109,7 @@ export class SettingsState {
       this.values.set(change.key, change.value)
       this.notify()
     })
+    void this.profile.read()
   }
 
   private async reloadProfiles (): Promise<void> {

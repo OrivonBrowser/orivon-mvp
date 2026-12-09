@@ -11,7 +11,9 @@ import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import { heliosEntry } from './helios-entry.js'
 import type { EthNetEntry, EthNetSelection } from '../resolution/eth-net-selection.js'
 import { EgressRefused } from '../gateways/allowlisted-fetch.js'
-import { HEX_BLOCK_NUMBER } from './eth-rpc-params.js'
+
+/** A block number: a quantity of at most 64 bits, which no chain's blocks pass. */
+export const HEX_BLOCK_NUMBER = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
 
 /** How many offchain lookups one call may follow when its caller bounds none, and how long a call may take in all. */
 export const MAX_CALL_LOOKUPS = 4

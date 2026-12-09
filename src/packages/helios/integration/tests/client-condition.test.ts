@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LightClientState } from '../../../../protocols/verifier-host/protocol.js'
+import type { LightClientState } from '../light-client/protocol.js'
 import { CLIENT_CONDITION, createClientCondition } from '../client-condition.js'
 
 const failed = (reason: string): LightClientState => ({ state: 'failed', reason, retryAt: Date.now() + 5_000 })

@@ -2,7 +2,7 @@
 // package, origin and status), the filter and the sort, what each group card and "How it decides" say, and which code the PATH strip reads.
 // Pure over the rows the page holds and the packages main sent; `views/standards.ts` draws it.
 import { isTried } from './path-model.js'
-import type { IntegrationRow, PackageCard, Snapshot, StandardHolders } from './types.js'
+import type { IntegrationRow, PackageCard, Snapshot, StandardHolders, StandardModuleFacts } from './types.js'
 
 /** The groups the browser's own codes fall into, in the order the page draws their cards. */
 export const STANDARD_GROUPS = ['Networks', 'Names', 'Money', 'Accounts', 'Storage', 'Data and agents'] as const
@@ -12,53 +12,36 @@ export type KnownGroup = (typeof STANDARD_GROUPS)[number]
 export const OTHER_GROUP = 'Other'
 export type StandardGroup = KnownGroup | typeof OTHER_GROUP
 
-/** The group of each code the browser defines. A test holds it to the build's official modules, so a new code fails there until it has a line here. */
-export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
-  BOLTZ_NET_0_1: 'Networks',
-  BTC_0_1: 'Networks',
-  BTC_NET_0_1: 'Networks',
-  ETH_0_1: 'Networks',
-  ETH_NET_0_1: 'Networks',
-  GNOSIS_NET_0_1: 'Networks',
-  THORNODE_NET_0_1: 'Networks',
-  SEPOLIA_NET_0_1: 'Networks',
-  HOODI_NET_0_1: 'Networks',
-  NAMES_0_1: 'Names',
-  NAMES_0_2: 'Names',
-  NAMES_0_3: 'Names',
-  NAMES_PAY_0_1: 'Names',
-  NAMES_OWNER_0_1: 'Names',
-  PROTOCOL_0_1: 'Names',
-  BTC_PRICE_0_1: 'Money',
-  ETH_PRICE_0_1: 'Money',
-  FACILITATOR_0_1: 'Money',
-  PAY_0_1: 'Money',
-  LINK_PAYMENT_0_1: 'Money',
-  ACCOUNT_0_1: 'Accounts',
-  ADDRESS_LIST_0_1: 'Accounts',
-  CRYPTO_ACCESS_0_1: 'Accounts',
-  CRYPTO_RULES_0_1: 'Accounts',
-  CRYPTO_RULES_0_2: 'Accounts',
-  NOSTR_0_1: 'Accounts',
-  PASSWORD_0_1: 'Accounts',
-  ETHFS_0_1: 'Storage',
-  PINNING_0_1: 'Storage',
-  IPFS_0_1: 'Storage',
-  IPFS_0_2: 'Storage',
-  IPFS_0_3: 'Storage',
-  SWARM_0_1: 'Storage',
-  SWARM_0_2: 'Storage',
-  SWARM_0_3: 'Storage',
-  DATA_GATHERING_0_1: 'Data and agents',
-  INTEGRATION_LIST_0_1: 'Data and agents',
-  LLM_0_1: 'Data and agents',
-  WEB3_SCORE_0_1: 'Data and agents',
-  WEB_FETCH_0_1: 'Data and agents',
-  WIDGETS_0_1: 'Data and agents'
+/**
+ * The group a module belongs to, by the integration type that implements its code, the kind of node it defines and who may ask for it:
+ * a network node of a chain is a Network, one of a network a Storage, a price source Money, and one of any other kind a Network when only the
+ * browser asks for it and Data and agents when a page may; an account or a crypto is an Account; the browser's own answers (`coreAnswered`) are Data and agents
+ * and the rest of the core's codes, which only the browser asks for, are Accounts. A kind this table does not list falls in Other.
+ */
+export function groupOfModule (module: StandardModuleFacts): StandardGroup {
+  switch (module.kind) {
+    case 'network-node':
+      switch (module.nodeKind) {
+        case 'chain': return 'Networks'
+        case 'network': return 'Storage'
+        case 'price': return 'Money'
+        default: return module.browserOnly === true ? 'Networks' : 'Data and agents'
+      }
+    case 'crypto':
+    case 'account': return 'Accounts'
+    case 'name-resolution':
+    case 'protocol': return 'Names'
+    case 'payment':
+    case 'link-scheme': return 'Money'
+    case 'data-gathering':
+    case 'web3-score': return 'Data and agents'
+    case 'core': return module.coreAnswered === true ? 'Data and agents' : module.browserOnly === true ? 'Accounts' : OTHER_GROUP
+    default: return OTHER_GROUP
+  }
 }
 
-/** The group of `code`: the table's, or Other. */
-export const groupOfCode = (code: string): StandardGroup => Object.hasOwn(GROUP_OF_CODE, code) ? GROUP_OF_CODE[code] as KnownGroup : OTHER_GROUP
+/** The group of a standard's row: its module's, or Other for a code no module of the browser defines (an installed code). */
+export const groupOfRow = (row: IntegrationRow): StandardGroup => row.module === undefined ? OTHER_GROUP : groupOfModule(row.module)
 
 const BUILT_IN_WORDS = 'Built in'
 
@@ -125,7 +108,7 @@ export function standardFacts (snapshot: Snapshot, cards: readonly PackageCard[]
     return {
       row,
       code,
-      group: groupOfCode(code),
+      group: groupOfRow(row),
       meaning: row.name,
       package: packageOf.get(row.id) ?? null,
       origin: row.builtIn ? BUILT_IN_WORDS : row.site ?? '',

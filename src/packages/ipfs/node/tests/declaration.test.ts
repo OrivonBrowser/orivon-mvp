@@ -1,5 +1,6 @@
 // The node's declaration names the two resolvers its own DNS client asks at port 53, because no wildcard grant reaches a reserved port, and grants nothing else of that port.
 import { describe, expect, it } from 'vitest'
+import { checkBind } from '../../../../broker/policy/bind.js'
 import { checkConnect } from '../../../../broker/policy/connect.js'
 import type { ConnectDecision } from '../../../../broker/policy/connect.js'
 import { isDeclarableConnectPattern } from '../../../../broker/policy/connect-patterns.js'
@@ -43,5 +44,23 @@ describe('the node\'s declaration and the plain DNS of its peers\' names', () =>
     const wildcardOnly = declared.filter((pattern) => !NODE_RESOLVER_PATTERNS.includes(pattern))
     expect(wildcardOnly).toContain('*:*')
     for (const address of NODE_RESOLVERS) expect(reason(await decide(wildcardOnly, address, 53)), address).toBe('reserved-port')
+  })
+})
+
+describe('the node\'s declaration and the sockets it may listen on and bind', () => {
+  const net = IPFS_NODE_DECLARATION.capabilities?.net
+  const local = net?.tcp?.listen?.local ?? []
+
+  it('asks to listen on loopback, on the API port, and on no network port', () => {
+    expect(net?.tcp?.listen).toEqual({ local: [String(NODE_API_PORT)] })
+  })
+
+  it('lets the broker bind the API port and no other port of this computer', () => {
+    expect(checkBind(local, NODE_API_PORT).allowed).toBe(true)
+    for (const port of [22, 80, 1634, 8080, NODE_API_PORT - 1, NODE_API_PORT + 1]) expect(checkBind(local, port).allowed, String(port)).toBe(false)
+  })
+
+  it('asks for no datagram socket: its resolver speaks TCP', () => {
+    expect(net?.udp).toBeUndefined()
   })
 })

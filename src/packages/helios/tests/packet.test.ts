@@ -16,7 +16,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
 import { OFFER_INDEX, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
-import { GNOSIS_FRAME } from '../../../protocols/verifier-host/light-client/clock.js'
+import { GNOSIS_FRAME } from '../integration/light-client/clock.js'
 import pins from '../../../../resources/gnosis-light-client/gnosis-light-client.json'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))

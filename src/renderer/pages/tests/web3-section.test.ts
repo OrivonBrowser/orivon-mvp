@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
+import { NO_WORDS } from '../settings/profile-words.js'
+import { searchRows } from '../settings/search.js'
 import { ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-model.js'
 import { rowNameOf, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
@@ -67,6 +69,24 @@ describe('the Level 4 connection row', () => {
     expect(ids.indexOf('web3-connect-level-4')).toBe(ids.indexOf('web3-soften-level-4') + 1)
     expect(candidate.help).toContain('moves value')
   })
+
+  it('names the Crypto rows the profile holds for the addresses a connected site is given, and none while it holds none', () => {
+    const candidate = row('web3-connect-level-4')
+    const state = stateWith({})
+    expect(candidate.helpFor?.(state)).toContain('the site is given your addresses when it first asks, with no question')
+    state.profile.words = { ...NO_WORDS, coins: ['Alpha Coin', 'Beta Coin', 'Gamma Coin'] }
+    expect(candidate.helpFor?.(state)).toContain('the site is given your addresses from Alpha Coin, Beta Coin and Gamma Coin when it first asks, with no question')
+    expect(candidate.helpFor?.(state)).toContain('Anything that moves value')
+    expect(candidate.keywordsFor?.(state)).toEqual(['Alpha Coin', 'Beta Coin', 'Gamma Coin'])
+    for (const word of [...candidate.keywords ?? [], candidate.help ?? '']) expect(word.toLowerCase(), 'no coin is named in the fixed words').not.toMatch(/ethereum|bitcoin|nostr/)
+  })
+
+  it('is found by the name of a Crypto row, the way it is by its own words', () => {
+    const state = stateWith({})
+    state.profile.words = { ...NO_WORDS, coins: ['Alpha Coin'] }
+    expect(searchRows([web3], 'alpha coin', () => true, state).map((hit) => hit.row.id)).toContain('web3-connect-level-4')
+    expect(searchRows([web3], 'alpha coin', () => true).map((hit) => hit.row.id)).not.toContain('web3-connect-level-4')
+  })
 })
 
 describe('the softening row', () => {
@@ -91,6 +111,16 @@ describe('the softening row', () => {
   })
 })
 
+describe('the load order row', () => {
+  it('is found by the names of the sources of the profile\'s order and the record types it loads', () => {
+    const state = stateWith({})
+    state.profile.words = { ...NO_WORDS, loading: { names: ['Alpha node', 'Beta gateways'], records: ['ALPHA'] } }
+    expect(searchRows([web3], 'alpha node', () => true, state).map((hit) => hit.row.id)).toContain('web3-load-order')
+    expect(searchRows([web3], 'alpha', () => true, state).map((hit) => hit.row.id)).toContain('web3-load-order')
+    expect(searchRows([web3], 'alpha node', () => true).map((hit) => hit.row.id)).not.toContain('web3-load-order')
+  })
+})
+
 describe('the IPFS rows', () => {
   // Main flags the rows that read through a node on this computer, from what each row's integration declares: here, the package's node row.
   const named = (order: readonly LoadRow[]): SummaryRow[] => order.map((each) => ({ ...each, name: rowNameOf(each.id, IPFS_INSTALLED_ROWS), ...(each.id === IPFS_NODE ? { reachesNode: true as const } : {}) }))
@@ -99,17 +129,13 @@ describe('the IPFS rows', () => {
     state.web3.loadOrder = named(order)
     return state
   }
-  const withSource = (source: string, view: unknown = undefined): SettingsState => {
-    const state = withOrder(withIpfsRows(DEFAULT_WITH_IPFS, source === 'gateways' ? 'gateways' : 'node'))
-    if (view !== undefined) (state.web3.status as unknown as { view: unknown }).view = view
-    return state
-  }
+  const withSource = (source: string): SettingsState => withOrder(withIpfsRows(DEFAULT_WITH_IPFS, source === 'gateways' ? 'gateways' : 'node'))
 
   it('shows the order as a line and sends the person to Integrations, under Loading, to change it', async () => {
     const candidate = row('web3-load-order')
     expect(candidate.label).toBe('Load sites from')
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
-    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
+    for (const word of ['https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
     expect(candidate.help).toContain('set in Integrations, under Loading')
     const control = candidate.control
     expect(control.type).toBe('action')
@@ -139,9 +165,10 @@ describe('the IPFS rows', () => {
     expect(loadOrderSummary(state.web3.loadOrder)).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
   })
 
-  it('sits just before the node\'s state', () => {
+  it('has no rows for the state of the IPFS node or the Swarm node: a node\'s status is on its card in Available networks and on its package\'s page', () => {
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-node') - 1)
+    expect(ids).not.toContain('web3-ipfs-node')
+    expect(ids).not.toContain('web3-swarm-node')
   })
 
   it('reads the order main last said, and counts no node as in use while no row that reaches one has been said', () => {
@@ -151,21 +178,12 @@ describe('the IPFS rows', () => {
     expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
   })
 
-  it('shows the node\'s state only when main reports one, in the sentence main gives', () => {
-    const candidate = row('web3-ipfs-node')
-    expect(candidate.visible?.(withSource('node'))).toBe(false)
-    const state = withSource('node', { endpoints: [], ipfsNode: { state: 'off', summary: 'Not in use: a proxy is configured.' } })
-    expect(candidate.visible?.(state)).toBe(true)
-    expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
-  })
-
   it('holds no switch for opening a port: the package asks the router under its own grant', () => {
     expect(web3.rows.map((each) => each.id)).not.toContain('web3-ipfs-open-port')
   })
 
-  it('comes after the node\'s state and before the Swarm rows', () => {
+  it('holds no switch for the Swarm node', () => {
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-node')).toBeLessThan(ids.indexOf('web3-swarm-node'))
     expect(ids, 'the Swarm node is switched in the load order and the toolbar, so Settings holds no switch for it').not.toContain('web3-swarm-enabled')
   })
 })

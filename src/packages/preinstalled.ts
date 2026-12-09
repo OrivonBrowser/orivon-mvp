@@ -5,13 +5,14 @@
 // The build turns each package folder into the site's files beside the main build (`scripts/build/bundles/preinstalled-sites-bundle.ts`), and the first
 // start of a profile adds the integrations they declare (`src/main/preinstalled/run.ts`), in the order listed here: a package whose integrations score or judge the others goes last, so no
 // install waits on asking one. A package's name under `orivon.` is held only by the origin of its listing's address.
+import type { FixtureNodeKind } from '../main/standards/fixture-node.js'
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
 import { ENS_PACKET } from './ens/main/index.js'
 import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
-import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from './helios/main/index.js'
+import { HELIOS_FIXTURE_NODE, HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from './helios/main/index.js'
 import type { HeliosInputs } from './helios/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
@@ -38,6 +39,9 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   EXTENSIONS_PACKET,
   ATTILA_PACKET
 ]
+
+/** The kinds of node a test build's stand-in can serve (`ORIVON_TEST_NODE_RPC`): a package that implements a node says how its codes are answered from an endpoint, and core asks each in turn. */
+export const FIXTURE_NODE_KINDS: readonly FixtureNodeKind[] = [HELIOS_FIXTURE_NODE]
 
 /** What an earlier version kept as settings for a service that now runs as a package: each package's door says what it takes. */
 export type CarryInputs = HeliosInputs

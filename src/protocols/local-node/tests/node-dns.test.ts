@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
-import type { Dial } from '../../../broker/broker-contracts.js'
 import { DOH_PAUSE_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
-import { createNodeNet } from '../node-net.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
 const GOOGLE = 'https://dns.google/resolve'
@@ -253,58 +251,6 @@ describe('createNodeLookup', () => {
   it('is the system resolver itself when no endpoint is configured', async () => {
     const system = async (): Promise<readonly LookupAddress[]> => []
     expect(createNodeLookup({ endpoints: [], fetch: async () => { throw new Error('never') }, system })).toBe(system)
-  })
-})
-
-describe('a node dialling through the DoH lookup', () => {
-  function connect (records: Records, systemAnswers: Record<string, readonly string[]> = {}) {
-    const { lookup } = harness(records, systemAnswers)
-    const dials: Array<readonly string[]> = []
-    const dial: Dial = async (addresses) => { dials.push(addresses); throw new Error('stop after the policy') }
-    const net = createNodeNet(1, { dial, listen: async () => { throw new Error('unused') }, bind: async () => { throw new Error('unused') }, lookup })
-    return { net, dials }
-  }
-
-  it('dials the DoH answer, not the address a hijacking resolver gives', async () => {
-    const { net, dials } = connect({ 'svc.example': { A: [['104.18.1.1', 60]] } }, { 'svc.example': ['85.38.30.19'] })
-    await expect(net.connect({ host: 'svc.example', port: 443 })).rejects.toThrow('stop after the policy')
-    expect(dials).toEqual([['104.18.1.1']])
-  })
-
-  it('dials an IPv6 answer as its canonical literal', async () => {
-    const { net, dials } = connect({ 'six.example': { AAAA: [['2606:4700:0:0:0:0:0:1', 60]] } })
-    await expect(net.connect({ host: 'six.example', port: 443 })).rejects.toThrow('stop after the policy')
-    expect(dials).toEqual([['2606:4700::1']])
-  })
-
-  it.each([
-    ['a loopback answer', [['127.0.0.1', 60], ['104.18.1.1', 60]]],
-    ['a private answer', [['10.0.0.5', 60]]],
-    ['a link-local answer', [['169.254.169.254', 60]]],
-    ['text that is no address', [['not-an-address', 60], ['104.18.1.1', 60]]]
-  ] as const)('refuses the whole name for %s', async (_label, answers) => {
-    const { net, dials } = connect({ 'evil.example': { A: answers.map(([data, ttl]) => [data, ttl]) } })
-    await expect(net.connect({ host: 'evil.example', port: 443 })).rejects.toMatchObject({ code: 'denied' })
-    expect(dials).toEqual([])
-  })
-
-  it('refuses a non-public IPv6 answer', async () => {
-    const { net, dials } = connect({ 'evil.example': { AAAA: [['::1', 60]], A: [['104.18.1.1', 60]] } })
-    await expect(net.connect({ host: 'evil.example', port: 443 })).rejects.toMatchObject({ code: 'denied' })
-    expect(dials).toEqual([])
-  })
-
-  it('still refuses a non-public answer of the system resolver when DoH is down', async () => {
-    const { lookup, down } = harness({}, { 'evil.example': ['192.168.1.1'] })
-    down.add('https://cloudflare-dns.com')
-    down.add('https://dns.google')
-    const net = createNodeNet(1, { dial: async () => { throw new Error('never dialled') }, listen: async () => { throw new Error('unused') }, bind: async () => { throw new Error('unused') }, lookup })
-    await expect(net.connect({ host: 'evil.example', port: 443 })).rejects.toMatchObject({ code: 'denied' })
-  })
-
-  it('reports a name nothing resolves as unreachable', async () => {
-    const { net } = connect({})
-    await expect(net.connect({ host: 'gone.example', port: 443 })).rejects.toMatchObject({ code: 'unreachable' })
   })
 })
 

@@ -47,7 +47,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       check('Info and Integrations are the header\'s links', (await page.locator('.gui-links button').allTextContents()).join() === 'Info,Integrations')
 
       page = await openPackagePage(running, chrome, 'orivon.swarm')
-      await page.waitForSelector('#row-swarm-storage-wallet')
+      await page.waitForSelector('#row-swarm-storage-batches')
       check('orivon.swarm shows the Swarm storage section', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Swarm storage')
 
       // A name nothing holds, and a name that is not one: the same words, and no card.

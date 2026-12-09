@@ -1,8 +1,5 @@
 // How reads of logs over a range of blocks ended, counted by chain for the report: counts only, never an address, a topic or a range.
 
-import { LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
-
 export type LogReadChain = 'ethereum' | 'gnosis'
 
 /** `split` is an answer the light client checked in several pieces; `tooWide`, `tooSlow` and `tooLarge` are the three ways a range is refused in words. */
@@ -26,27 +23,4 @@ export function createLogReadCounts (): { readonly note: NoteLogRead, readonly r
     },
     read: () => ({ ethereum: { ...counts.ethereum }, gnosis: { ...counts.gnosis } })
   }
-}
-
-/** How a host's reply to a log query ended. */
-export function logReadOutcome (reply: EthRpcReply): LogReadOutcome {
-  if (reply.ok) return (reply.answeredBy.pieces ?? 1) > 1 ? 'split' : 'answered'
-  if (reply.failure !== 'refused') return 'failed'
-  if (reply.reason.includes(LOG_RANGE_TOO_WIDE)) return 'tooWide'
-  if (reply.reason.includes(LOG_RANGE_TOO_SLOW)) return 'tooSlow'
-  if (reply.reason.includes(LOG_RANGE_TOO_LARGE)) return 'tooLarge'
-  return 'failed'
-}
-
-/** Asks for the logs and notes how the read ended, whether the host answered or the ask itself failed. */
-export async function countedLogRead (note: NoteLogRead | undefined, chain: LogReadChain, ask: () => Promise<EthRpcReply>): Promise<EthRpcReply> {
-  let reply: EthRpcReply
-  try {
-    reply = await ask()
-  } catch (error) {
-    note?.(chain, 'failed')
-    throw error
-  }
-  note?.(chain, logReadOutcome(reply))
-  return reply
 }

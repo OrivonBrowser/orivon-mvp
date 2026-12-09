@@ -3,9 +3,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
-import { MARK_IDS } from '../builtins/marks.js'
 import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, ownMarkWords, shippedMarkWords, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
 import { icoOf, pngOf, svgOf, text, webpOf } from './icon-fixtures.js'
+import { shippedMarkIds } from './marked-rows.js'
+
+const MARK_IDS = shippedMarkIds()
 
 const refusal = (bytes: Uint8Array): string | undefined => {
   const verdict = vetIcon(bytes)
@@ -350,10 +352,10 @@ describe('shippedMarkWords', () => {
   })
 
   it('reads a run of words as one word: a name holds a stem across a space or a change of case, and no stem a run only contains', () => {
-    expect(shippedMarkWords(['OpenRouter', 'Bit Torrent']).sort()).toEqual(['bittorrent', 'openrouter'])
+    expect(shippedMarkWords(['OpenRouter', 'Open AI']).sort()).toEqual(['openai', 'openrouter'])
     expect(shippedMarkWords(['Open Router models']).sort()).toEqual(['openrouter'])
     expect(shippedMarkWords(['Orivon Wallet'])).toEqual(['orivon'])
-    expect(shippedMarkWords(['Bit Torrents', 'Open Routers'])).toEqual([])
+    expect(shippedMarkWords(['Open AIs', 'Open Routers'])).toEqual([])
   })
 
   it('has no word for a service with no bundled mark, and gives each stem of the bundled list when the build names them all', () => {

@@ -6,12 +6,10 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { fetchPartyOf } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LoadsInFlight } from './loads-in-flight.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
-import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
-import { ETH_READ_METHODS } from '../../protocols/verifier-host/eth-rpc-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition, EVERY_PARTITION } from './code-partitions.js'
@@ -24,7 +22,6 @@ import { checkerWordCounts } from './reader-word.js'
 import { HostIdleError } from './host-supervisor.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
-import { fixtureProvenReply } from './test-seam.js'
 
 export { codePartition }
 
@@ -171,7 +168,6 @@ export interface VerifierRequests {
   verifierMountSpace: (origin: string, route?: FetchRoute) => string
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
-  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   /**
@@ -256,25 +252,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   /**
-   * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
-   * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
-   * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
-   * a refusal or a failure of the read itself is the reply. `network` is mainnet unless one is named: Gnosis Chain is answered by its own light client, and a test network, which this
-   * host runs no light client of, is answered `unavailable`. `tunnel`: the read serves the load of a website in that tunnel's profile, which no origin names (the host walked its name), so it leaves by that tunnel whatever the origin's own route is. `unprovenHistory`: the caller asked for proof, so a read of history the light client cannot prove may be answered by the execution servers, marked unproven.
-   */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean): Promise<EthRpcReply> {
-    // Only a method the host lists as a read is asked again: a broadcast is sent once, and a method nobody listed is no read.
-    return await readAgainOnIdle(signal, ETH_READ_METHODS.includes(method), async (left) => {
-      const supervisor = await readySupervisor()
-      const remainingMs = left(deadlineMs)
-      return fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs: remainingMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }), ...(unprovenHistory === true && { unprovenHistory: true as const }) }, remainingMs, signal))
-    })
-  }
-
-  /**
    * The records of the name `name` for the page at `origin`, read by the resolver of the route that origin's requests travel, as a load of the
    * name would read them. A name with no record is an answer with none; a resolution that fails is the reply's `failure`, and a host that is
-   * down or silent rejects. `ccipRead` false: the lookup follows no offchain gateway, as `verifierEthRpc` does when told, so a name that one answers is `unavailable`.
+   * down or silent rejects. `ccipRead` false: the lookup follows no offchain gateway, so a name that one answers is `unavailable`.
    */
   async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-records']> {
     return await readAgainOnIdle(signal, true, async (left) => {
@@ -442,5 +422,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

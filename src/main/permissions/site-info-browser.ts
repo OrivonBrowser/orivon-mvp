@@ -9,7 +9,7 @@ import type { NymState } from '../route/nym-status.js'
 export interface BrowserTunnels {
   /** The tabs in every window that keep a tunnel choice of their own. */
   readonly tabs: () => readonly BrowserTunnelTab[]
-  /** Whether the IPFS and Swarm nodes follow the tunnel too. */
+  /** Whether the nodes that run on this computer follow the tunnel too. */
   readonly nodes: () => boolean
   /** The tunnel the whole browser takes when it is on one, as saved: the tunnel integration even while none is active. */
   readonly kind: () => SiteTunnelKind
@@ -26,6 +26,8 @@ export interface BrowserTunnelFacts {
   readonly everywhere: boolean
   readonly defaultKind: SiteTunnelKind
   readonly nodes: boolean
+  /** The names of the nodes that run on this computer, absent while no network node runs (`BrowserTunnel.nodeNames`). */
+  readonly nodeNames?: readonly string[]
   readonly unreadable: boolean
   /** The tunnel every website takes while the settings cannot be read (`unreadableTunnel`); undefined while they can be. */
   readonly unreadableKind?: SiteTunnelKind
@@ -50,6 +52,7 @@ export function browserTunnel (facts: BrowserTunnelFacts, shown: (kind: SiteTunn
     via: via === null ? null : shown(via),
     defaultKind: shown(facts.defaultKind),
     nodes: facts.nodes,
+    ...(facts.nodeNames === undefined ? {} : { nodeNames: facts.nodeNames }),
     blocked: facts.blocked,
     proxy: facts.proxy,
     unreadable: facts.unreadable,

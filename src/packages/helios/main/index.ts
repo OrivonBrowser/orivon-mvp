@@ -5,7 +5,11 @@ import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { HELIOS_ADDRESS, HELIOS_DECLARATION_ID } from '../integration/declaration.js'
 import { carryEarlierSwitch, lendEarlierSettings } from './carry.js'
 import type { CarryDeps, SwitchDeps } from './carry.js'
+import { CHAIN_FIXTURE_NODE } from './fixture-node.js'
 import { lendHeldChoice } from './hold.js'
+
+/** How a test build's stand-in answers Ethereum's node codes from an endpoint a suite gives. */
+export const HELIOS_FIXTURE_NODE = CHAIN_FIXTURE_NODE
 
 /** The Helios package as the build lists it: the site `helios.orivon.eth`, its one declaration added, published by the account that controls `orivon.eth`'s names. */
 export const HELIOS_PACKET: PacketListing = {

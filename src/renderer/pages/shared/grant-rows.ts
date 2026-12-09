@@ -81,7 +81,7 @@ export interface UseRowParts {
   readonly code: string
   readonly group: string
   readonly icon: GrantIconKind
-  /** "Ethereum network (read)". */
+  /** "Alpha network (read)". */
   readonly words: string
   /** The id of the words, for a screen reader that follows it. */
   readonly wordsId?: string
@@ -89,7 +89,7 @@ export interface UseRowParts {
   readonly detail?: string
   /** The code as the holder asked for it, drawn small under the words. */
   readonly tag: string
-  /** Who answers it: "the IPFS node (this computer)". */
+  /** Who answers it: "the Alpha node (this computer)". */
   readonly provider: string
   /** False for a row that was switched off and stays listed: it is drawn dimmer. */
   readonly on: boolean

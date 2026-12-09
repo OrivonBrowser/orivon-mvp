@@ -168,7 +168,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
-    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
     ...(ethProviders !== undefined && { ethProviders })
   }
 }

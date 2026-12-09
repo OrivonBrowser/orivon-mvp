@@ -6,7 +6,6 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { ProtocolRegistry } from '../registry.js'
-import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
@@ -24,11 +23,9 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ANSWERED_ROUTES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
-import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
-import type { LightClientPace } from './pace.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
 import { TunnelLatch } from './tunnel-latch.js'
@@ -53,7 +50,6 @@ import { createNameKeeper } from './ipns-keeping.js'
 import { RecentRecords } from './kept-names.js'
 import { failingClosed } from './reader-counts.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
-import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
 import { listenOnRoutes } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
@@ -64,8 +60,6 @@ import { dohTxtResolver } from './doh.js'
 import { allowlisted } from './egress.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
-import type { EthSource } from './eth-rpc.js'
-import type { LightClientNetwork } from './chain-params.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
@@ -83,16 +77,6 @@ import type { SchemeClaim } from '../scheme-claims.js'
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly latch: TunnelLatch }
 
-export interface LightClient {
-  /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
-  readonly provider: Eip1193Provider
-  /** Logs and transactions of history older than `provider` proves, asked of the same servers through the same route and failover, unproven. */
-  readonly serverReads: Eip1193Provider
-  status: () => LightClientState
-  /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
-  readonly stop?: () => Promise<void>
-}
-
 export interface HostDeps {
   readonly fetch: WebFetch
   readonly resolveHost: (host: string) => Promise<readonly string[]>
@@ -106,8 +90,6 @@ export interface HostDeps {
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
   readonly readerCountsNow?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
-  /** `route` a lane other than the shared client's: a tunnel, for the client that answers the page reads of the websites in that tunnel's profile; it reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
@@ -349,13 +331,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, nameRow, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
     ({ host, resolver, ...(nameRow !== undefined && { nameRow }), ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else nothing: the host runs no Ethereum light client. A chain the Helios package serves, and a test network, are no network of this host. */
-  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
-    if (network !== undefined && network !== 'mainnet') return offEthSource(`${String(network)} is not a network this browser reads`)
-    if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
-    return offEthSource('this host runs no Ethereum light client: Ethereum is read through the nodes the person ordered')
-  }
-
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
   /** Keeps the names sites hand in (`namePut` with `every`) put again through the node, unless the person switched them off. Nothing feeds it a name a page's read proved, so none is kept for a read. */
   const nameKeeper = createNameKeeper(keep, new RecentRecords(), { on: false, ...(config.ipfsNode?.siteNames !== undefined && { siteNames: config.ipfsNode.siteNames }), changed: (count) => { deps.post({ type: 'names-kept', count }) }, heldChanged: (held) => { deps.post({ type: 'names-held', held }) } })
@@ -366,7 +341,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'name-outcome': {
         if (typeof request.host !== 'string') throw new Error('not a host name')
