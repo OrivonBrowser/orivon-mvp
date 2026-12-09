@@ -21,6 +21,8 @@ fixture gateway is the list of addresses in the table, so no lookup leaves the p
 
 `eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node using `WEB3_SCORE_0_1`.
 
+`test/integrations/eth-node-support.ts` installs the site on a rig from its own address (never from a `.eth` name: a node of Ethereum served from one is turned away as a cycle) and puts the node first among the providers of its code, for a spec that needs a provider of `ETH_NET_0_1_READONLY` that is not the build's own.
+
 Answers and proof: a site built with `proves: true` makes the page call `context.prove` at the head of its chain for every balance it
 reads, and `setProves(false)` turns that off on a running page; `nodeState().read` lists the addresses the page answered. Three more
 addresses make it ask the browser for the balance of `known` inside the call (`askWith`, `askOnly`, `askPlain`: with proof asked as

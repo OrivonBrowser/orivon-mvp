@@ -14,8 +14,12 @@ import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-supp
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { testAccountSiteFiles, testNode } from '../apps/integrations/test-account/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { seam } from './channel-support.js'
 import { ETH_CRYPTO_ORIGIN, ETH_CRYPTO_SITE, ethCryptoSite } from './eth-crypto-support.js'
+
+/** The name of the Ethereum node page's site on the rig: the key of its files, which no `.eth` name points at. */
+export const ETH_NODE_SITE = 'ethnode'
 
 export const KEYS_SITE = 'keys.eth'
 export const KEYS_ORIGIN = `https://${KEYS_SITE}`
@@ -62,14 +66,15 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto. */
-async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean, device: boolean, ethCrypto: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys; for one started with `ethCrypto`, the site of the fixture Ethereum Crypto, and for one started with `ethNode`, the site of the Ethereum node that is a page (served by its own address, never by a name: `ETH_NODE_SITE`). */
+async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean, device: boolean, ethCrypto: boolean, ethNode: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
     ...(ethCrypto ? { ethcrypto: await ethCryptoSite() } : {}),
+    ...(ethNode ? { [ETH_NODE_SITE]: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) } : {}),
     ...(device ? { device: await withDeclaredTree(testAccountSiteFiles({ appId: 'device.fixture.example', keyHeld: 'device' })) } : {}),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
     ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {}),
@@ -93,6 +98,8 @@ export interface AccountLaunch {
   readonly signMany?: boolean
   /** The rig serves the site of the fixture Ethereum Crypto (`installEthCrypto` installs it). */
   readonly ethCrypto?: boolean
+  /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`). */
+  readonly ethNode?: boolean
   /** More of the environment the shell starts with. */
   readonly env?: Readonly<Record<string, string>>
   /** Writes more into the new profile before the shell starts: a kept file. */
@@ -123,13 +130,13 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (bitcoin = false, signMany = false, late = false, device = false, ethCrypto = false): Promise<Rig> {
-  return await startRig(await accountSites(bitcoin, signMany, late, device, ethCrypto), {})
+export async function startAccountSites (bitcoin = false, signMany = false, late = false, device = false, ethCrypto = false, ethNode = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin, signMany, late, device, ethCrypto, ethNode), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'env' | 'seed'> = {}): Promise<AccountRun> {
-  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true, options.ethCrypto === true)
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'late' | 'device' | 'ethCrypto' | 'ethNode' | 'env' | 'seed'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true, options.late === true, options.device === true, options.ethCrypto === true, options.ethNode === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)

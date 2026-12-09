@@ -17,20 +17,19 @@ import { cancelOffered, confirmGone, pressCancel, pressConfirm, readConfirm, wai
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { startSeriesChain } from '../support/series-chain-fixture.js'
-import type { RunningSeriesChain } from '../support/series-chain-fixture.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { signingLog } from '../support/wallet-send-pays-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { ETH_CRYPTO_READ_BY, ethCryptoState, installEthCrypto } from './eth-crypto-support.js'
+import { ethNodeOrigin, installEthNode } from './eth-node-support.js'
 import { allowOnThisSite, refused, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { lifetimeOf } from './lifetime-support.js'
 import { DECLINED, EVENT, nostr } from './nostr-support.js'
 import type { Where } from './nostr-support.js'
 import { seam } from './channel-support.js'
-import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, LATE_SITE, RETRY_ORIGIN, RETRY_PRINCIPAL, RETRY_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
+import { ETH_NODE_SITE, KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, LATE_SITE, RETRY_ORIGIN, RETRY_PRINCIPAL, RETRY_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, answerOne, answeredOne, askedOne, deviceSigns, giveDeviceKey } from './third-party-account-series-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -42,25 +41,23 @@ const LONGER_THAN_ANY_DEADLINE_MS = 65_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
 
 const servers: AppServer[] = []
-let chain: RunningSeriesChain
 let run: AccountRun
 let app: ElectronApplication
 let chrome: Page
 
 beforeAll(async () => {
-  // The page connects to window.ethereum, which needs a node to read the chain from: the build's own Ethereum node is off in a test launch, so the suite stands one.
-  chain = await startSeriesChain()
-  run = await launchAccountRig({ late: true, ethCrypto: true, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+  // The page connects to window.ethereum, which needs a node of Ethereum to read the chain from: the site of one that is a page is installed and put first.
+  run = await launchAccountRig({ late: true, ethCrypto: true, ethNode: true })
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
+  await installEthNode(app, ethNodeOrigin(run.rig, ETH_NODE_SITE))
   await installEthCrypto(app, chrome)
 }, 180_000)
 
 afterAll(async () => {
   await Promise.all(servers.map(async (server) => { await server.close() }))
   await run?.close().catch(() => {})
-  await chain?.close().catch(() => {})
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 

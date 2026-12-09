@@ -22,12 +22,12 @@ import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
 import type { AppServer } from '../integrations/code-support.js'
 import { seam } from '../integrations/channel-support.js'
+import { ETH_NODE_ID, ethNodeOrigin, ethNodeRow, installEthNode } from '../integrations/eth-node-support.js'
 import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { extensionPrincipal, integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { openExtensionPage, openExtensionsPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 import { loadedExtensionCount } from '../support/preinstalled-packets.js'
@@ -60,7 +60,7 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rig = await startRig({ node: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
-  nodeOrigin = `https://${rig.gateway.roots['node'] as string}.ipfs.orivon`
+  nodeOrigin = ethNodeOrigin(rig, 'node')
 }, 60_000)
 
 afterAll(async () => {
@@ -70,8 +70,8 @@ afterAll(async () => {
 })
 
 const env = (): Record<string, string> => rigLaunchEnv(rig, {})
-const nodeRow = (): string => `${nodeOrigin}#node`
-const nodePrincipal = (): string => integrationPrincipal(nodeOrigin, 'node') ?? ''
+const nodeRow = (): string => ethNodeRow(nodeOrigin)
+const nodePrincipal = (): string => integrationPrincipal(nodeOrigin, ETH_NODE_ID) ?? ''
 
 async function launched (options: { args?: string[], reuseProfile?: string } = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
@@ -83,15 +83,6 @@ async function launched (options: { args?: string[], reuseProfile?: string } = {
   })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   return { app, chrome: findChrome(app) }
-}
-
-/** Installs the network node of the rig's site and puts it first among the providers of its code, as a person who added a node does. */
-async function installNode (app: ElectronApplication): Promise<void> {
-  const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
-  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
-  const row = readInstalledEntries(profileDirOf(app) as string).find((entry) => entry.id === nodeRow())
-  const placed = await seam<{ ok: boolean, reason?: string }>(app, 'place', nodeRow(), row?.key ?? '', 0)
-  expect(placed, JSON.stringify(placed)).toMatchObject({ ok: true })
 }
 
 /** Turns 'Allow in private windows' on for the node in a profile that is not running, as the person does it in a normal window. */
@@ -132,7 +123,7 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
     await stubNativeDialogs(app)
     expect(await verifierListening(app)).toBe(true)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-    await installNode(app)
+    await installEthNode(app, nodeOrigin)
 
     // The question says what the extension will use, in the words of the standard, and the install grants it.
     const { id, said } = await install(app)
@@ -216,7 +207,7 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
   try {
     await stubNativeDialogs(first.app)
     profile = profileDirOf(first.app) as string
-    await installNode(first.app)
+    await installEthNode(first.app, nodeOrigin)
     id = (await install(first.app)).id
     expect(existsSync(grantsFile(profile, id))).toBe(true)
 
