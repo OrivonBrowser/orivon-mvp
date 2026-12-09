@@ -11,7 +11,6 @@ import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import { failedSaying } from '../failure-words.js'
 import type { CallContext } from '../../../standards/call-context.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
-import type { NoteLogRead } from './log-reads.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, the account it is paid to and the account that controls it, IPFS and Swarm, the content a record names, and the keeping of files. */
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierCodePartition' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierRecordFetch'>
@@ -27,8 +26,6 @@ export interface BuiltinEnvironment {
   readonly routedApp: (origin: string) => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
-  /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */
-  readonly noteLogRead?: NoteLogRead
   /** Whether `principal` is the principal of an AI agent, as the person's registry says. A lookup it makes follows no offchain gateway; without it no caller is one. */
   readonly isAgent?: (principal: Principal) => boolean
   /** Whether `principal` is the principal of a protocol integration, as the person's registry says. The name it looks up is the one an address wrote, so its lookup follows no offchain gateway either; without it no caller is one. */

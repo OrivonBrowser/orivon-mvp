@@ -6835,11 +6835,11 @@ PT-S11-31g-2  A range of Ethereum logs that is dense is refused in the same word
 ````
 PT-S11-31g-3  The bug report counts how log reads ended and holds no address, topic or range, on Windows and macOS
   Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
-  Check:     That after PT-S11-31g-1 the preview of orivon://report shows, under browser.logReads, a count for gnosis of reads answered in pieces, refused for a range too slow to check and refused for a range over 1024 blocks, and that the report holds neither the token's address, the topic nor a block number of the ranges asked
+  Check:     That after PT-S11-31g-1 the preview of orivon://report shows, under packages.helios.logReads, a count for gnosis of reads answered in pieces, refused for a range too slow to check and refused for a range over 1024 blocks, and that the report holds neither the token's address, the topic nor a block number of the ranges asked
   Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that read the chain shows the numbers agreeing with what the person did, and that nothing a page asked leaves in the file
   Setup:     The session of PT-S11-31g-1, still open, with the page's buttons pressed once each as the steps there say, and one call with a range over 1024 blocks added
   Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the token's address, for the topic, and for the block number the page logged
-  Expected:  Step 1: logReads.gnosis shows split 2 (the 40 and the 64 blocks, each checked in pieces), tooSlow 2 (the two refusals), tooWide 1 (the range over 1024 blocks), and answered, tooLarge and failed 0, and ethereum all 0 on a session that read no Ethereum logs. Step 2: none of the three is in the file
+  Expected:  Step 1: packages.helios.logReads.gnosis shows split 2 (the 40 and the 64 blocks, each checked in pieces), tooSlow 2 (the two refusals), tooWide 1 (the range over 1024 blocks), and answered, tooLarge and failed 0, and ethereum all 0 on a session that read no Ethereum logs. Step 2: none of the three is in the file
   Failure:   A count that does not match the buttons pressed: a read ends in a way the counter does not see. An address, a topic or a block number in the file: the report carries what a page asked, which it must not
   Evidence:  The preview's logReads block and the search's output, on each system
   Status:    open

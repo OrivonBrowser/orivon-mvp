@@ -16,6 +16,7 @@ import { pageGnosisFactory } from './gnosis-build.js'
 import { choiceUnder, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
+import { logReadReporter } from './log-read-report.js'
 import { heliosTestFrom, offerRead, offerReading } from './test-seam.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
@@ -75,7 +76,9 @@ window.addEventListener('storage', (event) => {
   if (event.key === GNOSIS_SETTINGS_KEY || event.key === null) gnosis.release()
 })
 
-surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum }))
-surface.provide(GNOSIS_CODE, createChainImplementation({ host: surface, network: 'gnosis', source: gnosis }))
+// How each read of logs ended is told to the browser's side of the package, for the bug report; no test network's is.
+const noteLogRead = logReadReporter(async (url, init) => await routed(url, init))
+surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum, noteLogRead }))
+surface.provide(GNOSIS_CODE, createChainImplementation({ host: surface, network: 'gnosis', source: gnosis, noteLogRead }))
 surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', fetch, store, onState: clientOf('sepolia') }) }))
 surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', fetch, store, onState: clientOf('hoodi') }) }))

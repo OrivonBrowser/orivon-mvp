@@ -27,7 +27,6 @@ import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
-import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
@@ -156,7 +155,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
-      logReads: logReadReading(),
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
