@@ -320,7 +320,7 @@
     { "prefix": "test/toolbar", "run": ["toolbar", "packages/helios", "packages/ipfs", "packages/swarm"] },
     { "prefix": "test/web3", "run": ["web3"] },
     { "prefix": "test/web3/score-provider-support.ts", "run": ["web3", "packages/wallet"] },
-    { "prefix": "test/web3/app-update-support.ts", "run": ["web3", "page", "shell-pages", "packages/ipfs", "app-behaviours", "integrations"] },
+    { "prefix": "test/web3/app-update-support.ts", "run": ["web3", "page", "shell-pages", "packages/ipfs", "packages/swarm", "packages/wallet", "app-behaviours", "integrations"] },
     { "prefix": "test/web3/first-visit-support.ts", "run": ["web3", "page", "shell-pages", "packages/ipfs", "packages/swarm", "packages/wallet", "app-behaviours", "integrations"] },
     { "prefix": "test/web3/local-node-route-support.ts", "run": ["web3", "packages/ipfs"] },
     { "prefix": "test/web3/lookup-switch-support.ts", "run": ["web3", "packages/ipfs"] },
