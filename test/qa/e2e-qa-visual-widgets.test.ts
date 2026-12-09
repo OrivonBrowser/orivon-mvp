@@ -24,7 +24,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
   throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
 }
 
-/** The listing of a launch the build's packets are left out of: the dashboards a packet adds (the ENS record page) would stand in the choice of a new tab and in the list, and the page this spec draws holds the two it seeds. */
+/** The listing of a launch the build's packets are left out of: the dashboards a packet adds would stand in the choice of a new tab and in the list, and the page this spec draws holds the two it seeds. */
 const noPackets = withoutPackets()
 
 afterAll(async () => {

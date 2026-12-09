@@ -10,8 +10,18 @@ import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electro
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
+import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** The site that asks and the provider that scores it and the operation: the words the panel is never told. */
+const ASKING_HOST = 'fixture-site.eth'
+const SCORING_PROVIDER = 'Fixture provider'
+const SPEC: ConfirmSpec = {
+  ...PANEL_SPEC,
+  asker: { kind: 'site', origin: `https://${ASKING_HOST}`, scoreLevel: 4, provider: SCORING_PROVIDER },
+  operationScore: { level: 3, provider: SCORING_PROVIDER }
+}
 
 interface PanelFacts {
   readonly context: { readonly code?: string, readonly facts?: unknown, readonly operationId?: string, readonly error?: string } | null
@@ -29,7 +39,7 @@ const panelFacts = async (panel: Page): Promise<PanelFacts> => await panel.evalu
 })
 
 async function openPanelSheet (app: ElectronApplication, ready = true): Promise<{ sheet: Page, panel: Page, n: number }> {
-  const n = await askConfirm(app, PANEL_SPEC)
+  const n = await askConfirm(app, SPEC)
   const sheet = await waitConfirm(app, ready)
   expect(await waitFor(async () => (await windowViews(app)).panel?.visible === true, 30_000)).toBe(true)
   const panel = await waitForPageAt(app, PANEL_URL)
@@ -43,10 +53,10 @@ it('tells the panel the operation and nothing of who asks, and gives it five mem
     const { panel, n } = await openPanelSheet(run.app)
     expect(await waitFor(async () => (await panelFacts(panel)).context?.code !== undefined)).toBe(true)
     const facts = await panelFacts(panel)
-    expect(facts.context).toEqual({ code: PANEL_SPEC.code, facts: PANEL_SPEC.facts, operationId: 'op-7' })
+    expect(facts.context).toEqual({ code: SPEC.code, facts: SPEC.facts, operationId: 'op-7' })
     expect(Object.keys(facts.context ?? {}).sort()).toEqual(['code', 'facts', 'operationId'])
     const told = JSON.stringify(facts.context)
-    for (const private_ of ['bisq.eth', 'Attila', 'scoreLevel', 'onBehalfOf']) expect(told).not.toContain(private_)
+    for (const private_ of [ASKING_HOST, SCORING_PROVIDER, 'scoreLevel', 'onBehalfOf']) expect(told).not.toContain(private_)
     expect(facts.bridgeKeys).toEqual(['context', 'onClose', 'reject', 'secrets', 'setHeight'])
     expect(await confirmResults(run.app)).toEqual([])
     await finishConfirm(run.app, n)
@@ -194,7 +204,7 @@ it('keeps the origin whole in the line that says whose page this is, however lon
 
 /** Asks for the panel's sheet and reads what the sheet drew in its place when the Account's panel is not allowed. */
 async function shellBodyInstead (run: Awaited<ReturnType<typeof launchPanelSite>>): Promise<void> {
-  await askConfirm(run.app, PANEL_SPEC)
+  await askConfirm(run.app, SPEC)
   const sheet = await waitConfirm(run.app, false)
   const text = await readConfirm(sheet)
   expect(text.shellRows.length + text.payloadRows.length).toBeGreaterThan(0)
