@@ -6,6 +6,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-standards-list.test.ts
 import type { Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { packagesHolding } from '../../src/main/integrations/builtins/packages.js'
+import { standardId } from '../../src/main/integrations/builtins/standards.js'
 import { groupOfModule } from '../../src/renderer/pages/integrations/standards-model.js'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -20,6 +22,8 @@ const OFFICIAL = OFFICIAL_MODULES.length
 const MONEY = OFFICIAL_MODULES.filter((module) => groupOfModule(module) === 'Money').length
 /** The code the table draws first: the first of the first group by the code's own letters, which the page sorts by. A build with no such code fails the first test. */
 const FIRST_OF_FIRST_GROUP = OFFICIAL_MODULES.filter((module) => groupOfModule(module) === 'Networks').map((module) => ({ code: module.code, title: module.title })).sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0)[0]
+/** The package the build's own table holds that first code's row in: what its Package cell and the link of that cell must name. */
+const EXPECTED_PACKAGE = FIRST_OF_FIRST_GROUP === undefined ? undefined : packagesHolding({ id: standardId(FIRST_OF_FIRST_GROUP.code), name: FIRST_OF_FIRST_GROUP.title })[0]
 const rowOf = (page: Page, code: string): Locator => page.locator('.std-row').filter({ has: page.locator('.std-cd', { hasText: new RegExp(`^${code}$`) }) })
 const codes = async (page: Page): Promise<string[]> => await page.locator('.std-row .std-cd').allTextContents()
 const shownCount = async (page: Page): Promise<string> => (await page.locator('.std-n').textContent()) ?? ''
@@ -41,7 +45,8 @@ it('lists every code the browser defines in its group, and turns each on or off 
     const [group, code, meaning, packageTitle, origin] = (await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)
     expect([group, code, meaning, origin]).toEqual(['Networks', FIRST_OF_FIRST_GROUP?.code, FIRST_OF_FIRST_GROUP?.title, 'Built in'])
     // The package that holds the standard is shown by its own title, and the link of that cell goes to that package's Info page (the third test).
-    expect(packageTitle).not.toBe('')
+    expect(EXPECTED_PACKAGE, 'the build holds that code in a package').toBeDefined()
+    expect(packageTitle, 'the cell names the package the build holds the code in').toBe(EXPECTED_PACKAGE?.title)
     expect(await page.locator('.std-row .web3-mark').count()).toBe(0)
 
     const price = rowOf(page, 'ETH_PRICE_0_1')
@@ -99,11 +104,11 @@ it('opens a standard\'s own page from its code, and its package\'s Info page fro
     const page = await openIntegrations(app, chrome, '/type/standard')
     expect(await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL)).toBe(true)
     await page.locator('.std-pk').first().waitFor()
-    const packageTitle = (await page.locator('.std-pk').first().textContent()) ?? ''
-    expect(packageTitle).not.toBe('')
+    expect(EXPECTED_PACKAGE, 'the build holds the first code in a package').toBeDefined()
+    expect(await page.locator('.std-pk').first().textContent(), 'the cell names the package the build holds the code in').toBe(EXPECTED_PACKAGE?.title)
     await page.locator('.std-pk').first().click()
-    expect(await waitFor(async () => page.url().includes('/integrations/package/'))).toBe(true)
-    expect(await waitFor(async () => (await page.locator('.pwo-htitle').textContent().catch(() => null)) === packageTitle)).toBe(true)
+    expect(await waitFor(async () => page.url().endsWith(`/integrations/package/${EXPECTED_PACKAGE?.name ?? ''}`)), `the link goes to the Info page of ${EXPECTED_PACKAGE?.name ?? ''}`).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.pwo-htitle').textContent().catch(() => null)) === EXPECTED_PACKAGE?.title), 'and that page is the package\'s own').toBe(true)
     const again = await openIntegrations(app, chrome, '/type/standard')
     await again.waitForSelector('.std-row')
     await rowOf(again, 'IPFS_0_1').locator('.std-cd').click()
