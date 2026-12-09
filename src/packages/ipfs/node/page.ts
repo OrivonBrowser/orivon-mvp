@@ -142,7 +142,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   }).then(async (end) => {
     if (!nodeMayStart(end)) return
     await lifecycle.hold()
-    // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's.
+    // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's. So is the earlier choice of opening a port, read now and not at the node's first start: a yes
+    // asks the router for the port whether or not the node has been connected to yet.
+    await openChoice.take()
     stopReporting = reporter.watch()
   })
   window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); void publishing.stop(); void lifecycle.close() })
