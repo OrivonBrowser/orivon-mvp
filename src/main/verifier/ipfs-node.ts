@@ -10,7 +10,7 @@
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
-import { askNodeToListen, nodeReachReported } from '../announce/node-reach-hook.js'
+import { askNodeToListen, nodeReachReported, sayNodeHolds, sayPublishYes } from '../announce/node-reach-hook.js'
 import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { nodesRunThroughTunnel } from './node-route.js'
@@ -38,8 +38,12 @@ let rows: () => readonly IntegrationEntry[] = () => []
 /** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
 let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
 
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean }): void {
+/** Whether the node's integration holds a `tcp.router` grant now, read from the broker once it exists: without one the router's port is no way to be reached. Until it is set the grant is taken as held. */
+let routerHeld: (principal: string) => boolean = () => true
+
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, routerHeld?: (principal: string) => boolean }): void {
   if (options.portHolder !== undefined) portHolder = options.portHolder
+  if (options.routerHeld !== undefined) routerHeld = options.routerHeld
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
   if (options.entries !== undefined) rows = options.entries
@@ -80,12 +84,16 @@ export function ipfsNodeState (): IpfsNodeState {
 
 /**
  * What the announcer is told of the node's way in from the internet. The node's page asks the router itself, under the grant the person made for it, and tells the package how that went
- * (`../announce/node-reach-hook.ts`): the announcer reads a way that exists while the installed node is read from, and the router's answer, the port, how the node was started and
- * whether it was sent back from punching as the page last said them. Before the page has said anything the router is asked of nothing and no port is known.
+ * (`../announce/node-reach-hook.ts`): the announcer reads a way that exists while the installed node is read from and its integration holds the `tcp.router` grant, and the router's answer, the port, how the node
+ * was started and whether it was sent back from punching as the page last said them. Before the page has said anything the router is asked of nothing and no port is known. The person's yes is
+ * told back to the page, which asks the router for the port only after it.
  */
 export const ipfsRouterWay = {
-  opens: (): boolean => readFromNode() && declaredNodeOf(rows(), NODE_CODE) !== undefined,
-  yes: async (): Promise<void> => {},
+  opens: (): boolean => {
+    const node = readFromNode() ? declaredNodeOf(rows(), NODE_CODE) : undefined
+    return node !== undefined && (node.principal === undefined || routerHeld(node.principal))
+  },
+  yes: async (): Promise<void> => { sayPublishYes() },
   reach: {
     mapping: (): MappingState => nodeReachReported()?.mapping ?? { state: 'off' },
     tunnel: nodesRunThroughTunnel,
@@ -103,9 +111,10 @@ export function ipfsPublishRelaySet (): boolean {
   return Object.keys(relayOptions(publishRelay())).length > 0
 }
 
-/** Holds the node running while something is published from it, or releases it (see `LocalNodeSubsystem.hold`). The page runs the node on its own account, so it holds nothing. */
+/** Holds the node running while something is published from it, or releases it (see `LocalNodeSubsystem.hold`). The page runs the node on its own account, so it holds nothing; it is told whether the node holds something it announces. */
 export function holdIpfsNode (on: boolean): void {
   ipfsNode.hold(on)
+  sayNodeHolds(on)
 }
 
 /** The node as what keeps it running for what it publishes needs it: held, started when need be, and told of when it becomes ready. */

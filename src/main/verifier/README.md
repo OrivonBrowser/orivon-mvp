@@ -294,7 +294,7 @@ whose file cannot be read starts the host without it (no key is then made or use
 
 The port the IPFS node publishes through is the node page's: it asks the person's router for it under its `tcp.router` grant and starts the node the way the answer asks, in
 [`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md). What this folder keeps is `ipfsRouterWay` in `ipfs-node.ts`, the way the announcer is told the node can be reached through
-the router while its installed row is read from; the router's answer itself stays with the page until the announce flow runs there.
+the router while its installed row is read from and holds the grant; it also tells the page the yes and what the node holds.
 
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
 only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open

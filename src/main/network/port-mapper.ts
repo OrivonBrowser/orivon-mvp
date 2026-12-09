@@ -6,7 +6,7 @@
 //   - Only an address on the local network is a router: a gateway (and, for UPnP, the control URL its description names) elsewhere is never asked.
 //   - The router's own address must be public. One that is private, or the carrier-grade 100.64.0.0/10, would map a port to nobody.
 //   - The external port must be the one asked for, because the node announces the port it listens on and has no way to announce another.
-//   - The lease is one hour and the library renews it; the mapping is removed when publishing stops and when Orivon quits.
+//   - The lease is one hour and the library renews it; the mapping is removed when the page lets go of the port and when Orivon quits (`../integration-host/host-routers.ts`).
 //   - Nothing subscribes to events from the router.
 
 import { pmpNat, upnpNat } from '@achingbrain/nat-port-mapper'

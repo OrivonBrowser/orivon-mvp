@@ -367,6 +367,7 @@ export function boot (runtime: Runtime): void {
       ipfsLookupService: () => nodeSettings().lookupService(),
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
       ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
+      ipfsRouterHeld: (principal) => ctx.broker?.app.heldSync(principal, 'tcp.router') ?? true,
       settings: shell.settings,
       swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')

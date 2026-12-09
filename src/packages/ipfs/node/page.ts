@@ -39,6 +39,7 @@ import { createOpenPortChoice } from './open-port-choice.js'
 import { createPunchPort } from './punch-port.js'
 import { createPublishPort } from './publish-port.js'
 import { createReporter } from './report.js'
+import { createToldOfPublishing } from './told.js'
 import { OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { portStoreIn } from './publish-port-store.js'
 import { routerMapper } from './router-port.js'
@@ -86,16 +87,19 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       const secret = await startSecretOf(options, host.secrets, cipher)
       // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
       await openChoice.take()
+      await reporter.hear()
       await publishing.settle()
       return await startPageNode({ apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
     }
   })
-  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant at each start of the component and again when the router's answer changes, and the node's
-  // start options that follow from the answer. A start again goes through the lifecycle, which starts the component at the next connection.
+  // The node's way to be reached: a port on the person's router, asked for under the `tcp.router` grant once the person has said yes to publishing or the node holds something it announces (both are
+  // the browser's to say, `told.ts`), and again when the router's answer changes, and the node's start options that follow from the answer. A start again goes through the lifecycle, which starts
+  // the component at the next connection.
+  const told = createToldOfPublishing()
   const publishing = createPublishPort({
     openPort: openChoice.on,
     announcing: () => settings.view().keepAnnounced,
-    held: () => true,
+    held: told.held,
     mapper: routerMapper({ router: host.router, log: (line) => { console.log(line) } }),
     node: { restart: async () => { await lifecycle.whileStopped(async () => {}) }, ensure: async () => {}, recycle: () => { void lifecycle.whileStopped(async () => {}) }, state: () => ({ state: lifecycle.running() ? 'ready' : 'off' }) },
     store: portStoreIn(window.localStorage),
@@ -109,6 +113,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const reporter = createReporter({
     settings,
     publishing,
+    told,
+    portChoice: openChoice,
     post: async (body) => (await fetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).ok,
     values: async () => {
       const answer = await fetch(OFFER_VALUES)

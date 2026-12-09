@@ -27,9 +27,16 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support
 import { activeTabInfo, delay, findViewShowing, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { bytesOf, grantCode, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from '../../../../test/integrations/code-support.js'
+import { seam } from '../../../../test/integrations/channel-support.js'
+import { capabilityGrantId } from '../../../main/integrations/capability-grant-id.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
 
 const CODE = 'IPFS_0_2'
+/** The principal of the IPFS package's node page, which holds the grant to ask the router for a port. */
+const NODE = integrationPrincipal(originOf({ address: IPFS_ADDRESS }), IPFS_NODE_DECLARATION_ID) ?? ''
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
@@ -84,12 +91,16 @@ const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay'
 
 const setSetting = async (key: string, value: unknown): Promise<void> => {
   const setting = NODE_SETTING[key]
-  if (setting === undefined) {
-    // Whether the router opens a port for published sites is still the browser's own setting.
-    await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
-    return
-  }
+  if (setting === undefined) throw new Error(`${key} is not a setting of the node's package`)
   await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
+}
+
+/** The node's `tcp.router` grant, the person's word that the node's page may ask their router for a port: it is taken back and given back on the package's page, as the rows of Integrations do it. */
+let routerGranted = true
+const routerGrant = async (on: boolean): Promise<void> => {
+  if (on === routerGranted) return
+  await seam(app, 'setGrant', NODE, capabilityGrantId('tcp.router'), on)
+  routerGranted = on
 }
 
 async function reading (): Promise<AnnouncingReading> {
@@ -341,7 +352,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   const { site, view } = await newSite('announce-no-way')
   const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no way</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
-  await setSetting('web3.ipfsOpenPort', false)
+  await routerGrant(false)
   try {
     expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
     expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toMatchObject({ ok: true, value: { label: 'no-way', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
@@ -358,7 +369,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
     expect(JSON.stringify(counts)).not.toMatch(/93\.184|12D3Koo/)
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
   }
   expect((await reading()).relaySet).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
@@ -371,7 +382,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
   // The node as it runs until the person says yes: its keys and its puts answer, and nothing announces.
   node.setFeatures(PLAIN_START_FEATURES)
   await setSetting('web3.ipfsPublishRelay', '')
-  await setSetting('web3.ipfsOpenPort', false)
+  await routerGrant(false)
   try {
     const made = await callOnce(site, view, 'keyCreate', ['early'])
     expect(made).toMatchObject({ ok: true, value: { label: 'early', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) } })
@@ -383,7 +394,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
     expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(404)
 
     // With the router's port as a way, the same call asks the check and the yes of an announce, and names the folder.
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
     const named = await callAnswering(site, view, 'namePublish', ['early', cid], 'Publish')
     expect(named.said.title).toBe('Publish this site?')
     expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1 } })
@@ -405,7 +416,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
   } finally {
     node.setFeatures(FEATURES)
     await setSetting('web3.ipfsPublishRelay', RELAY)
-    await setSetting('web3.ipfsOpenPort', true)
+    await routerGrant(true)
   }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

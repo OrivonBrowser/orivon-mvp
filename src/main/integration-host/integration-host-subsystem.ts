@@ -53,6 +53,7 @@ import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
 import { createRouterOfHost } from './host-router.js'
+import { createHostRouters } from './host-routers.js'
 import { createConnectAsker } from '../consent/ask-connect.js'
 import { createConnectPrompt } from '../consent/ask-connect-prompt.js'
 import type { ConnectAskBroker } from '../consent/ask-connect.js'
@@ -106,6 +107,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
   let servers: IntegrationTunnels | undefined
   let instances: RouteInstances | undefined
   let ledgerWatch: (() => void) | undefined
+  // The ports hosts hold on the person's router are let go of before Orivon ends, and waited for.
+  const routers = createHostRouters()
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -218,7 +221,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), log: warn })), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: async (host: string, port: number, abandoned: AbortSignal) => await askConnect(spec.principal, host, port, abandoned) }) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => routers.track(createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), log: warn }))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: async (host: string, port: number, abandoned: AbortSignal) => await askConnect(spec.principal, host, port, abandoned) }) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
@@ -443,6 +446,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
     },
     beforeQuit: async () => {
       ledgerWatch?.()
+      await routers.closeAll()
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()
