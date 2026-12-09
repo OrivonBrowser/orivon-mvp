@@ -8,6 +8,7 @@ import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
 import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
+import type { TypeSpec } from './type-spec.js'
 import { validateModule, type ModuleValidation } from './validate-module.js'
 
 /** What the grant prompt and the integration pages show for one group. */
@@ -50,6 +51,15 @@ export interface ConfirmedCall {
   readonly address: string | undefined
   /** The address is content the calling site keeps, which the browser checks before it asks. */
   readonly scan: boolean
+  /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
+  readonly refusal?: RefusalForm
+}
+
+/** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
+export interface RefusalForm {
+  readonly verdicts: readonly string[]
+  readonly fields: readonly string[]
+  readonly reasons: readonly string[]
 }
 
 export interface RoutingKey {
@@ -213,7 +223,8 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         privacy: group.privacy,
         risk: effectiveRisk(group.risk, group.section),
         address,
-        scan: mark.scan === true && address !== undefined
+        scan: mark.scan === true && address !== undefined,
+        ...refusalIn(found.fn.result)
       }
     },
     meterOf (code, group) {
@@ -253,6 +264,15 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
     if (!result.ok) throw new Error(`module ${String(module.code)} is not valid: ${result.errors.join('; ')}`)
   }
   return registry
+}
+
+/** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */
+function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
+  if (result.kind !== 'object') return {}
+  const verdict = result.fields['verdict'] as TypeSpec | undefined
+  if (verdict?.kind !== 'enum') return {}
+  const reason = result.fields['reason'] as TypeSpec | undefined
+  return { refusal: { verdicts: verdict.values, fields: Object.keys(result.fields), reasons: reason?.kind === 'enum' ? reason.values : [] } }
 }
 
 /** Freezes `value` and everything inside it, so what the registry hands out cannot be edited. */

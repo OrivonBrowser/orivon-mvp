@@ -248,7 +248,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), code, fn, args, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() })
-    if (asked !== undefined) await asked
+    const refusal = asked === undefined ? undefined : await asked
+    // A refusal the function's result says as a verdict ends the call with that value: no provider is asked.
+    if (refusal !== undefined) {
+      if (!registry.checkResult(code, fn, refusal.answer).ok) throw fail('unavailable', wordsFor('unavailable'))
+      return proof === undefined ? refusal.answer : { value: refusal.answer, proven: false }
+    }
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),

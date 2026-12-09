@@ -245,8 +245,11 @@ export interface ConfirmEachCallAsk {
   readonly signal: AbortSignal
 }
 
-/** What the person's answer, and the check before it, leave of the call: it goes on to the providers, it is refused `denied` (a No, a closed question, a check that held it back), or it is refused `unavailable` (the content could not be read to be checked). Never rejects. */
-export type ConfirmVerdict = 'go' | 'declined' | 'unscanned'
+/**
+ * What the person's answer, and the check before it, leave of the call: it goes on to the providers, it is refused `denied` (a No, a closed question, a check that held it back), or it is refused `unavailable` (the content could not be read to be checked).
+ * A function whose result says a refusal as a verdict (`ConfirmedCall.refusal`) gets the refusal as its answer instead: `answer` is the value the call ends with, no provider is asked. Never rejects.
+ */
+export type ConfirmVerdict = 'go' | 'declined' | 'unscanned' | { readonly answer: Readonly<Record<string, unknown>> }
 
 export type AskConfirmEachCall = (ask: ConfirmEachCallAsk) => Promise<ConfirmVerdict>
 

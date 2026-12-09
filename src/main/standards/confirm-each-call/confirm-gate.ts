@@ -5,11 +5,14 @@
 // A yes is kept for the site (the root of the chain: an integration's call made for a site is the site's), the module's group and the address the call names, for the
 // run of the browser and until a Delete of the site retires its partitions; a call that names no address is asked every time. Only a yes is kept: a Not now, a closed
 // sheet and a check that held the content back leave the next call free to ask. A site that asks twice at once for the same address is asked once.
+import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { YesBook, YesNetwork } from '../../announce/yes-book.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
+import type { ConfirmedCall } from '../../../standards/registry.js'
 import type { AskConfirmEachCall, ConfirmEachCallAsk, ConfirmVerdict } from '../router-types.js'
 import { ALLOW, NOT_NOW, confirmSheet, type Asker } from './confirm-sheet.js'
+import { refusalAnswer, type Refused } from './refusal-answer.js'
 
 export interface ConfirmGateDeps {
   /** The book the yes answers are kept in, which a Delete of a site and a clear of cached data empty. */
@@ -24,16 +27,27 @@ export interface ConfirmGateDeps {
   readonly integrationNamed?: (principal: string) => string | undefined
   /** How many times a partition of `caller` has been retired, as a Delete of the site does: a yes given before that is asked for again. Zero without it. */
   readonly retirementsOf?: (caller: string) => number
+  /** Whether the person's mode answers the sheet for the AI agent the call serves (Auto does), so it is not asked and nothing is kept of the answer: the same sheet asks again in Manual. Asked only where the sheet would be drawn. */
+  readonly answeredByMode?: AnsweredByMode
   /** Where a fixed line about how a call ended goes (Rule 19): the standard's code and group and the word, never a site or an address. */
   readonly say?: (line: string) => void
 }
 
 /** How a call that was put to the person ended, in the closed words the log says. */
-type Ending = 'remembered' | 'allowed' | 'declined' | 'held-back' | 'unscanned'
+type Ending = 'remembered' | 'allowed' | 'by-mode' | 'declined' | 'held-back' | 'unscanned'
 
 export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
   const asking = new Map<string, Promise<ConfirmVerdict>>()
   const retired = (site: string): number => deps.retirementsOf?.(site) ?? 0
+
+  /** The verdict of a call that was not let through: the refusal as the function's result says it when it can, else the plain refusal. */
+  function refusedWith (confirmed: ConfirmedCall, refused: Refused, plain: 'declined' | 'unscanned'): ConfirmVerdict {
+    const answer = refusalAnswer(confirmed, refused)
+    return answer === undefined ? plain : { answer }
+  }
+
+  /** Whether the person's mode answers the sheet for an AI agent the call serves: the caller, or the party the chain serves. */
+  const answeredBy = (request: ConfirmEachCallAsk): boolean => [request.caller, request.onBehalfOf].some((party) => party !== undefined && deps.answeredByMode?.(party, 'confirmed-call') === true)
 
   async function decide (request: ConfirmEachCallAsk, site: string, keyed: { readonly address: string, readonly network: YesNetwork } | undefined): Promise<readonly [ConfirmVerdict, Ending]> {
     const { confirmed, sender, signal } = request
@@ -44,15 +58,17 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
       try {
         verdict = await deps.check(site, confirmed.address, { sender, origin, signal })
       } catch {
-        return ['unscanned', 'unscanned']
+        verdict = { ok: false, answer: 'unscanned', reason: 'unavailable' }
       }
-      if (!verdict.ok) return verdict.answer === 'unscanned' ? ['unscanned', 'unscanned'] : ['declined', 'held-back']
+      if (!verdict.ok) return [refusedWith(confirmed, { by: 'check', verdict }, verdict.answer === 'unscanned' ? 'unscanned' : 'declined'), verdict.answer === 'unscanned' ? 'unscanned' : 'held-back']
     }
     if (signal.aborted) return ['declined', 'declined']
+    // The mode's answer is for this call alone, as an unchecked "remember" would be: nothing goes in the book.
+    if (answeredBy(request)) return ['go', 'by-mode']
     const named = origin === undefined ? deps.integrationNamed?.(request.caller) : undefined
     const asker: Asker = origin !== undefined ? { origin } : named === undefined ? {} : { integration: named }
     const reply = await deps.ask(sender, confirmSheet(confirmed, asker), signal).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
-    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return ['declined', 'declined']
+    if (signal.aborted || reply.clicked !== true || reply.response !== ALLOW) return [signal.aborted ? 'declined' : refusedWith(confirmed, { by: 'person' }, 'declined'), 'declined']
     if (keyed !== undefined) deps.yes.remember(site, keyed.address, retired(site), keyed.network)
     return ['go', 'allowed']
   }

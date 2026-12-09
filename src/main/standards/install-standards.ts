@@ -196,8 +196,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
-  // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes.
-  installConfirmEachCall(ctx, standards, { yes: announcer.yes, retirementsOf })
+  // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes, or the person's Auto mode says it for an AI agent.
+  installConfirmEachCall(ctx, standards, { yes: announcer.yes, answeredByMode, retirementsOf })
   // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
   if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 

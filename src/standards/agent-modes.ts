@@ -33,9 +33,9 @@ export const staysHere = (effect: string): boolean => STAYS_HERE.includes(effect
 /**
  * The questions the browser asks about a call an AI agent makes, none of them the agent floor's own, that Auto answers in the person's place, each with the
  * fixed word the report counts it by: a read of a website, the two publish sheets, the sheet that points a Swarm feed at something not uploaded here, and the
- * check before publishing when it found something (Auto answers it by handing the findings back to the agent and publishing nothing).
+ * check before publishing when it found something (Auto answers it by handing the findings back to the agent and publishing nothing), and the sheet the browser puts before a call of a function its standard marks `confirmEachCall`.
  */
-export const AUTO_ANSWERS = ['website-read', 'ipfs-publish', 'swarm-publish', 'swarm-feed', 'scan-to-agent'] as const
+export const AUTO_ANSWERS = ['website-read', 'ipfs-publish', 'swarm-publish', 'swarm-feed', 'scan-to-agent', 'confirmed-call'] as const
 
 export type AutoAnswer = typeof AUTO_ANSWERS[number]
 
