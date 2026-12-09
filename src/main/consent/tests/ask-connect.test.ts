@@ -19,9 +19,10 @@ function rig (options: { manifest?: Manifest | 'none', held?: readonly Pattern[]
   const state = { held: 'held' in options ? options.held : DECLARED, manifest: options.manifest ?? manifestOf({ connect: DECLARED, askConnect: true }) }
   const answers = [...(options.answers ?? [true])]
   const granted: Array<{ readonly capability: string, readonly patterns: readonly Pattern[] }> = []
+  const reads = { manifests: 0 }
   const broker: ConnectAskBroker = {
     app: {
-      manifest: async () => { if (state.manifest === 'none') throw new Error('no manifest'); return state.manifest },
+      manifest: async () => { reads.manifests += 1; if (state.manifest === 'none') throw new Error('no manifest'); return state.manifest },
       grants: async () => state.held === undefined ? [] : [{ id: 'g1', origin: PRINCIPAL, capability: 'tcp.connect', patterns: state.held, grantedAt: 1 } as Grant]
     },
     grant: async (_principal, capability, patterns) => {
@@ -32,7 +33,7 @@ function rig (options: { manifest?: Manifest | 'none', held?: readonly Pattern[]
   }
   const consent = vi.fn<ConnectConsent>(async () => answers.shift() ?? false)
   const asker = createConnectAsker({ broker, consent })
-  return { asker, consent, granted, state }
+  return { asker, consent, granted, state, reads }
 }
 
 describe('an address the integration holds nothing for', () => {
@@ -179,5 +180,45 @@ describe('what the person saw is what is granted', () => {
     const gone = AbortSignal.abort()
     expect(await asker(PRINCIPAL, '192.168.1.5', 1633, gone)).toBe(false)
     expect(consent).not.toHaveBeenCalled()
+  })
+})
+
+describe('the asker of one host', () => {
+  it('reads the manifest once for all its connects, whether or not the declaration asks', async () => {
+    const quiet = rig({ manifest: manifestOf({ connect: DECLARED }) })
+    const quietHost = quiet.asker.forHost(PRINCIPAL)
+    for (let index = 0; index < 5; index += 1) expect(await quietHost('192.168.1.5', 1633)).toBe(false)
+    expect(quiet.reads.manifests).toBe(1)
+    expect(quiet.consent).not.toHaveBeenCalled()
+
+    const asking = rig({ answers: [false] })
+    const askingHost = asking.asker.forHost(PRINCIPAL)
+    await Promise.all(Array.from({ length: 5 }, async () => await askingHost('8.8.8.8', 4001)))
+    expect(asking.reads.manifests).toBe(1)
+  })
+
+  it('reads what the integration holds at each connect, so an address a yes added is covered at the next', async () => {
+    const { asker, consent, reads } = rig()
+    const host = asker.forHost(PRINCIPAL)
+    expect(await host('192.168.1.5', 1633)).toBe(true)
+    expect(await host('192.168.1.5', 1633)).toBe(false)
+    expect(consent).toHaveBeenCalledTimes(1)
+    // The first connect read the manifest for its decision and the question read it again, before and after it: the host's own decision is made once.
+    expect(reads.manifests).toBe(3)
+  })
+
+  it('reads a manifest that could not be read again at the next connect', async () => {
+    const { asker, consent, state, reads } = rig({ manifest: 'none' })
+    const host = asker.forHost(PRINCIPAL)
+    expect(await host('192.168.1.5', 1633)).toBe(false)
+    state.manifest = manifestOf({ connect: DECLARED, askConnect: true })
+    expect(await host('192.168.1.5', 1633)).toBe(true)
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(reads.manifests).toBe(4)
+  })
+
+  it('answers as the shared asker does for what a host of another integration holds', async () => {
+    const { asker } = rig({ held: undefined })
+    expect(await asker.forHost(PRINCIPAL)('192.168.1.5', 1633)).toBe(false)
   })
 })

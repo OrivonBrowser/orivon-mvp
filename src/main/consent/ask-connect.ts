@@ -23,6 +23,12 @@ export type ConnectAskBroker = Pick<Broker, 'grant'> & { readonly app: Pick<Brok
 /** Puts the question for `pattern` to the person, for the integration `principal`; resolves what they answered. Withdrawn when `abandoned` aborts. */
 export type ConnectConsent = (principal: Principal, pattern: Pattern, abandoned?: AbortSignal) => Promise<ConsentAnswer>
 
+/** What a principal's declaration lets it be asked about, and what it holds. */
+interface Standing {
+  readonly declared: readonly Pattern[]
+  readonly held: readonly Pattern[]
+}
+
 export interface ConnectAskerDeps {
   readonly broker: ConnectAskBroker
   readonly consent: ConnectConsent
@@ -36,7 +42,14 @@ export interface ConnectAskerDeps {
  * of this one had), and false in every other case: nothing was to be asked, or the answer was no, or none. Never rejects. The connect is decided by the broker afterwards as
  * always, so neither answer is a promise about it.
  */
-export type ConnectAsker = (principal: Principal, host: string, port: number, abandoned?: AbortSignal) => Promise<boolean>
+export interface ConnectAsker {
+  (principal: Principal, host: string, port: number, abandoned?: AbortSignal): Promise<boolean>
+  /**
+   * The asker of one host of `principal`: what the declaration says of asking at all is read once, at the host's first connect, so the host's other connections
+   * (an IPFS node opens hundreds) read no manifest; what the integration holds is read at each, as it moves with every yes. A manifest that could not be read is read again at the next.
+   */
+  readonly forHost: (principal: Principal) => (host: string, port: number, abandoned?: AbortSignal) => Promise<boolean>
+}
 
 export function createConnectAsker ({ broker, consent, turns = new Map(), log }: ConnectAskerDeps): ConnectAsker {
   const refused = new Map<Principal, Set<Pattern>>()
@@ -46,14 +59,25 @@ export function createConnectAsker ({ broker, consent, turns = new Map(), log }:
   const heldFor = async (principal: Principal): Promise<readonly Pattern[] | undefined> =>
     (await broker.app.grants(principal)).find((grant) => grant.capability === 'tcp.connect')?.patterns
 
-  /** The principal's manifest and what it holds, when it may be asked at all. */
-  async function standing (principal: Principal): Promise<{ readonly declared: readonly Pattern[], readonly held: readonly Pattern[] } | undefined> {
+  /** What the principal's declaration lets it be asked about: the patterns it declares, or none when it may not be asked at all; undefined when its manifest could not be read. */
+  async function declaredBy (principal: Principal): Promise<{ readonly patterns: readonly Pattern[] | undefined } | undefined> {
     // A principal the broker holds no manifest for (a site's own integration run on the fly, a host an install is testing) is not one that asks: not an error.
     const manifest = await broker.app.manifest(principal).catch(() => undefined)
-    if (manifest === undefined || !mayAskConnect(manifest)) return undefined
+    if (manifest === undefined) return undefined
+    return { patterns: mayAskConnect(manifest) ? manifest.capabilities.net?.tcp?.connect ?? [] : undefined }
+  }
+
+  /** What the principal holds beside what its declaration lets it be asked about, when it may be asked at all. */
+  async function holding (principal: Principal, declared: readonly Pattern[] | undefined): Promise<Standing | undefined> {
+    if (declared === undefined) return undefined
     const held = await heldFor(principal)
     // No grant is no ask: a person who switched the kind off is not asked to switch one address back on.
-    return held === undefined ? undefined : { declared: manifest.capabilities.net?.tcp?.connect ?? [], held }
+    return held === undefined ? undefined : { declared, held }
+  }
+
+  /** The principal's manifest and what it holds, when it may be asked at all. */
+  async function standing (principal: Principal): Promise<Standing | undefined> {
+    return await holding(principal, (await declaredBy(principal))?.patterns)
   }
 
   async function answer (principal: Principal, host: string, port: number, pattern: Pattern, abandoned: AbortSignal | undefined): Promise<boolean> {
@@ -82,9 +106,10 @@ export function createConnectAsker ({ broker, consent, turns = new Map(), log }:
     return true
   }
 
-  return async (principal, host, port, abandoned) => {
+  /** The order of things for one connect; `standingFirst` reads where the principal stands before any question. */
+  async function ask (principal: Principal, host: string, port: number, abandoned: AbortSignal | undefined, standingFirst: () => Promise<Standing | undefined>): Promise<boolean> {
     try {
-      const first = await standing(principal)
+      const first = await standingFirst()
       if (first === undefined) return false
       const pattern = askedConnectPattern(first.held, host, port)
       if (pattern === null) return false
@@ -110,4 +135,17 @@ export function createConnectAsker ({ broker, consent, turns = new Map(), log }:
       return false
     }
   }
+
+  const forHost = (principal: Principal): ReturnType<ConnectAsker['forHost']> => {
+    let declaring: ReturnType<typeof declaredBy> | undefined
+    /** What the declaration says, read once at the host's first connect; a manifest that could not be read is read again at the next. */
+    const declared = async (): Promise<readonly Pattern[] | undefined> => {
+      declaring ??= declaredBy(principal)
+      const read = await declaring
+      if (read === undefined) declaring = undefined
+      return read?.patterns
+    }
+    return async (host, port, abandoned) => await ask(principal, host, port, abandoned, async () => await holding(principal, await declared()))
+  }
+  return Object.assign(async (principal: Principal, host: string, port: number, abandoned?: AbortSignal) => await ask(principal, host, port, abandoned, async () => await standing(principal)), { forHost })
 }
