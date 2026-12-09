@@ -106,6 +106,7 @@ function depthOf (value: unknown): number {
 
 /** The parts a report can lose, in the order they go when the block is over its size: the least useful first. The chosen `problem` is not among them. */
 const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
+  (d) => ({ ...d, packages: {} }),
   (d) => ({ ...d, startup: { ...d.startup, hooks: [] } }),
   (d) => ({ ...d, recentCrashes: [] }),
   (d) => ({ ...d, processes: [] }),
@@ -120,7 +121,6 @@ const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, networks: [] }),
   (d) => ({ ...d, publishScan: { ...d.publishScan, files: 0, bytes: 0, notScanned: {}, findings: {}, answers: {} } }),
   (d) => ({ ...d, publishing: { ...d.publishing, withdrawals: {}, keys: {}, names: {}, lists: {}, puts: {}, sheet: {}, delete: {}, pinning: { ...d.publishing.pinning, releases: {}, checks: {}, setups: {} } } }),
-  (d) => ({ ...d, packages: {} }),
   (d) => ({ ...d, problems: [] })
 ]
 

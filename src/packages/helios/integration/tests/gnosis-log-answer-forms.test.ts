@@ -57,7 +57,7 @@ describe('a page\'s log query on GNOSIS_NET_0_1', () => {
     const { error } = await call('getLogs', { fromBlock: '0x10', toBlock: `0x${'f'.repeat(70)}`, address: ADDRESS })
     expect(error).toBeDefined()
     expect(error?.message ?? '').not.toContain(ADDRESS)
-    expect(noted.every(([chain, outcome]) => chain === 'gnosis' && outcome !== 'answered')).toBe(true)
+    expect(noted).toEqual([['gnosis', 'failed']])
   })
 
   it('is counted as failed, and still fails the read, when the client cannot answer', async () => {
