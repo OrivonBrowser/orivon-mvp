@@ -30,9 +30,13 @@ describe('the page telling its package how a read of logs ended', () => {
     try {
       let aborted = false
       let done = false
-      const ended = logReadReporter(async (_url, init) => await new Promise<never>((_resolve, reject) => {
+      const report = logReadReporter(async (_url, init) => await new Promise<never>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')) })
-      }))('ethereum', 'answered').then(() => { done = true })
+      }))
+      const ended = (async () => {
+        await report('ethereum', 'answered')
+        done = true
+      })()
       await vi.advanceTimersByTimeAsync(REPORT_WAIT_MS - 1)
       expect([aborted, done]).toEqual([false, false])
       await vi.advanceTimersByTimeAsync(1)
