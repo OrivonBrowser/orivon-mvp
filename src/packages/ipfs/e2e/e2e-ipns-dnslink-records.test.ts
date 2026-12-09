@@ -5,7 +5,7 @@
 // change nothing about the load. Driven through the test seam: a gateway fixture for the blocks and a DNS-over-HTTPS responder
 // (dnslink-doh-support.ts) for the TXT answers, so nothing leaves the machine.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipns-dnslink-records.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-ipns-dnslink-records.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { randomBytes } from 'node:crypto'
@@ -13,13 +13,13 @@ import { generateKeyPair } from '@libp2p/crypto/keys'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
-import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { shortDnslinkValue } from '../../src/protocols/resolution/pointer-text.js'
-import { MOUNT_TIMEOUT_MS } from '../../src/protocols/verifier-host/serve/sites.js'
-import { startDohResponder } from './dnslink-doh-support.js'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
+import { shortDnslinkValue } from '../../../protocols/resolution/pointer-text.js'
+import { MOUNT_TIMEOUT_MS } from '../../../protocols/verifier-host/serve/sites.js'
+import { startDohResponder } from '../../../../test/web3/dnslink-doh-support.js'
 
 const LOAD_TIMEOUT_MS = MOUNT_TIMEOUT_MS + 15_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 2 + 6 * LOAD_TIMEOUT_MS
