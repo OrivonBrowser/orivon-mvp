@@ -14,7 +14,7 @@ export type RouteSource = () => Promise<RouteProvider>
 const DIAL_DEADLINE_MS = 60_000
 /** A TLS handshake to a DNS-over-HTTPS endpoint through the tunnel. */
 const HANDSHAKE_MS = 40_000
-/** A DNS-over-HTTPS query through a mixnet: a TLS handshake takes several round trips of about a second each. */
+/** A DNS-over-HTTPS query through a tunnel that is slow to answer: a TLS handshake takes several round trips of about a second each. */
 export const ROUTED_QUERY_TIMEOUT_MS = 40_000
 
 /**
