@@ -77,3 +77,12 @@ export async function answerOne (app: ElectronApplication, principal: string, an
 export async function answerMany (app: ElectronApplication, principal: string, answers: readonly string[]): Promise<void> {
   await seam(app, 'call', principal, 'accountEthereum', { answers })
 }
+
+/** Plays the device of the Account for the request it is asked next, after the `since` it had been asked before: waits for it, signs it as the device would and answers. Returns the request. */
+export async function deviceSignsOne (app: ElectronApplication, principal: string, since: number): Promise<AskedToSign> {
+  const seen = await waitFor(async () => (await askedOne(app, principal)).length > since, 30_000)
+  const asked = (await askedOne(app, principal))[since]
+  if (!seen || asked === undefined) throw new Error('the Account was never asked for a signature')
+  await answerOne(app, principal, deviceSigns(asked))
+  return asked
+}

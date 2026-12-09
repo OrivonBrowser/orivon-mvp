@@ -7,6 +7,8 @@ import type { ConfirmText } from '../support/confirm-support.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { openSite, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import { allowWithAccount } from './third-party-account-support.js'
+import { answerMany, askedMany, deviceSigns, waitAskedMany } from './third-party-account-series-support.js'
 
 export { WALLET_ADDRESS } from './ethfs-support.js'
 
@@ -35,9 +37,12 @@ export interface Step {
 export const transfer = (extra: Partial<Step> = {}): Step => ({ to: PAYEE, value: '0x16345785d8a0000', gas: 21_000, ...extra })
 export const deposit = (extra: Partial<Step> = {}): Step => ({ to: CONTRACT, data: { $hex: DEPOSIT.slice(2) }, gas: 100_000, ...extra })
 
-/** A fresh site holding the `series` group, on a loopback origin of its own. The caller closes `server` when the spec ends. */
-export async function seriesSite (app: ElectronApplication, chrome: Page, id: string): Promise<SeriesSite> {
-  const opened = await openSite(app, chrome, id, [{ code: CODE, groups: GROUPS }])
+/**
+ * A fresh site on a loopback origin of its own. The caller closes `server` when the spec ends. It holds the `series` group as an Allow gave it; a site for an installed Account (`asked`) holds nothing,
+ * so its first call draws the question that names the Account which answers (`sendSeries` answers it).
+ */
+export async function seriesSite (app: ElectronApplication, chrome: Page, id: string, asked = false): Promise<SeriesSite> {
+  const opened = await openSite(app, chrome, id, asked ? [] : [{ code: CODE, groups: GROUPS }])
   return { server: opened.site, view: opened.view }
 }
 
@@ -58,12 +63,27 @@ export interface Sent {
   readonly sheet: ConfirmText
 }
 
-/** Asks for a series on the site's tab, reads its one sheet, presses Send all and returns what the page was answered. */
-export async function sendSeries (app: ElectronApplication, site: SeriesSite, steps: readonly Step[], extra: Record<string, unknown> = {}): Promise<Sent> {
+/** The installed Account that signs a series in one call and holds no key (`principal`): the spec plays its device, which signs each request of the call it is asked. */
+export interface SeriesDevice {
+  readonly principal: string
+}
+
+/**
+ * Asks for a series on the site's tab, reads its one sheet, presses Send all and returns what the page was answered. With a `device`, the Account of the site is an installed one that holds no key: the
+ * question the site's first call draws is answered with that Account, and after Send all the spec waits for the one call that asks it to sign the series and gives it the signatures its device would.
+ */
+export async function sendSeries (app: ElectronApplication, site: SeriesSite, steps: readonly Step[], extra: Record<string, unknown> = {}, device?: SeriesDevice): Promise<Sent> {
+  const calls = device === undefined ? 0 : (await askedMany(app, device.principal)).length
   const pending = call(site, 'sendSeries', [{ chainId: 1, steps, ...extra }])
+  if (device !== undefined) await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   await pressConfirm(sheet)
+  if (device !== undefined) {
+    const requests = await waitAskedMany(app, device.principal, calls + 1)
+    expect(requests, 'the Account is asked once for every step of the series').toHaveLength(steps.length)
+    await answerMany(app, device.principal, requests.map(deviceSigns))
+  }
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   const answered = await pending
   if (!answered.ok) throw new Error(`sendSeries was refused: ${answered.code}`)

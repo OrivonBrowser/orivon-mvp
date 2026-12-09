@@ -8,8 +8,8 @@ import type { Route, RouteProvider } from '../../broker/route/provider.js'
 import { routeAnswered } from '../../broker/route/socks5.js'
 import { fail } from '../../broker/errors.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
-import { createNodeLookup } from '../../protocols/local-node/node-dns.js'
-import { ROUTED_QUERY_TIMEOUT_MS, routedFetch } from '../../protocols/local-node/node-route.js'
+import { createNodeLookup } from './node-dns.js'
+import { ROUTED_QUERY_TIMEOUT_MS, routedFetch } from './node-route.js'
 import type { TunnelKind } from './route-state.js'
 
 export const REFUSING_PROVIDER: RouteProvider = {

@@ -8,7 +8,6 @@ import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
-import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
 import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/build/bundles/builtin-agent-bundle.js'
 import { embedBundle } from './scripts/build/bundles/embed-bundle-plugin.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
@@ -159,44 +158,6 @@ export function pageBufferPackage (): Plugin {
   }
 }
 
-/** The name the verifier host's entry gives the code of its chunk check thread, which the main build replaces with that code as a string. */
-export const CHUNK_CHECK_WORKER_PLACEHOLDER = '__ORIVON_CHUNK_CHECK_WORKER__'
-const VERIFIER_HOST_ENTRY = normalizePath(resolve(root, 'src/protocols/verifier-host/entry.ts'))
-
-/**
- * Inlines the chunk check thread's code into the verifier host's entry, which starts the thread from the string: a file beside
- * the host could not be read by a thread from inside app.asar. Fails the build rather than ship the placeholder, or a host
- * entry it never saw: a host without the thread checks every chunk in its own thread and says so only in its log.
- */
-export function chunkCheckWorker (): Plugin {
-  let code: Promise<string> | undefined
-  let inlined = false
-  return {
-    name: 'orivon:chunk-check-worker',
-    enforce: 'post',
-    buildStart () {
-      // Built again on each build, so a watched rebuild never pairs a new host with the thread of an older one.
-      code = undefined
-      inlined = false
-      this.addWatchFile(resolve(root, CHUNK_CHECK_WORKER_SOURCE))
-    },
-    async transform (source, id) {
-      if (normalizePath(id.split('?')[0] ?? id) !== VERIFIER_HOST_ENTRY) return null
-      const uses = source.split(CHUNK_CHECK_WORKER_PLACEHOLDER).length - 1
-      if (uses !== 1) throw new Error(`${VERIFIER_HOST_ENTRY} must name ${CHUNK_CHECK_WORKER_PLACEHOLDER} exactly once, not ${String(uses)} times`)
-      code ??= chunkCheckWorkerCode(root)
-      const worker = JSON.stringify(await code)
-      inlined = true
-      return { code: source.replace(CHUNK_CHECK_WORKER_PLACEHOLDER, () => worker), map: null }
-    },
-    generateBundle (_options, bundle) {
-      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk')
-      if (chunks.some((chunk) => chunk.code.includes(CHUNK_CHECK_WORKER_PLACEHOLDER))) throw new Error(`${CHUNK_CHECK_WORKER_PLACEHOLDER} is left in the build`)
-      if (!inlined && chunks.some((chunk) => chunk.isEntry && chunk.name === 'verifier-host')) throw new Error(`the verifier host was built without its chunk check thread: ${VERIFIER_HOST_ENTRY} was never transformed`)
-    }
-  }
-}
-
 /** The built-in integration whose files the main build embeds, in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
 function builtinBundles (): Plugin[] {
   return [
@@ -232,7 +193,7 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [shimTypeScript(), chunkCheckWorker(), licenceNotices(root), ...builtinBundles()],
+    plugins: [shimTypeScript(), licenceNotices(root), ...builtinBundles()],
     esbuild: shimEsbuild,
     // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
     // declares to the real vendored files, for BUNDLING only -- tsc never
