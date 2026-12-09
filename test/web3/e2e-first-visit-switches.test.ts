@@ -6,12 +6,12 @@ import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { FIRST_PROMPT_LINE } from '../../src/main/consent/first-prompt-note.js'
 import { pageAt, savedGrants, watchPages, withDeclaredTree } from './first-visit-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
 /** The names the three sites are published under, and the origin each one's page runs at. */
 const PARTIAL = 'visit-partial.eth'
@@ -86,7 +86,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       const afterSwitch = JSON.stringify(await readSwitches(shownAgain))
       check(`the switch turned on is still on after the question is shown again (${afterSwitch})`, afterSwitch === JSON.stringify([{ capability: 'fs', on: false }, { capability: 'id', on: true }]) || afterSwitch === JSON.stringify([{ capability: 'id', on: true }, { capability: 'fs', on: false }]))
       await answerQuestion(running, 'Close')
-      const entered = await waitForTab(chrome, { address: shownOnIpfs(`${partialOrigin}/`), title: 'Partial app' }, 60_000)
+      const entered = await waitForTab(chrome, { address: shownOnRig(`${partialOrigin}/`), title: 'Partial app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check(`it holds only what was switched on (${JSON.stringify(savedGrants(userData, partialOrigin))})`, await waitFor(() => JSON.stringify(savedGrants(userData, partialOrigin)) === '["id"]', 20_000))
       check('the key wears the dot', await waitFor(dotShown, 20_000))
@@ -102,7 +102,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       await clickAddressBarRetrying(chrome, `${noneOrigin}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Close')
-      const plain = await waitForTab(chrome, { address: shownOnIpfs(`${noneOrigin}/`), title: 'None app' }, 60_000)
+      const plain = await waitForTab(chrome, { address: shownOnRig(`${noneOrigin}/`), title: 'None app' }, 60_000)
       check(`the refused site opened (${JSON.stringify(plain.info)})`, plain.ok)
       let facts = null as Awaited<ReturnType<typeof pageAt>>
       await waitFor(async () => { facts = await pageAt(running, `${noneOrigin}/`); return facts?.ran === 'ran' }, 20_000)
@@ -119,7 +119,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       check(`the second question does not carry the line (${JSON.stringify(second.detail)})`, !second.detail.includes(FIRST_PROMPT_LINE) && second.detail.startsWith('Claims to be'))
       check(`its buttons are the same (${JSON.stringify(second.buttons)})`, JSON.stringify(second.buttons) === JSON.stringify(asked.buttons))
       await answerQuestion(running, 'Grant all')
-      const entering = await waitForTab(chrome, { address: shownOnIpfs(`${noneOrigin}/`), title: 'None app' }, 60_000)
+      const entering = await waitForTab(chrome, { address: shownOnRig(`${noneOrigin}/`), title: 'None app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(entering.info)})`, entering.ok)
       check(`it holds everything it asked for (${JSON.stringify(savedGrants(userData, noneOrigin))})`, await waitFor(() => JSON.stringify([...savedGrants(userData, noneOrigin)].sort()) === '["fs","id"]', 20_000))
       check('the dot is gone', await waitFor(async () => !(await dotShown()), 20_000))
@@ -138,7 +138,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       await waitQuestion(running, 60_000)
       check('Review permissions asks the question again', true)
       await answerQuestion(running, 'Grant all')
-      const laterEntered = await waitForTab(chrome, { address: shownOnIpfs(`${laterOrigin}/`), title: 'Later app' }, 60_000)
+      const laterEntered = await waitForTab(chrome, { address: shownOnRig(`${laterOrigin}/`), title: 'Later app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(laterEntered.info)})`, laterEntered.ok)
       check('the dot is gone', await waitFor(async () => !(await dotShown()), 20_000))
 

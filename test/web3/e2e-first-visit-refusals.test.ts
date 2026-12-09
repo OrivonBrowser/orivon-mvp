@@ -7,11 +7,11 @@ import { afterAll, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pageLog, pinPath, pressSheet, savedGrants, sheetGone, waitSheet, watchPages, withDeclaredTree } from './first-visit-support.js'
-import { failReadsOfFile, launchPhase, startRig } from './app-update-support.js'
+import { failReadsOfFile, launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
 /** The names the three sites are published under, and the origin each one's page runs at. */
 const SCRIPT = 'visit-script.eth'
@@ -103,7 +103,7 @@ it('[app:first-visit-blocks-a-file-that-differs-from-the-declaration] [app:first
       check(`the page was never entered as the app (${JSON.stringify(plainFacts)})`, plainFacts !== null && !plainFacts.hasProcess)
       failReadsOfFile(rig, 'flaky', '.well-known/orivon-ddoc.json', 502, 0)
       await pressSheet(retry.page, 'Try again')
-      const entered = await waitForTab(chrome, { address: shownOnIpfs(`${flakyOrigin}/`), title: 'Flaky app' }, 90_000)
+      const entered = await waitForTab(chrome, { address: shownOnRig(`${flakyOrigin}/`), title: 'Flaky app' }, 90_000)
       check(`Try again entered the app (${JSON.stringify(entered.info)})`, entered.ok)
       let facts = null as PageFacts | null
       await waitFor(async () => { facts = await pageAt(running, `${flakyOrigin}/`); return facts?.ran === 'ran' && facts.hasProcess }, 30_000)

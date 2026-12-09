@@ -13,7 +13,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
 import { ABSENCE_SETTLE_MS, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { NAME_A } from '../integrations/protocol-support.js'
+import { NAME_A, SITE_A } from '../integrations/protocol-support.js'
 import { withFixtureProtocol } from '../integrations/protocol-load-support.js'
 
 /** How long the protocol takes over `slow`: four blocks, so a block's line and its share of the bar stand for 6 s each. */
@@ -41,10 +41,9 @@ it('covers the tab with the loading screen while a protocol mounts a name, and t
       const reported = await waitFor(async () => /^Reading block [1-4] of 4$/.test(await detail()), 20_000)
       const stages = await ruler()
       check(`the ruler reads Name done, Content current and Page pending while the row mounts the name (${JSON.stringify(stages)})`, JSON.stringify(stages) === JSON.stringify(['Name done', 'Content current', 'Page pending']))
-      check(`the current step names the row that mounts the name and says what it does (${JSON.stringify({ by: await by(), detail: await detail() })})`, reported && (await by()).includes(NAME_A))
-      const current = stages.find((stage) => stage.endsWith(' current'))?.replace(/ current$/, '') ?? ''
+      check(`the current step names the row that mounts the name and says what it does (${JSON.stringify({ by: await by(), detail: await detail() })})`, reported && (await by()) === `${NAME_A} from ${SITE_A}`)
       const stepAria = await screen.locator('.loading-screen-announce').textContent()
-      check(`the live region names the stage and the step (${JSON.stringify(stepAria)})`, current !== '' && (stepAria ?? '').startsWith(`${current}: `) && (stepAria ?? '').includes(NAME_A))
+      check(`the live region names the stage and the step (${JSON.stringify(stepAria)})`, (stepAria ?? '').startsWith(`Content: ${NAME_A} from ${SITE_A},`))
 
       // Its time moves while the row works, its bar fills as far as the row says it has got (a block of four is a quarter), and the sentence a screen reader is told does not move.
       const reading = async (): Promise<{ elapsed: string, width: number, mode: string, line: string }> => await screen.evaluate(() => ({

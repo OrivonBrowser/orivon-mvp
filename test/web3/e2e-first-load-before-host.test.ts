@@ -4,8 +4,8 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
 // Well under the gate's 10 s bound less a slow host start (~3 s): longer, and a slow machine releases the request before the host listens.
 const START_DELAY_MS = 4_000
@@ -36,7 +36,7 @@ it('loads an address typed before the verifier host listens', async () => {
       await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
       let loaded = false
       await waitFor(async () => {
-        loaded = (await waitForTab(chrome, { address: shownOnIpfs(`${ORIGIN}/`), title: 'first load fixture' })).ok
+        loaded = (await waitForTab(chrome, { address: shownOnRig(`${ORIGIN}/`), title: 'first load fixture' })).ok
         return loaded
       }, START_DELAY_MS + 30_000)
       check('the page loaded rather than landing on the connection-refused page', loaded)

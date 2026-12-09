@@ -11,7 +11,7 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { partitionFor } from '../../src/broker/grants/origin-hash.js'
-import { launchPhase, profileOf, startRig } from './app-update-support.js'
+import { launchPhase, profileOf, shownOnRig, startRig } from './app-update-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pageLog, pageValue, pinPath, pressSheet, savedGrants, sessionHolds, sheetGone, waitSheet, watchPages, withDeclaredTree } from './first-visit-support.js'
 
@@ -53,7 +53,7 @@ it('[app:first-visit-pins-in-the-background] pins the whole app once it is cache
       await clickAddressBarRetrying(chrome, NAMES.good)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
-      const entered = await waitForTab(chrome, { title: 'Pinned app' }, 60_000)
+      const entered = await waitForTab(chrome, { address: shownOnRig(`${goodOrigin}/`), title: 'Pinned app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check('it is pinned in the background', await waitFor(() => existsSync(pinPath(userData, goodOrigin)), 60_000))
       check('the file its page never loads came down too', store.requests.some((request) => request.startsWith(`/ipfs/${store.blockOf('good', 'later.js')}`)))
@@ -140,7 +140,7 @@ it('[app:first-visit-resumes-after-a-restart] serves an app that was allowed and
         await clickAddressBarRetrying(chrome, name)
         await waitQuestion(first, 60_000)
         await answerQuestion(first, 'Grant all')
-        const opened = await waitForTab(chrome, { title }, 60_000)
+        const opened = await waitForTab(chrome, { address: shownOnRig(`${originOfName(name)}/`), title }, 60_000)
         check(`${title} opened (${JSON.stringify(opened.info)})`, opened.ok)
         let entered = null as PageFacts | null
         await waitFor(async () => { entered = await pageAt(first, `${originOfName(name)}/`); return entered?.ran === 'ran' && entered.hasProcess }, 60_000)

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { shellWindowCount, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
@@ -129,6 +129,9 @@ export const SITE_PUBLISHER = `0x${'a1'.repeat(20)}`
 
 /** `owners` for `launchPhase` that give each of `names` the account `SITE_PUBLISHER`. */
 export const ownedByPublisher = (...names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, SITE_PUBLISHER]))
+
+/** The address the bar shows for `url` once a page the rig serves has loaded: the rig's content store is read as IPFS, so a name shows under `ipfs://`. */
+export const shownOnRig = (url: string): string => shownOnIpfs(url)
 
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers, startDelayMs }: PhaseOptions): Promise<ElectronApplication> {

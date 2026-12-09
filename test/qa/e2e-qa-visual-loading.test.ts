@@ -445,7 +445,7 @@ for (const scheme of SCHEMES) {
         const userData = profileDirOf(running) as string
         await clickAddressBarRetrying(chrome, 'reask.eth')
         await answerAccepting(running)
-        check('reask.eth loads from IPFS', (await waitForTab(chrome, { title: PUBLISHED_TITLES.reask }, 60_000)).ok)
+        check('reask.eth loads from its published copy', (await waitForTab(chrome, { title: PUBLISHED_TITLES.reask }, 60_000)).ok)
         check('its broad grant is saved', await waitFor(() => savedGrants(userData, 'https://reask.eth').includes('tcp.connect'), 20_000))
         check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
         const panel = await heldQuestion(running, 'reask.eth')

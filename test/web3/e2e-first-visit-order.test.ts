@@ -8,12 +8,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import type { Page } from 'playwright'
 import { coverTitle, documentParsed, pageAt, pageValue, pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
-import { launchPhase, readsOfFile, startRig } from './app-update-support.js'
+import { launchPhase, readsOfFile, shownOnRig, startRig } from './app-update-support.js'
 
 /** The names the two sites are published under, and the origin each one's page runs at. */
 const ALLOWED = 'visit-allowed.eth'
@@ -75,7 +75,7 @@ it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at
       let facts = null as PageFacts | null
       await waitFor(async () => { facts = await pageAt(running, written); return facts?.ran === 'ran' && facts.hasProcess }, 30_000)
       check(`the tab reloaded as an app tab with the Node globals, at the address the page had written (${JSON.stringify(facts)})`, facts?.ran === 'ran' && facts.hasProcess)
-      const entered = await waitForTab(chrome, { address: shownOnIpfs(written), title: 'Allowed app' }, 30_000)
+      const entered = await waitForTab(chrome, { address: shownOnRig(written), title: 'Allowed app' }, 30_000)
       check(`the app opened, and the address bar keeps what the page wrote (${JSON.stringify(entered.info)})`, entered.ok)
       check('its grants are saved', savedGrants(userData, allowedOrigin).includes('fs'))
       check('a file the first page never loads is still undownloaded while the page shows', filesAsked('allowed', 'later.bin') === 0)
@@ -86,7 +86,7 @@ it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at
       await clickAddressBarRetrying(chrome, `${refusedOrigin}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Close')
-      const plain = await waitForTab(chrome, { address: shownOnIpfs(`${refusedOrigin}/`), title: 'Refused app' }, 60_000)
+      const plain = await waitForTab(chrome, { address: shownOnRig(`${refusedOrigin}/`), title: 'Refused app' }, 60_000)
       check(`the refused site opened (${JSON.stringify(plain.info)})`, plain.ok)
       let refused = null as PageFacts | null
       await waitFor(async () => { refused = await pageAt(running, `${refusedOrigin}/`); return refused?.ran === 'ran' }, 20_000)

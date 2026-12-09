@@ -4,10 +4,10 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pressSheet, savedGrants, sheetGone, waitSheet, watchPages, withDeclaredTree } from './first-visit-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
 /** The names the three sites are published under, and the origin each one's page runs at. */
 const FINE = 'visit-worker-fine.eth'
@@ -59,7 +59,7 @@ it('[app:first-visit-service-worker-is-checked] checks a service worker\'s scrip
       await clickAddressBarRetrying(chrome, `${originOf(FINE)}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
-      await waitForTab(chrome, { address: shownOnIpfs(`${originOf(FINE)}/`), title: 'Fine worker app' }, 60_000)
+      await waitForTab(chrome, { address: shownOnRig(`${originOf(FINE)}/`), title: 'Fine worker app' }, 60_000)
       check('a worker with the declared bytes registers', await waitFor(async () => (await swState(FINE)) === 'registered', 30_000))
 
       // 2. A worker script that is not the declared one is never delivered.

@@ -27,7 +27,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('asks the first visit of an app typed by its content address, with the page an ordinary website meanwhile, and reloads it as the app at that origin on Grant all', async () => {
+it('[app:first-visit-loads-as-a-website-while-asking] asks the first visit of an app typed by its content address, with the page an ordinary website meanwhile, and reloads it as the app at that origin on Grant all', async () => {
   await runPhase('first-visit-ipfs-address', async (check) => {
     const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files()) })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined

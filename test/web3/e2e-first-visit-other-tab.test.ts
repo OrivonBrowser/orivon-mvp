@@ -7,12 +7,12 @@ import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { cardSamples, coverTitle, endsSoFar, looksSoFar, pagesOfOrigin, savedGrants, timelineSoFar, watchEnds, windowsOf, withDeclaredTree } from './first-visit-support.js'
 import type { OriginPage } from './first-visit-support.js'
-import { launchPhase, startRig } from './app-update-support.js'
+import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
 /** The names the two phases publish their site under, and the origin its page runs at. */
 const SITE = { tab: 'visit-tab.eth', window: 'visit-window.eth' } as const
@@ -62,7 +62,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
 
       // 2. Grant all: the second tab's website is ended before the app is served, then both tabs show the app.
       await answerQuestion(running, 'Grant all')
-      const opened = await waitForTab(chrome, { address: shownOnIpfs(`${origin}/`), title: 'Allowed app' }, 60_000)
+      const opened = await waitForTab(chrome, { address: shownOnRig(`${origin}/`), title: 'Allowed app' }, 60_000)
       check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
       let after = [] as OriginPage[]
       await waitFor(async () => { after = await pagesOfOrigin(running, origin); return after.length === 2 && after.every(showsApp) }, 60_000)
@@ -114,7 +114,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
 
       // 2. Grant all in the first window: the other window's tab loses its renderer before the app is served, and shows the app after.
       await answerQuestion(running, 'Grant all')
-      const opened = await waitForTab(chrome, { address: shownOnIpfs(`${origin}/`), title: 'Allowed app' }, 60_000)
+      const opened = await waitForTab(chrome, { address: shownOnRig(`${origin}/`), title: 'Allowed app' }, 60_000)
       check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
       let after = [] as OriginPage[]
       await waitFor(async () => { after = await pagesOfOrigin(running, origin); return after.length === 2 && after.every(showsApp) }, 60_000)
