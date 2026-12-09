@@ -12,7 +12,6 @@ import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { PREINSTALLED_FILE } from '../../src/main/preinstalled/record.js'
 import { PACKETS_DIR, readPacketFolder } from '../../src/main/preinstalled/store.js'
-import { MANIFEST_PATH } from '../../src/broker/policy/canonical-path.js'
 import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
 import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
@@ -49,23 +48,6 @@ export async function packetIntegrationId (packet: Pick<PacketListing, 'name' | 
   const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
   if (!read.ok) throw new Error(`${packet.name}: ${read.reason}`)
   return integrationIdOf({ kind: 'pinned', bundleHash: read.bundleHash, declarationId }) ?? ''
-}
-
-/** One integration a packet adds, as its manifest declares it: the fields a spec reads to tell the packets of a build apart by what they are. */
-export interface PacketDeclaration { readonly id: string, readonly type: string, readonly name: string, readonly address?: string }
-
-/**
- * The integrations a packet's listing adds (`ids`), read from the manifest the build embedded for the packet (`out/main/packets/<name>/`), so a spec tells a packet that carries an
- * extension, or a Web3 Score provider, from the others by what its manifest declares and never by its name.
- */
-export async function packetDeclarations (packet: Pick<PacketListing, 'name' | 'ids'>): Promise<readonly PacketDeclaration[]> {
-  const files = await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name))
-  const bytes = files.get(MANIFEST_PATH)
-  if (bytes === undefined) throw new Error(`${packet.name}: the embedded files hold no ${MANIFEST_PATH}`)
-  const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { integrations?: ReadonlyArray<Record<string, unknown>> }
-  return (manifest.integrations ?? [])
-    .filter((declaration) => packet.ids.includes(String(declaration['id'])))
-    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}) }))
 }
 
 /** The rows of `installed.json` a spec's installs added: every installed row but the packets'. */
