@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { connectGuiChannel } from '../package-gui-channel.js'
 import type { GuiPort } from '../package-gui-channel.js'
@@ -18,7 +19,24 @@ function portOf (): { readonly port: GuiPort, readonly page: (message: unknown) 
   return { port: { post: (message) => { heard.push(message) }, onMessage: (next) => { listener = next }, close: () => { closed = true } }, page: (message) => { listener(message) }, heard, closed: () => closed }
 }
 
-/** A hub that opens the rig's own channel: the doors, the router and the ledger of a declaration that uses NET and holds a grant for it. */
+/** A provider's stream that yields `items` and returns `final`, noting what was done to it in `log`. */
+function generator (items: readonly unknown[], final: unknown, log: string[]): AsyncGenerator<unknown, unknown, undefined> {
+  return (async function * () {
+    try {
+      for (const item of items) {
+        log.push(`yield ${String(item)}`)
+        yield item
+      }
+      return final
+    } finally {
+      log.push('finished')
+    }
+  })()
+}
+
+const stepsOf = (heard: readonly ToIntegration[]): Array<Extract<ToIntegration, { type: 'step' }>> => heard.filter((message): message is Extract<ToIntegration, { type: 'step' }> => message.type === 'step')
+
+/** A hub that opens the rig's own channel: the doors, the router and the ledger of a declaration that uses NET and holds a grant for it. What the channel says to the page is what the rig keeps in `sent`. */
 function hubOf (r: Rig): { readonly openGui: () => Rig['channel'] | undefined } {
   return { openGui: () => r.channel }
 }
@@ -49,6 +67,53 @@ describe('a package page calling the codes of the declaration that draws it', ()
     const answers = answersOf(r.sent)
     expect(answers.find((answer) => answer.id === 1)).toMatchObject({ ok: false, code: 'denied' })
     expect(answers.find((answer) => answer.id === 2)).toMatchObject({ ok: false, code: 'denied' })
+    expect(r.seen).toEqual([])
+  })
+
+  it('forwards the pulls of a stream the page opens, one item for each, and the channel answers the page with the items in order and then the final value', async () => {
+    const r = rig({ module: streamModuleJson() })
+    const gui = portOf()
+    const log: string[] = []
+    r.answerWith(() => generator([6, 7], { sent: 2 }, log))
+    connectGuiChannel(hubOf(r), NODE, gui.port, () => {})
+    gui.page({ type: 'call-code', id: 3, code: NET, fn: 'watchBlocks', args: [1], stream: true })
+    await settle()
+    expect(stepsOf(r.sent)).toEqual([])
+    expect(log).toEqual(['yield 6'])
+    for (let pulls = 0; pulls < 3; pulls += 1) {
+      gui.page({ type: 'pull', id: 3 })
+      await settle()
+    }
+    expect(stepsOf(r.sent).map((step) => step.ok && [step.done, step.value])).toEqual([[false, 6], [false, 7], [true, { sent: 2 }]])
+    expect(log).toEqual(['yield 6', 'yield 7', 'finished'])
+  })
+
+  it('forwards the cancel of a stream the page opens: the provider\'s signal fires, its stream is given back, and a pull after it is told the stream is closed', async () => {
+    const r = rig({ module: streamModuleJson() })
+    const gui = portOf()
+    const log: string[] = []
+    r.answerWith(() => generator([6, 7], { sent: 2 }, log))
+    connectGuiChannel(hubOf(r), NODE, gui.port, () => {})
+    gui.page({ type: 'call-code', id: 3, code: NET, fn: 'watchBlocks', args: [1], stream: true })
+    gui.page({ type: 'pull', id: 3 })
+    await settle()
+    gui.page({ type: 'cancel', id: 3 })
+    await settle()
+    expect(r.seen[0]?.context.signal.aborted).toBe(true)
+    expect(log.at(-1)).toBe('finished')
+    gui.page({ type: 'pull', id: 3 })
+    await settle()
+    expect(stepsOf(r.sent).at(-1)).toEqual({ type: 'step', id: 3, ok: false, code: 'closed' })
+  })
+
+  it('refuses a stream of a code the declaration does not hold on the first pull, and opens nothing at the provider', async () => {
+    const r = rig({ module: streamModuleJson() })
+    const gui = portOf()
+    connectGuiChannel(hubOf(r), NODE, gui.port, () => {})
+    gui.page({ type: 'call-code', id: 3, code: ETH, fn: 'watchBlocks', args: [1], stream: true })
+    gui.page({ type: 'pull', id: 3 })
+    await settle()
+    expect(stepsOf(r.sent)).toEqual([{ type: 'step', id: 3, ok: false, code: 'denied' }])
     expect(r.seen).toEqual([])
   })
 
