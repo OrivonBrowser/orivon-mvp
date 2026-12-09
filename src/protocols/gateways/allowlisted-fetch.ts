@@ -1,6 +1,6 @@
 // A fetch that reaches only a fixed list of origins and follows no redirect.
 // The verifier host's every fixed endpoint goes through one, and so does a
-// local node's DNS-over-HTTPS lookup (local-node/node-dns.ts).
+// local node's DNS-over-HTTPS lookup (main/route/node-dns.ts).
 
 import { RedirectRefused } from './gateways.js'
 

@@ -5,7 +5,7 @@ import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import { Agent, fetch as undiciFetch } from 'undici'
 import type { RouteProvider } from '../../broker/route/provider.js'
-import type { WebFetch } from '../gateways/allowlisted-fetch.js'
+import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 
 /** Where the route is now. Asked at every use, because the tunnel's process can restart on another port; it rejects when there is no route, and nothing then falls back to a direct socket. */
 export type RouteSource = () => Promise<RouteProvider>

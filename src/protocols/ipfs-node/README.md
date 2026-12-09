@@ -100,7 +100,7 @@ no service. An option that is missing or unknown means `light-dht`, the mode tha
 start has the new argument.
 
 **Two ways to resolve a name.** An HTTP client in the node (a lookup service, DNS-over-HTTPS, an HTTP provider) resolves its
-host through the host's name lookup, which asks DNS-over-HTTPS first (`../local-node/node-dns.ts`). The node's peer-to-peer
+host through the host's name lookup, which on a route that has no resolver of its own asks DNS-over-HTTPS and nothing else (`../../main/route/node-dns.ts`). The node's peer-to-peer
 layers resolve the `/dns4`, `/dns6` and `/dnsaddr` names of peers themselves, over TCP to port 53 of `1.1.1.1` and `1.0.0.1`
 (Cloudflare's resolvers, never this computer's own), so the host sees them as TCP connections to two public addresses and
 the node needs no datagram. They are plain DNS, asked of Cloudflare whatever the Secure DNS setting says. With the whole browser on a tunnel and nodes following it, those connections go through the
