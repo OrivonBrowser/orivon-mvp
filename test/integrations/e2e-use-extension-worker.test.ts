@@ -121,7 +121,7 @@ it('[app:extension-worker-gets-no-orivon] a blob: or data: Worker an extension\'
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
   expect(await toPageWorker(next, { use: ['WEB3_SCORE_0_1'] }).reply).toMatchObject({ list: true, handles: [SCORE_HANDLE] })
-  expect(await toPageWorker(next, { call: { index: 0, name: 'websiteScore', args: ['ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'] } }).reply).toMatchObject({ value: { provider: null, level: null } })
+  expect(await toPageWorker(next, { call: { index: 0, name: 'websiteScore', args: ['https://score-question.example/'] } }).reply).toMatchObject({ value: { provider: null, level: null } })
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
