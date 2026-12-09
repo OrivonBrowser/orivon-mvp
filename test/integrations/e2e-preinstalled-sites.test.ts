@@ -251,6 +251,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     const declared = await declarationsOfPackets()
     check('the build lists at least one packet, each by a name and an address of its own', PREINSTALLED_PACKETS.length > 0 && new Set(PREINSTALLED_PACKETS.map((packet) => packet.name)).size === PREINSTALLED_PACKETS.length && new Set(PREINSTALLED_PACKETS.map((packet) => packet.address)).size === PREINSTALLED_PACKETS.length)
+    check('the build lists a packet that carries only extensions, which the default-profile switch being off skips', PREINSTALLED_PACKETS.some((packet) => listsOnlyExtensions(declared.get(packet.name) ?? [])))
     // A packet whose integrations score the others is listed after every packet that does not, so no install waits on asking one.
     const scoring = PREINSTALLED_PACKETS.map((packet, index) => declaresProvider(declared.get(packet.name) ?? []) ? index : -1).filter((index) => index >= 0)
     check('the packets that declare a Web3 Score provider are the last the build lists', scoring.length > 0 && scoring.every((index, position) => index === PREINSTALLED_PACKETS.length - scoring.length + position), JSON.stringify(scoring))
