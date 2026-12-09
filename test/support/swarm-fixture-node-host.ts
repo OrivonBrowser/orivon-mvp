@@ -14,4 +14,7 @@ surface.provide('SWARM_0_1', { get })
 surface.provide('SWARM_0_2', { get })
 const feedGet = createFeedGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_3', { get, feedGet })
+// The fourth code lists every function of its publish and keep groups: this node publishes nothing and keeps nothing, so each says so.
+const none = async (): Promise<never> => { throw surface.unavailable('this fixture node publishes and keeps nothing') }
+surface.provide('SWARM_0_4', { get, feedGet, uploadBegin: none, uploadChunk: none, upload: none, uploadStatus: none, feedCreate: none, feedUpdate: none, batches: none, pin: none, unpin: none, pins: none })
 surface.onForget(reader.forget)
