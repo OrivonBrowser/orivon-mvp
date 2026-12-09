@@ -206,10 +206,11 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
 
   /**
    * The view with the cards of the integrations that failed flagged once a report about each was noted; an integration that works again is forgotten. A node's card is noted as
-   * an integration is, by its row's id with the health's reason, so the Integrations page's Health view and the popup share its one note.
+   * an integration is, by its row's id with the health's reason, so the Integrations page's Health view and the popup share its one note. A node whose switch is Off is noted for nothing:
+   * what it did while the person had it switched off is not a failure to report.
    */
   function noteIntegrations (read: NetworkFacts, view: NetworksView): NetworksView {
-    const nodes = read.nodes.map((node): ProblemRow => ({ id: node.id, name: node.name, typeWords: typeWords('network-node'), health: node.health, ...(node.shipped === true ? { shipped: true as const } : {}) }))
+    const nodes = read.nodes.filter((node) => node.on).map((node): ProblemRow => ({ id: node.id, name: node.name, typeWords: typeWords('network-node'), health: node.health, ...(node.shipped === true ? { shipped: true as const } : {}) }))
     integrationNotes.sync([...read.integrations, ...nodes], read.now)
     return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
   }

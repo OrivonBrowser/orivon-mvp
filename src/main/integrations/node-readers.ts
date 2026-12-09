@@ -53,16 +53,24 @@ export function nodeSwitchIsOn (entries: readonly IntegrationEntry[], revocation
 
 /**
  * The switch of the node whose declaration is `id`: the rows that read through it are set On or Off and every other row and the order stay as they are; a node no row reads
- * through has its own rows set. Refused (`unknown-entry`) for an id that is no local node.
+ * through has its own rows set. Switched On, a node's own rows the person turned Off come back On too (never a row the revocation list names, which stays Off), so a card whose
+ * node was turned off in Integrations can be switched on again. Refused (`unknown-entry`) for an id that is no local node.
  */
 export const useNode = (id: string, on: boolean, revocationOf: RevocationOf) => (entries: readonly IntegrationEntry[]): RegistryEdit => {
   const own = entries.filter((entry) => entry.id === id && isLocalNode(entry))
   const node = own[0]
   if (node === undefined) return { ok: false, reason: 'unknown-entry' }
   const reading = new Set(rowsReadingThrough(entries, revocationOf, node))
-  if (reading.size > 0) return applyLoadOrder(loadOrderOf(entries).map((row) => reading.has(row.id) ? { id: row.id, mode: on ? 'on' : 'off' } : row))(entries)
   let current = entries
+  if (reading.size > 0) {
+    const edit = applyLoadOrder(loadOrderOf(entries).map((row) => reading.has(row.id) ? { id: row.id, mode: on ? 'on' : 'off' } : row))(entries)
+    if (!edit.ok) return edit
+    current = edit.entries
+  }
+  // With rows that read through the node the Off is theirs alone, and an own row that is Ask or On stays as it is.
   for (const entry of own) {
+    if (reading.size > 0 && (!on || entry.state !== 'off')) continue
+    if (on && revocationOf(entry) !== undefined) continue
     const edit = setState(current, entry, on ? 'on' : 'off')
     if (!edit.ok) return edit
     current = edit.entries

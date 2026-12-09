@@ -64,7 +64,7 @@ none was asked while the browser was still asking the person.
 `background: true`, so the Available networks popup draws it a card of its own. The site also offers the fixture protocol (`../fixture-protocol/`) as a reader whose `uses` name the node's code,
 with two rows under "Load sites from" of the record type `arw`: `LOCAL_ROW_THROUGH`, which reads through the node, and `LOCAL_ROW_NETWORK`, which reads the network alone, so a spec sees the node's
 switch move the first and never the second. The node's name, its one line (`package.summary`) and its icon are what the card shows (`LOCAL_NODE_NAME`, `LOCAL_NODE_SUMMARY`; the icon is a
-generated PNG); the code is one no row of the browser's own packages asks for, so no other row reads through the node. `local-node-site.mjs` returns the files as a map, and the ids of the node's
+generated PNG, drawn only while the name holds no word the browser reserves for its own sources, such as "fixture"); the code is one no row of the browser's own packages asks for, so no other row reads through the node. `local-node-site.mjs` returns the files as a map, and the ids of the node's
 row (the card's id) and of the reader's two rows under the origin the site is installed from; `test/support/local-node-support.ts` installs it into a shell.
 
 ## `boltz/`: a Boltz node that is a page

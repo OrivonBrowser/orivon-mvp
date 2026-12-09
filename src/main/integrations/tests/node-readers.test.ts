@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { NetworkNodeIntegration, ProtocolIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { loadRowEntryId } from '../../../integrations/load-rows.js'
+import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
 import { isLocalNode, localNodes, nodeSwitchIsOn, rowsReadingThrough, useNode } from '../node-readers.js'
 import { installed, seeded } from './support.js'
 
@@ -47,6 +48,8 @@ function world (...readers: Array<readonly [string, ProtocolIntegration]>): read
   )
 }
 const stateOf = (entries: readonly IntegrationEntry[], id: string): string | undefined => entries.find((entry) => entry.id === id)?.state
+/** The state of each of the node's own rows, by the code it answers. */
+const ownStates = (entries: readonly IntegrationEntry[]): Record<string, string> => Object.fromEntries(entries.filter((entry) => entry.id === `${SITE}#node`).map((entry) => [entry.key, entry.state]))
 const nodeOf = (entries: readonly IntegrationEntry[]): IntegrationEntry => localNodes(entries)[0] as IntegrationEntry
 const used = (entries: readonly IntegrationEntry[], on: boolean): readonly IntegrationEntry[] => {
   const edit = useNode(`${SITE}#node`, on, noRevocation)(entries)
@@ -117,6 +120,34 @@ describe('the switch of a node', () => {
     const off = used(alone, false)
     expect(off.filter((entry) => entry.id === `${SITE}#node`).map((entry) => entry.state)).toEqual(['off', 'off'])
     expect(used(off, true).filter((entry) => entry.id === `${SITE}#node`).map((entry) => entry.state)).toEqual(['on', 'on'])
+  })
+
+  it('turns the node\'s own rows back on when the person turned them off while a row that reads through it stayed On, and moves nothing else', () => {
+    const entries = world([SITE, OWN])
+    const own = entries.map((entry) => entry.id === `${SITE}#node` ? { ...entry, state: 'off' as const } : entry)
+    expect(nodeSwitchIsOn(own, noRevocation, nodeOf(own))).toBe(true)
+    const on = used(own, true)
+    expect(on.filter((entry) => entry.id === `${SITE}#node`).map((entry) => entry.state)).toEqual(['on', 'on'])
+    expect(stateOf(on, rowId(SITE, 'own', 'node'))).toBe('on')
+    expect(stateOf(on, rowId(SITE, 'own', 'net'))).toBe('ask')
+    expect(on.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id))
+  })
+
+  it('leaves the node\'s own rows as they are when the switch goes Off while rows read through it, and an own row that is Ask or On when it goes On', () => {
+    const entries = world([SITE, OWN])
+    expect(used(entries, false).filter((entry) => entry.id === `${SITE}#node`).map((entry) => entry.state)).toEqual(['on', 'on'])
+    const asking = entries.map((entry) => entry.id === `${SITE}#node` && entry.key === CODE ? { ...entry, state: 'ask' as const } : entry)
+    expect(ownStates(used(asking, true))).toEqual({ [CODE]: 'ask', FIXNODE_0_2: 'on' })
+  })
+
+  it('never turns on an own row the revocation list names, with rows that read through the node or with none, and still turns the others on', () => {
+    const revoked: RevocationOf = (entry) => entry.key === CODE && entry.id === `${SITE}#node` ? 'Turned off by Orivon' : undefined
+    for (const readers of [[[SITE, OWN]] as const, []] as const) {
+      const entries = world(...readers).map((entry) => entry.id === `${SITE}#node` ? { ...entry, state: 'off' as const } : entry)
+      const edit = useNode(`${SITE}#node`, true, revoked)(entries)
+      if (!edit.ok) throw new Error(`refused: ${edit.reason}`)
+      expect(ownStates(edit.entries)).toEqual({ [CODE]: 'off', FIXNODE_0_2: 'on' })
+    }
   })
 
   it('refuses an id that is no local node', () => {

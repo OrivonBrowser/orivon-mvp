@@ -486,6 +486,21 @@ describe('noting an integration that failed', () => {
     expect(source.reportPath(A)).toBeUndefined()
   })
 
+  it('notes a failing node only while its switch is On: one the person switched off is noted for nothing, and noted again once it is switched on', () => {
+    const asked = noter()
+    const r = rig()
+    r.fail('did not answer 3 times')
+    r.nodes = r.nodes.map((node) => node.id === A ? { ...node, on: false } : node)
+    const source = createNetworksSource(r.env)
+    expect(source.view().cards[0]).toMatchObject({ id: A, on: false, status: 'Off' })
+    expect(asked).toEqual([])
+    expect(source.reportPath(A)).toBeUndefined()
+    expect(source.setSwitch(A, true)).toBe(true)
+    source.view()
+    expect(asked).toHaveLength(1)
+    expect(source.reportPath(A)).toBe('/problem/0000000000000001')
+  })
+
   it('still answers the tunnel\'s card by its name, and nothing for a name that is neither a card nor a noted integration', () => {
     noter()
     const source = sourceOf()

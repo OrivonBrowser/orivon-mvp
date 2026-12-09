@@ -15,6 +15,10 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
+import { NODE_ID as IPFS_CARD } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { SWARM_NODE_ID } from '../../src/packages/swarm/integration/declaration.js'
+import { SWARM_PACKET } from '../../src/packages/swarm/listing.js'
 import { LOCAL_NODE_NAME, LOCAL_NODE_SUMMARY } from '../apps/integrations/node-pages/local-node-site.mjs'
 import { launchLocalNode, loadOrderModes } from '../support/local-node-support.js'
 import { cardDetailsOf, cardOf, cards, marksOf, openPopup, popupOf, settingsFile } from '../support/networks-popup-support.js'
@@ -25,6 +29,9 @@ import { integrationCardsOf, launchSites } from '../integrations/lifetime-suppor
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** The cards of the build's own nodes: the ids of the rows their packages declare. */
+const SWARM_CARD = `${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`
 
 /** Presses a card's Report this problem link, waits for the report page to open at the problem that was noted, and gives the words of the problem it has chosen. */
 async function reportedAt (app: ElectronApplication, link: Locator): Promise<string> {
@@ -45,11 +52,16 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
     const popup = await openPopup(app, chrome)
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
+    // A node that starts at launch reads Starting until its host's page is up: the cards are read once none does.
+    const settled = await waitFor(async () => (await cards(popup)).every((card) => card.status !== 'Starting'), 60_000)
+    expect(settled, `a card still reads Starting: ${JSON.stringify(await cards(popup))}`).toBe(true)
     const read = await cards(popup)
     // A node's card is its row's: the id is the row's, `<origin>#<declarationId>`, and the Nym tunnel's card is last.
     expect(read.length).toBeGreaterThanOrEqual(2)
     expect(read.slice(0, -1).every((card) => card.id.includes('#') && card.name !== '')).toBe(true)
     expect(read.at(-1)?.id).toBe('nym')
+    // The build's own nodes, by the rows their packages declare, have a card each.
+    for (const id of [IPFS_CARD, SWARM_CARD]) expect(read.map((card) => card.id), `no card for the node ${id}`).toContain(id)
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running', 'Needs setup', 'Needs your OK']).toContain(card.status)
     expect(await popup.locator('#cards .card .switch').count()).toBe(read.length)
     // Each card wears its mark: a node the icon its install vetted, the Nym tunnel a file this build bundles (the popup's CSP allows nothing else).
@@ -64,8 +76,13 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
       if (live.some((status) => ['Starting', 'Syncing', 'Needs setup', 'Needs your OK'].includes(status))) return 'amber'
       return live.includes('Running') ? 'green' : 'none'
     }
-    const dotAgrees = async (): Promise<boolean> => await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot') === dotOfCards(await cards(popup))
-    expect(await waitFor(dotAgrees), `the dot is ${String(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot'))}, the cards say ${JSON.stringify((await cards(popup)).map((card) => [card.id, card.status, card.on]))}`).toBe(true)
+    const dotNow = async (): Promise<string | null> => await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')
+    const dotAgrees = async (): Promise<boolean> => await dotNow() === dotOfCards(await cards(popup))
+    expect(await waitFor(dotAgrees), `the dot is ${String(await dotNow())}, the cards say ${JSON.stringify((await cards(popup)).map((card) => [card.id, card.status, card.on]))}`).toBe(true)
+    // A fresh profile leaves no node stuck: none is at Needs setup or Not running, so the dot is green, not amber or red, and the message names the cards that say otherwise.
+    const stuck = (await cards(popup)).filter((card) => card.id !== 'nym' && ['Needs setup', 'Not running'].includes(card.status))
+    expect(stuck.map((card) => `${card.name} (${card.id}): ${card.status}, ${card.note}`), 'a node card that is not set up or not running on a fresh profile').toEqual([])
+    expect(await dotNow(), `the cards say ${JSON.stringify((await cards(popup)).map((card) => [card.id, card.status, card.on]))}`).toBe('green')
     // Set ORIVON_UI_SHOTS_DIR to also photograph the popup in both colour schemes.
     await shoot(app, chrome, popup, 'networks-popup')
     await shoot(app, chrome, chrome, 'networks-toolbar')

@@ -12,8 +12,8 @@ const ROOT = fileURLToPath(new URL('./local-node/', import.meta.url))
 export const LOCAL_NODE_APP_ID = 'fixture.localnode.example'
 export const LOCAL_NODE_DECLARATION = 'node'
 export const LOCAL_READER_DECLARATION = 'reader'
-/** What the card of the node says: the name its row has, and the one line its package gives of it. */
-export const LOCAL_NODE_NAME = 'Fixture local node'
+/** What the card of the node says: the name its row has, and the one line its package gives of it. The name holds none of the words the browser reserves for its own sources ("fixture" is one), or its icon would be left out. */
+export const LOCAL_NODE_NAME = 'Pebble local node'
 export const LOCAL_NODE_SUMMARY = 'A node on this computer that holds nothing, for the specs of the Available networks popup.'
 /** The code the node answers, which no row of the browser's own packages asks for. */
 export const LOCAL_NODE_CODE = 'BTC_NET_0_1_READONLY'

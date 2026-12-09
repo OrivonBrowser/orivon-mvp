@@ -19,17 +19,19 @@ afterAll(async () => {
 it('moves the IPFS switch by the rows of the load order Integrations uses, and Settings and Integrations show it moved', async () => {
   const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
+    /** The mode the saved load order gives a row: its id, a colon and the mode. */
+    const savedMode = async (id: string): Promise<string | undefined> => (await savedLoadOrder(app) ?? '').split(' ').find((word) => word.startsWith(`${id}:`))?.slice(id.length + 1)
     const popup = await openPopup(app, chrome)
     expect((await cardOf(popup, IPFS_CARD))?.on).toBe(true)
+    // The gateways row reads the network alone, so whatever mode it has now is the one it keeps.
+    expect(await waitFor(async () => await savedMode(IPFS_GATEWAYS) !== undefined)).toBe(true)
+    const gatewaysBefore = await savedMode(IPFS_GATEWAYS) as string
 
     await popup.locator(`.card[data-id="${IPFS_CARD}"] .switch`).click()
     expect(await waitFor(async () => (await cardOf(popup, IPFS_CARD))?.on === false)).toBe(true)
     expect(await cardOf(popup, IPFS_CARD)).toMatchObject({ status: 'Off', note: expect.stringContaining('that read through it are Off') as string })
-    // The switch moves the rows that read through the node: the node row Off, and the gateways row, which reads the network alone, as it was (Ask).
-    expect(await waitFor(async () => {
-      const order = await savedLoadOrder(app) ?? ''
-      return order.includes(`${IPFS_NODE}:off`) && order.includes(`${IPFS_GATEWAYS}:ask`)
-    })).toBe(true)
+    // The switch moves the rows that read through the node: the node row Off, and the gateways row, which reads the network alone, as it was.
+    expect(await waitFor(async () => await savedMode(IPFS_NODE) === 'off' && await savedMode(IPFS_GATEWAYS) === gatewaysBefore)).toBe(true)
 
     // Settings and Integrations are the other doors to the same switch: they show it where the popup left it.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
@@ -42,7 +44,7 @@ it('moves the IPFS switch by the rows of the load order Integrations uses, and S
     const loading = app.windows().find((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()) as Page
     await loading.waitForSelector('.load-order .lo-row')
     expect(await loadRowMode(loading, IPFS_NODE)).toBe('off')
-    expect(await loadRowMode(loading, IPFS_GATEWAYS)).toBe('ask')
+    expect(await loadRowMode(loading, IPFS_GATEWAYS)).toBe(gatewaysBefore)
   } finally {
     await closeElectron(app)
   }

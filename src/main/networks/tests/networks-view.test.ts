@@ -98,6 +98,14 @@ describe('the card of a node', () => {
     expect(card(buildNetworksView(only({ on: false, health: { status: 'needs-setup', reason: `Turned off in ${LOAD_ORDER_PLACE.words}`, heldOff: true } })), ONE)).toMatchObject({ status: 'Off', tone: 'idle' })
   })
 
+  it('says its own row is turned off in Integrations, with the switch Off so a press turns it on, when a row that reads through it stayed On', () => {
+    const view = buildNetworksView(only({ health: { status: 'off' } }))
+    expect(card(view, ONE)).toMatchObject({ status: 'Off', tone: 'idle', on: false, disabled: false, note: 'Node https://one.example#node is turned off in Integrations.' })
+    expect(view.dot).toBe('none')
+    expect(card(buildNetworksView(only({ health: { status: 'off' }, unusable: true })), ONE)).toMatchObject({ on: false, disabled: true })
+    expect(card(buildNetworksView(only({ health: { status: 'off', reason: 'Turned off by Orivon: revoked' } })), ONE)).toMatchObject({ status: 'Off', on: true, note: 'Turned off by Orivon: revoked.' })
+  })
+
   it('shows a node that is off by its health while its switch stands on, as Off', () => {
     expect(card(buildNetworksView(only({ health: { status: 'needs-setup', reason: 'x', heldOff: true } })), ONE)).toMatchObject({ status: 'Off' })
   })

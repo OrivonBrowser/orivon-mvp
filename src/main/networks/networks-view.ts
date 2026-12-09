@@ -201,7 +201,10 @@ function nodeCardOf (node: NodeFacts, now: number): NetworkCard {
   const metrics = (): Metric[] => processMetrics(node.process, now)
   const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`
   switch (health.status) {
-    case 'off': return { ...base, status: 'Off', tone: 'idle', note: health.reason === undefined ? offNote(node.read) : sentence(health.reason), metrics: [] }
+    // No reason: the node's own row is Off while a row that reads through it is not. The switch then stands Off, so a press turns the node back on (`useNode`).
+    case 'off': return health.reason === undefined
+      ? { ...base, on: false, status: 'Off', tone: 'idle', note: `${node.name} is turned off in Integrations.`, metrics: [] }
+      : { ...base, status: 'Off', tone: 'idle', note: sentence(health.reason), metrics: [] }
     case 'failing': return { ...base, status: 'Not running', tone: 'bad', note: sentence(health.reason), metrics: [] }
     case 'needs-ok': return { ...base, status: 'Needs your OK', tone: 'busy', note: sentence(health.reason), metrics: [] }
     case 'needs-setup':
