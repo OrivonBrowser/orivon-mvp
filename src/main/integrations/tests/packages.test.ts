@@ -52,7 +52,7 @@ describe('the built-in packages', () => {
     }
   })
 
-  it('hold no IPFS card of their own: the package\'s rows and its protocol are its packet\'s, and the table keeps its line only for the card of that packet', () => {
+  it('hold no IPFS or Swarm card of their own: the packages\' rows, protocols and cards are their packets\', and the table keeps no line for either', () => {
     expect(named(list, 'orivon.ipfs')).toBeUndefined()
     expect(named(list, 'orivon.swarm')).toBeUndefined()
   })
