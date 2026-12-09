@@ -46,7 +46,7 @@ export interface ConnectAsker {
   (principal: Principal, host: string, port: number, abandoned?: AbortSignal): Promise<boolean>
   /**
    * The asker of one host of `principal`: what the declaration says of asking at all is read once, at the host's first connect, so the host's other connections
-   * (an IPFS node opens hundreds) read no manifest; what the integration holds is read at each, as it moves with every yes. A manifest that could not be read is read again at the next.
+   * (a node opens hundreds) read no manifest; what the integration holds is read at each, as it moves with every yes. A manifest that could not be read is read again at the next.
    */
   readonly forHost: (principal: Principal) => (host: string, port: number, abandoned?: AbortSignal) => Promise<boolean>
 }
