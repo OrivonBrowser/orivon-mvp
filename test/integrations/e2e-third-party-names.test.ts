@@ -7,16 +7,11 @@
 // row's name and the resolver's word. The question a site is asked for the names code lists the resolvers of the build and the installed one, each with the endings it serves.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
-import { resolve } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { endingsWords } from '../../src/main/consent/name-endings.js'
-import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { PACKETS_DIR, readPacketFolder } from '../../src/main/preinstalled/store.js'
-import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
-import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
-import { isPacketRow } from '../support/preinstalled-packets.js'
+import { builtInResolverName, isPacketRow } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
@@ -63,16 +58,6 @@ async function pageIdentifiers (): Promise<{ readonly page: string, readonly pla
   } finally {
     await probe.close()
   }
-}
-
-/** The name of the first name resolver a packet of the build adds, read from the files the build embedded for the packets. */
-async function builtInResolverName (): Promise<string> {
-  for (const packet of PREINSTALLED_PACKETS) {
-    const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
-    const found = read.ok ? read.manifest.integrations?.find((declaration) => declaration.type === 'name-resolution' && packet.ids.includes(declaration.id)) : undefined
-    if (found !== undefined) return found.name
-  }
-  throw new Error('the build lists no name resolver')
 }
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))

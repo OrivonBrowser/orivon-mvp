@@ -22,6 +22,16 @@ import { writeListing } from '../integrations/preinstalled-support.js'
 import type { Listing } from '../integrations/preinstalled-support.js'
 import { profileDirOf } from './launch-electron.mjs'
 
+/** The name of the first name resolver a packet of the build adds, read from the files the build embedded for the packets: a name no installed resolver may take as the author of its answers. */
+export async function builtInResolverName (): Promise<string> {
+  for (const packet of PREINSTALLED_PACKETS) {
+    const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
+    const found = read.ok ? read.manifest.integrations?.find((declaration) => declaration.type === 'name-resolution' && packet.ids.includes(declaration.id)) : undefined
+    if (found !== undefined) return found.name
+  }
+  throw new Error('the build lists no name resolver')
+}
+
 /** The origins of the sites the packets of this build are added from. */
 export const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packet) => originOf(packet))
 

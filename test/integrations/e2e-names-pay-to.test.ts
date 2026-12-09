@@ -16,6 +16,7 @@ import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion,
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
+import { builtInResolverName } from '../support/preinstalled-packets.js'
 import { startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
@@ -28,8 +29,6 @@ const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
 /** What a site is told of every answer: the resolver's row by its name, and the resolver's word that it proved the answer, at the block it named. */
 const ROW = { by: 'Fixture names', proven: true, block: 7 }
-/** What the resolver writes in every answer: the claim of a provider the person trusts, which no installed resolver may make. */
-const CLAIM = { by: "Orivon's ENS resolver", proven: true, block: 7 }
 const LOWER = '0xd8da6bf26964af9d7eed9e03e53415d37aa96045'
 const CHECKSUMMED = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 const WRONG_CHECKSUM = '0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
@@ -68,6 +67,8 @@ async function standardsNotes (app: ElectronApplication, chrome: Page, count: nu
 
 it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refuses-what-is-not-an-account] a site allowed NAMES_PAY_0_1 is answered the account a name is paid to by the resolver of its namespace, in canonical text and as the resolver said of its proof, and is refused a coin Orivon cannot check and an answer that is no account', async () => {
   await runPhase('names-pay-to', async (check) => {
+    /** What the resolver writes in every answer: the claim of a name resolver the build lists, which no installed resolver may make. */
+    const CLAIM = { by: await builtInResolverName(), proven: true, block: 7 }
     const resolver = await withDeclaredTree(fixturensResolverFiles({
       codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
       claim: CLAIM,

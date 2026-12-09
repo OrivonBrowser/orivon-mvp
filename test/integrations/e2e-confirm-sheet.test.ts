@@ -15,6 +15,9 @@ import {
 import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
+import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { listFixtureSite, writeListing } from './preinstalled-support.js'
 import { readSeries, SERIES_STEPS, seriesReach, seriesSpec } from './series-sheet-support.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -86,7 +89,7 @@ it.skipIf(!underVirtualDisplay())('the wash over a tab takes the click, the midd
 }, E2E_TIMEOUT_MS)
 
 const HIGH: ConfirmSpec = {
-  asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
+  asker: { kind: 'site', origin: 'https://fixture-site.eth', scoreLevel: 4, provider: 'Fixture provider' },
   verb: 'send 0.50 ETH',
   code: 'ETH_0_1',
   facts: {
@@ -94,7 +97,7 @@ const HIGH: ConfirmSpec = {
     rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Memo', value: 'Looks like a normal line\nSECOND LINE', payload: true }],
     chips: [{ kind: 'danger', text: 'New address' }]
   },
-  operationScore: { level: 3, provider: 'Attila' },
+  operationScore: { level: 3, provider: 'Fixture provider' },
   risk: 'high',
   body: { kind: 'shell' }
 }
@@ -126,10 +129,10 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     expect(await confirmGone(app)).toBe(false)
 
     const said = await readConfirm(sheet)
-    expect(said.asker).toContain('bisq.eth')
+    expect(said.asker).toContain('fixture-site.eth')
     expect(said.asker).toContain('L4')
     expect(said.asks).toBe('asks you to send 0.50 ETH')
-    expect(said.operation).toBe('Operation L3 (Attila)')
+    expect(said.operation).toBe('Operation L3 (Fixture provider)')
     expect(said.headline).toBe('Send 0.50 ETH to 0x12ab...90ef')
     expect(said.risk).toBe('High risk')
     expect(said.shellRows).toEqual(['Network: Ethereum'])
@@ -287,9 +290,14 @@ it('a navigation of the tab cancels its sheet at once, and Escape on the sheet r
   }
 }, E2E_TIMEOUT_MS)
 
-it('a navigation to an ipfs:// address cancels the sheet before the loading screen can show', async () => {
+/** The address of a page that a fixture protocol integration (listed beside the build's own) serves slowly, so its load puts the loading screen up. */
+const SLOW_ADDRESS = 'fixproto://slow/'
+
+it('a navigation to an address another integration serves cancels the sheet before the loading screen can show', async () => {
   const origin = await serveCountingPage()
-  const { app, chrome } = await launchShell()
+  const protocol = await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'orivon.fixproto', slowMs: 8_000 })) as Record<string, string>
+  const listing = writeListing([], [await listFixtureSite('fixproto-site.eth', ['fix'], protocol, { kind: 'owner', owner: `0x${'a1'.repeat(20)}` }, 'fixproto')], undefined, true)
+  const { app, chrome } = await launchShell({ env: listing.env })
   try {
     const page = await visit(app, chrome, `${origin}/`)
     await focusWebContents(app, page.url())
@@ -303,14 +311,19 @@ it('a navigation to an ipfs:// address cancels the sheet before the loading scre
         await delay(25)
       }
     })()
-    await page.evaluate(() => { window.location.href = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }).catch(() => {})
+    await page.evaluate((address) => { window.location.href = address }, SLOW_ADDRESS).catch(() => {})
     expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
     expect(await confirmResults(app)).toEqual(['cancelled'])
     await watching
     expect(loadingShown).toBe(false)
     expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+
+    // The address does put the loading screen up once nothing is asked, so the screen that never showed above was one that could have.
+    await clickAddressBarRetrying(chrome, SLOW_ADDRESS)
+    expect(await waitFor(async () => await popoverShown(app, 'overlay=loading-screen'), 20_000), 'the slow address shows the loading screen when no sheet is open').toBe(true)
   } finally {
     await closeElectron(app)
+    listing.dispose()
   }
 }, E2E_TIMEOUT_MS)
 
@@ -399,7 +412,7 @@ it('in a split window the wash lies over both panes, and neither page hears the 
 }, E2E_TIMEOUT_MS)
 
 const LOOK = {
-  by: 'Attila',
+  by: 'Fixture provider',
   level: 4 as const,
   graded: { id: 'proven', label: 'Proven', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, icon: undefined, note: undefined },
   added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
@@ -410,18 +423,18 @@ it('the asker\'s badge carries the marks of the provider that judged it, named a
   const { app, chrome } = await launchShell()
   try {
     await visit(app, chrome, `${origin}/`)
-    await askConfirm(app, { ...HIGH, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila', look: LOOK } })
+    await askConfirm(app, { ...HIGH, asker: { kind: 'site', origin: 'https://fixture-site.eth', scoreLevel: 4, provider: 'Fixture provider', look: LOOK } })
     const sheet = await waitConfirm(app)
     const chip = sheet.locator('.cs-badge .web3-mark[data-look="audited"]')
     await chip.waitFor({ state: 'visible', timeout: 5_000 })
     expect(await chip.textContent()).toBe('Audited')
-    expect(await chip.getAttribute('aria-label')).toBe('Audited, a mark from Attila')
+    expect(await chip.getAttribute('aria-label')).toBe('Audited, a mark from Fixture provider')
     // The graded mark is in the provider's word for Web3, and the badge and the plate say the browser's word for it too.
     const graded = sheet.locator('.cs-badge .web3-mark[data-look="proven"]')
     expect(await graded.textContent()).toBe('Proven')
-    expect(await graded.getAttribute('title')).toBe('Proven (Web3), a mark from Attila')
-    expect(await graded.getAttribute('aria-label')).toBe('Proven (Web3), a mark from Attila')
-    expect(await sheet.locator('.cs-badge').getAttribute('aria-label')).toBe('Web3 Score level 4 (Web3), judged by Attila (its mark: Proven)')
+    expect(await graded.getAttribute('title')).toBe('Proven (Web3), a mark from Fixture provider')
+    expect(await graded.getAttribute('aria-label')).toBe('Proven (Web3), a mark from Fixture provider')
+    expect(await sheet.locator('.cs-badge').getAttribute('aria-label')).toBe('Web3 Score level 4 (Web3), judged by Fixture provider (its mark: Proven)')
   } finally {
     await closeElectron(app)
   }
