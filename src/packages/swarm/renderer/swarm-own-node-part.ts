@@ -1,6 +1,6 @@
 // What the Swarm package page knows of the node the person named for publishing to Swarm: the view main last gave, what the last action said, and what has been typed
 // and not sent. Main alone decides whether an address is kept, where the token goes and which node publishes; this part only asks and shows. The token
-// is held here only while it is typed, and is dropped once a check has kept it.
+// is held here only while it is typed, and only for the address it was typed with: it is dropped once a check has ended, whatever the answer, and as soon as the address changes.
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import type { OrivonInternal } from '../../../renderer/pages/shared/bridge.js'
 import type { SettingsPart } from '../../../renderer/pages/settings/settings-parts.js'
@@ -24,6 +24,8 @@ export class SwarmOwnNodePart implements SettingsPart {
   busy = false
   private address: string | undefined
   private token = ''
+  /** The address in the box when the token was typed: the only address the token may go to. */
+  private tokenFor: string | undefined
 
   constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {}
 
@@ -33,14 +35,36 @@ export class SwarmOwnNodePart implements SettingsPart {
 
   /** The address in the box: what the person typed, or else the node that is kept. */
   addressShown (): string { return this.address ?? this.view?.url ?? '' }
-  typedAddress (text: string): void { this.address = text }
-  typedToken (text: string): void { this.token = text }
+  typedAddress (text: string): void {
+    this.address = text
+    if (this.tokenFor !== text) this.dropToken()
+  }
 
-  async check (): Promise<void> { await this.send({ type: 'check', url: this.addressShown(), token: this.token }, true) }
-  async choose (node: 'builtin' | 'own'): Promise<void> { await this.send({ type: 'choose', node }, false) }
-  async forget (): Promise<void> { await this.send({ type: 'forget' }, false) }
+  typedToken (text: string): void {
+    this.token = text
+    this.tokenFor = text === '' ? undefined : this.addressShown()
+  }
 
-  private async send (command: object, isCheck: boolean): Promise<void> {
+  /** Whether a token is held for the address in the box. The box that draws the token is emptied when it is not. */
+  holdsToken (): boolean { return this.token !== '' }
+
+  async check (): Promise<void> {
+    const url = this.addressShown()
+    const token = this.tokenFor === url ? this.token : ''
+    // The box that took the token is drawn empty again once the check is answered, so the token goes with this one check and never to another address.
+    this.dropToken()
+    await this.send({ type: 'check', url, token })
+  }
+
+  async choose (node: 'builtin' | 'own'): Promise<void> { await this.send({ type: 'choose', node }) }
+  async forget (): Promise<void> { await this.send({ type: 'forget' }) }
+
+  private dropToken (): void {
+    this.token = ''
+    this.tokenFor = undefined
+  }
+
+  private async send (command: object): Promise<void> {
     this.busy = true
     this.message = undefined
     this.notify()
@@ -51,12 +75,12 @@ export class SwarmOwnNodePart implements SettingsPart {
       reply = undefined
     }
     this.busy = false
-    if (!this.take(reply, isCheck)) this.message = { ok: false, words: NO_ANSWER }
+    if (!this.take(reply)) this.message = { ok: false, words: NO_ANSWER }
     this.notify()
   }
 
   /** Whether main's reply was one this part understands. */
-  private take (reply: unknown, isCheck = false): boolean {
+  private take (reply: unknown): boolean {
     if (isUnavailable(reply)) {
       this.isPrivate = reply.unavailable === 'private'
       return this.isPrivate
@@ -65,10 +89,7 @@ export class SwarmOwnNodePart implements SettingsPart {
       this.view = reply.view
       // The view's sentence is on the page already: a message that only repeats it would say it twice.
       this.message = reply.ok && reply.words === reply.view.words ? undefined : { ok: reply.ok, words: reply.words }
-      if (reply.ok) {
-        this.address = undefined
-        if (isCheck) this.token = ''
-      }
+      if (reply.ok) this.address = undefined
       return true
     }
     if (!isView(reply)) return false

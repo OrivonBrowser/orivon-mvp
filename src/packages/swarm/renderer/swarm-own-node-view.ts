@@ -35,8 +35,12 @@ export function renderOwnNode (state: SettingsState): HTMLElement {
   const view = part.view
   if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
   const address = h('input', { className: 'text', type: 'text', id: 'own-node-address', value: part.addressShown(), placeholder: PLACEHOLDER, maxLength: 512, autocomplete: 'off', spellcheck: false })
-  address.addEventListener('input', () => { part.typedAddress(address.value) })
   const token = h('input', { className: 'text', type: 'password', id: 'own-node-token', maxLength: 1024, autocomplete: 'off', spellcheck: false })
+  // A token typed for one address is gone when another is typed, and the box says so by emptying.
+  address.addEventListener('input', () => {
+    part.typedAddress(address.value)
+    if (!part.holdsToken()) token.value = ''
+  })
   token.setAttribute('aria-label', 'Token of the node, only if it is in restricted mode')
   token.addEventListener('input', () => { part.typedToken(token.value) })
   for (const box of [address, token]) box.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !part.busy) void part.check() })

@@ -68,19 +68,53 @@ describe('the own-node part of the Swarm package page', () => {
     expect(p.message).toEqual({ ok: false, words: KEPT.words })
   })
 
-  it('drops the token once it was kept, and keeps what was typed when the check failed so it can be fixed', async () => {
+  it('sends the token with the one check it was typed for, whatever the answer, and keeps the address typed so it can be fixed', async () => {
     const bad = { ok: false, words: 'Nothing answered at that address.', view: EMPTY }
-    const { part: p, request } = part([bad, bad, { ok: true, words: 'ok', view: KEPT }, KEPT])
+    const { part: p, request } = part([bad, bad, { ok: true, words: 'ok', view: KEPT }])
     p.typedAddress('http://192.168.1.20:1633')
     p.typedToken('tok-9f2c7a1e5b3d')
     await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.20:1633', token: 'tok-9f2c7a1e5b3d' })
     expect(p.message).toEqual({ ok: false, words: 'Nothing answered at that address.' })
     expect(p.addressShown()).toBe('http://192.168.1.20:1633')
-    await p.check()
-    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.20:1633', token: 'tok-9f2c7a1e5b3d' })
-    await p.check()
+    expect(p.holdsToken()).toBe(false)
     await p.check()
     expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.20:1633', token: '' })
+    await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.20:1633', token: '' })
+  })
+
+  it('never sends a token to an address it was not typed with: not after a check that failed, not after the address changed', async () => {
+    const bad = { ok: false, words: 'Nothing answered at that address.', view: EMPTY }
+    const { part: p, request } = part([bad, bad, bad, bad])
+    p.typedAddress('http://192.168.1.20:1633')
+    p.typedToken('tok-9f2c7a1e5b3d')
+    await p.check()
+    p.typedAddress('http://192.168.1.21:1633')
+    await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.21:1633', token: '' })
+    p.typedToken('tok-0a1b2c3d4e5f')
+    p.typedAddress('http://192.168.1.22:1633')
+    expect(p.holdsToken()).toBe(false)
+    await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.22:1633', token: '' })
+    p.typedToken('tok-5f4e3d2c1b0a')
+    await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.22:1633', token: 'tok-5f4e3d2c1b0a' })
+  })
+
+  it('holds a token typed beside the node that is kept for that node, and drops it when another address is typed', async () => {
+    const { part: p, request } = part([KEPT, { ok: true, words: 'ok', view: KEPT }])
+    await p.load()
+    p.typedToken('tok-9f2c7a1e5b3d')
+    expect(p.holdsToken()).toBe(true)
+    p.typedAddress('http://192.168.1.99:1633')
+    expect(p.holdsToken()).toBe(false)
+    p.typedToken('tok-9f2c7a1e5b3d')
+    p.typedAddress('http://192.168.1.99:1633')
+    expect(p.holdsToken()).toBe(true)
+    await p.check()
+    expect(request).toHaveBeenLastCalledWith('swarmOwnNode', { type: 'check', url: 'http://192.168.1.99:1633', token: 'tok-9f2c7a1e5b3d' })
   })
 
   it('chooses a node and forgets one by asking main, and shows the view it answers', async () => {
