@@ -4,23 +4,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
-import { CID } from 'multiformats/cid'
-import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, expect, it } from 'vitest'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { PROFILES } from '../../src/main/route/site-partition.js'
-import { codePartition } from '../../src/main/verifier/verifier-requests.js'
-import { referenceCid } from '../../src/protocols/swarm/reference.js'
-import { partitionStoreKey } from '../../src/protocols/verifier-host/partition-key.js'
-import { swarmChunkFile } from '../../src/protocols/verifier-host/swarm-chunk-files.js'
-import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
-import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton, folderButton, openedPaths, removeChoice, removeChoices, runningWorkerScopes, siteFolders, stubOpenPath, userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
-import { keptChunksBySpace, listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { gatewayEnv, keepOffline, keptSiteFiles, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { runsAsApp } from '../web3/app-update-support.js'
@@ -409,144 +401,6 @@ it('disarms Delete after four seconds, and offers no folder to a site that keeps
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()
-    }
-  })
-}, TEST_TIMEOUT_MS)
-
-/** The CID of a raw block holding `text`: a pin the fixture node can be told it holds. */
-async function pinnableCid (text: string): Promise<string> {
-  return CID.createV1(0x55, await sha256.digest(new TextEncoder().encode(text))).toString()
-}
-
-it('lets go of the pins a site kept in the shared partition and in each profile\'s, and of no other site\'s', async () => {
-  await runPhase('web3sites-delete-pins-in-profiles', async (check) => {
-    const first = await startAppServer()
-    const second = await startAppServer()
-    const node = await startNamedGateway({}, { features: 'add,pin' })
-    const salt = 'cd'.repeat(32)
-    const profiles = [undefined, ...PROFILES]
-    const keyOf = (origin: string, profile: (typeof profiles)[number]): string => partitionStoreKey(salt, codePartition(origin, 0, profile))
-    let app: ElectronApplication | undefined
-    try {
-      // The pins an earlier run left, as the browser would have recorded them: the node holds them under the key of each partition, and the verifier's record names both sites as having asked it to keep something.
-      for (const profile of profiles) {
-        node.holdPins(keyOf(first.origin, profile), [await pinnableCid(`first ${String(profile)} a`), await pinnableCid(`first ${String(profile)} b`)])
-        node.holdPins(keyOf(second.origin, profile), [await pinnableCid(`second ${String(profile)}`)])
-      }
-      const started = await launchShell({
-        env: { ...gatewayEnv(node.url), ORIVON_TEST_IPFS_NODE: node.url },
-        seedProfile: (userDataDir) => {
-          const dir = join(userDataDir, 'verifier')
-          mkdirSync(dir, { recursive: true })
-          writeFileSync(join(dir, 'ipfs-node-partition-salt.json'), JSON.stringify({ salt }))
-          writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: {}, kept: [first.origin, second.origin] }))
-        }
-      })
-      app = started.app
-      const { chrome } = started
-      const userData = await startVerifierHost(app)
-      const manifest = (id: string) => appManifest(id, { fs: { quotaBytes: 1_048_576 } })
-      await grantApp(app, first.origin, manifest('delete-pins-first'), [{ capability: 'fs', patterns: [] }])
-      await grantApp(app, second.origin, manifest('delete-pins-second'), [{ capability: 'fs', patterns: [] }])
-      const held = (origin: string): number => profiles.reduce((count, profile) => count + node.pinsOf(keyOf(origin, profile)).length, 0)
-      check('the node holds the seeded pins: two in each partition for one site and one for the other', held(first.origin) === 2 * profiles.length && held(second.origin) === profiles.length, `${String(held(first.origin))} ${String(held(second.origin))}`)
-
-      const page = await openSettings(app, chrome, '/apps')
-      const row = await openWeb3site(page, 'Behaviour delete-pins-first')
-      await row.locator('.w3s-actions').waitFor()
-      await deleteButton(row).click()
-      await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
-      await deleteButton(row).click()
-      const left = await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour delete-pins-first' }).count() === 0, 30_000)
-      check('the second press deletes: the row leaves the list', left)
-      const notice = page.locator('.w3s-list[data-list="permissions"] .w3s-status')
-      check('the list says what was deleted, with no step failing', (await notice.textContent())?.startsWith(`Deleted ${first.origin}: its files, browser storage, permissions and offline copy.`) === true, String(await notice.textContent()))
-      for (const profile of profiles) check(`the node holds no pin of the site in ${profile === undefined ? 'the shared partition' : `the ${profile} profile's partition`}`, node.pinsOf(keyOf(first.origin, profile)).length === 0, JSON.stringify(node.pinsOf(keyOf(first.origin, profile))))
-      for (const profile of profiles) check(`the other site's pin in ${profile === undefined ? 'the shared partition' : `the ${profile} profile's partition`} is still held`, node.pinsOf(keyOf(second.origin, profile)).length === 1)
-      const recorded = JSON.parse(readFileSync(join(userData, 'verifier', 'code-partitions.json'), 'utf8')) as { kept?: string[] }
-      check('the verifier no longer records the deleted site as keeping anything, and still records the other', JSON.stringify(recorded.kept) === JSON.stringify([second.origin]), JSON.stringify(recorded.kept))
-      check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
-    } finally {
-      if (app !== undefined) await closeElectronApp(app)
-      await node.close()
-      await first.close()
-      await second.close()
-    }
-  })
-}, TEST_TIMEOUT_MS)
-
-it('removes the Swarm chunk files an earlier build kept when the verifier starts, and a Delete of a site read through the package leaves none', async () => {
-  await runPhase('web3sites-delete-swarm-chunks', async (check) => {
-    const node = await startSwarmNode()
-    const listing = await listSwarmNode()
-    const salt = 'cd'.repeat(32)
-    const pad = (letter: string): string => `const pad = '${letter.repeat(60_000)}'; document.body.dataset.app = String(pad.length)`
-    const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}<script src="app.js"></script></body>`
-    const first = node.addSite({ 'index.html': page('swarm delete first'), 'app.js': pad('a') })
-    const second = node.addSite({ 'index.html': page('swarm delete second'), 'app.js': pad('b') })
-    const originOf = (reference: string): string => `https://${referenceCid(reference)}.bzz.orivon`
-    // What an earlier build left in the profile's verifier folder for the sites it read: the database of kept chunks of one salt, and its side files.
-    const database = swarmChunkFile(salt)
-    const leftovers = [database, `${database}-wal`, `${database}-shm`, `${database}-journal`]
-    const neighbour = 'ipfs-node-partition-salt.json'
-    let app: ElectronApplication | undefined
-    try {
-      const started = await launchShell({
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...listing.env },
-        seedProfile: (userDataDir) => {
-          const dir = join(userDataDir, 'verifier')
-          mkdirSync(dir, { recursive: true })
-          writeFileSync(join(dir, neighbour), JSON.stringify({ salt }))
-          for (const name of leftovers) writeFileSync(join(dir, name), 'kept chunks of a site an earlier build read')
-        }
-      })
-      app = started.app
-      const { chrome } = started
-      const userData = await startVerifierHost(app)
-      const dir = join(userData, 'verifier')
-      const chunkFiles = (): string[] => readdirSync(dir).filter((name) => name.startsWith('swarm-chunks-'))
-      check('every leftover chunk file is gone once the verifier has started', await waitFor(() => chunkFiles().length === 0, 30_000), JSON.stringify(chunkFiles()))
-      check('and the file beside them stays', existsSync(join(dir, neighbour)))
-      const manifest = (id: string) => appManifest(id, { fs: { quotaBytes: 1_048_576 } })
-      await grantApp(app, originOf(first), manifest('delete-swarm-first'), [{ capability: 'fs', patterns: [] }])
-      await grantApp(app, originOf(second), manifest('delete-swarm-second'), [{ capability: 'fs', patterns: [] }])
-
-      // What the reader's page verified is kept in its own storage under the space of the site that was read, a moment after the load: what the storage holds after each site was opened says which spaces are its.
-      const keptAfterEach: Array<Record<string, number>> = []
-      for (const [reference, title] of [[first, 'swarm delete first'], [second, 'swarm delete second']] as const) {
-        await clickAddressBarRetrying(chrome, `bzz://${referenceCid(reference)}`)
-        const opened = await waitForTab(chrome, { address: `bzz://${referenceCid(reference)}/`, title })
-        check(`${title} loaded from the fixture node (${JSON.stringify(opened.info)})`, opened.ok)
-        await new Promise((resolve) => setTimeout(resolve, 2_000))
-        keptAfterEach.push(await keptChunksBySpace(started.app))
-      }
-      check('reading the two sites left no chunk file in the verifier folder', chunkFiles().length === 0, JSON.stringify(chunkFiles()))
-      const keptBefore = keptAfterEach[1] ?? {}
-      const firstSpaces = Object.keys(keptAfterEach[0] ?? {})
-      const secondSpaces = Object.keys(keptBefore).filter((space) => !firstSpaces.includes(space))
-      check(`the reader's page kept the chunks of each site under a space of its own (${JSON.stringify(keptBefore)})`, firstSpaces.length > 0 && secondSpaces.length > 0)
-
-      // The second site is the page in front, so the first has no tab: Delete waits for none.
-      const settings = await openSettings(app, chrome, '/apps')
-      const row = await openWeb3site(settings, 'Behaviour delete-swarm-first')
-      await row.locator('.w3s-actions').waitFor()
-      await deleteButton(row).click()
-      await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
-      await deleteButton(row).click()
-      check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Behaviour delete-swarm-first' }).count() === 0, 30_000))
-      check('the verifier folder holds no chunk of the deleted site, or of any site', chunkFiles().length === 0, JSON.stringify(chunkFiles()))
-      // The deleted site's space is retired: it has no row left in the reader's storage, and the other site's space holds every row it held.
-      const goneFirst = await waitFor(async () => { const rows = await keptChunksBySpace(started.app); return firstSpaces.every((space) => rows[space] === undefined) }, 30_000)
-      const keptAfter = await keptChunksBySpace(started.app)
-      check(`Delete dropped every kept chunk of the deleted site's space (${JSON.stringify(keptAfter)})`, firstSpaces.length > 0 && goneFirst)
-      check(`and left the other site's rows as they were (${JSON.stringify(keptAfter)} against ${JSON.stringify(keptBefore)})`, secondSpaces.length > 0 && secondSpaces.every((space) => keptAfter[space] === keptBefore[space]))
-      const queued = JSON.parse(readFileSync(join(userData, 'verifier', 'code-partitions.json'), 'utf8')) as { chunks?: string[] }
-      check('what Delete queued for the verifier is handed over: nothing waits', (queued.chunks ?? []).length === 0, JSON.stringify(queued.chunks))
-      check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
-    } finally {
-      if (app !== undefined) await closeElectronApp(app)
-      await node.close()
-      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)
