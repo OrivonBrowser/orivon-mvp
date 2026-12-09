@@ -19,7 +19,11 @@ import { createReader } from '../../src/packages/swarm/reader/row.js'
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
 
-const reader = createReader({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage) })
+const net = surface.net
+if (net === undefined) throw new Error('the fixture Swarm node needs the sockets its grants give it')
+// The page reaches the node as the package's page does: over a connection `orivonIntegration.net` lends it, for a read and for a publish alike.
+const nodeFetch = createTcpFetch(async (options) => await net.connect(options))
+const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage) })
 const get = createGet({ ensure: async () => {}, touch: () => {}, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
 surface.provide('SWARM_0_1', { get })
 surface.provide('SWARM_0_2', { get })
@@ -30,9 +34,7 @@ surface.provide('SWARM_0_3', { get, feedGet })
 useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words) })
 const skewed = (): number => Date.now() + Number((window as unknown as { __orivonFixtureSkewMs?: number }).__orivonFixtureSkewMs ?? 0)
 const staging = new Staging({ now: Date.now })
-const net = surface.net
-if (net === undefined) throw new Error('the fixture Swarm node needs the sockets its grants give it')
-const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: createTcpFetch(async (options) => await net.connect(options)) })
+const node = createNodeApi({ endpoint: () => SWARM_ENDPOINT, fetch: nodeFetch })
 const jobs = new UploadJobs({ now: skewed, changed: () => { void sendUploadReport(jobs.view()) } })
 keepReporting(jobs)
 const flow = createStagedUpload({ staging, node, nodeReady: async () => undefined, check: checkStaged, jobs, now: skewed })

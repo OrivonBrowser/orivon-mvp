@@ -92,6 +92,23 @@ describe('one run of the Swarm node in the page', () => {
     parts.end()
   })
 
+  it('does not poll its own port when it has no way to: a poll is a connection the page\'s listener takes for a call for the node, which would keep the node from ever idling out', async () => {
+    const parts = await rig({}, 8)
+    const { fetcher: _kept, ...unwatched } = parts.deps
+    const pageFetch = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', pageFetch)
+    try {
+      const node = await startSwarmNode({ ...unwatched, pollEveryMs: 5 })
+      await new Promise((resolve) => { setTimeout(resolve, 60) })
+      expect(pageFetch).not.toHaveBeenCalled()
+      expect(parts.states).toEqual([{ state: 'starting' }])
+      await node.stop()
+      parts.end()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('takes the password out of every line the node writes, the last lines of a failed run and a reason it fails with, so a node that echoes its arguments puts none in the report', async () => {
     const password = 'ab'.repeat(24)
     const lines: string[] = []
