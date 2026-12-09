@@ -102,7 +102,7 @@ describe("the verifier subsystem and the person's choice of where each site load
     const reads: string[] = []
     const keeps = new Set(['https://kept.eth'])
     const order = { current: DEFAULT_LOAD_ORDER }
-    subsystem.configureVerifier({ lightClientEnabled: () => false, windows: () => [], servedFromCache: () => false, loadOrder: () => order.current, siteKeepsData: async (origin) => { reads.push(origin); return keeps.has(origin) } })
+    subsystem.configureVerifier({ windows: () => [], servedFromCache: () => false, loadOrder: () => order.current, siteKeepsData: async (origin) => { reads.push(origin); return keeps.has(origin) } })
     const stamp = stamps.run[0]
     if (stamp === undefined) throw new Error('no stamp was registered')
     await decidedContent('kept.eth', 'empty.eth')
@@ -128,7 +128,7 @@ describe("the verifier subsystem and the person's choice of where each site load
       const subsystem = await launch()
       const reads: string[] = []
       const keeps = { now: false }
-      subsystem.configureVerifier({ lightClientEnabled: () => false, windows: () => [], servedFromCache: () => false, loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'http', 'on'), siteKeepsData: async (origin) => { reads.push(origin); return keeps.now } })
+      subsystem.configureVerifier({ windows: () => [], servedFromCache: () => false, loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'http', 'on'), siteKeepsData: async (origin) => { reads.push(origin); return keeps.now } })
       const stamp = stamps.run[0]
       if (stamp === undefined) throw new Error('no stamp was registered')
       const stamped = async (url: string, resourceType: string): Promise<string | undefined> => (await stamp({ url, resourceType }, { requestHeaders: { accept: '*/*' } })).requestHeaders['x-orivon-site-data']

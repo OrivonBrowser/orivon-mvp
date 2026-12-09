@@ -30,7 +30,7 @@ export interface ThorchainExecutorDeps {
   readonly now: () => number
   /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
   readonly monotonic: () => number
-  /** Whether a mainnet receipt can be proven: the built-in light client is on. */
+  /** Whether a mainnet receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`../receipts-provable.ts`). */
   readonly receiptsProvable: () => boolean
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => ThorchainPorts

@@ -41,7 +41,7 @@ export interface SiteEvidenceInputs {
   readonly installedRows?: () => InstalledRows
   /** The row of the person's name resolvers a mount's handle stands for (`name-resolvers.ts`); without it no handle is a row main holds. */
   readonly nameRowOf?: ResolverRowOf
-  /** The registry row of the Ethereum node a handle of the node list stands for (`ethereum-nodes.ts`); without it no handle is a row main holds, and a name read through a node is held to a node nobody rated. */
+  /** The registry row of the provider a handle of a resolver's reply stands for (`provider-handles.ts`); without it no handle is a row main holds, and a name read through a provider is held to one nobody rated. */
   readonly nodeRowOf?: NodeRowOf
   /** Whether the name resolver behind a handle of the list (`name-resolvers.ts`) is of a package the build itself carries; without it none is, and a resolver's word is shown as an installed one's. */
   readonly carriedRowOf?: (handle: string) => boolean

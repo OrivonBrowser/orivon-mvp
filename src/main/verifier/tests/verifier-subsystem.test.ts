@@ -75,7 +75,7 @@ async function launch (now = SHIPPED_AT_MS + DAY_MS, ctx: object = {}) {
   const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
   NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
   await subsystem.verifierSubsystem.afterReady?.(ctx as never)
-  subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
+  subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
   if (gate === undefined) throw new Error('the listening gate was not registered')
   return { ...subsystem, access, gate, request: async () => await gate({ url: 'https://vitalik.eth/' }, {}) }
@@ -114,13 +114,6 @@ describe('the verifier subsystem', () => {
   it('starts no host at launch even when the newest checkpoint is 8 days old, since no client of the host needs it', async () => {
     await launch(SHIPPED_AT_MS + 8 * DAY_MS)
     await vi.advanceTimersByTimeAsync(IDLE_STOP_MS + 2 * MIN)
-    expect(forks()).toHaveLength(0)
-  })
-
-  it('does nothing at launch when the light client is switched off, whatever the checkpoint says', async () => {
-    process.env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
-    await launch(SHIPPED_AT_MS + 8 * DAY_MS)
-    await vi.advanceTimersByTimeAsync(10 * MIN)
     expect(forks()).toHaveLength(0)
   })
 
@@ -164,7 +157,7 @@ describe('the verifier subsystem', () => {
 
     async function launchWith (source: () => 'node' | 'gateways') {
       const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
       return launched
     }
 
@@ -206,7 +199,7 @@ describe('the verifier subsystem', () => {
       let keep = true
       const launched = await launchWith(() => 'node')
       expect(launched.ipfsKeepAnnounced()).toBe(true)
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, ipfsKeepAnnounced: () => keep })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, ipfsKeepAnnounced: () => keep })
       keep = false
       expect(launched.ipfsKeepAnnounced()).toBe(false)
       keep = true
@@ -245,7 +238,7 @@ describe('the verifier subsystem', () => {
       const { setOwnRequests } = await import('../../route/own-requests.js')
       const own = (): Parameters<typeof setOwnRequests>[0] => ({ everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) })
       setOwnRequests(own())
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => follow })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => follow })
       const readsNodes = (index: number): unknown => (forks()[index]?.sent as Array<{ type: string, config?: { tunnelSitesReadNodes?: unknown } }>).find((message) => message.type === 'start')?.config?.tunnelSitesReadNodes
       const up = async (index: number): Promise<void> => {
         void launched.request()
@@ -280,7 +273,7 @@ describe('the verifier subsystem', () => {
 
     it('stops the nodes and the host when the answer about a proxy of the system moves while it decides their route, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
       const { ipfsNode } = await import('../ipfs-node.js')
       const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
       const recycled = vi.spyOn(ipfsNode, 'recycle')
@@ -313,7 +306,7 @@ describe('the verifier subsystem', () => {
 
     it('restarts nothing at the first answer when that answer decides no route, a start with no proxy and the whole browser off, and still restarts at each change after it', async () => {
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
       const { ipfsNode } = await import('../ipfs-node.js')
       const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
       const recycled = vi.spyOn(ipfsNode, 'recycle')
@@ -350,7 +343,7 @@ describe('the verifier subsystem', () => {
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, 'node'), ipfsLookupService: () => allowed })
+      launched.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, 'node'), ipfsLookupService: () => allowed })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
@@ -442,8 +435,8 @@ describe('the verifier subsystem', () => {
     })
   })
 
-  // A `.eth` name is read through the Ethereum nodes of the person's order, so the host serves one only while a node is in it; with no standards there is none
-  // (`ethereum-nodes.test.ts` lists the nodes; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
+  // A `.eth` name is read through the providers a name resolver's reads go through, so the host serves one only while a provider answers them; with no standards there is none
+  // (`provider-handles.test.ts` holds that check; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
   it('serves no .eth name of its own while no Ethereum node is in the order', async () => {
     const { access } = await launch()
     expect(access.verifierServesName('vitalik.eth')).toBe(false)
@@ -455,7 +448,7 @@ describe('the verifier subsystem', () => {
     expect(access.verifierServesName('vitalik.eth')).toBe(false)
     delete process.env['ORIVON_ETH_LIGHT_CLIENT']
     const person = await launch()
-    person.configureVerifier({ lightClientEnabled: () => false, windows: () => [], servedFromCache: () => false })
+    person.configureVerifier({ windows: () => [], servedFromCache: () => false })
     expect(person.access.verifierServesName('vitalik.eth')).toBe(false)
   })
 
@@ -519,29 +512,6 @@ describe('the verifier subsystem', () => {
     expect(forks()).toHaveLength(1)
   })
 
-  it('puts the host to sleep when the light client is switched, so its next start builds its config from the new choice', async () => {
-    vi.resetModules()
-    vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
-    const subsystem = await import('../verifier-subsystem.js')
-    await routeEth()
-    await subsystem.verifierSubsystem.afterReady?.({} as never)
-    const started = (index: number): { config?: { lightClient?: unknown } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown } }>).find((message) => message.type === 'start')
-    let enabled = true
-    subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
-    void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
-    await vi.advanceTimersByTimeAsync(0)
-    forks()[0]?.listens()
-    expect(started(0)?.config?.lightClient, 'the host runs no Ethereum light client of its own').toBeUndefined()
-    enabled = false
-    subsystem.lightClientSettingChanged()
-    expect(forks()[0]?.killed).toBe(true)
-    forks()[0]?.emit('exit', 0)
-    void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
-    await vi.advanceTimersByTimeAsync(0)
-    expect(forks()).toHaveLength(2)
-    expect(started(1)?.config?.lightClient).toBeUndefined()
-  })
-
   it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
@@ -549,7 +519,7 @@ describe('the verifier subsystem', () => {
     await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
     let swarmOn = true
-    subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, swarmNodeEnabled: () => swarmOn })
+    subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false, swarmNodeEnabled: () => swarmOn })
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
@@ -651,7 +621,7 @@ describe('the verifier subsystem', () => {
       const subsystem = await import('../verifier-subsystem.js')
       await routeEth()
       await subsystem.verifierSubsystem.afterReady?.({ routes: routes(profile, kind) } as never)
-      subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
+      subsystem.configureVerifier({ windows: () => tabs.open, servedFromCache: () => false })
       const gate = registered.beforeRequest[0]
       void gate?.({ url: 'https://vitalik.eth/' }, {})
       await vi.advanceTimersByTimeAsync(0)

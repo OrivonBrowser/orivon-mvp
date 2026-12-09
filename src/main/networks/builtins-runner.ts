@@ -4,7 +4,7 @@
 
 import { useEngineSource } from '../browsing/search-engines.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
-import { nodeSwitchOf, nodeSwitchRuns } from '../integrations/builtins/network-nodes.js'
+import { nodeSwitchOf } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
 import { withBuiltInRows } from '../integrations/installed-icons.js'
@@ -15,9 +15,6 @@ import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { onVerifierChange } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
-
-/** Whether the light client may run: the reading every consumer of the row's switch shares, handed to the boot with the mirror that writes it. */
-export { nodeSwitchRuns }
 
 /**
  * Registers the rows that follow a setting and publishes the health every row reports. The search engines the address bar

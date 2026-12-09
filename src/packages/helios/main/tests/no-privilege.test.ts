@@ -23,7 +23,7 @@ describe('the Ethereum light client the browser adds holds no privilege', () => 
   it('is named by no file of the router, the registry, the host, the verifier, the wallet, the payments, the networks, the shell or the broker', () => {
     const files = FOLDERS.flatMap(sourcesUnder).filter((path) => !path.startsWith(BUILTINS))
     expect(files.length).toBeGreaterThan(400)
-    expect(files).toEqual(expect.arrayContaining(['src/main/standards/hosted-providers.ts', 'src/main/verifier/ethereum-nodes.ts', 'src/protocols/verifier-host/service.ts', 'src/main/preinstalled/start.ts']))
+    expect(files).toEqual(expect.arrayContaining(['src/main/standards/hosted-providers.ts', 'src/main/verifier/provider-handles.ts', 'src/protocols/verifier-host/service.ts', 'src/main/preinstalled/start.ts']))
     const offending = files.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))
     expect(offending).toEqual([])
   }, 30_000)

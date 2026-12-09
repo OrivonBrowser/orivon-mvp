@@ -9,7 +9,7 @@ import { MAX_CCIP_QUERIES, UNIVERSAL_RESOLVER, createEnsResolver } from '../reso
 import type { CcipRequest, CcipRequestParameters } from '../../../../protocols/resolution/eth-call.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
-import { lightClientEntry, lightClientOnly } from '../../../../protocols/verifier-host/lookup-following.js'
+import { lightClientEntry, lightClientOnly } from './node-entries.test-helpers.js'
 import { referenceCid } from '../../../../protocols/swarm/reference.js'
 import { SWARM_ETH } from '../../../../protocols/swarm/tests/live-vectors.js'
 

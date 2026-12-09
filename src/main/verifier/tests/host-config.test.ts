@@ -143,7 +143,6 @@ describe('buildHostConfig', () => {
     requestsCarried: () => false,
     protocolSchemes: () => [],
     store: () => store,
-    ethProviders: () => undefined,
     throughTunnel: () => {}
   })
 
@@ -269,16 +268,10 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual([...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: 'on' }, { id: PACKAGE_GATEWAYS, mode: 'on' }])
   })
 
-  it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
-    const providers = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]
-    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => providers })).ethProviders).toEqual(providers)
-    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
-  })
-
-  it('reads the Ethereum nodes after everything it awaits, so a change that arrives while it waits is in the list', async () => {
-    let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
-    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
-    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
+  it('reads the name resolvers after everything it awaits, so a change that arrives while it waits is in the list', async () => {
+    let list: Array<{ namespace: string, handle: string, name: string, reaches: boolean }> = []
+    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }]; return false })
+    expect((await buildHostConfig({ ...inputs('node'), nameResolvers: () => list })).nameResolvers).toEqual([{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }])
   })
 
   it('gives the host no node while the package\'s node row is Off, whatever another integration\'s row that reaches a node says', async () => {

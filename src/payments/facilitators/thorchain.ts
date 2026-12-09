@@ -53,7 +53,7 @@ export interface ThornodeReads {
 
 export interface ThorchainDeps {
   readonly now: () => number
-  /** Whether a mainnet Ethereum receipt can be proven, which takes the built-in light client. While it cannot, an Ethereum leg could never be called done and gets no route. */
+  /** Whether a mainnet Ethereum receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`src/main/payments/receipts-provable.ts`). While it cannot, an Ethereum leg could never be called done and gets no route. */
   readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>

@@ -6,7 +6,7 @@
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
-import type { AnsweredRoute, EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
+import type { AnsweredRoute, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
@@ -27,8 +27,6 @@ export interface HostConfigInputs {
   readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost' | 'rowsForHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
-  /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
-  readonly ethProviders: () => readonly EthProviderEntry[] | undefined
   /** The installed name resolvers of every namespace and of `.eth`, in the person's order; none until the standards exist. */
   readonly nameResolvers: () => readonly NameChainEntry[]
   /** The paths of the top-level domains as the name router holds them, read last with the lists above. */
@@ -118,7 +116,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const gatherSources = inputs.installedSources.gatherForHost()
   const protocolRows = inputs.installedSources.rowsForHost()
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
-  const ethProviders = inputs.ethProviders()
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
   const requestsCarried = inputs.requestsCarried()
@@ -153,7 +150,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     shell: hostShell(),
-    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
-    ...(ethProviders !== undefined && { ethProviders })
+    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })
   }
 }

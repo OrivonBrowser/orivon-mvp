@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -28,6 +28,7 @@ import { isFolder, isPin } from './ipfs-keep-reply-shapes.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
+import { ethTestSeam } from './test-seam.js'
 
 const RECORD_TYPE_SET: ReadonlySet<unknown> = new Set<RecordType>(RECORD_TYPES)
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
@@ -40,21 +41,23 @@ function isRecordType (value: unknown): value is RecordType {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. Only the light client the host runs itself is believed to prove them, or to go by the name of one of Orivon's own sources. */
+/** The node that answered a read, as the host names it: its id and the name the person sees. The host proves nothing, so no word of `proven: true` is believed from it, and only the light client's id may go by the name of one of Orivon's own sources. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
     isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
-    (value['proven'] === false || (value['proven'] === true && value['id'] === HELIOS.id)) &&
+    value['proven'] === false &&
     (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
 }
 
 function isProvenance (value: unknown): value is Provenance {
   if (!isRecord(value)) return false
   switch (value.via) {
-    case 'chain': return typeof value['block'] === 'number' && typeof value['offchain'] === 'boolean' && isAnsweredBy(value['answeredBy'])
+    // The host reads no Ethereum node and runs no light client, so it has no chain record to give: one is refused, however it names the node (pins and offers kept from earlier versions are read from disk, not through here).
+    case 'chain': return false
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
-    case 'fixture': return true
+    // A test build's fixture names, under the switch that seam runs under: no other build believes a host's word of one.
+    case 'fixture': return ethTestSeam() !== undefined
     // A record an installed resolver said, as proven or not as it said, and under a name that does not pass for one of Orivon's own sources.
     case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider']) && (value['provedBy'] === undefined || isNodeHandles(value['provedBy']))
     default: return false
@@ -322,17 +325,16 @@ const isCallLane = (value: unknown): boolean => value === undefined || value ===
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
 /**
- * A call to an Ethereum node (the one read-only code, a function name) or to an installed name resolver (`resolve` of one name over a names code, within a
- * deadline of its own bound), by the handle main gave it and for a load, with a deadline the host may not stretch.
+ * A call to an installed name resolver (`resolve` of one name over a names code, within a deadline of its own bound), by the handle main gave it and for a load,
+ * with a deadline the host may not stretch. A call over any other code is none the host may make.
  */
 function isCodeCall (message: Record<string, unknown>): boolean {
   const { args, deadlineMs, code } = message
-  const resolver = (NAMES_CODES as readonly unknown[]).includes(code)
-  return isCount(message['id']) && (code === ETH_READONLY_CODE || resolver) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
+  return isCount(message['id']) && (NAMES_CODES as readonly unknown[]).includes(code) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
     Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
-    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) && (resolver || message['route'] === undefined) && isCallRoute(message['route']) &&
-    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
-    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider']) &&
+    message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]) && isCallRoute(message['route']) &&
+    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider']) &&
     isProgressAsk(message['progress']) && isCallLane(message['lane'])
 }
 
@@ -380,7 +382,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'load-progress': return isLoadProgress(message)
-    case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
+    case 'code-wait': return isCount(message['id']) && (NAMES_CODES as readonly unknown[]).includes(message['code']) && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'code-call': return isCodeCall(message)
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)

@@ -26,6 +26,9 @@
 | `chain-implementation.ts` | The functions of one code: the request each asks the client, how its reply becomes the module's value, what is said proven, and how each read of logs ended (told through `noteLogRead`) |
 | `log-read-counts.ts` | How the reads of logs end (`answered`, `split`, `tooWide`, `tooSlow`, `tooLarge`, `failed`), the counts by chain, and the report the page makes of one read: two closed words. Plain, so the page and `main/report-section.ts` read one definition |
 | `log-read-report.ts` | The page telling its package how a read ended (`OFFER_REPORT`): one report for each read, never throwing, waiting at most two seconds |
+| `eth-vocabulary.ts` | The Ethereum networks a read may name, and the bounds of a read's method, parameters and answer |
+| `lookup-following.ts` | A call that reverts with an offchain lookup, followed to the gateway its contract names, every call of it pinned to one block |
+| `least-gas.ts` | The least gas limit a call succeeds at, found by proven calls at one block (`DESIGN.md` says why the search is geth's) |
 
 **Who proves an answer.** The page, and only for an answer its client checked: `answerEthRpc` (`eth-rpc.ts`) reports `proven` for a method the client verifies (`PROVEN_METHODS`, which holds a log query as proven present, never complete), and `chain-implementation.ts` calls `context.prove(block)` for it. The router hands that to a
 caller that asked for proof and to no other. The execution servers' word for history older than the client follows (`getLogs`, `getTransaction`, only for `proof: 'with'`), a fee estimate and a send are never marked proven. A restart or a stall never sends a partial answer: a request waits for the client to be synced and fails `unavailable` when it is not.

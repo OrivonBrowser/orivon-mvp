@@ -27,23 +27,23 @@ async function provenanceOf (row: AskRow): Promise<unknown> {
 
 describe('the nodes a resolver\'s records were read through', () => {
   it('are on the provenance of each record, as main named them, beside the resolver\'s own word', async () => {
-    expect(await provenanceOf(rowSaying({ proven: false, provedBy: ['na', 'nb'] }))).toEqual({ via: 'integration', provider: 'Fixture names', proven: true, block: 9, provedBy: ['na', 'nb'] })
+    expect(await provenanceOf(rowSaying({ provedBy: ['na', 'nb'] }))).toEqual({ via: 'integration', provider: 'Fixture names', proven: true, block: 9, provedBy: ['na', 'nb'] })
   })
 
   it('are none when main named none, and the provenance is as it was', async () => {
-    expect(await provenanceOf(rowSaying({ proven: false }))).toEqual({ via: 'integration', provider: 'Fixture names', proven: true, block: 9 })
+    expect(await provenanceOf(rowSaying({}))).toEqual({ via: 'integration', provider: 'Fixture names', proven: true, block: 9 })
     expect(await provenanceOf(rowSaying(undefined))).toEqual({ via: 'integration', provider: 'Fixture names', proven: true, block: 9 })
   })
 
   it('are on the addresses a NAMES_0_3 resolver answers with, as main named them, and are none when main named none', async () => {
-    expect(await rowSaying({ proven: false, provedBy: ['na', 'nb'] }, ADDRESS_ENTRY, ADDRESS_REPLY)('site.eth', SIGNAL, undefined, undefined)).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'name-resolver', provedBy: ['na', 'nb'] })
-    expect(await rowSaying({ proven: false }, ADDRESS_ENTRY, ADDRESS_REPLY)('site.eth', SIGNAL, undefined, undefined)).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'name-resolver' })
+    expect(await rowSaying({ provedBy: ['na', 'nb'] }, ADDRESS_ENTRY, ADDRESS_REPLY)('site.eth', SIGNAL, undefined, undefined)).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'name-resolver', provedBy: ['na', 'nb'] })
+    expect(await rowSaying({}, ADDRESS_ENTRY, ADDRESS_REPLY)('site.eth', SIGNAL, undefined, undefined)).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'name-resolver' })
     expect(await rowSaying(undefined, ADDRESS_ENTRY, ADDRESS_REPLY)('site.eth', SIGNAL, undefined, undefined)).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'name-resolver' })
   })
 
   it('are never taken from the reply of a resolver: an address answer names only what main said', async () => {
     const claiming = { ...ADDRESS_REPLY, provedBy: ['nforged'], provenance: { proven: true, provedBy: ['nforged'] } }
-    expect(await rowSaying({ proven: false }, ADDRESS_ENTRY, claiming)('site.eth', SIGNAL, undefined, undefined)).not.toHaveProperty('provedBy')
+    expect(await rowSaying({}, ADDRESS_ENTRY, claiming)('site.eth', SIGNAL, undefined, undefined)).not.toHaveProperty('provedBy')
   })
 
   it('are put on the records a reply is read into when they are given', async () => {

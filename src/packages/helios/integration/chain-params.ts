@@ -3,7 +3,7 @@
 // for the checkpoint (a slot's time, an epoch's first slot, an age bound) and the host for the chain check and the names of a client's lanes, so
 // both apply one set of numbers. Pure data: no I/O, and nothing here decides anything.
 
-import type { EthNetwork } from '../../../protocols/verifier-host/protocol.js'
+import type { EthNetwork } from './eth-vocabulary.js'
 
 /** The chains a light client follows: the Ethereum networks, and Gnosis Chain, whose consensus layer has other slot and epoch lengths. */
 export type LightClientNetwork = EthNetwork | 'gnosis'
