@@ -4,6 +4,7 @@
 // answers a slice of a page with the status and headers the table gives it. It refuses what the standard's tests ask of a provider: a scheme it
 // does not serve, and a mount id it never minted. A site's configuration (`PROTOCOL_CONFIG`) names the scheme served (or the list `schemes`), how long `slow` takes, and
 // may make the page lax, which answers a mount for any scheme, as a provider that failed a test would, and name a record type (`identity`) whose form the identity of a mount takes: `<record type>:<the name without its 0x>`.
+// With a `pointer` (a source, see pointer.js) a name the table does not know points at content that can move: the mount names a version, and a read says `newer` once a later update is found.
 const config = window.PROTOCOL_CONFIG
 const encoder = new TextEncoder()
 const refuse = (code, message) => Object.assign(new Error(message), { code })
@@ -63,6 +64,16 @@ async function mountProbe (endpoint, name, partition) {
   return { mountId, identity: `${config.identity ?? config.scheme}:${name.replace(/^0x/, '')}`, problem: null, detail: null }
 }
 
+/** A mount of a name the table does not hold, which the pointer reads from its source or from the copy it kept for this space. */
+async function mountPointed (name, partition) {
+  const opened = await window.POINTER.open(name, partition)
+  if (opened.problem !== undefined) return { mountId: null, identity: null, problem: opened.problem, detail: opened.detail }
+  minted++
+  const mountId = `m${String(minted)}`
+  mounts.set(mountId, { name, pages: opened.pages, partition, pointer: opened.state })
+  return { mountId, identity: `${config.identity ?? config.scheme}:${name.replace(/^0x/, '')}`, version: opened.version, problem: null, detail: null }
+}
+
 window.orivonIntegration.provide('PROTOCOL_0_1', {
   canonical: async (_context, scheme, name) => {
     served(scheme)
@@ -83,6 +94,7 @@ window.orivonIntegration.provide('PROTOCOL_0_1', {
       }
     }
     const pages = name === 'slow' ? window.PROTOCOL_TABLE.hello : window.PROTOCOL_TABLE[name]
+    if (pages === undefined && window.POINTER !== undefined) return await mountPointed(name, partition)
     if (pages === undefined) return { mountId: null, identity: null, problem: 'not-found', detail: `There is no ${name} in ${config.scheme}://.` }
     minted++
     const mountId = `m${String(minted)}`
@@ -102,7 +114,8 @@ window.orivonIntegration.provide('PROTOCOL_0_1', {
       headers: [{ name: 'content-type', value: page.type }, ...(page.headers ?? [])],
       size: page.unsized === true ? null : all,
       bytes: sent,
-      end: offset + bytes.length >= all
+      end: offset + bytes.length >= all,
+      ...(mount.pointer?.newer === true ? { newer: true } : {})
     }
   }
 })
