@@ -151,7 +151,7 @@
   "src/packages/helios/e2e/e2e-eth-light-client-status.test.ts": 8,
   "test/web3/e2e-eth-partition.test.ts": 19,
   "test/web3/e2e-eth-secure-context.test.ts": 2,
-  "test/web3/e2e-eth-verified.test.ts": 36,
+  "src/packages/ipfs/e2e/e2e-eth-verified.test.ts": 36,
   "test/web3/e2e-eth-website-level.test.ts": 21,
   "test/web3/e2e-first-visit-other-tab.test.ts": 85,
   "test/web3/e2e-ipfs-address.test.ts": 3,
