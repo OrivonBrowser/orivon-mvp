@@ -1,9 +1,9 @@
-// Publishing a site a page kept on this computer to Swarm, and keeping a feed that points at it, from a real page in the real shell against a stand-in
-// for the Swarm node that records every request: a page granted `publish` of SWARM_0_2 asks to upload a folder, the browser checks it, asks the
-// person, and only then reads the files and sends them, under the person's batch, as a collection that holds exactly the folder's files. Nothing
-// reaches the node before the person says yes, on a Not now, for a folder with a secret in it, for a folder another site keeps, or with no storage
-// to publish onto. An upload that outlasts the call is joined by the next call; a feed is made and updated with a key the browser holds, and the chunk the node
-// is handed verifies as the reader checks it.
+// Publishing a site to Swarm from a real page in the real shell against a stand-in for the Swarm node that records every request, and keeping a feed that points at a reference. A page
+// granted `publish` of SWARM_0_4 hands the Swarm node's page a folder as one archive in pieces and asks it to upload: the browser's gate asks the person first, the package's own check
+// of the files refuses a folder with a secret in it (the page is told which files to leave out), and only then are the files sent, under a batch of the node's, as a collection that holds
+// exactly the folder's files. Nothing reaches the node before the person says yes, on a Not now, for a folder with a secret in it, for an archive another site began, or with no storage to
+// publish onto. An upload that outlasts the call is rejoined by `uploadStatus`. A feed is made and updated through SWARM_0_2 with a key the browser holds, and the chunk the node is handed
+// verifies as the reader checks it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-publish.test.ts
 import { readFileSync } from 'node:fs'
@@ -18,14 +18,16 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { skewFixtureNodeClock } from '../../../../test/support/swarm-fixture.js'
 import { openPackagePage } from '../../../../test/support/package-gui-support.js'
-import { grantCode, openSite, runCode, verifierListening } from '../../../../test/integrations/code-support.js'
+import { grantCode, openSite, runCode, useAnswers, verifierListening } from '../../../../test/integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../../../../test/integrations/code-support.js'
 import { registerBareSite } from '../../../../test/integrations/use-support.js'
-import { BATCH, closeKeeping, filesOfTar, GRANTS, keepFolder, ROOMY, startWorld } from '../../../../test/integrations/swarm-publish-support.js'
+import { BATCH, closeKeeping, filesOfTar, GRANTS_NEW as GRANTS, ROOMY, stageArchive, stageFolder, startPageWorld } from '../../../../test/integrations/swarm-publish-support.js'
 import type { PublishNode, World } from '../../../../test/integrations/swarm-publish-support.js'
 
-const CODE = 'SWARM_0_2'
+const FEEDS = 'SWARM_0_2'
+const UPLOADS = 'SWARM_0_4'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
 const SECRET = { 'index.html': '<!doctype html><title>garden</title>', 'app/config.js': `export const token = "${FAKE_SECRETS['github'] ?? ''}"\n` }
 const REFERENCE = /^[0-9a-f]{64}$/
@@ -38,7 +40,7 @@ let node: PublishNode
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  world = await startWorld()
+  world = await startPageWorld()
   node = world.node
   const launched = await launchShell({ env: world.env })
   app = launched.app
@@ -74,48 +76,51 @@ function gained (before: SwarmPublishingReading, after: SwarmPublishingReading, 
   return out
 }
 
-const stepOf = (run: { steps: readonly StepOutcome[] }, index = 0): StepOutcome => run.steps[index] as StepOutcome
-
-/** One call of the page's SWARM_0_2 handle, with nothing in front of the person. */
-async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
-  return stepOf(await runCode(site, view, CODE, [{ fn, args }]))
+/** One call of a page's handle (`code`'s), with nothing in front of the person; a refusal's words come back too. */
+async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[] = [], code = FEEDS): Promise<StepOutcome> {
+  return (await runCode(site, view, code, [{ fn, args }], { words: code === UPLOADS })).steps[0] as StepOutcome
 }
 
 /** Calls `fn` and answers the sheet it raises with the button labelled `label`; returns what the sheet said and what the page was told. */
-async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, shell: ElectronApplication = app): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
-  const pending = callOnce(site, view, fn, args)
+async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, code = FEEDS, shell: ElectronApplication = app): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
+  const pending = callOnce(site, view, fn, args, code)
   const panel = await waitQuestion(shell)
   const said = await readQuestion(panel)
   await answerQuestion(shell, label)
   return { said, outcome: await pending }
 }
 
+/** An upload of the staged folder `id`, with the person's yes given on the gate's sheet. */
+async function uploadAllowed (site: AppServer, view: Page, id: string): Promise<StepOutcome> {
+  return (await callAnswering(site, view, 'upload', [id], 'Allow', UPLOADS)).outcome
+}
+
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const opened = await openSite(app, chrome, id, GRANTS)
   servers.push(opened.site)
+  // The Swarm package's page starts with the browser: a code it answers is asked again until it does.
+  expect(await useAnswers(opened.site, opened.view, UPLOADS, ['publish'], 60_000)).toBe(true)
   return opened
 }
 
-const shortOf = (cid: string): string => `${cid.slice(0, 8)}...${cid.slice(-6)}`
+const refusedWords = (outcome: StepOutcome): string => outcome.ok ? '' : outcome.message ?? ''
 
-it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page keeps only after the check and the person\'s yes, as a collection of exactly its files under the person\'s batch, and nothing before, on Not now, with a secret in it, or for a folder another site keeps', async () => {
-  const start = await reading()
+it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page staged only after the person\'s yes at the gate and the package\'s own check, as a collection of exactly its files under the node\'s batch, and nothing before, on Not now, with a secret in it, or for an archive another site began', async () => {
   const { site, view } = await newSite('swarm-upload')
-  const cid = await keepFolder(site, view, GOOD)
+  const staged = await stageFolder(site, view, GOOD)
+  expect(node.posts('/bzz'), 'staging in pieces sends the node nothing').toHaveLength(0)
 
-  // The sheet names the site's folder in its short form, how many files, what it takes of which batch and that it cannot be taken back; the node has heard nothing yet.
-  const asking = callOnce(site, view, 'upload', [cid])
-  const panel = await waitQuestion(app)
-  const said = await readQuestion(panel)
-  expect(said.title).toBe('Publish this site to Swarm?')
+  // The gate asks in words of the standard before the Swarm package's page is asked to upload; the node has heard nothing.
+  const asking = callOnce(site, view, 'upload', [staged.id], UPLOADS)
+  const said = await readQuestion(await waitQuestion(app))
+  expect(said.title).toBe('Allow this?')
   expect(said.warning).toBe(true)
-  expect(said.buttons).toEqual(['Not now', 'Publish'])
-  expect(said.facts.join('\n')).toContain(`Folder: ${shortOf(cid)}, 2 files`)
-  expect(said.facts.join('\n')).not.toContain(cid)
-  expect(`${said.message} ${said.facts.join(' ')}`).toMatch(/cannot be taken back/)
-  expect(said.link).toMatch(/preview/i)
+  expect(said.buttons).toEqual(['Not now', 'Allow'])
+  expect(`${said.message} ${said.detail}`).toMatch(/Publish files to Swarm[\s\S]*cannot be taken back/)
+  expect(said.facts[0]).toBe('Standard: Swarm')
+  expect(JSON.stringify(said)).not.toContain(staged.id)
   expect(node.posts('/bzz')).toHaveLength(0)
-  await answerQuestion(app, 'Publish')
+  await answerQuestion(app, 'Allow')
 
   const first = await asking
   expect(first).toMatchObject({ ok: true, value: { verdict: 'ok', reference: expect.stringMatching(REFERENCE), files: 2, bytes: Object.values(GOOD).join('').length } })
@@ -127,167 +132,103 @@ it('[app:swarm-code-publish-after-the-persons-yes] uploads a folder the page kee
   expect(sent[0]?.headers['swarm-error-document']).toBeUndefined()
   expect(filesOfTar(sent[0]?.body ?? new Uint8Array())).toEqual(GOOD)
 
-  // The answer is kept for this page and this folder: asking again raises no sheet and sends nothing more.
-  expect(await callOnce(site, view, 'upload', [cid])).toEqual(first)
+  // The status of the upload gives the same answer, asks nothing and sends nothing more.
+  expect(await callOnce(site, view, 'uploadStatus', [staged.id], UPLOADS)).toEqual(first)
   expect(await questionGone(app)).toBe(true)
   expect(node.posts('/bzz')).toHaveLength(1)
 
   // A Not now sends nothing.
-  const second = await keepFolder(site, view, { 'index.html': '<!doctype html><title>second</title>' })
-  const declined = await callAnswering(site, view, 'upload', [second], 'Not now')
+  const second = await stageFolder(site, view, { 'index.html': '<!doctype html><title>second</title>' })
+  const declined = await callAnswering(site, view, 'upload', [second.id], 'Not now', UPLOADS)
   expect(declined.outcome).toEqual({ ok: true, value: { verdict: 'declined' } })
   expect(node.posts('/bzz')).toHaveLength(1)
 
-  // A folder with a secret in it is checked before any yes is asked: the page is told which files, and nothing is sent.
-  const dirty = await keepFolder(site, view, SECRET)
-  const excluded = await callAnswering(site, view, 'upload', [dirty], 'Exclude these files')
-  expect(excluded.said.title).toBe('Check before publishing')
-  expect(excluded.outcome).toEqual({ ok: true, value: { verdict: 'exclude', paths: ['app/config.js'] } })
+  // A folder with a secret in it is checked by the package after the yes: the page is told which files to leave out, no second sheet is drawn, and nothing is sent.
+  const dirty = await stageFolder(site, view, SECRET)
+  expect(await uploadAllowed(site, view, dirty.id)).toEqual({ ok: true, value: { verdict: 'exclude', paths: ['app/config.js'] } })
   expect(await questionGone(app)).toBe(true)
   expect(node.posts('/bzz')).toHaveLength(1)
 
-  // Another site cannot upload this site's folder: it is as unknown as one never imported, and no sheet is raised for it. Text that is no content id is refused the same way.
+  // An archive another site began is as unknown as one never begun, and what is no archive is refused in words: nothing is sent for either.
   const other = await newSite('swarm-upload-other')
-  expect(await callOnce(other.site, other.view, 'upload', [cid])).toEqual({ ok: false, code: 'invalid' })
-  expect(await callOnce(site, await visit(app, chrome, `${site.origin}/`), 'upload', ['not a content id'])).toEqual({ ok: false, code: 'invalid' })
-  expect(await questionGone(app)).toBe(true)
+  expect(await uploadAllowed(other.site, other.view, staged.id)).toEqual({ ok: false, code: 'invalid', message: expect.any(String) })
+  expect(await callOnce(other.site, other.view, 'uploadStatus', [staged.id], UPLOADS)).toMatchObject({ ok: false, code: 'invalid' })
+  expect(await uploadAllowed(site, await visit(app, chrome, `${site.origin}/`), 'never-begun')).toMatchObject({ ok: false, code: 'invalid' })
+  await stageArchive(site, view, 'junk', new Uint8Array(1024).fill(120))
+  const junk = await uploadAllowed(site, view, 'junk')
+  expect(junk).toMatchObject({ ok: false, code: 'unavailable' })
+  expect(refusedWords(junk)).toMatch(/archive/)
   expect(node.posts('/bzz')).toHaveLength(1)
-
-  const counts = await reading()
-  expect(gained(start, counts, 'uploads')).toEqual({ done: 1, declined: 1, 'gate-refused': 1, invalid: 2 })
-  expect(gained(start, counts, 'verdicts')).toEqual({ ok: 2, exclude: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1 })
-  expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|config\.js|127\.0\.0\.1/)
-  expect(JSON.stringify(counts)).not.toContain(first.ok ? (first.value as { reference: string }).reference : '?')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-/** Waits for the question panel to show the sheet titled `title`, which may take the place of another one that is closing. */
-async function questionTitled (title: string): Promise<Awaited<ReturnType<typeof readQuestion>>> {
-  let said: Awaited<ReturnType<typeof readQuestion>> | undefined
-  expect(await waitFor(async () => {
-    try {
-      said = await readQuestion(await waitQuestion(app, 2_000))
-      return said.title === title
-    } catch {
-      return false
-    }
-  })).toBe(true)
-  return said as Awaited<ReturnType<typeof readQuestion>>
-}
-
-it('[app:swarm-code-publish-after-the-persons-yes] does not take Publish anyway on the check\'s sheet for the yes to Swarm: a second sheet names Swarm, the batch and the room, and nothing is sent until the person publishes on it', async () => {
-  const start = await reading()
-  const { site, view } = await newSite('swarm-anyway')
-  const dirty = await keepFolder(site, view, SECRET)
-  const before = node.posts('/bzz').length
-
-  const asking = callOnce(site, view, 'upload', [dirty])
-  const scan = await readQuestion(await waitQuestion(app))
-  expect(scan.title).toBe('Check before publishing')
-  expect(`${scan.message} ${scan.facts.join(' ')}`).not.toMatch(/Swarm/)
-  await answerQuestion(app, 'Publish anyway')
-
-  const swarm = await questionTitled('Publish this site to Swarm?')
-  expect(swarm.buttons).toEqual(['Not now', 'Publish'])
-  const text = [swarm.message, ...swarm.facts].join('\n')
-  expect(text).toContain('Swarm')
-  expect(text).toContain(`under batch ${BATCH.slice(0, 8)}...${BATCH.slice(-4)}`)
-  expect(text).toMatch(/of room and \d+ days left/)
-  expect(node.posts('/bzz'), 'Publish anyway on the check\'s sheet sent nothing').toHaveLength(before)
-  await answerQuestion(app, 'Publish')
-
-  expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok', files: 2 } })
-  expect(node.posts('/bzz')).toHaveLength(before + 1)
-  expect(await questionGone(app)).toBe(true)
-
-  // Not now on that sheet sends nothing, though the check's sheet was answered with Publish anyway.
-  const other = await keepFolder(site, view, { ...SECRET, 'extra.txt': 'one more file' })
-  const pending = callOnce(site, view, 'upload', [other])
-  expect((await readQuestion(await waitQuestion(app))).title).toBe('Check before publishing')
-  await answerQuestion(app, 'Publish anyway')
-  await questionTitled('Publish this site to Swarm?')
-  await answerQuestion(app, 'Not now')
-  expect(await pending).toEqual({ ok: true, value: { verdict: 'declined' } })
-  expect(node.posts('/bzz')).toHaveLength(before + 1)
-
-  const counts = await reading()
-  expect(gained(start, counts, 'uploads')).toEqual({ done: 1, declined: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1 })
-  expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|config\.js|127\.0\.0\.1/)
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing when the node holds no storage, with a notice that says what to do instead, and lists the batches without their ids', async () => {
-  const start = await reading()
+it('[app:swarm-code-publish-needs-storage] answers unavailable in words that say what to do and sends nothing when the node holds no storage, shows a feed\'s maker the notice, and lists the batches without their ids', async () => {
   const { site, view } = await newSite('swarm-no-batch')
-  const cid = await keepFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
+  const staged = await stageFolder(site, view, { 'index.html': '<!doctype html><title>no batch</title>' })
   const before = node.posts('/bzz').length
 
   // The page is told how much room there is and for how long, and never which batch holds it.
-  const listed = await callOnce(site, view, 'batches')
+  const listed = await callOnce(site, view, 'batches', [], UPLOADS)
   expect(listed).toMatchObject({ ok: true, value: [{ state: 'usable', holds: expect.any(Number), used: 0, secondsLeft: ROOMY.batchTTL }] })
   expect(JSON.stringify(listed)).not.toContain(BATCH)
 
   node.batches = []
   try {
-    expect(await callOnce(site, view, 'batches')).toEqual({ ok: true, value: [] })
-    const none = callOnce(site, view, 'upload', [cid])
-    const panel = await waitQuestion(app)
-    const said = await readQuestion(panel)
-    expect(said.title).toBe('Publishing to Swarm is not ready')
-    expect(said.message).toMatch(/holds no storage to publish onto\. Open the Swarm package in Integrations/)
+    expect(await callOnce(site, view, 'batches', [], UPLOADS)).toEqual({ ok: true, value: [] })
+    const none = await uploadAllowed(site, view, staged.id)
+    expect(none).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(refusedWords(none)).toMatch(/No storage to publish on: open the Swarm package, use a node of your own/)
+    expect(await questionGone(app)).toBe(true)
+    // The old code's feed maker keeps the browser's notice.
+    const made = callOnce(site, view, 'feedCreate', ['no-storage'])
+    const notice = await readQuestion(await waitQuestion(app))
+    expect(notice.title).toBe('Publishing to Swarm is not ready')
+    expect(notice.message).toMatch(/holds no storage to publish onto\. Open the Swarm package in Integrations/)
     await answerQuestion(app, 'OK')
-    expect(await none).toEqual({ ok: false, code: 'unavailable' })
-    expect(await callOnce(site, view, 'feedCreate', ['no-storage'])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await made).toMatchObject({ ok: false, code: 'unavailable' })
     expect(node.posts('/bzz')).toHaveLength(before)
     expect(node.posts('/feeds')).toHaveLength(0)
-    const counts = await reading()
-    expect(gained(start, counts, 'uploads')).toEqual({ 'no-batch': 1 })
-    expect(gained(start, counts, 'feedCreates')).toEqual({ 'no-batch': 1 })
-    expect(gained(start, counts, 'sheet')).toEqual({ notice: 1 })
   } finally {
     node.batches = [{ ...ROOMY }]
   }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-upload-outlives-the-call] keeps an upload going while the node has not answered, shows it in Settings as sending and then as waiting, and gives the same reference to the call that joins it; a refusal by the node is told in words and the next call starts afresh', async () => {
-  const start = await reading()
+it('[app:swarm-code-upload-outlives-the-call] keeps an upload going while the node has not answered, shows it in the Swarm package as sending and then as waiting, and gives the same reference to the call that rejoins it by its id; a refusal by the node is told in words and a folder staged again starts afresh', async () => {
   const { site, view } = await newSite('swarm-long')
-  const cid = await keepFolder(site, view, GOOD)
   const settled = node.posts('/bzz').length
 
-  // The node refuses the batch: the page is told in words that name no reference, and the next call is a fresh try that needs no new yes.
+  // The node refuses the batch: the page is told in words that name no reference, and the same id is not sent again.
+  const refused = await stageFolder(site, view, GOOD)
   node.uploadStatus = 402
-  expect((await callAnswering(site, view, 'upload', [cid], 'Publish')).outcome).toEqual({ ok: false, code: 'unavailable' })
+  const refusal = await uploadAllowed(site, view, refused.id)
   node.uploadStatus = 201
+  expect(refusal).toMatchObject({ ok: false, code: 'unavailable' })
+  expect(refusedWords(refusal)).toMatch(/node refused the files/)
+  expect(refusedWords(refusal)).not.toMatch(REFERENCE)
 
-  // The node holds its answer: the upload is under way, and Settings says so without a content id or a reference.
+  // The node holds its answer: the upload is under way, and the package says so without an id or a reference.
+  const long = await stageFolder(site, view, GOOD)
   const release = node.hold()
-  const long = callOnce(site, view, 'upload', [cid])
+  const pending = callAnswering(site, view, 'upload', [long.id], 'Allow', UPLOADS)
   expect(await waitFor(() => node.posts('/bzz').length === settled + 2, 15_000)).toBe(true)
-  expect(await questionGone(app)).toBe(true)
-  expect((await app.evaluate(() => globalThis.__orivonDevSwarmPublisher?.jobs.view()))?.[0]).toMatchObject({ phase: 'sending', files: 2 })
   const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#storage-uploads li')
-  expect(await settings.locator('#storage-uploads li').first().textContent()).toMatch(/Uploading/)
+  await settings.waitForFunction(() => /Uploading/.test(document.querySelector('#storage-uploads li')?.textContent ?? ''))
+  expect(await callOnce(site, view, 'uploadStatus', [long.id], UPLOADS)).toEqual({ ok: true, value: { verdict: 'uploading', state: 'sending' } })
 
   // Long past the time a folder of this size should take, with the node silent, the upload is waiting for credit and has not failed.
-  await app.evaluate(() => { globalThis.__orivonDevSwarmPublisher?.skew(10 * 60_000) })
+  await skewFixtureNodeClock(app, 10 * 60_000)
   await settings.waitForFunction(() => /Waiting/.test(document.querySelector('#storage-uploads li')?.textContent ?? ''))
-  expect((await app.evaluate(() => globalThis.__orivonDevSwarmPublisher?.jobs.view()))?.[0]).toMatchObject({ phase: 'paused' })
+  expect(await callOnce(site, view, 'uploadStatus', [long.id], UPLOADS)).toEqual({ ok: true, value: { verdict: 'uploading', state: 'paused' } })
   release()
-  const done = await long
+  const done = (await pending).outcome
   expect(done).toMatchObject({ ok: true, value: { verdict: 'ok', reference: expect.stringMatching(REFERENCE), files: 2 } })
+  expect(await callOnce(site, view, 'uploadStatus', [long.id], UPLOADS)).toEqual(done)
   await settings.waitForFunction(() => /Published/.test(document.querySelector('#storage-uploads li')?.textContent ?? ''))
   const text = (await settings.locator('#storage-uploads').textContent()) ?? ''
-  expect(text).not.toContain(cid)
+  expect(text).not.toContain(long.id)
   expect(text).not.toContain((done as { value: { reference: string } }).value.reference)
-
-  const counts = await reading()
-  expect(gained(start, counts, 'uploads')).toEqual({ failed: 1, 'paused-then-done': 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 1, publish: 1, remembered: 1 })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -353,21 +294,12 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the brow
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:swarm-code-feed-points-at-what-was-checked] points a feed with no question at the folder the page uploaded here, asks about any other reference on a sheet that says it was not uploaded from this computer, and sends nothing on Not now', async () => {
+it('[app:swarm-code-feed-points-at-what-was-checked] asks about every reference on a sheet that says it was not uploaded from this computer, and sends nothing on Not now', async () => {
   const start = await reading()
   const { site, view } = await newSite('swarm-feed-target')
-  const cid = await keepFolder(site, view, GOOD)
   const feed = ((await callOnce(site, view, 'feedCreate', ['my-site'])) as { value: Made }).value
-  const uploaded = await callAnswering(site, view, 'upload', [cid], 'Publish')
-  const reference = (uploaded.outcome as { value: { reference: string } }).value.reference
-  expect(reference).toMatch(REFERENCE)
 
-  // The folder the page uploaded here was read, checked and said yes to, so pointing the feed at it asks nothing.
-  expect(await callOnce(site, view, 'feedUpdate', ['my-site', reference])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
-  expect(await questionGone(app)).toBe(true)
-  expect(await updateAt(feed.owner, feed.topic, 0n)).toEqual({ reference })
-
-  // A reference that was not uploaded from this computer is asked about first, and Not now sends nothing.
+  // A reference is asked about first, and Not now sends nothing.
   const posted = node.posts('/soc').length
   const declined = await callAnswering(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE], 'Not now')
   expect(declined.said.title).toBe('Point this feed at something not uploaded here?')
@@ -375,52 +307,48 @@ it('[app:swarm-code-feed-points-at-what-was-checked] points a feed with no quest
   expect(declined.said.buttons).toEqual(['Not now', 'Point the feed'])
   expect(declined.said.facts.join('\n')).toContain(`${OTHER_REFERENCE.slice(0, 8)}...${OTHER_REFERENCE.slice(-4)}`)
   expect(`${declined.said.message} ${declined.said.facts.join(' ')}`).toMatch(/not upload(ed)? from this computer/i)
-  expect(declined.outcome).toEqual({ ok: false, code: 'denied' })
+  expect(declined.outcome).toMatchObject({ ok: false, code: 'denied' })
   expect(node.posts('/soc')).toHaveLength(posted)
-  expect(await updateAt(feed.owner, feed.topic, 1n)).toBeUndefined()
+  expect(await updateAt(feed.owner, feed.topic, 0n)).toBeUndefined()
 
   // A yes points the feed at it, at the index that was waiting, and the same reference is not asked about again.
   const pointed = await callAnswering(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE], 'Point the feed')
-  expect(pointed.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
-  expect(await updateAt(feed.owner, feed.topic, 1n)).toEqual({ reference: OTHER_REFERENCE })
-  expect(await callOnce(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE])).toEqual({ ok: true, value: { owner: feed.owner, index: 2 } })
+  expect(pointed.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
+  expect(await updateAt(feed.owner, feed.topic, 0n)).toEqual({ reference: OTHER_REFERENCE })
+  expect(await callOnce(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE])).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
   expect(await questionGone(app)).toBe(true)
 
   const counts = await reading()
-  expect(gained(start, counts, 'feedUpdates')).toEqual({ done: 3, declined: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 1, publish: 1, 'target-asked': 2 })
+  expect(gained(start, counts, 'feedUpdates')).toEqual({ done: 2, declined: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ 'target-asked': 2 })
   expect(JSON.stringify(counts)).not.toContain(OTHER_REFERENCE)
-  expect(JSON.stringify(counts)).not.toContain(reference)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may have and writes no more to them in a day than it may spend of one batch, and stamps nothing past either', async () => {
   const start = await reading()
   const { site, view } = await newSite('swarm-feed-bound')
-  const cid = await keepFolder(site, view, GOOD)
-  const uploaded = await callAnswering(site, view, 'upload', [cid], 'Publish')
-  const reference = (uploaded.outcome as { value: { reference: string } }).value.reference
   const manifests = node.posts('/feeds').length
   const updates = node.posts('/soc').length
 
   // The most feeds a site may have are made, and the next label is refused with no key and no manifest.
   const labels = Array.from({ length: MAX_FEEDS_PER_CALLER + 1 }, (_, i) => `feed-${String(i)}`)
-  const made = await runCode(site, view, CODE, labels.map((label) => ({ fn: 'feedCreate', args: [label] })))
+  const made = await runCode(site, view, FEEDS, labels.map((label) => ({ fn: 'feedCreate', args: [label] })))
   expect(made.steps.map((step) => step.ok)).toEqual([...Array.from({ length: MAX_FEEDS_PER_CALLER }, () => true), false])
   expect(made.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
   expect(node.posts('/feeds')).toHaveLength(manifests + MAX_FEEDS_PER_CALLER)
 
-  // What is left of the day's writes is spent on updates, and the one after it stamps nothing.
+  // What is left of the day's writes is spent on updates (the reference is asked about once), and the one after it stamps nothing.
   const room = MAX_FEED_WRITES_PER_DAY - MAX_FEEDS_PER_CALLER
-  const written = await runCode(site, view, CODE, Array.from({ length: room + 1 }, () => ({ fn: 'feedUpdate', args: ['feed-0', reference] })))
-  expect(written.steps.slice(0, room).every((step) => step.ok)).toBe(true)
+  await callAnswering(site, view, 'feedUpdate', ['feed-0', OTHER_REFERENCE], 'Point the feed')
+  const written = await runCode(site, view, FEEDS, Array.from({ length: room }, () => ({ fn: 'feedUpdate', args: ['feed-0', OTHER_REFERENCE] })))
+  expect(written.steps.slice(0, room - 1).every((step) => step.ok)).toBe(true)
   expect(written.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
   expect(node.posts('/soc')).toHaveLength(updates + room)
 
   const counts = await reading()
   expect(gained(start, counts, 'feedCreates')).toEqual({ done: MAX_FEEDS_PER_CALLER, bounded: 1 })
   expect(gained(start, counts, 'feedUpdates')).toEqual({ done: room, bounded: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ asked: 1, publish: 1 })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -445,7 +373,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     servers.push(site)
     const made = await callOnce(site, opened.view, 'feedCreate', ['kept'])
     expect(made).toMatchObject({ ok: true, value: { sealed: true } })
-    expect((await callAnswering(site, opened.view, 'feedUpdate', ['kept', OTHER_REFERENCE], 'Point the feed', first.app)).outcome).toMatchObject({ ok: true })
+    expect((await callAnswering(site, opened.view, 'feedUpdate', ['kept', OTHER_REFERENCE], 'Point the feed', FEEDS, first.app)).outcome).toMatchObject({ ok: true })
     owner = (made as { value: Made }).value.owner
     topic = (made as { value: Made }).value.topic
     key = await keyHeld(first.app, site.origin, 'kept')
@@ -467,7 +395,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     const before = await reading(second.app)
     // The same key, so the same owner, and the index after the one written before the restart; nothing was asked of the network to find it.
     expect(await callOnce(site as AppServer, view, 'feedCreate', ['kept'])).toMatchObject({ ok: true, value: { owner, topic } })
-    expect((await callAnswering(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)], 'Point the feed', second.app)).outcome).toEqual({ ok: true, value: { owner, index: 1 } })
+    expect((await callAnswering(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)], 'Point the feed', FEEDS, second.app)).outcome).toEqual({ ok: true, value: { owner, index: 1 } })
     expect(await updateAt(owner, topic, 1n)).toEqual({ reference: 'ab'.repeat(32) })
     expect(gained(before, await reading(second.app), 'indexes')).toEqual({ kept: 1 })
     expect(node.seen.filter((each) => each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')).filter((each) => each.method === 'GET')).toEqual([])

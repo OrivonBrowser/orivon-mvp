@@ -13,7 +13,10 @@ import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { tarOf } from '../../src/protocols/swarm-node/site-tar.js'
+import { SWARM_API_PORT } from '../../src/packages/swarm/integration/declaration.js'
 import { BATCH, NODE_ADDRESS } from '../support/swarm-storage-support.js'
+import { listSwarmNode } from '../support/swarm-fixture.js'
 import { bytesOf, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -63,7 +66,7 @@ async function bodyOf (request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
-export async function startPublishNode (): Promise<PublishNode> {
+export async function startPublishNode (port = 0): Promise<PublishNode> {
   const seen: Recorded[] = []
   const chunks = new Map<string, Uint8Array>()
   let held: Promise<void> | undefined
@@ -99,7 +102,7 @@ export async function startPublishNode (): Promise<PublishNode> {
       }
     })()
   })
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   node.origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
   node.hold = () => {
     let release = (): void => {}
@@ -179,4 +182,55 @@ export async function keepFolder (site: AppServer, view: Page, files: Record<str
   ])
   expect(run.steps.at(-1)).toMatchObject({ ok: true, value: { cid: dag.root.toString() } })
   return dag.root.toString()
+}
+
+/** What a site that publishes to Swarm as the fourth code does is granted: its reads, its publish group and its keep group; the second code's feeds are the old codes' own. */
+export const GRANTS_NEW = [
+  { code: 'SWARM_0_4', groups: ['read', 'publish', 'keep'] },
+  { code: 'SWARM_0_2', groups: ['read', 'publish'] }
+]
+
+/**
+ * The world of a spec that publishes through the Swarm node's page: the stand-in node listens at the port the package's declaration lists, which the fixture page of the Swarm package
+ * publishes to and the browser's own feeds reach, and the fixture packet takes the package's place. One runs at a time, as the only node there is on this computer.
+ */
+export async function startPageWorld (): Promise<World> {
+  const node = await startPublishNode(SWARM_API_PORT)
+  const ipfs = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
+  const gateway = await startNamedGateway({})
+  const listing = await listSwarmNode()
+  return {
+    node,
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ...ipfsGatewayEnv(gateway),
+      ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
+      ORIVON_TEST_IPFS_NODE: ipfs.url,
+      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
+      ORIVON_TEST_SWARM_STORAGE: JSON.stringify({ node: node.origin, address: NODE_ADDRESS }),
+      ORIVON_TEST_PASSWORD_KEYRING: '1',
+      ...listing.env
+    },
+    close: async () => { await Promise.all([node.close(), ipfs.close(), gateway.close()]); listing.dispose() }
+  }
+}
+
+const PIECE = 900_000
+
+/** The folder `files` as the one archive a site sends, and the id it is staged under on the page of `site`, brought over in pieces through the fourth code. Returns the id and the archive's size. */
+export async function stageFolder (site: AppServer, view: Page, files: Record<string, string | Uint8Array>, id = `folder-${Math.random().toString(36).slice(2, 10)}`): Promise<{ id: string, bytes: number }> {
+  const archive = tarOf(Object.entries(files).map(([path, bytes]) => ({ path, bytes: typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes })))
+  return { id, bytes: await stageArchive(site, view, id, archive) }
+}
+
+/** Sends `archive` under `id` in pieces, and returns its size; a refusal of any piece fails the spec. */
+export async function stageArchive (site: AppServer, view: Page, id: string, archive: Uint8Array): Promise<number> {
+  const pieces: Uint8Array[] = []
+  for (let at = 0; at < archive.length; at += PIECE) pieces.push(archive.subarray(at, at + PIECE))
+  const run = await runCode(site, view, 'SWARM_0_4', [
+    { fn: 'uploadBegin', args: [id, archive.length] },
+    ...pieces.map((piece) => ({ fn: 'uploadChunk', args: [id, bytesOf(piece)] }))
+  ])
+  expect(run.steps.every((step) => step.ok), JSON.stringify(run.steps)).toBe(true)
+  return archive.length
 }

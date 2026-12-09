@@ -72,3 +72,12 @@ export async function keptChunksBySpace (running: ElectronApplication): Promise<
 export async function keptChunks (running: ElectronApplication): Promise<number> {
   return Object.values(await keptChunksBySpace(running)).reduce((total, rows) => total + rows, 0)
 }
+
+/** Moves the clock of the fixture node's page on by `ms` more, as if that time had passed: an upload the stand-in node holds is shown as waiting once it has gone on far longer than a folder of its size should take. */
+export async function skewFixtureNodeClock (running: ElectronApplication, ms: number): Promise<void> {
+  await running.evaluate(async ({ webContents }, [entry, by]) => {
+    const node = webContents.getAllWebContents().find((contents) => contents.getURL().includes(`/${entry}`))
+    if (node === undefined) throw new Error('the fixture node page is not running')
+    await node.executeJavaScript(`window.__orivonFixtureSkewMs = (window.__orivonFixtureSkewMs ?? 0) + ${String(by)}`)
+  }, [SWARM_NODE_ENTRY, ms] as const)
+}

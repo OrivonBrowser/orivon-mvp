@@ -27,7 +27,7 @@ export const textOf = (answer: unknown): string => Buffer.from(hexOf(answer), 'h
 export interface CodeStep { readonly fn: string, readonly args?: readonly unknown[] }
 
 /** What a call came to: its answer, or the code of the error it rejected with (`absent` when the handle holds no such function). */
-export type StepOutcome = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: string }
+export type StepOutcome = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: string, /** The words the rejection carried, only when the run was asked for them. */ readonly message?: string }
 
 /** What a page saw of one code: the names on its handle (`null` for no handle), and the outcome of each step in order. */
 export interface CodeRun { readonly functions: readonly string[] | null, readonly steps: readonly StepOutcome[] }
@@ -73,8 +73,8 @@ export async function openSite (app: ElectronApplication, chrome: Page, id: stri
  * The page's own `orivon.use(code, options)`, then each step called on the handle in turn. A step the handle has no function for is
  * `absent`; a rejection is its `code`. Settles when the last step has.
  */
-export async function runCode (server: AppServer, view: Page, code: string, steps: readonly CodeStep[], options?: { readonly groups?: readonly string[] }): Promise<CodeRun> {
-  return await pageCall(server, view, async (asked: string, narrowed: string[] | null, calls: Array<{ fn: string, args?: unknown[] }>): Promise<CodeRun> => {
+export async function runCode (server: AppServer, view: Page, code: string, steps: readonly CodeStep[], options?: { readonly groups?: readonly string[], readonly words?: boolean }): Promise<CodeRun> {
+  return await pageCall(server, view, async (asked: string, narrowed: string[] | null, calls: Array<{ fn: string, args?: unknown[] }>, withWords: boolean): Promise<CodeRun> => {
     type Handle = Record<string, (...args: unknown[]) => Promise<unknown>>
     const orivon = (window as unknown as { orivon: { use: (code: string, options?: unknown) => Promise<Handle | null> } }).orivon
     const fromHex = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16))
@@ -104,11 +104,11 @@ export async function runCode (server: AppServer, view: Page, code: string, step
       try {
         outcomes.push({ ok: true, value: show(await fn(...(revive(call.args ?? []) as unknown[]))) })
       } catch (error) {
-        outcomes.push({ ok: false, code: (error as { code?: string }).code ?? String(error) })
+        outcomes.push({ ok: false, code: (error as { code?: string }).code ?? String(error), ...(withWords ? { message: (error as { message?: string }).message ?? '' } : {}) })
       }
     }
     return { functions: Object.keys(handle).filter((name) => name !== 'code'), steps: outcomes }
-  }, code, options?.groups === undefined ? null : [...options.groups], steps.map((step) => ({ fn: step.fn, ...(step.args === undefined ? {} : { args: [...step.args] }) })))
+  }, code, options?.groups === undefined ? null : [...options.groups], steps.map((step) => ({ fn: step.fn, ...(step.args === undefined ? {} : { args: [...step.args] }) })), options?.words === true)
 }
 
 /**
