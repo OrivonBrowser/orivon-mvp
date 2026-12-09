@@ -18,9 +18,10 @@ import type { NameRelayStatus } from '../route/name-relay/relay-status.js'
 import type { StartupRecord } from '../startup/startup-marks.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
-import { logReadsStated } from './light-client-facts.js'
-import type { LogReads, OwnServers } from './light-client-facts.js'
+import type { OwnServers } from './light-client-facts.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
+import { statedSections } from './package-sections.js'
+import type { ReportSection } from './package-sections.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
@@ -323,8 +324,6 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers
-    /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
-    readonly logReads: LogReads
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
     /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
@@ -347,6 +346,8 @@ export interface DiagnosticsFacts {
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
+  /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
+  readonly packages: Readonly<Record<string, ReportSection>>
   readonly loads: readonly LoadReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -391,6 +392,8 @@ export interface Diagnostics {
   readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
+  /** What each package that adds a section says of itself, by package name in order: counts, switches and fixed words, never an address, a name or a site's data. Absent for a package that has none or whose section could not be read. */
+  readonly packages: Readonly<Record<string, ReportSection>>
   /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
   readonly loads: readonly LoadReading[]
   /** The marks of this run's start, in milliseconds since the process was created, and how long each subsystem's start-up hook took: names and numbers only. */
@@ -406,7 +409,7 @@ export interface Diagnostics {
 export const RECENT_CRASHES = 10
 
 export { reportedOwnServers } from './light-client-facts.js'
-export type { LogReadOutcomes, LogReads, OwnServerCount, OwnServers } from './light-client-facts.js'
+export type { OwnServerCount, OwnServers } from './light-client-facts.js'
 
 /** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
@@ -464,7 +467,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
@@ -475,6 +478,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { batch: facts.swarmNode.storage.batch } },
+    packages: statedSections(facts.packages),
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     startup: facts.startup,
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),

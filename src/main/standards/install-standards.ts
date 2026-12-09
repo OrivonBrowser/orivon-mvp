@@ -8,7 +8,6 @@ import { topLevel } from '../../standards/call-context.js'
 import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { createIntegrationListProvider } from '../newtab/integration-list-provider.js'
 import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
-import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { installConfirmEachCall } from './confirm-each-call/install-confirm-each-call.js'
@@ -43,7 +42,6 @@ import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } f
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
-import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
@@ -114,8 +112,6 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, previews, publishRelaySet = () => false, earlierOpenPort, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, replaceSalt, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
-  const logReads = createLogReadCounts()
-  setLogReadReader(logReads.read)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
   // What an AI agent was shown, and the question asked when it composes an address of its own.
@@ -125,7 +121,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
-    noteLogRead: logReads.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
